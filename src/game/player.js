@@ -1,0 +1,229 @@
+import * as THREE from 'three';
+
+// Player controller: turns stick input into 林慢慢 walking, trotting, jumping and climbing onto
+// furniture, and drives the rig + moods. Physics is a simple circle-vs-box world: boxes whose top
+// is within a small step are walkable ground, taller ones push the cat out sideways.
+
+const SPEED = 3.0;          // full-stick speed (walk blends into trot past ~1.5)
+const ACCEL = 12;
+const DECEL = 16;
+const TURN = 10;            // rad/s
+const GRAVITY = 32;
+const FALL_GRAVITY = 40;
+const JUMP_V = 15.5;        // ~3.4 units high: bed, cabinet, scooter seat; hammock from the cabinet
+const STEP = 0.45;
+const RADIUS = 0.6;
+const HEIGHT = 1.6;
+const COYOTE = 0.12;
+const BUFFER = 0.15;
+
+const IDLE_SIT = 1.4;
+const IDLE_LOAF = 14;
+const IDLE_SLEEP = 30;
+
+export function createPlayer(cat, world, hooks) {
+  const pos = world.spawn.clone();
+  const vel = new THREE.Vector3();
+  let vy = 0;
+  let heading = Math.PI; // facing north (into the room, toward the door)
+  let grounded = true;
+  let airT = 0;
+  let jumpBuf = 0;
+  let idleT = 0;
+  let busy = null; // resting / scripted state
+  let moodTimer = 0;
+  let moodSource = null;
+
+  cat.object.position.copy(pos);
+  cat.object.rotation.y = heading;
+  cat.setAction('move');
+
+  function setMood(name, seconds = 0, source = 'temp') {
+    cat.setMood(name);
+    moodTimer = seconds;
+    moodSource = source;
+  }
+
+  function clearMood() {
+    if (moodSource) cat.setMood('neutral');
+    moodSource = null;
+    moodTimer = 0;
+  }
+
+  // snap into a resting spot (bed, hammock, bag ...) with an optional little hop
+  function rest({ x, y, z, action, mood, line, hop = false, face }) {
+    busy = {
+      from: pos.clone(), to: new THREE.Vector3(x, y, z), t: 0, dur: hop ? 0.45 : 0.3, hop,
+      action, mood, face: face ?? heading,
+    };
+    vel.set(0, 0, 0);
+    vy = 0;
+    cat.setAction(hop ? 'air' : 'move');
+    if (line) hooks.say(line);
+  }
+
+  function groundHeight(x, y, z) {
+    let gy = 0;
+    const r = RADIUS * 0.6;
+    for (const c of world.colliders) {
+      if (!c.enabled) continue;
+      if (c.max.y > y + STEP) continue;
+      if (x + r < c.min.x || x - r > c.max.x || z + r < c.min.z || z - r > c.max.z) continue;
+      if (c.max.y > gy) gy = c.max.y;
+    }
+    return gy;
+  }
+
+  function pushOut() {
+    for (const c of world.colliders) {
+      if (!c.enabled) continue;
+      if (c.max.y <= pos.y + STEP || c.min.y >= pos.y + HEIGHT) continue;
+      const cx = Math.min(Math.max(pos.x, c.min.x), c.max.x);
+      const cz = Math.min(Math.max(pos.z, c.min.z), c.max.z);
+      const dx = pos.x - cx;
+      const dz = pos.z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= RADIUS * RADIUS) continue;
+      if (d2 > 1e-8) {
+        const d = Math.sqrt(d2);
+        pos.x = cx + (dx / d) * RADIUS;
+        pos.z = cz + (dz / d) * RADIUS;
+      } else {
+        // centre inside the box: leave by the shortest side
+        const pen = [pos.x - c.min.x, c.max.x - pos.x, pos.z - c.min.z, c.max.z - pos.z];
+        const i = pen.indexOf(Math.min(...pen));
+        if (i === 0) pos.x = c.min.x - RADIUS;
+        else if (i === 1) pos.x = c.max.x + RADIUS;
+        else if (i === 2) pos.z = c.min.z - RADIUS;
+        else pos.z = c.max.z + RADIUS;
+      }
+    }
+  }
+
+  function step(dt, input) {
+    const mag = Math.min(1, Math.hypot(input.x, input.y));
+
+    // ---- resting / scripted ----
+    if (busy) {
+      if (busy.t < 1) {
+        busy.t = Math.min(1, busy.t + dt / busy.dur);
+        const k = busy.t * busy.t * (3 - 2 * busy.t);
+        pos.lerpVectors(busy.from, busy.to, k);
+        if (busy.hop) pos.y += Math.sin(Math.PI * busy.t) * 1.2;
+        heading = lerpAngle(heading, busy.face, k);
+        if (busy.t >= 1) {
+          cat.setAction(busy.action);
+          setMood(busy.mood, 0, 'rest');
+        }
+      } else if (mag > 0.3 || input.jump) {
+        // get up and carry on from wherever we were resting
+        busy = null;
+        clearMood();
+        cat.setAction('move');
+        idleT = 0;
+        if (input.jump) jumpBuf = BUFFER;
+      }
+      if (busy) return;
+    }
+
+    // ---- horizontal movement ----
+    const want = new THREE.Vector3(input.x, 0, -input.y);
+    if (mag > 0) want.normalize().multiplyScalar(SPEED * mag);
+    const rate = mag > 0 ? ACCEL : DECEL;
+    vel.x += (want.x - vel.x) * (1 - Math.exp(-dt * rate));
+    vel.z += (want.z - vel.z) * (1 - Math.exp(-dt * rate));
+    const speed = Math.hypot(vel.x, vel.z);
+    if (speed > 0.15) heading = lerpAngle(heading, Math.atan2(vel.x, vel.z), 1 - Math.exp(-dt * TURN));
+
+    // ---- jump & gravity ----
+    if (input.jump) jumpBuf = BUFFER;
+    jumpBuf = Math.max(0, jumpBuf - dt);
+    airT = grounded ? 0 : airT + dt;
+    if (jumpBuf > 0 && (grounded || airT < COYOTE)) {
+      vy = JUMP_V;
+      grounded = false;
+      jumpBuf = 0;
+      airT = COYOTE;
+    }
+
+    // sub-step so fast falls never tunnel through a thin platform
+    const n = Math.ceil(dt / (1 / 120));
+    const h = dt / n;
+    const wasGrounded = grounded;
+    for (let i = 0; i < n; i++) {
+      pos.x += vel.x * h;
+      pos.z += vel.z * h;
+      pushOut();
+      vy -= (vy > 0 ? GRAVITY : FALL_GRAVITY) * h;
+      pos.y += vy * h;
+      const gy = groundHeight(pos.x, pos.y, pos.z);
+      if (pos.y <= gy) {
+        pos.y = gy;
+        vy = 0;
+        grounded = true;
+      } else if (pos.y > gy + 0.02) {
+        grounded = false;
+      }
+      // walking off a step: stick to the ground if it is just below
+      if (wasGrounded && !grounded && vy <= 0 && pos.y - gy < STEP) {
+        pos.y = gy;
+        grounded = true;
+      }
+    }
+
+    // ---- rig & idle behaviour ----
+    const moving = mag > 0 || speed > 0.2;
+    if (!grounded) {
+      cat.setAction('air');
+      cat.setAir(vy);
+      idleT = 0;
+    } else if (!wasGrounded) {
+      cat.setAction('land');
+    } else if (moving) {
+      if (cat.getAction() !== 'land') cat.setAction('move');
+      cat.setMove(speed);
+      if (idleT > IDLE_SIT && moodSource === 'idle') clearMood();
+      idleT = 0;
+    } else {
+      idleT += dt;
+      cat.setMove(0);
+      if (idleT > IDLE_SLEEP) {
+        if (cat.getMood() !== 'asleep') setMood('asleep', 0, 'idle');
+      } else if (idleT > IDLE_LOAF) {
+        if (cat.getAction() !== 'loaf') {
+          cat.setAction('loaf');
+          setMood('sleepy', 0, 'idle');
+          hooks.say('好無聊……來瞇一下好了。');
+        }
+      } else if (idleT > IDLE_SIT) {
+        if (cat.getAction() !== 'sit') cat.setAction('sit');
+      } else if (cat.getAction() !== 'land') {
+        cat.setAction('move');
+      }
+    }
+
+    if (moodTimer > 0) {
+      moodTimer -= dt;
+      if (moodTimer <= 0 && moodSource === 'temp') clearMood();
+    }
+  }
+
+  function update(dt, input) {
+    step(dt, input);
+    cat.object.position.copy(pos);
+    cat.object.rotation.y = heading;
+  }
+
+  return {
+    pos, update, rest, setMood,
+    isBusy: () => !!busy,
+    isGrounded: () => grounded,
+    wake() { idleT = 0; if (moodSource === 'idle') clearMood(); },
+  };
+}
+
+function lerpAngle(a, b, k) {
+  let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * k;
+}

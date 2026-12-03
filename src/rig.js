@@ -104,6 +104,9 @@ const GAITS = {
 };
 
 export const ACTIONS = ['sit', 'stand', 'walk', 'trot', 'jump', 'loaf', 'stretch'];
+// gameplay-driven states (set by the player controller, not shown as viewer buttons):
+//   move  speed-driven gait, walk blending into trot; air  pose follows vertical speed; land  short absorb
+const GAME_ACTIONS = ['move', 'air', 'land'];
 const BASE = { sit: 'sit', stand: 'stand', walk: 'stand', trot: 'trot', loaf: 'loaf', stretch: 'stretch' };
 
 function clonePose(p) {
@@ -206,7 +209,12 @@ export function createRig(mats) {
   let gaitName = 'walk';
   let gaitW = 0;
   let gaitPhase = 0;
+  let gaitFreq = 1;
   let breathPhase = 0;
+  let moveSpeed = 0;
+  let airVy = 0;
+  let landT = 0;
+  const scratch = clonePose(POSES.stand);
 
   const fwd = V(0, 0, 1);
   const side = V(1, 0, 0);
@@ -215,7 +223,8 @@ export function createRig(mats) {
   const feet = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)];
 
   function setAction(name) {
-    if (!ACTIONS.includes(name)) return;
+    if (!ACTIONS.includes(name) && !GAME_ACTIONS.includes(name)) return;
+    if (name === 'land') landT = 0;
     if (name === 'jump') {
       if (jumpT >= 0) return;
       afterJump = ['stand', 'walk', 'trot'].includes(action) ? action : 'stand';
@@ -230,7 +239,7 @@ export function createRig(mats) {
 
   function update(t, dt, mood) {
     // ---- pick the target pose ------------------------------------------
-    const rate = 6;
+    let rate = 6;
     let rootY = 0;
     let gaitTarget = 0;
     let keyed = false;
@@ -252,11 +261,31 @@ export function createRig(mats) {
         action = afterJump;
         jumpT = -1;
       }
+    } else if (action === 'move') {
+      // walk blends into trot as speed rises; the gait cycle speeds up to match the ground speed
+      const k = smooth(Math.min(Math.max((moveSpeed - 1.1) / 1.2, 0), 1));
+      copyPose(scratch, POSES.stand);
+      lerpPose(scratch, POSES.trot, k);
+      Object.assign(target, scratch);
+      if (gaitName === 'walk' && moveSpeed > 1.9) gaitName = 'trot';
+      else if (gaitName === 'trot' && moveSpeed < 1.5) gaitName = 'walk';
+      gaitTarget = moveSpeed > 0.05 ? 1 : 0;
+      const g = GAITS[gaitName];
+      if (moveSpeed > 0.05) gaitFreq = Math.min((moveSpeed * g.duty) / g.stride, 5);
+    } else if (action === 'air') {
+      rate = 12;
+      Object.assign(target, airVy > 2.5 ? POSES.jPush : airVy > -2.5 ? POSES.jAir : POSES.jReach);
+    } else if (action === 'land') {
+      rate = 14;
+      landT += dt;
+      Object.assign(target, POSES.jLand);
+      if (landT > 0.16) action = 'move';
     } else {
       Object.assign(target, POSES[BASE[action]]);
       if (action === 'walk' || action === 'trot') {
         gaitTarget = 1;
         gaitName = action;
+        gaitFreq = GAITS[action].freq;
       }
     }
     if (!keyed) lerpPose(cur, target, 1 - Math.exp(-dt * rate));
@@ -265,7 +294,7 @@ export function createRig(mats) {
 
     // ---- gait offsets ---------------------------------------------------
     const gait = GAITS[gaitName];
-    gaitPhase = (gaitPhase + dt * gait.freq) % 1;
+    gaitPhase = (gaitPhase + dt * gaitFreq) % 1;
     const hip = cur.hip.clone();
     const shoulder = cur.shoulder.clone();
     const headPos = cur.head.clone();
@@ -325,7 +354,7 @@ export function createRig(mats) {
     // ---- tail -----------------------------------------------------------
     const tailBase = hip.clone().addScaledVector(fwd, -0.33).addScaledVector(up, 0.06);
     const sway = mood.tailAmp + gait.tail * gaitW;
-    const pts = [tailBase, ...cur.tail.map((p, i) => p.clone().add(V(Math.sin(t * (mood.tailSpeed + gait.freq * 2 * gaitW) + i * 0.7) * sway * (i + 1) * 0.6, 0, 0)))];
+    const pts = [tailBase, ...cur.tail.map((p, i) => p.clone().add(V(Math.sin(t * (mood.tailSpeed + Math.min(gaitFreq, 2.5) * 2 * gaitW) + i * 0.7) * sway * (i + 1) * 0.6, 0, 0)))];
     const curve = new THREE.CatmullRomCurve3(pts);
     tail.geometry.dispose();
     tailHull.geometry.dispose();
@@ -345,8 +374,10 @@ export function createRig(mats) {
   // how fast the ground should slide under the stance paws so they look planted
   const groundSpeed = () => {
     const g = GAITS[gaitName];
-    return gaitW * (g.stride * g.freq) / g.duty;
+    return gaitW * (g.stride * gaitFreq) / g.duty;
   };
+  const setMove = (speed) => { moveSpeed = speed; };
+  const setAir = (vy) => { airVy = vy; };
 
-  return { root, headAnchor, update, setAction, getAction: () => action, groundSpeed };
+  return { root, headAnchor, update, setAction, getAction: () => action, groundSpeed, setMove, setAir };
 }

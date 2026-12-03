@@ -2,62 +2,31 @@
 <html lang="zh-Hant-TW">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#f6f1e8" />
-    <title>林慢慢｜主角檢視</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#cfe3ec" />
+    <title>林慢慢</title>
   </head>
   <body>
-    <header class="title">
-      <h1>林慢慢</h1>
-      <p>主角 3D 檢視 v0.4・拖曳旋轉、雙指縮放、切換動作與心情</p>
-    </header>
     <main id="app"></main>
 
-    <nav class="panel">
-      <div class="row views actions">
-        <button data-action="sit" class="toggle">坐著</button>
-        <button data-action="stand" class="toggle">站著</button>
-        <button data-action="walk" class="toggle">走路</button>
-        <button data-action="trot" class="toggle">小跑</button>
-        <button data-action="jump" class="toggle">跳</button>
-        <button data-action="loaf" class="toggle">趴下</button>
-        <button data-action="stretch" class="toggle">伸懶腰</button>
-      </div>
-      <div class="row views moods">
-        <button data-mood="neutral" class="toggle">平常</button>
-        <button data-mood="curious" class="toggle">好奇</button>
-        <button data-mood="smile" class="toggle">笑臉</button>
-        <button data-mood="slowblink" class="toggle">撒嬌眨眼</button>
-        <button data-mood="closed" class="toggle">閉眼</button>
-        <button data-mood="sleepy" class="toggle">想睡</button>
-        <button data-mood="grumpy" class="toggle">厭世</button>
-        <button data-mood="meow" class="toggle">喵</button>
-        <button data-mood="asleep" class="toggle">睡著</button>
-      </div>
-      <div class="row views">
-        <button data-view="oblique">斜上</button>
-        <button data-view="face">臉部</button>
-        <button data-view="front">正面</button>
-        <button data-view="back">背面</button>
-        <button data-view="left">左側</button>
-        <button data-view="right">右側</button>
-        <button data-view="top">俯視</button>
-        <button data-view="bottom">仰視</button>
-      </div>
-      <div class="row">
-        <button id="btn-pixel" class="toggle">像素濾鏡</button>
-        <label class="slider">
-          <span id="pixel-size-label">像素 4</span>
-          <input id="pixel-size" type="range" min="2" max="8" step="1" value="4" />
-        </label>
-      </div>
-      <div class="row">
-        <button id="btn-outline" class="toggle">外框</button>
-        <button id="btn-spin" class="toggle">自動旋轉</button>
-      </div>
-    </nav>
+    <div id="os" class="os"><span class="os-text"></span></div>
 
+    <header class="top">
+      <span class="logo">林慢慢</span>
+      <span class="spacer"></span>
+      <button id="btn-pixel" class="chip">像素 4</button>
+      <a class="chip" href="./viewer.html">角色檢視</a>
+    </header>
 
-    <script type="module" src="/src/main.js"></script>
+    <div class="hud">
+      <div id="stick" class="stick"><div id="knob" class="knob"></div></div>
+      <div class="buttons">
+        <button id="btn-act" class="act"></button>
+        <button id="btn-jump" class="jump">跳</button>
+      </div>
+    </div>
+    <p class="hint">搖桿或 WASD 移動・空白鍵跳・E 互動</p>
+
+    <script type="module" src="/src/game/main.js"></script>
   </body>
 </html>
