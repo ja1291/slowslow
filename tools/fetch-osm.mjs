@@ -49,9 +49,16 @@ async function overpass(label, q) {
   throw new Error(`overpass failed: ${label}`);
 }
 
-// Douglas–Peucker on projected points
+// Douglas–Peucker on projected points (closed rings are split in two first, otherwise the
+// zero-length baseline would collapse the whole ring)
 function simplify(pts, eps) {
   if (pts.length < 3) return pts;
+  const f = pts[0];
+  const l = pts[pts.length - 1];
+  if (pts.length > 4 && f[0] === l[0] && f[1] === l[1]) {
+    const m = Math.floor(pts.length / 2);
+    return simplify(pts.slice(0, m + 1), eps).slice(0, -1).concat(simplify(pts.slice(m), eps));
+  }
   const [a, b] = [pts[0], pts[pts.length - 1]];
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
   let dmax = 0;
