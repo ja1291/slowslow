@@ -40,3 +40,22 @@ export function blob(material, pos, radii, { outline = true, geo = sphereGeo, th
   if (outline) withOutline(m, thickness);
   return m;
 }
+
+// Outline that pushes vertices out along their normals (works for any shape, including the
+// body tube that is rebuilt every frame, where a scaled copy would not line up).
+export function normalOutlineMaterial(thickness) {
+  const m = new THREE.ShaderMaterial({
+    uniforms: { color: { value: new THREE.Color(P.outline) }, thickness: { value: thickness } },
+    vertexShader: `
+      uniform float thickness;
+      void main() {
+        vec3 p = position + normal * thickness;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 color;
+      void main() { gl_FragColor = vec4(color, 1.0); }`,
+    side: THREE.BackSide,
+  });
+  return m;
+}

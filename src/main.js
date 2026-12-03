@@ -34,10 +34,34 @@ sun.shadow.camera.top = 2;
 sun.shadow.camera.bottom = -2;
 scene.add(sun);
 
-// floor: a round cushion so the cat has somewhere to sit
+// floor: white tiles like the floor in James's photos. While walking it slides under the
+// cat at the stance speed, so the planted paws stay put instead of skating.
+const FLOOR_R = 1.6;
+const TILE_REPEAT = 4;
+function tileTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#eeeae2';
+  g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#d2ccc0';
+  g.fillRect(0, 0, 64, 2);
+  g.fillRect(0, 0, 2, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(TILE_REPEAT, TILE_REPEAT);
+  t.magFilter = THREE.NearestFilter;
+  return t;
+}
+const floorTex = tileTexture();
 const floor = new THREE.Mesh(
-  new THREE.CylinderGeometry(1.6, 1.6, 0.06, 32),
-  new THREE.MeshLambertMaterial({ color: P.floor }),
+  new THREE.CylinderGeometry(FLOOR_R, FLOOR_R, 0.06, 40),
+  [
+    new THREE.MeshLambertMaterial({ color: '#d8d2c6' }),
+    new THREE.MeshLambertMaterial({ map: floorTex }),
+    new THREE.MeshLambertMaterial({ color: '#d8d2c6' }),
+  ],
 );
 floor.position.y = -0.03;
 floor.receiveShadow = true;
@@ -123,7 +147,21 @@ if (q.get('view') && VIEWS[q.get('view')]) {
   floor.visible = q.get('view') !== 'bottom';
 }
 setMood(q.get('mood') || 'neutral');
-if (q.get('action')) cat.setAction(q.get('action'));
+// ?at=0.6 freezes the animation that many seconds into the action (for checking poses);
+// a jump is started from standing so it is judged from its usual starting point
+const at = q.get('at') !== null ? parseFloat(q.get('at')) : null;
+if (q.get('action')) {
+  if (at !== null) {
+    if (q.get('action') === 'jump') {
+      cat.setAction('stand');
+      for (let i = 0; i < 120; i++) cat.update(i / 60, 1 / 60);
+    }
+    cat.setAction(q.get('action'));
+    for (let i = 0; i < Math.round(at * 60); i++) cat.update(2 + i / 60, 1 / 60);
+  } else {
+    cat.setAction(q.get('action'));
+  }
+}
 syncActions();
 $('pixel-size').value = state.pixelSize;
 syncButtons();
@@ -141,7 +179,9 @@ renderer.setAnimationLoop((now) => {
     camera.position.lerpVectors(tween.from, tween.to, k);
     if (tween.t >= 1) tween = null;
   }
-  cat.update(t, dt);
+  if (at === null) cat.update(t, dt);
+  // cylinder cap UVs: u follows z across the disc, so sliding toward -z means u offset grows
+  floorTex.offset.x += (cat.groundSpeed() * dt * TILE_REPEAT) / (2 * FLOOR_R);
   if (t % 0.25 < dt) syncActions(); // jump returns to the previous action by itself
   controls.update();
   renderer.render(scene, camera);

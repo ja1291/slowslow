@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
-import { outlines, outlineMat, withOutline, blob, bodySphereGeo, toon } from './parts.js';
+import { outlines, outlineMat, withOutline, blob, toon } from './parts.js';
+import { createBody } from './body.js';
 
 // 林慢慢's body rig.
 // A pose is a handful of points in cat space (ground y = 0, facing +z):
@@ -54,22 +55,52 @@ const POSES = {
     frontPole: V(0, 1, -0.2),
     tail: [V(0, 1.2, -0.95), V(0, 1.5, -1.0), V(0, 1.72, -0.92), V(0, 1.82, -0.78)],
   }),
-  crouch: pose({
-    hip: V(0, 0.64, -0.4), shoulder: V(0, 0.66, 0.36), head: V(0, 1.04, 0.86), headPitch: 0.15,
+  // ---- jump keyframes: crouch -> push off -> tucked in the air -> reach down -> land ----
+  jCrouch: pose({
+    hip: V(0, 0.58, -0.46), shoulder: V(0, 0.66, 0.32), head: V(0, 1.02, 0.84), headPitch: 0.22,
     feet: [...mirror(0.13, 0.055, 0.45), ...mirror(0.17, 0.06, -0.5)],
-    tail: [V(0, 0.82, -1.0), V(0, 0.9, -1.25), V(0, 0.98, -1.45), V(0, 1.08, -1.6)],
+    tail: [V(0, 0.66, -1.02), V(0, 0.6, -1.26), V(0, 0.6, -1.48), V(0, 0.66, -1.64)],
   }),
-  leap: pose({
-    hip: V(0, 0.9, -0.5), shoulder: V(0, 1.05, 0.42), head: V(0, 1.42, 0.86), headPitch: -0.15,
-    feet: [...mirror(0.13, 0.55, 0.9), ...mirror(0.17, 0.5, -1.05)],
-    tail: [V(0, 1.0, -1.1), V(0, 1.05, -1.35), V(0, 1.1, -1.55), V(0, 1.15, -1.72)],
+  jPush: pose({
+    // hind legs straighten against the ground, chest rises, front paws fold up
+    hip: V(0, 0.86, -0.4), shoulder: V(0, 1.06, 0.34), head: V(0, 1.46, 0.76), headPitch: -0.2,
+    feet: [...mirror(0.13, 0.62, 0.5), ...mirror(0.17, 0.06, -0.52)],
+    frontPole: V(0, -0.3, -1),
+    tail: [V(0, 0.95, -1.0), V(0, 0.9, -1.25), V(0, 0.92, -1.48), V(0, 1.0, -1.65)],
+  }),
+  jAir: pose({
+    // body level, all four paws tucked under, tail streaming back
+    hip: V(0, 0.9, -0.42), shoulder: V(0, 0.96, 0.38), head: V(0, 1.36, 0.84),
+    feet: [...mirror(0.13, 0.56, 0.42), ...mirror(0.17, 0.56, -0.28)],
+    tail: [V(0, 1.0, -1.05), V(0, 1.1, -1.3), V(0, 1.2, -1.5), V(0, 1.3, -1.62)],
+  }),
+  jReach: pose({
+    // nose dips, front legs reach down to meet the ground first
+    hip: V(0, 0.96, -0.42), shoulder: V(0, 0.84, 0.4), head: V(0, 1.22, 0.9), headPitch: 0.18,
+    feet: [...mirror(0.13, 0.02, 0.62), ...mirror(0.17, 0.5, -0.36)],
+    tail: [V(0, 1.05, -1.02), V(0, 1.2, -1.25), V(0, 1.32, -1.45), V(0, 1.44, -1.56)],
+  }),
+  jLand: pose({
+    // absorb the landing: chest low, then settle back
+    hip: V(0, 0.74, -0.42), shoulder: V(0, 0.64, 0.38), head: V(0, 1.02, 0.86), headPitch: 0.22,
+    feet: [...mirror(0.13, 0.055, 0.45), ...mirror(0.17, 0.06, -0.5)],
+    tail: [V(0, 0.9, -1.0), V(0, 1.05, -1.22), V(0, 1.12, -1.42), V(0, 1.2, -1.55)],
   }),
 };
 
+// jump timeline (seconds): pose keyframes eased with smoothstep, plus the height of the hop
+const JUMP_KEYS = [
+  [0, null], [0.28, 'jCrouch'], [0.42, 'jPush'], [0.72, 'jAir'], [0.92, 'jReach'], [1.06, 'jLand'], [1.4, 'after'],
+];
+const JUMP_AIR = [0.42, 1.06];
+const JUMP_HEIGHT = 0.82;
+const smooth = (k) => k * k * (3 - 2 * k);
+
 // gait cycles: phase offsets per foot [FL, FR, HL, HR], stance share, stride, step height
 const GAITS = {
-  walk: { freq: 1.0, offsets: [0.25, 0.75, 0, 0.5], duty: 0.62, stride: 0.32, lift: 0.1, bob: 0.015, tail: 0.1 },
-  trot: { freq: 1.8, offsets: [0, 0.5, 0.5, 0], duty: 0.5, stride: 0.5, lift: 0.14, bob: 0.03, tail: 0.06 },
+  // strides are kept short enough that no leg is ever pulled straight (that read as a limp)
+  walk: { freq: 1.0, offsets: [0.25, 0.75, 0, 0.5], duty: 0.62, stride: 0.3, lift: 0.1, bob: 0.015, tail: 0.1 },
+  trot: { freq: 1.6, offsets: [0, 0.5, 0.5, 0], duty: 0.5, stride: 0.36, lift: 0.12, bob: 0.028, tail: 0.05 },
 };
 
 export const ACTIONS = ['sit', 'stand', 'walk', 'trot', 'jump', 'loaf', 'stretch'];
@@ -81,6 +112,17 @@ function clonePose(p) {
     feet: p.feet.map((f) => f.clone()), tail: p.tail.map((f) => f.clone()),
     frontPole: p.frontPole.clone(), hindPole: p.hindPole.clone(),
   };
+}
+
+function copyPose(cur, from) {
+  cur.hip.copy(from.hip);
+  cur.shoulder.copy(from.shoulder);
+  cur.head.copy(from.head);
+  cur.headPitch = from.headPitch;
+  cur.feet.forEach((f, i) => f.copy(from.feet[i]));
+  cur.tail.forEach((f, i) => f.copy(from.tail[i]));
+  cur.frontPole.copy(from.frontPole);
+  cur.hindPole.copy(from.hindPole);
 }
 
 function lerpPose(cur, to, k) {
@@ -127,12 +169,10 @@ export function createRig(mats) {
     return m;
   }
 
-  // body: hips, belly, chest, all oriented along the spine
-  const hips = blob(mats.haunch, [0, 0, 0], [0.46, 0.42, 0.44], { geo: bodySphereGeo, thickness: 0.026 });
-  // the belly bridges hips and chest; no outline so no seam shows where they meet
-  const belly = blob(mats.torso, [0, 0, 0], [0.4, 0.395, 0.56], { geo: bodySphereGeo, outline: false });
-  const chest = blob(mats.torso, [0, 0, 0], [0.34, 0.38, 0.36], { geo: bodySphereGeo, thickness: 0.026 });
-  root.add(hips, belly, chest);
+  // body: one tube swept along the spine (see body.js)
+  const body = createBody(mats.body);
+  root.add(body.mesh, body.hull);
+  outlines.push(body.hull);
 
   // legs: [FL, FR, HL, HR]
   const legs = [0, 1, 2, 3].map((i) => {
@@ -161,6 +201,7 @@ export function createRig(mats) {
   let action = 'sit';
   let afterJump = 'stand';
   let jumpT = -1;
+  let jumpStart = null;
   const cur = clonePose(POSES.sit);
   let gaitName = 'walk';
   let gaitW = 0;
@@ -170,21 +211,15 @@ export function createRig(mats) {
   const fwd = V(0, 0, 1);
   const side = V(1, 0, 0);
   const up = V(0, 1, 0);
-  const basis = new THREE.Matrix4();
   const target = clonePose(POSES.sit);
   const feet = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)];
-
-  function orient(mesh, pos) {
-    mesh.position.copy(pos);
-    basis.makeBasis(side, up, fwd);
-    mesh.quaternion.setFromRotationMatrix(basis);
-  }
 
   function setAction(name) {
     if (!ACTIONS.includes(name)) return;
     if (name === 'jump') {
       if (jumpT >= 0) return;
       afterJump = ['stand', 'walk', 'trot'].includes(action) ? action : 'stand';
+      jumpStart = clonePose(cur);
       jumpT = 0;
       action = 'jump';
       return;
@@ -195,21 +230,25 @@ export function createRig(mats) {
 
   function update(t, dt, mood) {
     // ---- pick the target pose ------------------------------------------
-    let rate = 6;
+    const rate = 6;
     let rootY = 0;
     let gaitTarget = 0;
+    let keyed = false;
     if (action === 'jump') {
       jumpT += dt;
-      rate = 16;
-      let p;
-      if (jumpT < 0.3) p = POSES.crouch;
-      else if (jumpT < 0.9) {
-        p = POSES.leap;
-        rootY = 0.85 * Math.sin(Math.PI * (jumpT - 0.3) / 0.6);
-      } else if (jumpT < 1.1) p = POSES.crouch;
-      else p = POSES[BASE[afterJump]];
-      Object.assign(target, p);
-      if (jumpT > 1.35) {
+      keyed = true;
+      let i = 1;
+      while (i < JUMP_KEYS.length - 1 && jumpT > JUMP_KEYS[i][0]) i++;
+      const [t0, n0] = JUMP_KEYS[i - 1];
+      const [t1, n1] = JUMP_KEYS[i];
+      const get = (n) => (n === null ? jumpStart : n === 'after' ? POSES[BASE[afterJump]] : POSES[n]);
+      const k = smooth(Math.min(Math.max((jumpT - t0) / (t1 - t0), 0), 1));
+      copyPose(cur, get(n0));
+      lerpPose(cur, get(n1), k);
+      if (jumpT > JUMP_AIR[0] && jumpT < JUMP_AIR[1]) {
+        rootY = JUMP_HEIGHT * Math.sin(Math.PI * (jumpT - JUMP_AIR[0]) / (JUMP_AIR[1] - JUMP_AIR[0]));
+      }
+      if (jumpT >= JUMP_KEYS[JUMP_KEYS.length - 1][0]) {
         action = afterJump;
         jumpT = -1;
       }
@@ -220,7 +259,7 @@ export function createRig(mats) {
         gaitName = action;
       }
     }
-    lerpPose(cur, target, 1 - Math.exp(-dt * rate));
+    if (!keyed) lerpPose(cur, target, 1 - Math.exp(-dt * rate));
     gaitW += (gaitTarget - gaitW) * (1 - Math.exp(-dt * 5));
     root.position.y = rootY;
 
@@ -258,11 +297,13 @@ export function createRig(mats) {
     up.crossVectors(fwd, side).normalize();
     breathPhase += dt * mood.breath;
     const breath = Math.sin(breathPhase) * 0.012;
-    orient(hips, hip);
-    orient(chest, shoulder);
-    orient(belly, tmp.addVectors(hip, shoulder).multiplyScalar(0.5).addScaledVector(up, -0.04));
-    chest.scale.y = 0.38 * (1 + breath);
-    belly.scale.y = 0.395 * (1 + breath);
+    body.update([
+      hip.clone().addScaledVector(fwd, -0.33).addScaledVector(up, 0.02),
+      hip,
+      tmp.addVectors(hip, shoulder).multiplyScalar(0.5).addScaledVector(up, -0.02).clone(),
+      shoulder,
+      shoulder.clone().addScaledVector(fwd, 0.25).addScaledVector(up, -0.03),
+    ], breath);
 
     // ---- legs -----------------------------------------------------------
     legs.forEach((leg, i) => {
@@ -276,10 +317,13 @@ export function createRig(mats) {
       placeSegment(leg.upper, leg.rootPt, leg.knee);
       placeSegment(leg.lower, leg.knee, leg.foot);
       leg.paw.position.copy(leg.foot);
+      // a lifted paw dangles toes-down instead of staying flat like a slipper
+      const lift = Math.max(0, leg.foot.y - 0.08);
+      leg.paw.rotation.x = Math.min(lift * 3, 0.9);
     });
 
     // ---- tail -----------------------------------------------------------
-    const tailBase = hip.clone().addScaledVector(fwd, -0.42).addScaledVector(up, 0.05);
+    const tailBase = hip.clone().addScaledVector(fwd, -0.33).addScaledVector(up, 0.06);
     const sway = mood.tailAmp + gait.tail * gaitW;
     const pts = [tailBase, ...cur.tail.map((p, i) => p.clone().add(V(Math.sin(t * (mood.tailSpeed + gait.freq * 2 * gaitW) + i * 0.7) * sway * (i + 1) * 0.6, 0, 0)))];
     const curve = new THREE.CatmullRomCurve3(pts);
@@ -298,5 +342,11 @@ export function createRig(mats) {
   // start already in the sitting pose
   update(0, 0, { breath: 0, tailAmp: 0, tailSpeed: 0 });
 
-  return { root, headAnchor, update, setAction, getAction: () => action };
+  // how fast the ground should slide under the stance paws so they look planted
+  const groundSpeed = () => {
+    const g = GAITS[gaitName];
+    return gaitW * (g.stride * g.freq) / g.duty;
+  };
+
+  return { root, headAnchor, update, setAction, getAction: () => action, groundSpeed };
 }

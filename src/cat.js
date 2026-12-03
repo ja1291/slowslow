@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
 import { createEye } from './eyes.js';
 import {
-  headTexture, haunchTexture, torsoTexture, legTexture, tailTexture,
+  headTexture, bodyTexture, legTexture, tailTexture,
 } from './textures.js';
 import { toon, blob, withOutline, outlines, sphereGeo, lowSphereGeo } from './parts.js';
 import { createRig, ACTIONS } from './rig.js';
@@ -16,8 +16,7 @@ export function createCat() {
 
   const mats = {
     head: toon(headTexture()),
-    haunch: toon(haunchTexture()),
-    torso: toon(torsoTexture()),
+    body: toon((() => { const t = bodyTexture(); t.wrapT = THREE.RepeatWrapping; return t; })()),
     leg: toon(legTexture()),
     tail: toon(tailTexture()),
     cream: toon(P.chin),
@@ -206,6 +205,6 @@ export function createCat() {
 
   return {
     object: cat, update, setOutline, setMood, moods: Object.keys(MOODS),
-    setAction: rig.setAction, getAction: rig.getAction, actions: ACTIONS,
+    setAction: rig.setAction, getAction: rig.getAction, groundSpeed: rig.groundSpeed, actions: ACTIONS,
   };
 }
