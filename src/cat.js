@@ -53,7 +53,9 @@ export function createCat() {
     torso: toon(torsoTexture()),
     leg: toon(legTexture()),
     tail: toon(tailTexture()),
-    cream: toon(P.cream),
+    cream: toon(P.chin),
+    pad: toon(P.pad),
+    light: toon(P.light),
     face: toon(P.face),
     silver: toon(P.silver),
     pink: toon(P.earPink),
@@ -70,7 +72,6 @@ export function createCat() {
   body.add(haunch);
   const torso = blob(mats.torso, [0, 0.68, -0.05], [0.36, 0.42, 0.36]);
   body.add(torso);
-  body.add(blob(mats.cream, [0, 0.72, 0.23], [0.24, 0.34, 0.14], { outline: false }));
 
   // front legs side by side, paws together
   const legGeo = new THREE.CapsuleGeometry(0.085, 0.4, 4, 10);
@@ -80,11 +81,11 @@ export function createCat() {
     leg.castShadow = true;
     withOutline(leg, 0.03);
     body.add(leg);
-    body.add(blob(mats.face, [x, 0.06, 0.3], [0.11, 0.065, 0.15], { thickness: 0.03 }));
+    body.add(blob(mats.light, [x, 0.06, 0.3], [0.11, 0.065, 0.15], { thickness: 0.03 }));
   });
   // hind feet tucked beside the front legs
   [-0.36, 0.36].forEach((x) => {
-    body.add(blob(mats.face, [x, 0.06, -0.08], [0.11, 0.07, 0.22], { thickness: 0.03 }));
+    body.add(blob(mats.light, [x, 0.06, -0.08], [0.11, 0.07, 0.22], { thickness: 0.03 }));
   });
 
   // tail curled behind, along the ground
@@ -108,12 +109,23 @@ export function createCat() {
   head.position.set(0, 1.15, 0.12);
   cat.add(head);
   head.add(blob(mats.head, [0, 0, 0], [0.6, 0.43, 0.45], { thickness: 0.04 }));
-  head.add(blob(mats.cream, [0, -0.15, 0.36], [0.24, 0.15, 0.11], { outline: false }));
-  head.add(blob(mats.cream, [0, -0.25, 0.3], [0.15, 0.08, 0.08], { outline: false }));
+  // whisker pads (no big white muzzle)
+  [-1, 1].forEach((side) => {
+    head.add(blob(mats.pad, [0.075 * side, -0.165, 0.355], [0.115, 0.09, 0.09], { outline: false }));
+  });
   head.add(blob(mats.nose, [0, -0.07, 0.47], [0.05, 0.032, 0.03], { outline: false, geo: lowSphereGeo }));
   // mouth: a closed line, plus an open mouth with tongue for meowing / yawning
-  const mouthLine = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.06, 0.02), mats.dark);
-  mouthLine.position.set(0, -0.13, 0.475);
+  // closed mouth: the little inverted-Y under the nose
+  const mouthLine = new THREE.Group();
+  const philtrum = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.05, 0.02), mats.dark);
+  philtrum.position.set(0, -0.115, 0.468);
+  mouthLine.add(philtrum);
+  [-1, 1].forEach((side) => {
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.013, 0.02), mats.dark);
+    seg.position.set(0.024 * side, -0.148, 0.462);
+    seg.rotation.z = -0.55 * side;
+    mouthLine.add(seg);
+  });
   const mouthOpen = new THREE.Group();
   mouthOpen.position.set(0, -0.17, 0.455);
   const mouthHole = new THREE.Mesh(sphereGeo, mats.dark);
@@ -125,19 +137,21 @@ export function createCat() {
   head.add(mouthLine, mouthOpen);
 
   // ears: low-poly pyramids leaning outwards
-  const earGeo = new THREE.ConeGeometry(0.22, 0.42, 4);
-  const innerGeo = new THREE.ConeGeometry(0.135, 0.27, 4);
+  const earGeo = new THREE.ConeGeometry(0.25, 0.44, 6);
+  const innerGeo = new THREE.ConeGeometry(0.16, 0.3, 6);
   const ears = [];
   [-1, 1].forEach((side) => {
     const ear = new THREE.Group();
-    ear.position.set(0.34 * side, 0.43, -0.03);
-    ear.rotation.set(-0.08, side * Math.PI / 4, -0.34 * side);
+    // set wide on the head, tilted outwards, flattened front-to-back like a real ear
+    ear.position.set(0.37 * side, 0.4, -0.03);
+    ear.rotation.set(-0.08, 0, -0.42 * side);
     const outer = new THREE.Mesh(earGeo, mats.silver);
+    outer.scale.set(1, 1, 0.6);
     outer.castShadow = true;
     withOutline(outer, 0.03);
     const inner = new THREE.Mesh(innerGeo, mats.pink);
-    inner.position.set(0, -0.06, 0.11);
-    inner.scale.set(1, 1, 0.5);
+    inner.position.set(0, -0.06, 0.1);
+    inner.scale.set(1, 1, 0.4);
     ear.add(outer, inner);
     head.add(ear);
     ears.push({ ear, side });
@@ -246,7 +260,7 @@ export function createCat() {
       }
     }
     ears.forEach(({ ear, side }, i) => {
-      ear.rotation.z = (-0.34 - cur.earZ - (i === twitchEar ? twitch : 0)) * side;
+      ear.rotation.z = (-0.42 - cur.earZ - (i === twitchEar ? twitch : 0)) * side;
       ear.rotation.x = -0.08 + cur.earX;
     });
   }
