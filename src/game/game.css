@@ -194,3 +194,13 @@ html, body {
 .os::after { width: 7px; height: 7px; left: 50%; bottom: -27px; transform: translateX(-30%); }
 .os.show { opacity: 1; }
 .os-text::before { content: 'OS｜'; font-size: 11px; opacity: 0.5; }
+
+/* elevator fade */
+.fade {
+  position: fixed;
+  inset: 0;
+  background: #1d1f24;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 5;
+}

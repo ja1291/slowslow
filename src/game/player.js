@@ -4,13 +4,13 @@ import * as THREE from 'three';
 // furniture, and drives the rig + moods. Physics is a simple circle-vs-box world: boxes whose top
 // is within a small step are walkable ground, taller ones push the cat out sideways.
 
-const WALK_SPEED = 1.8;     // full stick while walking (walk blends toward a trot near the top)
-const RUN_SPEED = 4.6;      // full stick while running (bounding gait)
-// stamina, in seconds of running: 10 s full; refills at 0.5/s whenever not running
-// (walking, sitting, anything), so empty -> full takes 20 s. Once empty, no running until full.
-const STAMINA_MAX = 10;
-const STAMINA_REFILL = STAMINA_MAX / 20;
-const RUNNING = 2.6;
+const WALK_SPEED = 3.6;     // full stick while walking (a brisk trot at the top)
+const RUN_SPEED = 9.2;      // full stick while running (galloping)
+// stamina, in seconds of running (James 2026-12-03): 20 s full; refills whenever not running
+// (walking, sitting, anything); empty -> full takes 10 s. Once empty, no running until full.
+const STAMINA_MAX = 20;
+const STAMINA_REFILL = STAMINA_MAX / 10;
+const RUNNING = 4.5;
 const ACCEL = 12;
 const DECEL = 16;
 const TURN = 10;            // rad/s
@@ -41,6 +41,7 @@ export function createPlayer(cat, world, hooks) {
   let moodSource = null;
   let stamina = STAMINA_MAX;
   let exhausted = false;
+  let drive = null; // { seat(out), heading() } while sitting in the car
 
   cat.object.position.copy(pos);
   cat.object.rotation.y = heading;
@@ -232,14 +233,62 @@ export function createPlayer(cat, world, hooks) {
     }
   }
 
+  function refill(dt) {
+    stamina = Math.min(STAMINA_MAX, stamina + STAMINA_REFILL * dt);
+    if (exhausted && stamina >= STAMINA_MAX) exhausted = false;
+  }
+
   function update(dt, input) {
-    step(dt, input);
+    if (drive) {
+      // loafing on the driver's seat; the car does the moving
+      refill(dt);
+      drive.seat(pos);
+      heading = drive.heading();
+      if (moodTimer > 0) {
+        moodTimer -= dt;
+        if (moodTimer <= 0 && moodSource === 'temp') cat.setMood('smile');
+      }
+    } else {
+      step(dt, input);
+    }
+    cat.object.position.copy(pos);
+    cat.object.rotation.y = heading;
+  }
+
+  // place the cat somewhere else instantly (elevator, getting out of the car)
+  function teleport(p, h = heading) {
+    pos.copy(p);
+    vel.set(0, 0, 0);
+    vy = 0;
+    grounded = true;
+    busy = null;
+    heading = h;
+    idleT = 0;
+    clearMood();
+    cat.setAction('move');
     cat.object.position.copy(pos);
     cat.object.rotation.y = heading;
   }
 
   return {
-    pos, update, rest, setMood,
+    pos, update, rest, setMood, teleport,
+    drive(d) {
+      drive = d;
+      busy = null;
+      vel.set(0, 0, 0);
+      cat.setAction('loaf');
+      setMood('smile', 0, 'drive');
+    },
+    stopDriving(p, h) { drive = null; teleport(p, h); },
+    isDriving: () => !!drive,
+    // is there room for the cat to stand here?
+    isFree(p) {
+      for (const c of world.colliders) {
+        if (!c.enabled || c.max.y <= STEP || c.min.y > HEIGHT) continue;
+        if (p.x + RADIUS > c.min.x && p.x - RADIUS < c.max.x && p.z + RADIUS > c.min.z && p.z - RADIUS < c.max.z) return false;
+      }
+      return true;
+    },
     isBusy: () => !!busy,
     stamina: () => ({ value: stamina / STAMINA_MAX, exhausted }),
     isGrounded: () => grounded,
