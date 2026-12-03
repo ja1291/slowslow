@@ -4,7 +4,7 @@ import { PALETTE as P } from './palette.js';
 // Painted eye decal, redrawn when the mood changes the eye shape.
 // Reference: James's two photos (looking up at the camera / peeking round the door):
 // big rounded almond eyes, olive-green iris with a darker rim, medium pupil,
-// upper lid sitting fairly straight and lower toward the nose, giving a calm stern gaze.
+// upper lid sagging toward the outer corner, giving a calm, slightly heavy gaze.
 
 const CW = 128;
 const CH = 90;
@@ -28,7 +28,7 @@ export function createEye(side) {
     polygonOffset: true,
     polygonOffsetFactor: -4,
   });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.25 * (CH / CW)), mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.26 * (CH / CW)), mat);
   mesh.renderOrder = 2;
 
   // inner corner (toward the nose) is on the canvas left for the eye at +x
@@ -47,8 +47,8 @@ export function createEye(side) {
 
     const xi = X(14);   // inner corner
     const xo = X(114);  // outer corner
-    const yi = CORNER_Y + 5;
-    const yo = CORNER_Y - 5;
+    const yi = CORNER_Y + 1;
+    const yo = CORNER_Y - 2;
 
     if (open < 0.07) {
       // closed: happy ^^, peaceful sleep curve, or a plain line (blink)
@@ -69,11 +69,11 @@ export function createEye(side) {
       return;
     }
 
-    // upper lid: passes through the corners; its lowest/highest point moves with `open`,
-    // and `slope` pushes the apex toward the outer corner so the inner side sits lower (stern)
+    // upper lid: passes through the corners; its highest point moves with `open`, and `slope`
+    // pulls the apex toward the inner corner so the lid sags over the outer side (her heavy-lidded look)
     const midY = CORNER_Y - open * (CORNER_Y - TOP_MIN_Y);
     const ctrlY = 2 * midY - (yi + yo) / 2;
-    const ctrlX = X(64 + slope * 34);
+    const ctrlX = X(64 - slope * 34);
 
     const eyePath = () => {
       g.beginPath();
@@ -91,7 +91,7 @@ export function createEye(side) {
     const cx = X(64);
     const cy = 50;
     const grad = g.createRadialGradient(cx, cy, 4, cx, cy, 40);
-    grad.addColorStop(0, '#c9c56a');
+    grad.addColorStop(0, '#cbc887');
     grad.addColorStop(0.62, P.eye);
     grad.addColorStop(0.9, '#7c803f');
     grad.addColorStop(1, '#5d6132');

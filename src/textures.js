@@ -70,17 +70,25 @@ export function headTexture() {
   g.fillRect(0, 0, W, H * 0.24);
   g.fillRect(W * 0.42, 0, W * 0.66, H * 0.6);
   g.fillRect(0, 0, W * 0.08, H * 0.6);
+  // darker silver across the forehead, softly blended down toward the eyes
+  g.shadowColor = P.brow;
+  g.shadowBlur = 18;
+  g.fillStyle = P.brow;
+  g.beginPath();
+  g.ellipse(F, H * 0.3, 64, 22, 0, 0, Math.PI * 2);
+  g.fill();
+  g.shadowBlur = 0;
   // warm beige round the muzzle and under the eyes
   g.fillStyle = P.warm;
   g.beginPath();
-  g.ellipse(F, H * 0.66, 58, 30, 0, 0, Math.PI * 2);
+  g.ellipse(F, H * 0.68, 48, 30, 0, 0, Math.PI * 2);
   g.fill();
 
   g.strokeStyle = P.stripe;
   soft(g, 3);
   // "M" on the forehead: a fine centre pair reaching between the eyes, two shorter lines either side
-  stroke(g, [[F - 4, H * 0.05], [F - 4, H * 0.22], [F - 3, H * 0.37]], 5);
-  stroke(g, [[F + 4, H * 0.05], [F + 4, H * 0.22], [F + 3, H * 0.37]], 5);
+  stroke(g, [[F - 4, H * 0.05], [F - 4, H * 0.25], [F - 3, H * 0.42]], 5);
+  stroke(g, [[F + 4, H * 0.05], [F + 4, H * 0.25], [F + 3, H * 0.42]], 5);
   stroke(g, [[F - 16, H * 0.08], [F - 17, H * 0.2], [F - 13, H * 0.3]], 4);
   stroke(g, [[F + 16, H * 0.08], [F + 17, H * 0.2], [F + 13, H * 0.3]], 4);
   // lines continuing over the crown and down the back of the neck
@@ -90,8 +98,8 @@ export function headTexture() {
   });
   // "mascara" line from the outer eye corner sweeping back, plus a cheek line under it
   [-1, 1].forEach((s) => {
-    stroke(g, [[F + s * 46, H * 0.47], [F + s * 62, H * 0.45], [F + s * 82, H * 0.41]], 6);
-    stroke(g, [[F + s * 50, H * 0.6], [F + s * 66, H * 0.58], [F + s * 84, H * 0.52]], 5);
+    stroke(g, [[F + s * 54, H * 0.53], [F + s * 68, H * 0.53], [F + s * 88, H * 0.5]], 6);
+    stroke(g, [[F + s * 50, H * 0.65], [F + s * 66, H * 0.63], [F + s * 86, H * 0.58]], 5);
   });
   return toTexture(c);
 }

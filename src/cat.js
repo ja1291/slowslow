@@ -108,26 +108,26 @@ export function createCat() {
   const head = new THREE.Group();
   head.position.set(0, 1.15, 0.12);
   cat.add(head);
-  head.add(blob(mats.head, [0, 0, 0], [0.6, 0.43, 0.45], { thickness: 0.04 }));
+  head.add(blob(mats.head, [0, 0, 0], [0.56, 0.47, 0.46], { thickness: 0.04 }));
   // whisker pads (no big white muzzle)
   [-1, 1].forEach((side) => {
-    head.add(blob(mats.pad, [0.075 * side, -0.165, 0.355], [0.115, 0.09, 0.09], { outline: false }));
+    head.add(blob(mats.pad, [0.064 * side, -0.19, 0.355], [0.1, 0.083, 0.09], { outline: false }));
   });
-  head.add(blob(mats.nose, [0, -0.07, 0.47], [0.05, 0.032, 0.03], { outline: false, geo: lowSphereGeo }));
+  head.add(blob(mats.nose, [0, -0.1, 0.465], [0.045, 0.03, 0.03], { outline: false, geo: lowSphereGeo }));
   // mouth: a closed line, plus an open mouth with tongue for meowing / yawning
   // closed mouth: the little inverted-Y under the nose
   const mouthLine = new THREE.Group();
   const philtrum = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.05, 0.02), mats.dark);
-  philtrum.position.set(0, -0.115, 0.468);
+  philtrum.position.set(0, -0.142, 0.462);
   mouthLine.add(philtrum);
   [-1, 1].forEach((side) => {
     const seg = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.013, 0.02), mats.dark);
-    seg.position.set(0.024 * side, -0.148, 0.462);
+    seg.position.set(0.022 * side, -0.173, 0.455);
     seg.rotation.z = -0.55 * side;
     mouthLine.add(seg);
   });
   const mouthOpen = new THREE.Group();
-  mouthOpen.position.set(0, -0.17, 0.455);
+  mouthOpen.position.set(0, -0.2, 0.445);
   const mouthHole = new THREE.Mesh(sphereGeo, mats.dark);
   mouthHole.scale.set(0.07, 0.065, 0.02);
   const tongue = new THREE.Mesh(sphereGeo, mats.pink);
@@ -143,7 +143,7 @@ export function createCat() {
   [-1, 1].forEach((side) => {
     const ear = new THREE.Group();
     // set wide on the head, tilted outwards, flattened front-to-back like a real ear
-    ear.position.set(0.37 * side, 0.4, -0.03);
+    ear.position.set(0.34 * side, 0.44, -0.03);
     ear.rotation.set(-0.08, 0, -0.42 * side);
     const outer = new THREE.Mesh(earGeo, mats.silver);
     outer.scale.set(1, 1, 0.6);
@@ -161,8 +161,8 @@ export function createCat() {
   const eyes = [];
   [-1, 1].forEach((side) => {
     const eye = createEye(side);
-    eye.mesh.position.set(0.235 * side, 0.045, 0.415);
-    eye.mesh.rotation.y = 0.34 * side;
+    eye.mesh.position.set(0.205 * side, -0.005, 0.44);
+    eye.mesh.rotation.y = 0.3 * side;
     head.add(eye.mesh);
     eyes.push(eye);
   });
@@ -171,13 +171,13 @@ export function createCat() {
   // open: eye opening 0..1; pupil: slit 0 .. round 1; slope: how much lower the upper lid
   // sits on the inner side (stern look); closed: shape when the eye is shut
   const MOODS = {
-    neutral: { open: 0.9, pupil: 0.5, slope: 0.35, closed: 'flat', earZ: 0, earX: 0, tilt: 0, drop: 0, tailAmp: 0.05, tailSpeed: 0.9, breath: 1.6 },
+    neutral: { open: 0.92, pupil: 0.5, slope: 0.4, closed: 'flat', earZ: 0, earX: 0, tilt: 0, drop: 0, tailAmp: 0.05, tailSpeed: 0.9, breath: 1.6 },
     curious: { open: 1, pupil: 0.95, slope: 0.05, closed: 'flat', earZ: -0.05, earX: -0.28, tilt: 0.16, drop: 0, tailAmp: 0.03, tailSpeed: 0.6, breath: 1.9 },
     smile: { open: 0, pupil: 0.4, slope: 0, closed: 'happy', earZ: 0.05, earX: -0.05, tilt: -0.08, drop: 0, tailAmp: 0.06, tailSpeed: 0.8, breath: 1.4 },
     slowblink: { open: 0.75, pupil: 0.45, slope: 0.25, closed: 'happy', earZ: 0.05, earX: -0.05, tilt: -0.1, drop: 0, tailAmp: 0.05, tailSpeed: 0.8, breath: 1.4, slowBlink: true },
     closed: { open: 0, pupil: 0.4, slope: 0, closed: 'flat', earZ: 0.06, earX: 0, tilt: 0, drop: 0.02, tailAmp: 0.03, tailSpeed: 0.6, breath: 1.3 },
     sleepy: { open: 0.38, pupil: 0.35, slope: 0.15, closed: 'flat', earZ: 0.12, earX: 0.05, tilt: 0, drop: 0.04, tailAmp: 0.03, tailSpeed: 0.6, breath: 1.2 },
-    grumpy: { open: 0.55, pupil: 0.3, slope: 0.75, closed: 'flat', earZ: 0.5, earX: 0.15, tilt: 0, drop: 0, tailAmp: 0.13, tailSpeed: 3.2, breath: 1.7 },
+    grumpy: { open: 0.6, pupil: 0.35, slope: 0.85, closed: 'flat', earZ: 0.5, earX: 0.15, tilt: 0, drop: 0, tailAmp: 0.13, tailSpeed: 3.2, breath: 1.7 },
     meow: { open: 0.5, pupil: 0.4, slope: 0.2, closed: 'happy', earZ: 0.15, earX: 0.05, tilt: 0, drop: 0, tailAmp: 0.06, tailSpeed: 1.2, breath: 1.6, meow: true },
     asleep: { open: 0, pupil: 0.4, slope: 0, closed: 'sleep', earZ: 0.12, earX: 0.08, tilt: 0.05, drop: 0.1, tailAmp: 0.015, tailSpeed: 0.4, breath: 0.9 },
   };
