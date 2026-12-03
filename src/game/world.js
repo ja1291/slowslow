@@ -313,6 +313,7 @@ export function createWorld(scene, home) {
 
   const lobbyOut = at(-6, front - 3.5);
   const carAt = at(8, (edge + front) / 2);
+  const motoAt = at(-1.5, edge + 4);
   return {
     root, colliders, interactables, zones, homeSolid, shopSolid: world2.shopSolid,
     spawn: flatSpawn,
@@ -321,6 +322,7 @@ export function createWorld(scene, home) {
       lobbyOut: { pos: new THREE.Vector3(lobbyOut[0], 0, lobbyOut[1]), heading: Math.atan2(-n[0], -n[1]) },
     },
     carSpot: { pos: new THREE.Vector3(carAt[0], 0, carAt[1]), heading: Math.atan2(u[0], u[1]) },
+    motoSpot: { pos: new THREE.Vector3(motoAt[0], 0, motoAt[1]), heading: Math.atan2(-n[0], -n[1]) },
     isIndoors: (p) => p.x < HOME.x + 200,
   };
 }

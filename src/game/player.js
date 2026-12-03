@@ -266,7 +266,7 @@ export function createPlayer(cat, world, hooks) {
       drive = d;
       busy = null;
       vel.set(0, 0, 0);
-      cat.setAction('loaf');
+      cat.setAction(d.pose || 'loaf');
       setMood('smile', 0, 'drive');
     },
     stopDriving(p, h) { drive = null; teleport(p, h); },

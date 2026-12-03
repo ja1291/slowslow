@@ -1,0 +1,81 @@
+import * as THREE from 'three';
+import { toon, withOutline } from '../parts.js';
+
+// 林慢慢's own scooter: an original little white step-through (rounded tail, flat floorboard,
+// front apron, round headlight on the handlebar). No brand, no badges, not modelled on any real
+// model. Toy scale: ~5.6 long, seat ~2 up. Local +z is the front.
+// Returns the wheel list createCar() expects ({ pivot, spin, front }).
+
+export function buildScooter(body, group) {
+  const white = toon('#f4f3ee');
+  const dark = toon('#2a2b2f');
+  const tan = toon('#c8a27a');
+  const chrome = toon('#b9bdc2');
+  const add = (geo, mat, x, y, z, parent = body) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+
+  // rounded tail that covers the engine and the rear wheel
+  const tail = add(new THREE.SphereGeometry(1, 18, 12), white, 0, 1.25, -1.35);
+  tail.scale.set(0.78, 0.72, 1.45);
+  withOutline(tail, 0.05);
+  // floorboard and the strip under it
+  add(new THREE.BoxGeometry(1.15, 0.22, 2.0), white, 0, 0.62, 0.35);
+  add(new THREE.BoxGeometry(1.0, 0.1, 1.8), dark, 0, 0.75, 0.35);
+  // front apron (leg shield), slightly raked back
+  const apron = add(new THREE.BoxGeometry(1.35, 2.1, 0.22), white, 0, 1.6, 1.42);
+  apron.rotation.x = -0.18;
+  // seat
+  const seat = add(new THREE.BoxGeometry(0.95, 0.32, 1.9), tan, 0, 2.08, -1.05);
+  seat.geometry.translate(0, 0, 0);
+  // steering column, handlebar housing, round headlight, mirrors
+  add(new THREE.CylinderGeometry(0.13, 0.13, 1.7, 8), white, 0, 2.35, 1.62);
+  add(new THREE.BoxGeometry(1.9, 0.22, 0.34), white, 0, 3.2, 1.62);
+  const lamp = add(new THREE.CylinderGeometry(0.3, 0.3, 0.16, 16), new THREE.MeshBasicMaterial({ color: '#fff7dc' }), 0, 3.22, 1.82);
+  lamp.rotation.x = Math.PI / 2;
+  add(new THREE.CylinderGeometry(0.34, 0.34, 0.12, 16), chrome, 0, 3.22, 1.76).rotation.x = Math.PI / 2;
+  for (const s of [-1, 1]) {
+    add(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 6), chrome, s * 0.7, 3.55, 1.55);
+    add(new THREE.SphereGeometry(0.18, 8, 6), chrome, s * 0.7, 3.95, 1.55).scale.set(1, 0.6, 0.3);
+    add(new THREE.CylinderGeometry(0.09, 0.09, 0.35, 8), dark, s * 1.0, 3.2, 1.62).rotation.z = Math.PI / 2; // grips
+  }
+  // tail light and a small rear rack
+  add(new THREE.BoxGeometry(0.45, 0.16, 0.1), new THREE.MeshBasicMaterial({ color: '#d8352f' }), 0, 1.55, -2.78);
+  add(new THREE.BoxGeometry(0.85, 0.08, 0.6), chrome, 0, 2.15, -2.25);
+
+  // wheels: small, with a front mudguard that turns with the bars
+  const wheels = [];
+  const tyreGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.34, 16).rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.36, 8).rotateZ(Math.PI / 2);
+  for (const [z, front] of [[1.95, true], [-1.75, false]]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(0, 0.52, z);
+    const spin = new THREE.Group();
+    const t = new THREE.Mesh(tyreGeo, dark);
+    t.castShadow = true;
+    spin.add(t, new THREE.Mesh(rimGeo, chrome));
+    pivot.add(spin);
+    if (front) {
+      const guard = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), white);
+      guard.scale.set(0.55, 0.7, 1.1);
+      guard.position.y = 0.1;
+      guard.castShadow = true;
+      pivot.add(guard);
+    }
+    group.add(pivot);
+    wheels.push({ pivot, spin, front });
+  }
+  return wheels;
+}
+
+// handling for the scooter: nippier and narrower than the car, a bit slower at the top
+export const SCOOTER = {
+  name: 'scooter', L: 5.6, W: 1.6, maxSpeed: 27, reverse: 3, accel: 22, brake: 30, drag: 3.5, steer: 3.6,
+  circleR: 1.0, circleOff: 1.4, hood: 2.2, seat: new THREE.Vector3(0, 2.25, -0.95), lean: 0.32, leanMul: -4, pose: 'sit',
+  build: buildScooter,
+};

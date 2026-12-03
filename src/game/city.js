@@ -194,12 +194,88 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   const roads = [];
   for (const r of MAP.roads) {
     const elevated = r.k === 'motorway' || (r.b && r.lv >= 1 && (r.k === 'trunk' || r.k === 'link'));
-    const total = r.ow ? Math.max(1, r.l) : Math.max(2, Math.min(6, r.l || ROAD[r.k].lanes));
+    const total = r.ow ? Math.max(1, Math.min(3, r.l)) : Math.max(2, Math.min(6, r.l || ROAD[r.k].lanes));
     roads.push({
       id: r.id, name: r.n, kind: r.k, oneway: !!r.ow, bridge: !!r.b, elevated,
       lanes: total, half: (total * LANE) / 2, pts: r.p.map(g), ends: r.e,
     });
   }
+  // Dual carriageways: OSM draws a divided road as two one-way lines a few metres apart. Shrunk to
+  // map scale but with toy-size lanes, the two directions would sit on top of each other, so
+  // each one-way carriageway that has an opposite partner beside it is moved off to its own
+  // right-hand side (tapering back to the original line at its ends, where it meets the
+  // junctions). Traffic then never shares tarmac with oncoming cars.
+  {
+    const grid = new Grid(40);
+    const segs = [];
+    for (const r of roads) {
+      if (!r.oneway || r.elevated) continue;
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const [ax, az] = r.pts[i];
+        const [bx, bz] = r.pts[i + 1];
+        const L = Math.hypot(bx - ax, bz - az);
+        if (L < 1) continue;
+        const sg = { r, ax, az, bx, bz, ux: (bx - ax) / L, uz: (bz - az) / L };
+        segs.push(sg);
+        grid.add(sg, Math.min(ax, bx) - 30, Math.min(az, bz) - 30, Math.max(ax, bx) + 30, Math.max(az, bz) + 30);
+      }
+    }
+    const tmpG = [];
+    for (const r of roads) {
+      if (!r.oneway || r.elevated) continue;
+      // look for an opposite, parallel one-way line close by, at a few points along this road
+      let votes = 0;
+      let checks = 0;
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const [ax, az] = r.pts[i];
+        const [bx, bz] = r.pts[i + 1];
+        const L = Math.hypot(bx - ax, bz - az);
+        if (L < 4) continue;
+        const ux = (bx - ax) / L;
+        const uz = (bz - az) / L;
+        const mx = (ax + bx) / 2;
+        const mz = (az + bz) / 2;
+        checks++;
+        for (const o of grid.query(mx - 1, mz - 1, mx + 1, mz + 1, tmpG)) {
+          if (o.r === r || o.ux * ux + o.uz * uz > -0.85) continue;
+          const [qx, qz] = closestOnSeg(mx, mz, o.ax, o.az, o.bx, o.bz);
+          const d = Math.hypot(qx - mx, qz - mz);
+          if (d < r.half + o.r.half + 3) { votes++; break; }
+        }
+      }
+      if (!checks || votes / checks < 0.4) continue;
+      // densify so the shift and its taper follow the line smoothly
+      const dense = [r.pts[0]];
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const [ax, az] = r.pts[i];
+        const [bx, bz] = r.pts[i + 1];
+        const m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 7));
+        for (let k = 1; k <= m; k++) dense.push([ax + ((bx - ax) * k) / m, az + ((bz - az) * k) / m]);
+      }
+      r.pts = dense;
+      // shift right by half the carriageway (+ a small median), tapered at both ends
+      const cum = [0];
+      for (let i = 1; i < r.pts.length; i++) cum.push(cum[i - 1] + Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]));
+      const total = cum[cum.length - 1];
+      const taper = Math.min(14, total / 3);
+      const sm = (t) => t * t * (3 - 2 * t);
+      const shift = r.half + 0.5;
+      const n = r.pts.length;
+      r.pts = r.pts.map(([x, z], i) => {
+        const a = r.pts[Math.max(0, i - 1)];
+        const b = r.pts[Math.min(n - 1, i + 1)];
+        let dx = b[0] - a[0];
+        let dz = b[1] - a[1];
+        const L = Math.hypot(dx, dz) || 1;
+        dx /= L;
+        dz /= L;
+        const k = sm(Math.min(1, cum[i] / taper)) * sm(Math.min(1, (total - cum[i]) / taper));
+        return [x - dz * shift * k, z + dx * shift * k];
+      });
+      r.split = true;
+    }
+  }
+
   const tmpQ = [];
   function roadAt(x, z, extra = 0) {
     const e = extra + 1;

@@ -10,18 +10,6 @@ import { pushCircle as pushOutOf } from './collide.js';
 // (screen directions, the camera never turns) and the car steers toward it. Pull the other way
 // while slow and it reverses. Two circles (front, rear) collide with the world boxes.
 
-const L = 11;
-const W = 4.8;
-const MAX_SPEED = 40;   // the commute to 東吳 is ~3 minutes at this pace
-const REVERSE_SPEED = 8;
-const ACCEL = 16;
-const BRAKE = 26;
-const DRAG = 3;
-const STEER = 2.4;        // rad/s at speed
-const CIRCLE_R = 2.35;
-const CIRCLE_OFF = 3.1;
-const SEAT = new THREE.Vector3(0.8, 2.5, -0.6); // driver seat (left-hand drive, Taiwan)
-
 function profile(points) {
   const s = new THREE.Shape();
   s.moveTo(...points[0]);
@@ -60,100 +48,118 @@ function extrudeSide(shape, width, bevel) {
   return g;
 }
 
-export function createCar(world, scene) {
+export function createCar(world, scene, opts = {}) {
+  // a vehicle: the car by default; opts override size, handling, model and parking spot
+  const L = opts.L ?? 11;
+  const W = opts.W ?? 4.8;
+  const MAX_SPEED = opts.maxSpeed ?? 40;
+  const REVERSE_SPEED = opts.reverse ?? 8;
+  const ACCEL = opts.accel ?? 16;
+  const BRAKE = opts.brake ?? 26;
+  const DRAG = opts.drag ?? 3;
+  const STEER = opts.steer ?? 2.4;
+  const CIRCLE_R = opts.circleR ?? 2.35;
+  const CIRCLE_OFF = opts.circleOff ?? 3.1;
+  const SEAT = opts.seat ?? new THREE.Vector3(0.8, 2.5, -0.6);
+  const HOOD = opts.hood ?? 2.6;
   const group = new THREE.Group();
   const body = new THREE.Group(); // tilts a little when accelerating / turning
   group.add(body);
 
-  // ---- body: one smooth side profile, x along the length (front +x), y up ----
-  const bodyShape = profile([
-    [-5.0, 0.75],
-    [-4.8, 0.75],
-    [-4.8, 2.0, -3.5, 2.0],         // rear wheel arch
-    [-2.2, 2.0, -2.2, 0.75],
-    [2.2, 0.75],
-    [2.2, 2.0, 3.5, 2.0],           // front wheel arch
-    [4.8, 2.0, 4.8, 0.75],
-    [5.1, 0.75],
-    [5.5, 0.8, 5.5, 1.3],           // chin
-    [5.45, 1.9, 4.7, 2.05],         // rounded nose, no grille
-    [3.2, 2.3, 1.6, 2.45],          // long low hood up to the cowl
-    [-3.9, 2.55],                   // shoulder line
-    [-5.05, 2.55, -5.3, 2.3],       // short ducktail
-    [-5.55, 1.9, -5.45, 1.3],
-    [-5.4, 0.75, -5.0, 0.75],
-  ]);
-  const bodyMesh = new THREE.Mesh(shapeUp(extrudeSide(bodyShape, W, 0.3), { taper: 0.16, tumbleFrom: 1.9, tumble: 0.14 }), toon('#f3f2ee'));
-  bodyMesh.castShadow = true;
-  bodyMesh.receiveShadow = true;
-  withOutline(bodyMesh, 0.06);
-  body.add(bodyMesh);
+  let wheels;
+  if (opts.build) {
+    wheels = opts.build(body, group);
+  } else {
+    // ---- body: one smooth side profile, x along the length (front +x), y up ----
+    const bodyShape = profile([
+      [-5.0, 0.75],
+      [-4.8, 0.75],
+      [-4.8, 2.0, -3.5, 2.0],         // rear wheel arch
+      [-2.2, 2.0, -2.2, 0.75],
+      [2.2, 0.75],
+      [2.2, 2.0, 3.5, 2.0],           // front wheel arch
+      [4.8, 2.0, 4.8, 0.75],
+      [5.1, 0.75],
+      [5.5, 0.8, 5.5, 1.3],           // chin
+      [5.45, 1.9, 4.7, 2.05],         // rounded nose, no grille
+      [3.2, 2.3, 1.6, 2.45],          // long low hood up to the cowl
+      [-3.9, 2.55],                   // shoulder line
+      [-5.05, 2.55, -5.3, 2.3],       // short ducktail
+      [-5.55, 1.9, -5.45, 1.3],
+      [-5.4, 0.75, -5.0, 0.75],
+    ]);
+    const bodyMesh = new THREE.Mesh(shapeUp(extrudeSide(bodyShape, W, 0.3), { taper: 0.16, tumbleFrom: 1.9, tumble: 0.14 }), toon('#f3f2ee'));
+    bodyMesh.castShadow = true;
+    bodyMesh.receiveShadow = true;
+    withOutline(bodyMesh, 0.06);
+    body.add(bodyMesh);
 
-  // ---- greenhouse: one glass canopy from the windshield over the roof to the tail ----
-  const glassShape = profile([
-    [1.9, 2.3],
-    [0.3, 3.45, -1.0, 3.62],        // windshield rounding into the roof
-    [-3.2, 3.58, -4.7, 2.5],        // long fastback slope
-    [-4.4, 2.35],
-    [1.9, 2.3],
-  ]);
-  const glassMat = new THREE.MeshLambertMaterial({ color: '#3a4d5e', transparent: true, opacity: 0.38, depthWrite: false });
-  const glass = new THREE.Mesh(shapeUp(extrudeSide(glassShape, W - 0.7, 0.3), { taper: 0.2, tumbleFrom: 2.3, tumble: 0.22 }), glassMat);
-  glass.renderOrder = 2;
-  body.add(glass);
-  // thin black frame where glass meets body, and a dark lower skirt
-  const black = toon('#2a2b2f');
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(W - 0.6, 0.12, 6.4), black);
-  frame.position.set(0, 2.4, -1.25);
-  body.add(frame);
-  const skirt = new THREE.Mesh(new THREE.BoxGeometry(W + 0.05, 0.22, 3.6), black);
-  skirt.position.set(0, 0.62, 0);
-  body.add(skirt);
+    // ---- greenhouse: one glass canopy from the windshield over the roof to the tail ----
+    const glassShape = profile([
+      [1.9, 2.3],
+      [0.3, 3.45, -1.0, 3.62],        // windshield rounding into the roof
+      [-3.2, 3.58, -4.7, 2.5],        // long fastback slope
+      [-4.4, 2.35],
+      [1.9, 2.3],
+    ]);
+    const glassMat = new THREE.MeshLambertMaterial({ color: '#3a4d5e', transparent: true, opacity: 0.38, depthWrite: false });
+    const glass = new THREE.Mesh(shapeUp(extrudeSide(glassShape, W - 0.7, 0.3), { taper: 0.2, tumbleFrom: 2.3, tumble: 0.22 }), glassMat);
+    glass.renderOrder = 2;
+    body.add(glass);
+    // thin black frame where glass meets body, and a dark lower skirt
+    const black = toon('#2a2b2f');
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(W - 0.6, 0.12, 6.4), black);
+    frame.position.set(0, 2.4, -1.25);
+    body.add(frame);
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(W + 0.05, 0.22, 3.6), black);
+    skirt.position.set(0, 0.62, 0);
+    body.add(skirt);
 
-  // ---- light bars, handles, mirrors ----
-  const lampF = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: '#fdfcf2' }));
-  lampF.position.set(0, 1.8, 5.72);
-  body.add(lampF);
-  const lampR = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.16, 0.12), new THREE.MeshBasicMaterial({ color: '#d8352f' }));
-  lampR.position.set(0, 2.15, -5.68);
-  body.add(lampR);
-  for (const s of [-1, 1]) {
-    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.55), toon('#f3f2ee'));
-    mirror.position.set(s * (W / 2 + 0.15), 2.55, 1.7);
-    body.add(mirror);
-    for (const z of [0.6, -1.6]) {
-      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 0.7), black);
-      handle.position.set(s * (W / 2 + 0.03), 2.1, z);
-      body.add(handle);
+    // ---- light bars, handles, mirrors ----
+    const lampF = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: '#fdfcf2' }));
+    lampF.position.set(0, 1.8, 5.72);
+    body.add(lampF);
+    const lampR = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.16, 0.12), new THREE.MeshBasicMaterial({ color: '#d8352f' }));
+    lampR.position.set(0, 2.15, -5.68);
+    body.add(lampR);
+    for (const s of [-1, 1]) {
+      const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.3, 0.55), toon('#f3f2ee'));
+      mirror.position.set(s * (W / 2 + 0.15), 2.55, 1.7);
+      body.add(mirror);
+      for (const z of [0.6, -1.6]) {
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 0.7), black);
+        handle.position.set(s * (W / 2 + 0.03), 2.1, z);
+        body.add(handle);
+      }
     }
-  }
 
-  // ---- wheels: dark tyres, turbine-ish aero rims ----
-  const wheels = [];
-  const tyreGeo = new THREE.CylinderGeometry(0.9, 0.9, 0.7, 18).rotateZ(Math.PI / 2);
-  const rimGeo = new THREE.CylinderGeometry(0.58, 0.58, 0.72, 8).rotateZ(Math.PI / 2);
-  const tyre = toon('#24252a');
-  const rim = toon('#9ea3a8');
-  for (const [x, z] of [[-1, 3.5], [1, 3.5], [-1, -3.5], [1, -3.5]]) {
-    const pivot = new THREE.Group();
-    pivot.position.set(x * (W / 2 - 0.45), 0.9, z);
-    const spin = new THREE.Group();
-    const t = new THREE.Mesh(tyreGeo, tyre);
-    t.castShadow = true;
-    spin.add(t, new THREE.Mesh(rimGeo, rim));
-    pivot.add(spin);
-    group.add(pivot);
-    wheels.push({ pivot, spin, front: z > 0 });
-  }
+    // ---- wheels: dark tyres, turbine-ish aero rims ----
+    wheels = [];
+    const tyreGeo = new THREE.CylinderGeometry(0.9, 0.9, 0.7, 18).rotateZ(Math.PI / 2);
+    const rimGeo = new THREE.CylinderGeometry(0.58, 0.58, 0.72, 8).rotateZ(Math.PI / 2);
+    const tyre = toon('#24252a');
+    const rim = toon('#9ea3a8');
+    for (const [x, z] of [[-1, 3.5], [1, 3.5], [-1, -3.5], [1, -3.5]]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(x * (W / 2 - 0.45), 0.9, z);
+      const spin = new THREE.Group();
+      const t = new THREE.Mesh(tyreGeo, tyre);
+      t.castShadow = true;
+      spin.add(t, new THREE.Mesh(rimGeo, rim));
+      pivot.add(spin);
+      group.add(pivot);
+      wheels.push({ pivot, spin, front: z > 0 });
+    }
 
-  const spot = world.carSpot;
+  }
+  const spot = opts.spot ?? world.carSpot;
   group.position.copy(spot.pos);
   let heading = spot.heading;
   group.rotation.y = heading;
   scene.add(group);
 
   // the parked car is a solid the cat can bump into and hop onto (hood height)
-  const collider = { min: new THREE.Vector3(), max: new THREE.Vector3(), enabled: true, name: 'car', poly: [[0, 0], [0, 0], [0, 0], [0, 0]] };
+  const collider = { min: new THREE.Vector3(), max: new THREE.Vector3(), enabled: true, name: opts.name ?? 'car', poly: [[0, 0], [0, 0], [0, 0], [0, 0]] };
   let registered = null;
   function syncCollider() {
     const c = Math.cos(heading);
@@ -164,7 +170,7 @@ export function createCar(world, scene) {
     const corner = (a, b) => [p.x + s * a + c * b, p.z + c * a - s * b];
     collider.poly = [corner(hl, hw), corner(hl, -hw), corner(-hl, -hw), corner(-hl, hw)];
     collider.min.set(Math.min(...collider.poly.map((q) => q[0])), 0, Math.min(...collider.poly.map((q) => q[1])));
-    collider.max.set(Math.max(...collider.poly.map((q) => q[0])), 2.6, Math.max(...collider.poly.map((q) => q[1])));
+    collider.max.set(Math.max(...collider.poly.map((q) => q[0])), HOOD, Math.max(...collider.poly.map((q) => q[1])));
     if (registered) world.solids.remove(collider, ...registered);
     registered = [collider.min.x, collider.min.z, collider.max.x, collider.max.z];
     world.solids.add(collider, ...registered);
@@ -265,7 +271,8 @@ export function createCar(world, scene) {
     const accel = throttle * Math.sign(speed || 1);
     pitch += ((driving ? -accel * 0.02 : 0) - pitch) * (1 - Math.exp(-dt * 4));
     roll += (-turn / Math.max(dt, 1e-4) * Math.abs(speed) * 0.0025 - roll) * (1 - Math.exp(-dt * 5));
-    body.rotation.set(pitch, 0, Math.max(-0.05, Math.min(0.05, roll)));
+    const lean = opts.lean ?? 0.05;
+    body.rotation.set(pitch, 0, Math.max(-lean, Math.min(lean, roll * (opts.leanMul ?? 1))));
     for (const w of wheels) {
       w.spin.rotation.x += (speed * dt) / 0.9;
       if (w.front) w.pivot.rotation.y = steerVis * 0.9;
@@ -276,6 +283,10 @@ export function createCar(world, scene) {
     object: group,
     update,
     hooks,
+    name: opts.name ?? 'car',
+    pose: opts.pose ?? 'loaf',
+    halfL: L / 2,
+    halfW: W / 2,
     get driving() { return driving; },
     get speed() { return speed; },
     get heading() { return heading; },

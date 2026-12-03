@@ -6,6 +6,7 @@ import { createPlayer } from './player.js';
 import { createInput } from './input.js';
 import { createThoughts } from './thoughts.js';
 import { createCar } from './car.js';
+import { SCOOTER } from './scooter.js';
 import { createTraffic } from './traffic.js';
 import { createPeople, createBubbles } from './npc.js';
 import { createPickups } from './pickups.js';
@@ -139,24 +140,40 @@ const game = {
 const player = createPlayer(cat, env, game);
 game.openShop = (key) => shop.open(key);
 
-// ---- the car ---------------------------------------------------------------------
+// ---- the car and the scooter -------------------------------------------------------
 const car = createCar(env, scene);
+const moto = createCar(env, scene, { ...SCOOTER, spot: world.motoSpot });
+const rides = [car, moto];
+let ride = null; // the vehicle the cat is on, if any
 const seatTmp = new THREE.Vector3();
-function getIn() {
-  car.enter();
-  player.drive({ seat: (out) => car.seat(out), heading: () => car.heading });
-  thoughts.say(['出發！今天走環漢路。', '安全帶繫好了。肉球放在方向盤上。', '去東吳的路我閉著眼睛都會開。（不行，要張開）'][Math.floor(Math.random() * 3)]);
+const LINES_IN = {
+  car: ['出發！今天走環漢路。', '安全帶繫好了。肉球放在方向盤上。', '去東吳的路我閉著眼睛都會開。（不行，要張開）'],
+  scooter: ['安全帽戴好了，耳朵有點擠。', '騎車吹風最舒服了。', '小白，出發！'],
+};
+const LINES_OUT = { car: '停好了。我的車技越來越好了。', scooter: '機車停好，腳架放下。' };
+function getIn(v) {
+  v.enter();
+  ride = v;
+  player.drive({ seat: (out) => v.seat(out), heading: () => v.heading, pose: v.pose });
+  const l = LINES_IN[v.name];
+  thoughts.say(l[Math.floor(Math.random() * l.length)]);
 }
 function getOut() {
-  const p = car.exit((pt) => player.isFree(pt));
-  player.stopDriving(p, car.heading);
-  thoughts.say('停好了。我的車技越來越好了。');
+  const v = ride;
+  const p = v.exit((pt) => player.isFree(pt));
+  ride = null;
+  player.stopDriving(p, v.heading);
+  thoughts.say(LINES_OUT[v.name]);
   persist(true);
 }
 world.interactables.push({
   name: 'car', label: '開車', x: 0, z: 0, y: 0, r: 0,
   test: (p) => !car.driving && car.near(p, 2.6),
-  run: () => getIn(),
+  run: () => getIn(car),
+}, {
+  name: 'scooter', label: '騎機車', x: 0, z: 0, y: 0, r: 0,
+  test: (p) => !moto.driving && moto.near(p, 1.6),
+  run: () => getIn(moto),
 });
 const exitItem = { name: 'carExit', label: '下車', run: () => getOut() };
 
@@ -172,12 +189,14 @@ traffic.hooks.onHonk = (v) => {
 };
 const ANGRY = ['喂！會不會開車啊！', '叭叭叭叭！', '撞到了啦！看路！', '你、你是貓？……還是很生氣！', '我的新車欸！'];
 const SORRY = ['對不起對不起……肉球滑了一下。', '是它先停下來的……好啦是我。', '喵（裝可愛）'];
-car.hooks.onBump = (v, impact) => {
+const onBump = (v, impact) => {
   if (!traffic.bump(v)) return;
   bubbles.show(v, ANGRY[Math.floor(Math.random() * ANGRY.length)], v.type === 'scooter' ? 5 : 6.5, 2.8);
   player.setMood(impact > 12 ? 'grumpy' : 'curious', 2.5);
   setTimeout(() => thoughts.say(SORRY[Math.floor(Math.random() * SORRY.length)]), 1100);
 };
+car.hooks.onBump = onBump;
+moto.hooks.onBump = onBump;
 traffic.hooks.onSeeDriver = (v) => bubbles.show(v, DRIVER[Math.floor(Math.random() * DRIVER.length)], 6.5, 2.4);
 people.hooks.say = (line) => thoughts.say(line);
 const flash = $('flash');
@@ -232,7 +251,12 @@ if (mall) {
 }
 
 // things that happen on the road while driving
-const events = createEvents(scene, { car, traffic, people, city, thoughts, bubbles, sky: scene });
+const rideProxy = {
+  get object() { return (ride || car).object; },
+  get heading() { return (ride || car).heading; },
+  get speed() { return (ride || car).speed; },
+};
+const events = createEvents(scene, { car: rideProxy, traffic, people, city, thoughts, bubbles, sky: scene });
 
 // traffic lights near the cat: a small pool of poles, recoloured every frame
 const lightPool = [];
@@ -268,10 +292,12 @@ function updateLights() {
 // ---- restore the save ------------------------------------------------------------
 const S = save.data;
 if (S.car) car.place(S.car[0], S.car[1], S.car[2]);
+if (S.moto) moto.place(S.moto[0], S.moto[1], S.moto[2]);
 if (S.pos && S.place === 'city') player.teleport(new THREE.Vector3(...S.pos), S.heading);
 const spawnAt = q.get('spawn');
-if (spawnAt === 'street' || spawnAt === 'car') player.teleport(world.places.lobbyOut.pos, world.places.lobbyOut.heading);
-if (spawnAt === 'car' || (S.driving && S.place === 'city' && !spawnAt)) getIn();
+if (spawnAt === 'street' || spawnAt === 'car' || spawnAt === 'scooter') player.teleport(world.places.lobbyOut.pos, world.places.lobbyOut.heading);
+if (spawnAt === 'car' || (S.driving && S.place === 'city' && !spawnAt)) getIn(S.driving === 'scooter' && spawnAt !== 'car' ? moto : car);
+if (spawnAt === 'scooter') getIn(moto);
 
 let saveT = 0;
 const savedEl = $('saved');
@@ -280,9 +306,10 @@ function persist(now = false) {
   save.update({
     place: indoors ? 'flat' : 'city',
     pos: indoors ? null : [player.pos.x, player.isDriving() ? 0 : player.pos.y, player.pos.z],
-    heading: player.isDriving() ? car.heading : cat.object.rotation.y,
-    driving: player.isDriving(),
+    heading: ride ? ride.heading : cat.object.rotation.y,
+    driving: ride ? ride.name : false,
     car: [car.object.position.x, car.object.position.z, car.heading],
+    moto: [moto.object.position.x, moto.object.position.z, moto.heading],
     seen: zones.filter((z) => z.seen).map((z) => z.name),
   });
   if (save.flush() && now !== 'quiet') {
@@ -336,13 +363,15 @@ function placeCamera(dt, snap = false) {
   const indoors = world.isIndoors(player.pos);
   const maxZ = indoors ? 1.6 : ZOOM_MAX;
   if (zoom > maxZ) zoom = maxZ;
-  const speedPull = car.driving ? 1.5 + Math.min(1, Math.abs(car.speed) / 40) * 0.6 : 1;
+  const R = ride;
+  const speedPull = R ? (R === moto ? 1.3 : 1.5) + Math.min(1, Math.abs(R.speed) / 40) * 0.6 : 1;
   driveMul += (speedPull - driveMul) * (snap ? 1 : 1 - Math.exp(-dt * 1.5));
   const want = Math.min(zoom * driveMul, 5.5);
   zoomShown += (want - zoomShown) * (snap ? 1 : 1 - Math.exp(-dt * 8));
   offset.copy(CAM_OFFSET).multiplyScalar(zoomShown);
-  const ls = car.driving ? Math.max(-6, Math.min(12, car.speed * 0.3)) : 0;
-  lead.lerp(seatTmp.set(Math.sin(car.heading) * ls, 0, Math.cos(car.heading) * ls), snap ? 1 : 1 - Math.exp(-dt * 2));
+  const ls = R ? Math.max(-6, Math.min(12, R.speed * 0.3)) : 0;
+  const lh = R ? R.heading : 0;
+  lead.lerp(seatTmp.set(Math.sin(lh) * ls, 0, Math.cos(lh) * ls), snap ? 1 : 1 - Math.exp(-dt * 2));
   camTarget.copy(player.pos).add(lead).add(offset);
   const k = snap ? 1 : 1 - Math.exp(-dt * 5);
   camera.position.lerp(camTarget, k);
@@ -380,7 +409,7 @@ const staminaEl = $('stamina');
 const staminaFill = $('stamina-fill');
 let current = null;
 function nearestInteractable() {
-  if (player.isDriving()) return Math.abs(car.speed) < 1.5 ? exitItem : null;
+  if (player.isDriving()) return Math.abs(ride.speed) < 1.5 ? exitItem : null;
   if (home.carrying) return dropItem;
   if (player.isBusy() || !player.isGrounded()) return null;
   let best = null;
@@ -452,19 +481,20 @@ const vehicleAt = (x, z) => {
     if (!(c.type || c.name === 'car') || !c.enabled) continue;
     if (overFootprint(x, z, 0.5, c)) return true;
   }
-  if (car.driving) {
-    const p = car.object.position;
+  if (ride) {
+    const p = ride.object.position;
     const dx = x - p.x;
     const dz = z - p.z;
-    const f = dx * Math.sin(car.heading) + dz * Math.cos(car.heading);
-    const r = dx * Math.cos(car.heading) - dz * Math.sin(car.heading);
-    if (Math.abs(f) < 6.3 && Math.abs(r) < 3) return true;
+    const f = dx * Math.sin(ride.heading) + dz * Math.cos(ride.heading);
+    const r = dx * Math.cos(ride.heading) - dz * Math.sin(ride.heading);
+    if (Math.abs(f) < ride.halfL + 0.6 && Math.abs(r) < ride.halfW + 0.6) return true;
   }
   return false;
 };
 const catState = { x: 0, z: 0, driving: false, indoors: false, obstacles: [], blockedAt: vehicleAt };
 const catObs = { x: 0, z: 0, r: 0.8, kind: 'cat' };
-const carObs = { x: 0, z: 0, r: 3.2, kind: 'car' };
+const carObs = { x: 0, z: 0, r: 2.4, kind: 'car' };
+const motoObs = { x: 0, z: 0, r: 1.0, kind: 'car' };
 const timer = new THREE.Timer();
 renderer.setAnimationLoop((now) => {
   timer.update(now);
@@ -488,12 +518,12 @@ renderer.setAnimationLoop((now) => {
     actBtn.classList.remove('show');
   }
 
-  if (player.isDriving()) {
-    if (inp.jump) { thoughts.say('叭叭！'); player.setMood('meow', 0.8); }
-    car.update(dt, inp);
+  if (ride) {
+    if (inp.jump) { thoughts.say(ride === moto ? '嗶嗶！' : '叭叭！'); player.setMood('meow', 0.8); }
+    for (const v of rides) v.update(dt, v === ride ? inp : NO_INPUT);
     player.update(dt, NO_INPUT);
   } else {
-    car.update(dt, NO_INPUT);
+    for (const v of rides) v.update(dt, NO_INPUT);
     player.update(dt, inp);
   }
   updateFade(dt);
@@ -508,9 +538,11 @@ renderer.setAnimationLoop((now) => {
   catObs.z = player.pos.z;
   carObs.x = car.object.position.x;
   carObs.z = car.object.position.z;
-  catState.carX = carObs.x;
-  catState.carZ = carObs.z;
-  catState.obstacles = indoors ? [carObs] : player.isDriving() ? [carObs] : [catObs, carObs];
+  motoObs.x = moto.object.position.x;
+  motoObs.z = moto.object.position.z;
+  catState.carX = (ride || car).object.position.x;
+  catState.carZ = (ride || car).object.position.z;
+  catState.obstacles = indoors || ride ? [carObs, motoObs] : [catObs, carObs, motoObs];
   const focus = indoors ? car.object.position : player.pos;
   catState.x = focus.x;
   catState.z = focus.z;
@@ -536,7 +568,7 @@ renderer.setAnimationLoop((now) => {
   placeCamera(dt);
   if (indoors) updateFlatOccluders();
   else city.updateOccluders(player.pos, camera.position);
-  minimap.update(player.pos, player.isDriving() ? car.heading : cat.object.rotation.y, indoors);
+  minimap.update(player.pos, ride ? ride.heading : cat.object.rotation.y, indoors);
 
   head.copy(player.pos);
   head.y += 2.6;
@@ -551,4 +583,4 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
-window.__game = { player, cat, world, city, camera, car, game, traffic, people, save, pickups, events, home, shop };
+window.__game = { player, cat, world, city, camera, car, moto, game, traffic, people, save, pickups, events, home, shop };

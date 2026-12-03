@@ -12,7 +12,7 @@ const COUNT = 26;
 const SPAWN_MIN = 90;
 const SPAWN_MAX = 240;
 const DESPAWN = 300;
-const CYCLE = 24; // traffic light: axis A green 0-9, yellow 9-11, axis B green 12-21, yellow 21-23
+const CYCLE = 20; // traffic light: axis A green 0-8, yellow 8-10, axis B green 10-18, yellow 18-20
 
 const vmat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
@@ -50,7 +50,7 @@ export function makeVehicle(type, rand) {
         [0.9, 0.9, 0.9, 0, 3.9, -0.2, pick(HELMETS)],
         [0.35, 0.35, 1.2, 0.45, 2.4, 0.5, '#3d3f45'], [0.35, 0.35, 1.2, -0.45, 2.4, 0.5, '#3d3f45'],
       ]),
-      len: 4, wid: 1.2, speed: 15 + rand() * 6, r: 1.1,
+      len: 4, wid: 1.2, speed: 21 + rand() * 6, r: 1.1,
     };
   }
   if (type === 'bus') {
@@ -60,7 +60,7 @@ export function makeVehicle(type, rand) {
         [4.4, 0.4, 18, 0, 5.45, 0, '#d9d8d2'],
         [0.6, 1.6, 1.6, 2.1, 0.8, 6.5, tyre], [0.6, 1.6, 1.6, -2.1, 0.8, 6.5, tyre], [0.6, 1.6, 1.6, 2.1, 0.8, -6.5, tyre], [0.6, 1.6, 1.6, -2.1, 0.8, -6.5, tyre],
       ]),
-      len: 21, wid: 4.8, speed: 15 + rand() * 4, r: 2.4,
+      len: 21, wid: 4.8, speed: 19 + rand() * 4, r: 2.4,
     };
   }
   const taxi = type === 'taxi';
@@ -71,7 +71,7 @@ export function makeVehicle(type, rand) {
     [3.4, 0.3, 0.1, 0, 1.6, 5.12, '#fff7dc'], [3.4, 0.3, 0.1, 0, 1.6, -5.12, '#c8322c'],
   ];
   if (taxi) parts.push([1.6, 0.5, 0.8, 0, 3.7, -0.6, '#ffffff']);
-  return { geo: boxes(parts), len: 10.2, wid: 4.4, speed: 18 + rand() * 8, r: 2.3 };
+  return { geo: boxes(parts), len: 10.2, wid: 4.4, speed: 25 + rand() * 8, r: 2.3 };
 }
 
 export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
@@ -95,8 +95,10 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
   for (const r of roads) r.node = [nodes.get(nkey(r.pts[0])), nodes.get(nkey(r.pts[r.pts.length - 1]))];
   // traffic lights where real streets meet
   for (const n of nodes.values()) {
+    // lights only where real main roads cross (fewer stops, like the real thing)
     const named = new Set(n.links.filter((l) => l.road.kind !== 'link').map((l) => l.road.name || l.road.id));
-    n.light = n.links.length >= 3 && named.size >= 2;
+    const major = n.links.filter((l) => ['trunk', 'primary', 'secondary'].includes(l.road.kind)).length;
+    n.light = n.links.length >= 3 && named.size >= 2 && major >= 2;
     n.maxHalf = Math.max(...n.links.map((k) => k.road.half));
     if (n.light) {
       const l = n.links[0];
@@ -112,7 +114,7 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     const axis = Math.abs(Math.cos(heading - node.ref)) > 0.6 ? 0 : 1;
     const c = (t + node.offset) % CYCLE;
     const local = axis === 0 ? c : (c + CYCLE / 2) % CYCLE;
-    return local < 9 ? 0 : local < 11 ? 1 : 2;
+    return local < 8 ? 0 : local < 10 ? 1 : 2;
   }
 
   // ---- vehicles ----
@@ -260,25 +262,39 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
       const r = v.road;
       // ---- target speed ----
       let target = v.vmax * (r.kind === 'tertiary' || r.kind === 'local' ? 0.8 : 1);
+      v.why = '';
       const left = r.len - v.s;
       // traffic light at the end of this road
       const node = r.node[v.dir > 0 ? 1 : 0];
       if (node && node.light && left < 30) {
         const st = lightFor(node, v.heading, clock);
-        if (st === 2 || (st === 1 && left > 10)) target = Math.min(target, Math.max(0, (left - 9) * 1.1));
+        if (st === 2 || (st === 1 && left > 10)) { target = Math.min(target, Math.max(0, (left - 9) * 1.1)); v.why = 'light'; }
       }
-      // something in front: another vehicle, the cat, the cat's car
+      // something in front: another vehicle, the cat, the cat's car. Only traffic going the same
+      // way counts as "the car in front"; anything else only if it is right in the way. If a car
+      // has been held up by other traffic for a while (two cars nosing into the same junction),
+      // it squeezes past instead of waiting forever.
       let blocked = Infinity;
-      for (const o of vehicles) {
-        if (o === v) continue;
-        const dx = o.x - v.x;
-        const dz = o.z - v.z;
-        const ahead = dx * v.ux + dz * v.uz;
-        if (ahead <= 0 || ahead > 40) continue;
-        const lat = Math.abs(dx * v.uz - dz * v.ux);
-        if (lat < (v.wid + o.wid) / 2 + 0.4) blocked = Math.min(blocked, ahead - (v.len + o.len) / 2);
+      let byTraffic = false;
+      if (!(v.squeeze > 0)) {
+        for (const o of vehicles) {
+          if (o === v) continue;
+          const dx = o.x - v.x;
+          const dz = o.z - v.z;
+          const ahead = dx * v.ux + dz * v.uz;
+          if (ahead <= 0 || ahead > 40) continue;
+          const lat = Math.abs(dx * v.uz - dz * v.ux);
+          if (lat >= (v.wid + o.wid) / 2 + 0.4) continue;
+          const same = o.ux * v.ux + o.uz * v.uz > 0.5;
+          if (!same && ahead > (v.len + o.len) / 2 + 4) continue;
+          const gap = ahead - (v.len + o.len) / 2;
+          if (gap < blocked) { blocked = gap; byTraffic = true; }
+        }
       }
+      let byCar = false;
       for (const ob of player.obstacles) {
+        // the cat's car only blocks the lane it is in; when squeezing past, ignore it
+        if (ob.kind === 'car' && v.squeeze > 0) continue;
         const dx = ob.x - v.x;
         const dz = ob.z - v.z;
         const ahead = dx * v.ux + dz * v.uz;
@@ -286,18 +302,27 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
         const lat = Math.abs(dx * v.uz - dz * v.ux);
         if (lat < v.wid / 2 + ob.r + 0.6) {
           const gap = ahead - v.len / 2 - ob.r;
-          blocked = Math.min(blocked, gap);
+          if (gap < blocked) { blocked = gap; byTraffic = false; byCar = ob.kind === 'car'; }
           if (gap < 14 && v.honk <= 0 && ob.kind === 'cat') {
             v.honk = 6 + rand() * 6;
             hooks.onHonk?.(v);
           }
         }
       }
-      if (blocked < Infinity) target = Math.min(target, Math.max(0, (blocked - 3) * 1.4));
+      if (blocked < Infinity) {
+        const t2 = Math.max(0, (blocked - 3) * 1.4);
+        if (t2 < target) { target = t2; v.why = byTraffic ? 'traffic' : 'obstacle'; }
+      }
+      // deadlock breaker
+      if ((byTraffic || byCar) && v.speed < 0.6 && target < 0.6) v.stuck = (v.stuck || 0) + dt;
+      else v.stuck = Math.max(0, (v.stuck || 0) - dt * 2);
+      if (v.stuck > 2.5) { v.squeeze = 2.5; v.stuck = 0; }
+      if (v.squeeze > 0) v.squeeze -= dt;
       v.honk -= dt;
-      if (v.angry > 0) { v.angry -= dt; target = 0; } // stopped, glaring
-      if (v.jam > 0) { v.jam -= dt; target = Math.min(target, 2.5); } // crawling in a jam
-      const rate = target < v.speed ? 6 : 1.6;
+      if (v.angry > 0) { v.angry -= dt; target = 0; v.why = 'angry'; } // stopped, glaring
+      if (v.angryCool > 0) v.angryCool -= dt;
+      if (v.jam > 0) { v.jam -= dt; target = Math.min(target, 6); } // crawling in a jam
+      const rate = target < v.speed ? 6 : 2.4;
       v.speed += (target - v.speed) * (1 - Math.exp(-dt * rate));
       if (v.speed < 0.05) v.speed = 0;
 
@@ -363,7 +388,7 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
       const v = {
         type, mesh, road: r, dir, s: dir > 0 ? along : r.len - along, speed: 1, vmax: m.speed,
         len: m.len, wid: m.wid, r: m.r, laneIdx: k % 2, heading: 0, firstPlace: true,
-        min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 3.4, z: 0 }, enabled: true, honk: 0, saidCat: true, angry: 0, jam: 30,
+        min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 3.4, z: 0 }, enabled: true, honk: 0, saidCat: true, angry: 0, jam: 12,
       };
       place(v);
       vehicles.push(v);
@@ -374,8 +399,10 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
 
   // the cat's car ran into this one
   function bump(v) {
-    if (v.angry > 0) return false;
-    v.angry = 3.5;
+    // a short angry stop, then they drive on (and don't stop again for the same bump)
+    if (v.angry > 0 || v.angryCool > 0) return false;
+    v.angry = 1.4;
+    v.angryCool = 10;
     v.speed = 0;
     return true;
   }
