@@ -4,7 +4,7 @@
 
 線上版：https://ja1291.github.io/slowslow/
 
-目前進度：主角 3D 檢視頁（可轉動、切換像素濾鏡、調像素大小、開關外框、對照設定稿）。
+目前進度：主角 3D 檢視頁，可以轉動、切換七種動作和九種心情、開關像素濾鏡、調像素大小。
 
 ## 本機開發
 
@@ -15,9 +15,11 @@ npm run dev
 
 ## 結構
 
-- `src/cat.js`：林慢慢的 3D 模型與待機動畫
+- `src/cat.js`：頭、臉、心情系統
+- `src/rig.js`：身體骨架、腿部 IK、尾巴、動作
+- `src/eyes.js`：手繪眼睛貼片
+- `src/parts.js`：共用的材質與外框工具
 - `src/textures.js`：虎斑花紋貼圖
 - `src/palette.js`：調色盤
-- `public/art/`：像素設定稿與六視圖
-- `tools/sprites/`：產生設定稿的 Python 腳本
+- `archive/`：舊的 2D 設定稿與腳本，不再更新
 - `docs/DESIGN.md`：設計方向

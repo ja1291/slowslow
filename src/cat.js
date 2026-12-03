@@ -2,46 +2,13 @@ import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
 import { createEye } from './eyes.js';
 import {
-  headTexture, haunchTexture, torsoTexture, legTexture, tailTexture, toonGradient,
+  headTexture, haunchTexture, torsoTexture, legTexture, tailTexture,
 } from './textures.js';
+import { toon, blob, withOutline, outlines, sphereGeo, lowSphereGeo } from './parts.js';
+import { createRig, ACTIONS } from './rig.js';
 
-// 林慢慢, sitting upright, tail tucked behind. Built from the six-view sheet.
-// Units: ground at y = 0, cat faces +z, about 1.75 tall to the ear tips.
-
-const gradient = toonGradient();
-const outlineMat = new THREE.MeshBasicMaterial({ color: P.outline, side: THREE.BackSide });
-
-function toon(colorOrMap) {
-  const opts = { gradientMap: gradient };
-  if (typeof colorOrMap === 'string') opts.color = colorOrMap;
-  else opts.map = colorOrMap;
-  return new THREE.MeshToonMaterial(opts);
-}
-
-const sphereGeo = new THREE.SphereGeometry(1, 20, 14);
-const lowSphereGeo = new THREE.SphereGeometry(1, 10, 6);
-
-const outlines = [];
-
-function withOutline(mesh, thickness = 0.035) {
-  // inverted-hull outline; thickness is in world units, converted per axis
-  const hull = new THREE.Mesh(mesh.geometry, outlineMat);
-  const s = mesh.scale;
-  hull.scale.set(1 + thickness / s.x, 1 + thickness / s.y, 1 + thickness / s.z);
-  hull.renderOrder = -1;
-  mesh.add(hull);
-  outlines.push(hull);
-  return mesh;
-}
-
-function blob(material, pos, radii, { outline = true, geo = sphereGeo, thickness } = {}) {
-  const m = new THREE.Mesh(geo, material);
-  m.position.set(...pos);
-  m.scale.set(...radii);
-  m.castShadow = true;
-  if (outline) withOutline(m, thickness);
-  return m;
-}
+// 林慢慢: head, face and moods. The body, legs, tail and actions live in rig.js.
+// Units: ground at y = 0, cat faces +z, about 1.75 tall to the ear tips when sitting.
 
 export function createCat() {
   const cat = new THREE.Group();
@@ -64,50 +31,13 @@ export function createCat() {
     dark: new THREE.MeshBasicMaterial({ color: P.outline }),
   };
 
-  // ---- body -------------------------------------------------------------
-  const body = new THREE.Group();
-  cat.add(body);
-  const haunch = blob(mats.haunch, [0, 0.4, -0.38], [0.48, 0.4, 0.48]);
-  haunch.rotation.y = 0;
-  body.add(haunch);
-  const torso = blob(mats.torso, [0, 0.68, -0.05], [0.36, 0.42, 0.36]);
-  body.add(torso);
-
-  // front legs side by side, paws together
-  const legGeo = new THREE.CapsuleGeometry(0.085, 0.4, 4, 10);
-  [-0.1, 0.1].forEach((x) => {
-    const leg = new THREE.Mesh(legGeo, mats.leg);
-    leg.position.set(x, 0.3, 0.24);
-    leg.castShadow = true;
-    withOutline(leg, 0.03);
-    body.add(leg);
-    body.add(blob(mats.light, [x, 0.06, 0.3], [0.11, 0.065, 0.15], { thickness: 0.03 }));
-  });
-  // hind feet tucked beside the front legs
-  [-0.36, 0.36].forEach((x) => {
-    body.add(blob(mats.light, [x, 0.06, -0.08], [0.11, 0.07, 0.22], { thickness: 0.03 }));
-  });
-
-  // tail curled behind, along the ground
-  const tailCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.15, -0.8),
-    new THREE.Vector3(0.22, 0.09, -0.98),
-    new THREE.Vector3(0.4, 0.08, -0.92),
-    new THREE.Vector3(0.4, 0.08, -0.72),
-  ]);
-  const tailGroup = new THREE.Group();
-  const tail = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 24, 0.085, 8, false), mats.tail);
-  tail.castShadow = true;
-  const tailHull = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 24, 0.115, 8, false), outlineMat);
-  outlines.push(tailHull);
-  const tip = blob(mats.dark, [0.4, 0.08, -0.72], [0.085, 0.085, 0.085], { thickness: 0.03 });
-  tailGroup.add(tail, tailHull, tip);
-  body.add(tailGroup);
+  // ---- body, legs, tail ------------------------------------------------
+  const rig = createRig(mats);
+  cat.add(rig.root);
 
   // ---- head -------------------------------------------------------------
   const head = new THREE.Group();
-  head.position.set(0, 1.15, 0.12);
-  cat.add(head);
+  rig.headAnchor.add(head);
   head.add(blob(mats.head, [0, 0, 0], [0.56, 0.47, 0.46], { thickness: 0.04 }));
   // whisker pads (no big white muzzle)
   [-1, 1].forEach((side) => {
@@ -193,7 +123,6 @@ export function createCat() {
   let twitchT = -1;
   let twitchEar = 0;
   let cycleT = 0;
-  let phase = 0;
 
   function update(t, dt) {
     const target = MOODS[mood];
@@ -201,15 +130,11 @@ export function createCat() {
     NUMERIC.forEach((k) => { cur[k] += (target[k] - cur[k]) * ease; });
     cycleT += dt;
 
-    // breathing (speed depends on mood); phase accumulates so speed changes stay smooth
-    phase += dt * cur.breath;
-    const breath = Math.sin(phase) * 0.012;
-    torso.scale.y = 0.42 * (1 + breath);
-    head.position.y = 1.15 + breath * 0.35 - cur.drop;
+    // body pose, gait, breathing and tail come from the rig; the mood tilts / lowers the head
+    rig.update(t, dt, cur);
+    head.position.set(0, -cur.drop, 0);
     head.rotation.z = cur.tilt;
     head.rotation.x = cur.drop * 1.2;
-
-    tailGroup.rotation.y = Math.sin(t * cur.tailSpeed) * cur.tailAmp;
 
     // eye openness: mood value, then slow blink / meow squint / normal blink on top
     let open = cur.open;
@@ -279,5 +204,8 @@ export function createCat() {
     outlines.forEach((o) => { o.visible = on; });
   }
 
-  return { object: cat, update, setOutline, setMood, moods: Object.keys(MOODS) };
+  return {
+    object: cat, update, setOutline, setMood, moods: Object.keys(MOODS),
+    setAction: rig.setAction, getAction: rig.getAction, actions: ACTIONS,
+  };
 }

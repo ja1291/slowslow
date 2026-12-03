@@ -104,8 +104,13 @@ function setMood(name) {
   document.querySelectorAll('[data-mood]').forEach((b) => b.classList.toggle('on', b.dataset.mood === name));
 }
 document.querySelectorAll('[data-mood]').forEach((b) => { b.onclick = () => setMood(b.dataset.mood); });
-$('btn-ref').onclick = () => $('ref').classList.toggle('show');
-$('ref').onclick = () => $('ref').classList.remove('show');
+function syncActions() {
+  const a = cat.getAction();
+  document.querySelectorAll('[data-action]').forEach((b) => b.classList.toggle('on', b.dataset.action === a));
+}
+document.querySelectorAll('[data-action]').forEach((b) => {
+  b.onclick = () => { cat.setAction(b.dataset.action); syncActions(); };
+});
 controls.autoRotateSpeed = 2.5;
 
 // allow ?view=front&pixel=0 for quick links and screenshots
@@ -118,6 +123,8 @@ if (q.get('view') && VIEWS[q.get('view')]) {
   floor.visible = q.get('view') !== 'bottom';
 }
 setMood(q.get('mood') || 'neutral');
+if (q.get('action')) cat.setAction(q.get('action'));
+syncActions();
 $('pixel-size').value = state.pixelSize;
 syncButtons();
 resize();
@@ -135,6 +142,7 @@ renderer.setAnimationLoop((now) => {
     if (tween.t >= 1) tween = null;
   }
   cat.update(t, dt);
+  if (t % 0.25 < dt) syncActions(); // jump returns to the previous action by itself
   controls.update();
   renderer.render(scene, camera);
 });
