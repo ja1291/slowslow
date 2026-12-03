@@ -24,4 +24,5 @@ npm run dev
 - `src/textures.js`：虎斑花紋貼圖
 - `src/palette.js`：調色盤
 - `archive/`：舊的 2D 設定稿與腳本，不再更新
-- `docs/DESIGN.md`：設計方向
+- `docs/DESIGN.md`：設計方向與技術
+- `docs/STORY.md`：故事線與玩法（擬人貓咪生活遊戲）
