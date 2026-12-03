@@ -11,15 +11,28 @@
 
     <div id="os" class="os"><span class="os-text"></span></div>
     <div id="fade" class="fade"></div>
+    <div id="flash" class="flash"></div>
+    <div id="npc" class="npc-layer"></div>
 
     <header class="top">
       <span class="logo">林慢慢</span>
+      <span id="fish" class="chip fish">小魚乾 0</span>
+      <button id="btn-bag" class="chip">背包 0</button>
+      <span id="saved" class="saved">已存檔</span>
       <span class="spacer"></span>
       <button id="btn-zoom-in" class="chip round" aria-label="拉近">＋</button>
       <button id="btn-zoom-out" class="chip round" aria-label="拉遠">－</button>
       <button id="btn-pixel" class="chip">像素 2</button>
       <a class="chip" href="./viewer.html">角色檢視</a>
     </header>
+
+    <div class="minimap"><canvas id="minimap" width="240" height="240"></canvas></div>
+
+    <section id="bag" class="bag">
+      <header><b>背包</b><button id="bag-close" class="chip">關閉</button></header>
+      <ul id="bag-list"></ul>
+      <footer>自動存在這台裝置的瀏覽器裡。<button id="btn-reset" class="chip">從頭開始</button></footer>
+    </section>
 
     <div class="hud">
       <div id="stick" class="stick"><div id="knob" class="knob"></div></div>
@@ -32,6 +45,7 @@
         </div>
       </div>
     </div>
+    <p class="osm">地圖資料 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 貢獻者</p>
     <p class="hint">WASD 移動・按住 Shift 跑・空白鍵跳（開車時按喇叭）・E 互動／上下車・滾輪或 +／- 縮放</p>
 
     <script type="module" src="/src/game/main.js"></script>

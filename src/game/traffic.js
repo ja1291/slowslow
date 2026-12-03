@@ -1,0 +1,334 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mulberry } from './city.js';
+
+// Traffic around the cat: cars, taxis, buses and lots of scooters (it is 新北), driving on the
+// right, following the real road network, stopping for traffic lights, for each other and for a
+// cat in the road. Only the area around the player is simulated; vehicles spawn out of view and
+// disappear far away.
+
+const LANE = 5.2;
+const COUNT = 26;
+const SPAWN_MIN = 90;
+const SPAWN_MAX = 240;
+const DESPAWN = 300;
+const CYCLE = 24; // traffic light: axis A green 0-9, yellow 9-11, axis B green 12-21, yellow 21-23
+
+const vmat = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+function boxes(parts) {
+  const geos = parts.map(([w, h, l, x, y, z, color]) => {
+    const g = new THREE.BoxGeometry(w, h, l);
+    g.translate(x, y, z);
+    const c = new THREE.Color(color);
+    const n = g.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.deleteAttribute('uv');
+    return g;
+  });
+  return mergeGeometries(geos);
+}
+
+const CAR_COLORS = ['#f2f2ef', '#c9ccd0', '#2c2e33', '#8c9096', '#a33a32', '#2f4f7a', '#e8e4da', '#5a6b4f', '#d9cdb0'];
+const SCOOTER_COLORS = ['#d8564c', '#4f86c6', '#e0c45c', '#7fb07a', '#f2f2ef', '#2c2e33', '#c27ab0'];
+const HELMETS = ['#f2f2ef', '#2c2e33', '#e0c45c', '#d8564c', '#4f86c6', '#f0a0b0'];
+
+function makeVehicle(type, rand) {
+  const pick = (a) => a[Math.floor(rand() * a.length)];
+  const tyre = '#232428';
+  const glass = '#3d4c59';
+  if (type === 'scooter') {
+    const body = pick(SCOOTER_COLORS);
+    return {
+      geo: boxes([
+        [0.9, 1.3, 3.6, 0, 1.0, 0, body], [0.8, 0.4, 1.8, 0, 1.8, -0.4, '#2f3036'], [0.5, 2.0, 0.4, 0, 1.6, 1.6, body],
+        [0.4, 0.9, 0.9, 0, 0.45, 1.4, tyre], [0.4, 0.9, 0.9, 0, 0.45, -1.4, tyre],
+        // rider
+        [1.1, 1.4, 0.8, 0, 2.8, -0.3, pick(['#5b6f8a', '#a8a39a', '#3d3f45', '#b85a4a', '#e8e4da'])],
+        [0.9, 0.9, 0.9, 0, 3.9, -0.2, pick(HELMETS)],
+        [0.35, 0.35, 1.2, 0.45, 2.4, 0.5, '#3d3f45'], [0.35, 0.35, 1.2, -0.45, 2.4, 0.5, '#3d3f45'],
+      ]),
+      len: 4, wid: 1.2, speed: 15 + rand() * 6, r: 1.1,
+    };
+  }
+  if (type === 'bus') {
+    return {
+      geo: boxes([
+        [4.8, 4.6, 21, 0, 3.0, 0, '#f1f0ea'], [4.85, 1.6, 20.2, 0, 3.9, 0.2, glass], [4.85, 0.8, 21.05, 0, 1.4, 0, '#3f7fc0'],
+        [4.4, 0.4, 18, 0, 5.45, 0, '#d9d8d2'],
+        [0.6, 1.6, 1.6, 2.1, 0.8, 6.5, tyre], [0.6, 1.6, 1.6, -2.1, 0.8, 6.5, tyre], [0.6, 1.6, 1.6, 2.1, 0.8, -6.5, tyre], [0.6, 1.6, 1.6, -2.1, 0.8, -6.5, tyre],
+      ]),
+      len: 21, wid: 4.8, speed: 15 + rand() * 4, r: 2.4,
+    };
+  }
+  const taxi = type === 'taxi';
+  const body = taxi ? '#f2c230' : pick(CAR_COLORS);
+  const parts = [
+    [4.4, 1.5, 10.2, 0, 1.25, 0, body], [4.0, 1.3, 5.2, 0, 2.6, -0.6, glass], [3.9, 0.25, 4.8, 0, 3.3, -0.6, body],
+    [0.6, 1.5, 1.6, 2.0, 0.75, 3.3, tyre], [0.6, 1.5, 1.6, -2.0, 0.75, 3.3, tyre], [0.6, 1.5, 1.6, 2.0, 0.75, -3.3, tyre], [0.6, 1.5, 1.6, -2.0, 0.75, -3.3, tyre],
+    [3.4, 0.3, 0.1, 0, 1.6, 5.12, '#fff7dc'], [3.4, 0.3, 0.1, 0, 1.6, -5.12, '#c8322c'],
+  ];
+  if (taxi) parts.push([1.6, 0.5, 0.8, 0, 3.7, -0.6, '#ffffff']);
+  return { geo: boxes(parts), len: 10.2, wid: 4.4, speed: 18 + rand() * 8, r: 2.3 };
+}
+
+export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
+  // ---- road graph from shared endpoints ----
+  const roads = city.roads.filter((r) => !r.elevated && r.pts.length > 1);
+  for (const r of roads) {
+    r.cum = [0];
+    for (let i = 1; i < r.pts.length; i++) r.cum.push(r.cum[i - 1] + Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]));
+    r.len = r.cum[r.cum.length - 1];
+  }
+  const nodes = new Map(); // "x,z" rounded -> [{road, end}]
+  const nkey = (p) => Math.round(p[0] / 2) + ',' + Math.round(p[1] / 2);
+  for (const r of roads) {
+    for (const end of [0, 1]) {
+      const p = end ? r.pts[r.pts.length - 1] : r.pts[0];
+      const k = nkey(p);
+      if (!nodes.has(k)) nodes.set(k, { links: [], x: p[0], z: p[1] });
+      nodes.get(k).links.push({ road: r, end });
+    }
+  }
+  for (const r of roads) r.node = [nodes.get(nkey(r.pts[0])), nodes.get(nkey(r.pts[r.pts.length - 1]))];
+  // traffic lights where real streets meet
+  for (const n of nodes.values()) {
+    const named = new Set(n.links.filter((l) => l.road.kind !== 'link').map((l) => l.road.name || l.road.id));
+    n.light = n.links.length >= 3 && named.size >= 2;
+    n.maxHalf = Math.max(...n.links.map((k) => k.road.half));
+    if (n.light) {
+      const l = n.links[0];
+      const r = l.road;
+      const a = l.end ? r.pts[r.pts.length - 2] : r.pts[1];
+      const b = l.end ? r.pts[r.pts.length - 1] : r.pts[0];
+      n.ref = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      n.offset = rand() * CYCLE;
+    }
+  }
+  function lightFor(node, heading, t) {
+    // 0 green, 1 yellow, 2 red for a car arriving with this heading
+    const axis = Math.abs(Math.cos(heading - node.ref)) > 0.6 ? 0 : 1;
+    const c = (t + node.offset) % CYCLE;
+    const local = axis === 0 ? c : (c + CYCLE / 2) % CYCLE;
+    return local < 9 ? 0 : local < 11 ? 1 : 2;
+  }
+
+  // ---- vehicles ----
+  const group = new THREE.Group();
+  scene.add(group);
+  const vehicles = [];
+
+  function pointAt(r, s) {
+    let i = 1;
+    while (i < r.cum.length - 1 && r.cum[i] < s) i++;
+    const a = r.pts[i - 1];
+    const b = r.pts[i];
+    const L = r.cum[i] - r.cum[i - 1] || 1;
+    const t = Math.min(1, Math.max(0, (s - r.cum[i - 1]) / L));
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, (b[0] - a[0]) / L, (b[1] - a[1]) / L];
+  }
+
+  function laneOffset(v) {
+    const r = v.road;
+    const perDir = r.oneway ? r.lanes : Math.max(1, r.lanes / 2);
+    const k = Math.min(v.laneIdx, perDir - 1);
+    let off = r.oneway ? -r.half + LANE * (k + 0.5) : LANE * (k + 0.5);
+    if (v.type === 'scooter') off = r.oneway ? r.half - 1.4 : r.half - 1.4; // scooters keep to the kerb side
+    return off;
+  }
+
+  function place(v) {
+    const r = v.road;
+    const s = v.dir > 0 ? v.s : r.len - v.s;
+    const [x, z, ux0, uz0] = pointAt(r, s);
+    const ux = ux0 * v.dir;
+    const uz = uz0 * v.dir;
+    const off = laneOffset(v);
+    // (−uz, ux) is the right-hand side of travel (x east, z south): Taiwan drives on the right
+    v.x = x - uz * off;
+    v.z = z + ux * off;
+    const h = Math.atan2(ux, uz);
+    let d = h - v.heading;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    v.heading += d * Math.min(1, v.firstPlace ? 1 : 0.25);
+    v.firstPlace = false;
+    v.ux = Math.sin(v.heading);
+    v.uz = Math.cos(v.heading);
+    v.mesh.position.set(v.x, 0, v.z);
+    v.mesh.rotation.y = v.heading;
+    // footprint for collisions
+    const hl = v.len / 2;
+    const hw = v.wid / 2;
+    const c = (a, b) => [v.x + v.ux * a + v.uz * b, v.z + v.uz * a - v.ux * b];
+    v.poly = [c(hl, hw), c(hl, -hw), c(-hl, -hw), c(-hl, hw)];
+    v.min.x = Math.min(...v.poly.map((p) => p[0]));
+    v.max.x = Math.max(...v.poly.map((p) => p[0]));
+    v.min.z = Math.min(...v.poly.map((p) => p[1]));
+    v.max.z = Math.max(...v.poly.map((p) => p[1]));
+  }
+
+  function spawn(px, pz) {
+    const segs = city.segGrid.query(px - SPAWN_MAX, pz - SPAWN_MAX, px + SPAWN_MAX, pz + SPAWN_MAX);
+    for (let tries = 0; tries < 12 && segs.length; tries++) {
+      const sg = segs[Math.floor(rand() * segs.length)];
+      const r = sg.road;
+      if (!r.cum || r.elevated) continue;
+      const t = rand();
+      const x = sg.ax + (sg.bx - sg.ax) * t;
+      const z = sg.az + (sg.bz - sg.az) * t;
+      const d = Math.hypot(x - px, z - pz);
+      if (d < SPAWN_MIN || d > SPAWN_MAX) continue;
+      const roll = rand();
+      const type = roll < 0.45 ? 'scooter' : roll < 0.55 ? 'taxi' : roll < 0.6 && r.lanes >= 4 ? 'bus' : 'car';
+      const m = makeVehicle(type, rand);
+      const mesh = new THREE.Mesh(m.geo, vmat);
+      mesh.castShadow = true;
+      group.add(mesh);
+      const dir = r.oneway ? 1 : rand() < 0.5 ? 1 : -1;
+      const along = r.cum[sg.i] + Math.hypot(x - sg.ax, z - sg.az);
+      const v = {
+        type, mesh, road: r, dir, s: dir > 0 ? along : r.len - along, speed: m.speed * 0.6, vmax: m.speed,
+        len: m.len, wid: m.wid, r: m.r, laneIdx: Math.floor(rand() * 2), heading: 0, firstPlace: true,
+        min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 3, z: 0 }, enabled: true, honk: 0, saidCat: false,
+      };
+      v.max.y = type === 'bus' ? 5.5 : 3.4;
+      place(v);
+      // don't drop it on top of another vehicle
+      if (vehicles.some((o) => Math.hypot(o.x - v.x, o.z - v.z) < 14)) {
+        group.remove(mesh);
+        m.geo.dispose();
+        continue;
+      }
+      vehicles.push(v);
+      return v;
+    }
+    return null;
+  }
+
+  function despawn(i) {
+    const v = vehicles[i];
+    group.remove(v.mesh);
+    v.mesh.geometry.dispose();
+    vehicles.splice(i, 1);
+  }
+
+  function nextRoad(v) {
+    const node = v.road.node[v.dir > 0 ? 1 : 0];
+    if (!node) return false;
+    const options = node.links.filter((l) => l.road !== v.road && l.road.cum && !(l.road.oneway && l.end === 1));
+    if (!options.length) {
+      if (v.road.oneway) return false;
+      v.dir = -v.dir; // dead end: turn around
+      v.s = 0;
+      return true;
+    }
+    // prefer going roughly straight on
+    const h = v.heading;
+    options.sort((a, b) => score(b) - score(a));
+    function score(l) {
+      const r = l.road;
+      const p0 = l.end ? r.pts[r.pts.length - 1] : r.pts[0];
+      const p1 = l.end ? r.pts[r.pts.length - 2] : r.pts[1];
+      const a = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]);
+      return Math.cos(a - h) + rand() * 1.2;
+    }
+    const l = options[0];
+    v.road = l.road;
+    v.dir = l.end === 0 ? 1 : -1;
+    v.s = 0;
+    return true;
+  }
+
+  const hooks = { onHonk: null, onSeeDriver: null };
+  let clock = 0;
+
+  // obstacles the vehicles respect: the cat on foot, the cat's car
+  function update(dt, player) {
+    clock += dt;
+    const px = player.x;
+    const pz = player.z;
+    // keep a crowd around the player
+    for (let i = vehicles.length - 1; i >= 0; i--) {
+      if (Math.hypot(vehicles[i].x - px, vehicles[i].z - pz) > DESPAWN) despawn(i);
+    }
+    let guard = 0;
+    while (vehicles.length < COUNT && guard++ < 4) spawn(px, pz);
+
+    for (const v of vehicles) {
+      const r = v.road;
+      // ---- target speed ----
+      let target = v.vmax * (r.kind === 'tertiary' || r.kind === 'local' ? 0.8 : 1);
+      const left = r.len - v.s;
+      // traffic light at the end of this road
+      const node = r.node[v.dir > 0 ? 1 : 0];
+      if (node && node.light && left < 30) {
+        const st = lightFor(node, v.heading, clock);
+        if (st === 2 || (st === 1 && left > 10)) target = Math.min(target, Math.max(0, (left - 9) * 1.1));
+      }
+      // something in front: another vehicle, the cat, the cat's car
+      let blocked = Infinity;
+      for (const o of vehicles) {
+        if (o === v) continue;
+        const dx = o.x - v.x;
+        const dz = o.z - v.z;
+        const ahead = dx * v.ux + dz * v.uz;
+        if (ahead <= 0 || ahead > 40) continue;
+        const lat = Math.abs(dx * v.uz - dz * v.ux);
+        if (lat < (v.wid + o.wid) / 2 + 0.4) blocked = Math.min(blocked, ahead - (v.len + o.len) / 2);
+      }
+      for (const ob of player.obstacles) {
+        const dx = ob.x - v.x;
+        const dz = ob.z - v.z;
+        const ahead = dx * v.ux + dz * v.uz;
+        if (ahead <= 0 || ahead > 34) continue;
+        const lat = Math.abs(dx * v.uz - dz * v.ux);
+        if (lat < v.wid / 2 + ob.r + 0.6) {
+          const gap = ahead - v.len / 2 - ob.r;
+          blocked = Math.min(blocked, gap);
+          if (gap < 14 && v.honk <= 0 && ob.kind === 'cat') {
+            v.honk = 6 + rand() * 6;
+            hooks.onHonk?.(v);
+          }
+        }
+      }
+      if (blocked < Infinity) target = Math.min(target, Math.max(0, (blocked - 3) * 1.4));
+      v.honk -= dt;
+      const rate = target < v.speed ? 6 : 1.6;
+      v.speed += (target - v.speed) * (1 - Math.exp(-dt * rate));
+      if (v.speed < 0.05) v.speed = 0;
+
+      // ---- move ----
+      v.s += v.speed * dt;
+      if (v.s > r.len) {
+        const over = v.s - r.len;
+        if (!nextRoad(v)) { v.dead = true; continue; }
+        v.s = Math.min(over, v.road.len);
+      }
+      place(v);
+      // drivers notice a cat driving next to them
+      if (player.driving && !v.saidCat && Math.hypot(player.x - v.x, player.z - v.z) < 16 && rand() < dt * 0.6) {
+        v.saidCat = true;
+        hooks.onSeeDriver?.(v);
+      }
+    }
+    for (let i = vehicles.length - 1; i >= 0; i--) if (vehicles[i].dead) despawn(i);
+  }
+
+  // vehicles near a point, as solids for the cat's and the car's collision
+  function near(x, z, r, out = []) {
+    out.length = 0;
+    for (const v of vehicles) if (Math.abs(v.x - x) < r + v.len && Math.abs(v.z - z) < r + v.len) out.push(v);
+    return out;
+  }
+
+  // nearby traffic lights, for drawing
+  function lightsNear(x, z, r) {
+    const out = [];
+    for (const n of nodes.values()) if (n.light && Math.abs(n.x - x) < r && Math.abs(n.z - z) < r) out.push(n);
+    return out;
+  }
+
+  return { update, near, vehicles, hooks, lightsNear, lightFor: (n, h) => lightFor(n, h, clock), get clock() { return clock; } };
+}

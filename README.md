@@ -26,3 +26,7 @@ npm run dev
 - `archive/`：舊的 2D 設定稿與腳本，不再更新
 - `docs/DESIGN.md`：設計方向與技術
 - `docs/STORY.md`：故事線與玩法（擬人貓咪生活遊戲）
+
+## 地圖資料
+
+地圖資料 © [OpenStreetMap](https://www.openstreetmap.org/copyright) 貢獻者，以 ODbL 授權；路線由 OSRM 計算。`src/data/map.json` 由 `tools/fetch-osm.mjs` 在 GitHub Actions 產生。

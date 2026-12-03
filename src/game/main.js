@@ -1,11 +1,17 @@
 import * as THREE from 'three';
 import { createCat } from '../cat.js';
-import { PALETTE as P } from '../palette.js';
 import { createWorld } from './world.js';
+import { createCity } from './city.js';
 import { createPlayer } from './player.js';
 import { createInput } from './input.js';
 import { createThoughts } from './thoughts.js';
 import { createCar } from './car.js';
+import { createTraffic } from './traffic.js';
+import { createPeople, createBubbles } from './npc.js';
+import { createPickups } from './pickups.js';
+import { createSave } from './save.js';
+import { createMinimap } from './minimap.js';
+import { pointInPoly } from './collide.js';
 import './game.css';
 
 const $ = (id) => document.getElementById(id);
@@ -20,7 +26,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 app.appendChild(renderer.domElement);
 
 const settings = { pixel: q.get('pixel') !== '0', pixelSize: Number(q.get('size')) || 2 };
-const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 700);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 900);
 
 function resize() {
   const w = app.clientWidth;
@@ -52,16 +58,38 @@ sun.shadow.normalBias = 0.06;
 Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 80 });
 scene.add(sun, sun.target);
 
-const world = createWorld(scene);
+const save = createSave();
+const city = createCity(scene);
+const world = createWorld(scene, city.home);
+city.addColliders(world.colliders);
+city.addColliders([world.homeSolid]);
+const zones = [...world.zones, ...city.zones];
+for (const z of zones) if (save.data.seen.includes(z.name)) z.seen = true;
 const cat = createCat();
 scene.add(cat.object);
-const car = createCar(world, scene);
+
+// the environment the cat and the car collide with
+let traffic = null;
+const SIDEWALK = 3.2;
+const env = {
+  spawn: world.spawn,
+  carSpot: world.carSpot,
+  solids: city.solids,
+  near(x, z, r) {
+    const out = city.solids.query(x - r, z - r, x + r, z + r).slice();
+    if (traffic) for (const v of traffic.near(x, z, r)) out.push(v);
+    return out;
+  },
+  blocked: (x, z) => x > -5000 && city.inWater(x, z) && !city.roadAt(x, z, SIDEWALK),
+};
 
 // ---- OS bubble, input, player --------------------------------------------------
 const thoughts = createThoughts($('os'));
+const bubbles = createBubbles($('npc'), camera, app);
 const input = createInput({
   stick: $('stick'), knob: $('knob'), jumpBtn: $('btn-jump'), actBtn: $('btn-act'), runBtn: $('btn-run'), zoomTarget: app,
 });
+
 // fade to black and back, for the elevator
 const fadeEl = $('fade');
 let fading = null;
@@ -90,22 +118,25 @@ const game = {
       player.teleport(p.pos, p.heading);
       placeCamera(0, true);
       if (line) thoughts.say(line);
+      persist(true);
     });
   },
 };
-const player = createPlayer(cat, world, game);
+const player = createPlayer(cat, env, game);
 
 // ---- the car ---------------------------------------------------------------------
+const car = createCar(env, scene);
 const seatTmp = new THREE.Vector3();
 function getIn() {
   car.enter();
   player.drive({ seat: (out) => car.seat(out), heading: () => car.heading });
-  thoughts.say(['出發！先開去金門街轉轉。', '安全帶繫好了。肉球放在方向盤上。', '今天去河濱吹風好了。'][Math.floor(Math.random() * 3)]);
+  thoughts.say(['出發！今天走環漢路。', '安全帶繫好了。肉球放在方向盤上。', '去東吳的路我閉著眼睛都會開。（不行，要張開）'][Math.floor(Math.random() * 3)]);
 }
 function getOut() {
   const p = car.exit((pt) => player.isFree(pt));
   player.stopDriving(p, car.heading);
   thoughts.say('停好了。我的車技越來越好了。');
+  persist(true);
 }
 world.interactables.push({
   name: 'car', label: '開車', x: 0, z: 0, y: 0, r: 0,
@@ -114,12 +145,113 @@ world.interactables.push({
 });
 const exitItem = { name: 'carExit', label: '下車', run: () => getOut() };
 
+// ---- traffic, people, things to pick up -------------------------------------------
+traffic = createTraffic(scene, city);
+const people = createPeople(scene, city, bubbles);
+const pickups = createPickups(scene, city, save);
+const HONK = ['叭！', '叭叭！', '小貓咪讓一下喔～', '（輕輕按了一下喇叭）'];
+const DRIVER = ['旁邊那台……是貓在開？', '欸！貓咪開車！', '我要跟拍', '牠比我還會開……'];
+traffic.hooks.onHonk = (v) => {
+  bubbles.show(v, HONK[Math.floor(Math.random() * HONK.length)], 6, 1.6);
+  if (Math.random() < 0.35) setTimeout(() => thoughts.say('好啦好啦，我走快一點。'), 900);
+};
+traffic.hooks.onSeeDriver = (v) => bubbles.show(v, DRIVER[Math.floor(Math.random() * DRIVER.length)], 6.5, 2.4);
+people.hooks.say = (line) => thoughts.say(line);
+const flash = $('flash');
+people.hooks.photo = () => {
+  flash.classList.remove('go');
+  void flash.offsetWidth;
+  flash.classList.add('go');
+};
+pickups.hooks.onPick = (p) => {
+  thoughts.say(p.item.fish ? `撿到小魚乾 ×${p.amount}！` : `撿到${p.item.name}，帶回家。`);
+  hud();
+};
+
+// traffic lights near the cat: a small pool of poles, recoloured every frame
+const lightPool = [];
+const poleGeo = new THREE.CylinderGeometry(0.25, 0.25, 7, 6).translate(0, 3.5, 0);
+const headGeo = new THREE.BoxGeometry(1.2, 1.2, 1.2);
+const LIGHT_COLORS = [new THREE.Color('#3fd46b'), new THREE.Color('#f2c230'), new THREE.Color('#e5463b')];
+for (let i = 0; i < 14; i++) {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(poleGeo, new THREE.MeshLambertMaterial({ color: '#5b5e63' })));
+  const a = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ color: '#3fd46b' }));
+  a.position.set(0, 7.2, 0);
+  const b = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ color: '#e5463b' }));
+  b.position.set(0, 8.5, 0);
+  g.add(a, b);
+  g.visible = false;
+  scene.add(g);
+  lightPool.push({ g, a, b });
+}
+function updateLights() {
+  const list = traffic.lightsNear(player.pos.x, player.pos.z, 160);
+  lightPool.forEach((L, i) => {
+    const n = list[i];
+    if (!n) { L.g.visible = false; return; }
+    L.g.visible = true;
+    // on the corner, clear of the carriageway
+    const d = (n.maxHalf + 4.5) * 1.42;
+    L.g.position.set(n.x + Math.sin(n.ref + Math.PI / 4) * d, 0, n.z + Math.cos(n.ref + Math.PI / 4) * d);
+    L.a.material.color.copy(LIGHT_COLORS[traffic.lightFor(n, n.ref)]);
+    L.b.material.color.copy(LIGHT_COLORS[traffic.lightFor(n, n.ref + Math.PI / 2)]);
+  });
+}
+
+// ---- restore the save ------------------------------------------------------------
+const S = save.data;
+if (S.car) car.place(S.car[0], S.car[1], S.car[2]);
+if (S.pos && S.place === 'city') player.teleport(new THREE.Vector3(...S.pos), S.heading);
 const spawnAt = q.get('spawn');
 if (spawnAt === 'street' || spawnAt === 'car') player.teleport(world.places.lobbyOut.pos, world.places.lobbyOut.heading);
-if (spawnAt === 'car') getIn();
+if (spawnAt === 'car' || (S.driving && S.place === 'city' && !spawnAt)) getIn();
+
+let saveT = 0;
+const savedEl = $('saved');
+function persist(now = false) {
+  const indoors = world.isIndoors(player.pos);
+  save.update({
+    place: indoors ? 'flat' : 'city',
+    pos: indoors ? null : [player.pos.x, player.isDriving() ? 0 : player.pos.y, player.pos.z],
+    heading: player.isDriving() ? car.heading : cat.object.rotation.y,
+    driving: player.isDriving(),
+    car: [car.object.position.x, car.object.position.z, car.heading],
+    seen: zones.filter((z) => z.seen).map((z) => z.name),
+  });
+  if (save.flush() && now !== 'quiet') {
+    savedEl.classList.remove('go');
+    void savedEl.offsetWidth;
+    savedEl.classList.add('go');
+  }
+}
+window.addEventListener('pagehide', () => persist('quiet'));
+document.addEventListener('visibilitychange', () => { if (document.hidden) persist('quiet'); });
+
+// ---- HUD: 小魚乾 and the backpack ----------------------------------------------------
+const fishEl = $('fish');
+const bagBtn = $('btn-bag');
+const bagPanel = $('bag');
+const bagList = $('bag-list');
+function hud() {
+  fishEl.textContent = `小魚乾 ${save.data.fish}`;
+  const items = Object.entries(save.data.bag);
+  bagBtn.textContent = `背包 ${items.reduce((a, [, n]) => a + n, 0)}`;
+  bagList.innerHTML = items.length
+    ? items.map(([name, n]) => `<li><span>${name}</span><b>×${n}</b></li>`).join('')
+    : '<li class="empty">還是空的。出門逛逛，路邊常常有東西可以撿。</li>';
+}
+bagBtn.onclick = () => bagPanel.classList.toggle('show');
+$('bag-close').onclick = () => bagPanel.classList.remove('show');
+$('btn-reset').onclick = () => {
+  if (!confirm('要從頭開始嗎？目前的存檔會被清掉。')) return;
+  save.reset();
+  location.href = location.pathname;
+};
+save.onChange(hud);
+hud();
 
 // ---- camera: A Short Hike style, fixed angle, eased follow -----------------------
-// zoom: 1 = default distance, up to 4x further out for a sense of direction
 const CAM_OFFSET = new THREE.Vector3(0, 15, 19);
 const LOOK_OFFSET = new THREE.Vector3(0, 1.2, -3);
 const ZOOM_MIN = 1;
@@ -136,35 +268,35 @@ function placeCamera(dt, snap = false) {
   const indoors = world.isIndoors(player.pos);
   const maxZ = indoors ? 1.6 : ZOOM_MAX;
   if (zoom > maxZ) zoom = maxZ;
-  driveMul += ((car.driving ? 1.7 : 1) - driveMul) * (snap ? 1 : 1 - Math.exp(-dt * 2));
-  const want = Math.min(zoom * driveMul, 5);
+  const speedPull = car.driving ? 1.5 + Math.min(1, Math.abs(car.speed) / 40) * 0.6 : 1;
+  driveMul += (speedPull - driveMul) * (snap ? 1 : 1 - Math.exp(-dt * 1.5));
+  const want = Math.min(zoom * driveMul, 5.5);
   zoomShown += (want - zoomShown) * (snap ? 1 : 1 - Math.exp(-dt * 8));
   offset.copy(CAM_OFFSET).multiplyScalar(zoomShown);
-  const ls = car.driving ? car.speed * 0.45 : 0;
+  const ls = car.driving ? Math.max(-6, Math.min(12, car.speed * 0.3)) : 0;
   lead.lerp(seatTmp.set(Math.sin(car.heading) * ls, 0, Math.cos(car.heading) * ls), snap ? 1 : 1 - Math.exp(-dt * 2));
   camTarget.copy(player.pos).add(lead).add(offset);
   const k = snap ? 1 : 1 - Math.exp(-dt * 5);
   camera.position.lerp(camTarget, k);
   look.copy(camera.position).sub(offset).add(LOOK_OFFSET);
   camera.lookAt(look);
-  // keep the shadow area big enough for what is on screen
   const sc = sun.shadow.camera;
-  const ext = Math.min(24 * zoomShown, 80);
-  scene.fog.near = 100 + 40 * zoomShown;
-  scene.fog.far = 280 + 60 * zoomShown;
+  const ext = Math.min(24 * zoomShown, 90);
+  scene.fog.near = 110 + 40 * zoomShown;
+  scene.fog.far = 300 + 70 * zoomShown;
   if (Math.abs(sc.right - ext) > 1) {
-    Object.assign(sc, { left: -ext, right: ext, top: ext, bottom: -ext, far: 80 + 40 * zoomShown });
+    Object.assign(sc, { left: -ext, right: ext, top: ext, bottom: -ext, far: 120 + 40 * zoomShown });
     sc.updateProjectionMatrix();
   }
-  sun.position.copy(player.pos).add(lead).add(new THREE.Vector3(-8, 20, 10).multiplyScalar(Math.max(1, zoomShown * 0.8)));
+  sun.position.copy(player.pos).add(lead).add(new THREE.Vector3(-8, 20, 10).multiplyScalar(Math.max(1.5, zoomShown)));
   sun.target.position.copy(player.pos).add(lead);
 }
 function setZoom(z) { zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z)); }
 $('btn-zoom-in').onclick = () => setZoom(zoom - 0.75);
 $('btn-zoom-out').onclick = () => setZoom(zoom + 0.75);
 
-// hide walls that stand between the camera and the cat
-function updateOccluders() {
+// walls of the flat that stand between the camera and the cat
+function updateFlatOccluders() {
   for (const c of world.colliders) {
     if (!c.occluder || !c.mesh) continue;
     const between = c.max.z > player.pos.z + 0.8 && c.min.z < camera.position.z
@@ -204,19 +336,27 @@ function nearestInteractable() {
 }
 
 let zoneDelay = 0.8;
+let zoneScan = 0;
 function checkZones(dt) {
   zoneDelay -= dt;
-  if (zoneDelay > 0) return;
-  for (const z of world.zones) {
-    if (z.seen) continue;
-    if (player.pos.x > z.x0 && player.pos.x < z.x1 && player.pos.z > z.z0 && player.pos.z < z.z1) {
-      z.seen = true;
-      thoughts.say(z.line);
-      zoneDelay = 2.5;
-      break;
-    }
+  zoneScan -= dt;
+  if (zoneDelay > 0 || zoneScan > 0) return;
+  zoneScan = 0.25;
+  const { x, z } = player.pos;
+  for (const zn of zones) {
+    if (zn.seen) continue;
+    if (x < zn.x0 || x > zn.x1 || z < zn.z0 || z > zn.z1) continue;
+    if (zn.poly && !pointInPoly(x, z, zn.poly)) continue;
+    zn.seen = true;
+    thoughts.say(zn.line);
+    zoneDelay = 3;
+    persist('quiet');
+    break;
   }
 }
+
+// ---- minimap ---------------------------------------------------------------------
+const minimap = createMinimap($('minimap'), city, world);
 
 // ---- settings ------------------------------------------------------------------
 const pixelBtn = $('btn-pixel');
@@ -237,6 +377,9 @@ placeCamera(0, true);
 // ---- loop ----------------------------------------------------------------------
 const head = new THREE.Vector3();
 const NO_INPUT = { x: 0, y: 0, jump: false, act: false, run: false, zoom: 0 };
+const catState = { x: 0, z: 0, driving: false, indoors: false, obstacles: [] };
+const catObs = { x: 0, z: 0, r: 0.8, kind: 'cat' };
+const carObs = { x: 0, z: 0, r: 3.2, kind: 'car' };
 const timer = new THREE.Timer();
 renderer.setAnimationLoop((now) => {
   timer.update(now);
@@ -269,7 +412,26 @@ renderer.setAnimationLoop((now) => {
     player.update(dt, inp);
   }
   updateFade(dt);
-  // stamina bar: shown while running or refilling; grey while empty and locked
+
+  // the world around the cat
+  const indoors = world.isIndoors(player.pos);
+  catState.x = player.pos.x;
+  catState.z = player.pos.z;
+  catState.driving = player.isDriving();
+  catState.indoors = indoors;
+  catObs.x = player.pos.x;
+  catObs.z = player.pos.z;
+  carObs.x = car.object.position.x;
+  carObs.z = car.object.position.z;
+  catState.obstacles = indoors ? [carObs] : player.isDriving() ? [carObs] : [catObs, carObs];
+  const focus = indoors ? car.object.position : player.pos;
+  catState.x = focus.x;
+  catState.z = focus.z;
+  traffic.update(dt, catState);
+  people.update(dt, catState);
+  if (!indoors) pickups.update(dt, catState);
+  updateLights();
+
   const st = player.stamina();
   staminaFill.style.transform = `scaleX(${st.value.toFixed(3)})`;
   staminaEl.classList.toggle('show', !player.isDriving() && (st.value < 0.999 || inp.run));
@@ -278,14 +440,21 @@ renderer.setAnimationLoop((now) => {
   cat.update(t, dt);
   checkZones(dt);
   placeCamera(dt);
-  updateOccluders();
+  if (indoors) updateFlatOccluders();
+  else city.updateOccluders(player.pos, camera.position);
+  minimap.update(player.pos, player.isDriving() ? car.heading : cat.object.rotation.y, indoors);
 
   head.copy(player.pos);
   head.y += 2.6;
   head.project(camera);
   thoughts.update(dt, { x: (head.x * 0.5 + 0.5) * app.clientWidth, y: (-head.y * 0.5 + 0.5) * app.clientHeight + app.offsetTop });
+  bubbles.update(dt);
+
+  saveT += dt;
+  save.update({ playtime: save.data.playtime + dt });
+  if (saveT > 6) { saveT = 0; persist('quiet'); }
 
   renderer.render(scene, camera);
 });
 
-window.__game = { player, cat, world, camera, car, game };
+window.__game = { player, cat, world, city, camera, car, game, traffic, people, save, pickups };

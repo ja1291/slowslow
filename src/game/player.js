@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pushCircle, overFootprint } from './collide.js';
 
 // Player controller: turns stick input into 林慢慢 walking, trotting, jumping and climbing onto
 // furniture, and drives the rig + moods. Physics is a simple circle-vs-box world: boxes whose top
@@ -71,41 +72,25 @@ export function createPlayer(cat, world, hooks) {
     if (line) hooks.say(line);
   }
 
+  // nearby solids come from the world's spatial grid (plus traffic), refreshed once per step
+  let cands = [];
   function groundHeight(x, y, z) {
     let gy = 0;
     const r = RADIUS * 0.6;
-    for (const c of world.colliders) {
+    for (const c of cands) {
       if (!c.enabled) continue;
       if (c.max.y > y + STEP) continue;
-      if (x + r < c.min.x || x - r > c.max.x || z + r < c.min.z || z - r > c.max.z) continue;
+      if (!overFootprint(x, z, r, c)) continue;
       if (c.max.y > gy) gy = c.max.y;
     }
     return gy;
   }
 
   function pushOut() {
-    for (const c of world.colliders) {
+    for (const c of cands) {
       if (!c.enabled) continue;
       if (c.max.y <= pos.y + STEP || c.min.y >= pos.y + HEIGHT) continue;
-      const cx = Math.min(Math.max(pos.x, c.min.x), c.max.x);
-      const cz = Math.min(Math.max(pos.z, c.min.z), c.max.z);
-      const dx = pos.x - cx;
-      const dz = pos.z - cz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 >= RADIUS * RADIUS) continue;
-      if (d2 > 1e-8) {
-        const d = Math.sqrt(d2);
-        pos.x = cx + (dx / d) * RADIUS;
-        pos.z = cz + (dz / d) * RADIUS;
-      } else {
-        // centre inside the box: leave by the shortest side
-        const pen = [pos.x - c.min.x, c.max.x - pos.x, pos.z - c.min.z, c.max.z - pos.z];
-        const i = pen.indexOf(Math.min(...pen));
-        if (i === 0) pos.x = c.min.x - RADIUS;
-        else if (i === 1) pos.x = c.max.x + RADIUS;
-        else if (i === 2) pos.z = c.min.z - RADIUS;
-        else pos.z = c.max.z + RADIUS;
-      }
+      pushCircle(pos, RADIUS, c);
     }
   }
 
@@ -175,10 +160,15 @@ export function createPlayer(cat, world, hooks) {
     const n = Math.ceil(dt / (1 / 120));
     const h = dt / n;
     const wasGrounded = grounded;
+    cands = world.near(pos.x, pos.z, 4);
     for (let i = 0; i < n; i++) {
+      const ox = pos.x;
+      const oz = pos.z;
       pos.x += vel.x * h;
       pos.z += vel.z * h;
       pushOut();
+      // the river: cats don't swim (bridges are fine)
+      if (world.blocked(pos.x, pos.z)) { pos.x = ox; pos.z = oz; }
       vy -= (vy > 0 ? GRAVITY : FALL_GRAVITY) * h;
       pos.y += vy * h;
       const gy = groundHeight(pos.x, pos.y, pos.z);
@@ -283,9 +273,10 @@ export function createPlayer(cat, world, hooks) {
     isDriving: () => !!drive,
     // is there room for the cat to stand here?
     isFree(p) {
-      for (const c of world.colliders) {
+      if (world.blocked(p.x, p.z)) return false;
+      for (const c of world.near(p.x, p.z, 3)) {
         if (!c.enabled || c.max.y <= STEP || c.min.y > HEIGHT) continue;
-        if (p.x + RADIUS > c.min.x && p.x - RADIUS < c.max.x && p.z + RADIUS > c.min.z && p.z - RADIUS < c.max.z) return false;
+        if (overFootprint(p.x, p.z, RADIUS, c)) return false;
       }
       return true;
     },

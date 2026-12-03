@@ -1,0 +1,708 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { toon } from '../parts.js';
+import { Grid, pointInPoly, closestOnSeg } from './collide.js';
+import MAP from '../data/map.json';
+
+// The real map (板橋, 新莊 and the commute to 東吳大學外雙溪校區), built from OpenStreetMap data
+// that tools/fetch-osm.mjs already projected to metres. Geography is shrunk (GEO units per metre)
+// so the commute is a few minutes' drive, while things you touch (roads, cars, the cat, ordinary
+// buildings) stay at toy scale. Landmarks keep their real footprint shape at map scale.
+
+export const GEO = 0.4;
+const LANE = 5.2;
+const SIDEWALK = 3.2;
+
+const ROAD = {
+  motorway: { lanes: 6, color: '#62646a' }, trunk: { lanes: 6, color: '#62646a' }, primary: { lanes: 4, color: '#68696e' },
+  secondary: { lanes: 4, color: '#6c6d71' }, tertiary: { lanes: 2, color: '#707175' }, link: { lanes: 1, color: '#6c6d71' },
+  local: { lanes: 2, color: '#76777a' },
+};
+
+// what the cat thinks when it first arrives somewhere (by OSM name)
+const LINES = {
+  大遠百: '大遠百好高，頂樓是不是看得到我家？',
+  板橋車站: '車站好多人在趕車。我慢慢走就好。',
+  新北市政府大樓: '新北市政府，聽說上面的觀景台看得很遠。',
+  林家花園: '林家花園，跟我同姓耶。這是我家嗎？',
+  林本源園邸: '林家花園，跟我同姓耶。這是我家嗎？',
+  板橋435藝文特區: '435 的草地好大，好適合打滾。',
+  新莊體育館: '新莊體育館，裡面在比賽嗎？好吵。',
+  輔仁大學: '輔大好大，校狗不知道會不會兇。',
+  宏匯廣場: '宏匯廣場，聽說可以吹冷氣看電影。',
+  東吳大學: '東吳大學到了。山上的空氣不一樣。',
+  國立故宮博物院: '故宮。裡面的貓畫像會不會比我帥？',
+  溪洲國小: '溪洲國小，小學生下課好吵，可是會偷偷摸我。',
+  溪崑國中: '溪崑國中的操場，晚上好多人在散步。',
+  板橋第一運動場: '第一運動場，大家都在繞圈圈。為什麼要繞圈圈？',
+  新北大都會公園: '大都會公園，草地多到跑不完。',
+  新莊運動公園: '新莊運動公園，有人在打球。',
+  慈祐宮: '新莊老街的慈祐宮，拜拜的香好濃。',
+  新北市立圖書館總館: '圖書館，我可以睡在書上面嗎？',
+  環球購物中心: '環球購物中心，冷氣好強。',
+  新莊棒球場: '新莊棒球場，球飛過來我一定接得到。',
+  士林夜市: '士林夜市！雞排的味道……忍住。',
+};
+
+const KIND = {
+  area: new Set(['university', 'school', 'college', 'park', 'garden', 'recreation_ground', 'wetland', 'stadium', 'pitch', 'grass', 'attraction', 'marketplace']),
+  heights: { department_store: 120, mall: 45, government: 140, office: 60, train_station: 28, station: 28, library: 40, museum: 24, place_of_worship: 11, cinema: 30, civic: 40, commercial: 40 },
+  colors: { department_store: '#d9d4ca', mall: '#cfd8de', government: '#c9d1d6', office: '#c9d1d6', train_station: '#c7cfd2', station: '#c7cfd2', library: '#e2dccf', museum: '#efe6cf', place_of_worship: '#e8c59a' },
+};
+
+const g = (p) => [p[0] * GEO, p[1] * GEO];
+
+function signTexture(text, bg = '#2f3440', fg = '#ffffff') {
+  const c = document.createElement('canvas');
+  const h = 64;
+  const g2 = c.getContext('2d');
+  g2.font = `bold ${h * 0.56}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif`;
+  c.width = Math.ceil(g2.measureText(text).width + h * 0.8);
+  c.height = h;
+  const g3 = c.getContext('2d');
+  g3.fillStyle = bg;
+  g3.fillRect(0, 0, c.width, h);
+  g3.fillStyle = fg;
+  g3.font = `bold ${h * 0.56}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif`;
+  g3.textAlign = 'center';
+  g3.textBaseline = 'middle';
+  g3.fillText(text, c.width / 2, h / 2 + 2);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return { t, aspect: c.width / h };
+}
+
+function facadeTexture() {
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 64;
+  const x = c.getContext('2d');
+  x.fillStyle = '#ffffff';
+  x.fillRect(0, 0, 32, 64);
+  for (let row = 0; row < 4; row++) {
+    x.fillStyle = '#56636f';
+    x.fillRect(5, 6 + row * 16, 9, 8);
+    x.fillRect(18, 6 + row * 16, 9, 8);
+    x.fillStyle = '#a7adb2';
+    x.fillRect(3, 14 + row * 16, 26, 2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  return t;
+}
+
+// polygon outline -> flat mesh at height y
+function flatPoly(poly, y, material) {
+  material.side = THREE.DoubleSide;
+  const s = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const geo = new THREE.ShapeGeometry(s);
+  geo.rotateX(-Math.PI / 2);
+  const m = new THREE.Mesh(geo, material);
+  m.position.y = y;
+  m.receiveShadow = true;
+  return m;
+}
+
+// ribbon along a polyline (for roads, sidewalks, markings)
+function ribbon(pts, half, y, offset = 0) {
+  const pos = [];
+  const idx = [];
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const [x, z] = pts[i];
+    const a = pts[Math.max(0, i - 1)];
+    const b = pts[Math.min(n - 1, i + 1)];
+    let dx = b[0] - a[0];
+    let dz = b[1] - a[1];
+    const L = Math.hypot(dx, dz) || 1;
+    dx /= L;
+    dz /= L;
+    // miter, capped so sharp corners don't spike
+    let nx = -dz;
+    let nz = dx;
+    let k = 1;
+    if (i > 0 && i < n - 1) {
+      const [ax, az] = [x - a[0], z - a[1]];
+      const la = Math.hypot(ax, az) || 1;
+      const cos = (ax / la) * dx + (az / la) * dz;
+      k = Math.min(1.6, 1 / Math.max(0.6, Math.sqrt((1 + cos) / 2)));
+    }
+    nx *= k;
+    nz *= k;
+    pos.push(x + nx * (offset - half), y, z + nz * (offset - half), x + nx * (offset + half), y, z + nz * (offset + half));
+    if (i < n - 1) {
+      const v = i * 2;
+      idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// split a polyline into dashes
+function dashes(pts, on, off) {
+  const out = [];
+  let cur = [];
+  let phase = 0;
+  let drawing = true;
+  for (let i = 0; i < pts.length - 1; i++) {
+    let [ax, az] = pts[i];
+    const [bx, bz] = pts[i + 1];
+    let L = Math.hypot(bx - ax, bz - az);
+    const ux = (bx - ax) / (L || 1);
+    const uz = (bz - az) / (L || 1);
+    if (drawing && !cur.length) cur.push([ax, az]);
+    while (L > 0) {
+      const left = (drawing ? on : off) - phase;
+      if (left > L) {
+        phase += L;
+        L = 0;
+        if (drawing) cur.push([bx, bz]);
+        break;
+      }
+      ax += ux * left;
+      az += uz * left;
+      L -= left;
+      phase = 0;
+      if (drawing) {
+        cur.push([ax, az]);
+        out.push(cur);
+        cur = [];
+      } else cur = [[ax, az]];
+      drawing = !drawing;
+    }
+  }
+  if (cur.length > 1) out.push(cur);
+  return out;
+}
+
+export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
+  const root = new THREE.Group();
+  scene.add(root);
+  const solids = new Grid(40);
+  const segGrid = new Grid(40);
+  const waterGrid = new Grid(200);
+  const parkGrid = new Grid(120);
+  const zones = [];
+  const lmSolids = [];
+
+  // ---- roads (core network + the commute outside it) ----
+  const roads = [];
+  for (const r of MAP.roads) {
+    const elevated = r.b && r.lv >= 1 && (r.k === 'motorway' || r.k === 'trunk' || r.k === 'link');
+    const total = r.ow ? Math.max(1, r.l) : Math.max(2, Math.min(6, r.l || ROAD[r.k].lanes));
+    roads.push({
+      id: r.id, name: r.n, kind: r.k, oneway: !!r.ow, bridge: !!r.b, elevated,
+      lanes: total, half: (total * LANE) / 2, pts: r.p.map(g), ends: r.e,
+    });
+  }
+  const tmpQ = [];
+  function roadAt(x, z, extra = 0) {
+    const e = extra + 1;
+    for (const s of segGrid.query(x - e, z - e, x + e, z + e, tmpQ)) {
+      const [qx, qz] = closestOnSeg(x, z, s.ax, s.az, s.bx, s.bz);
+      if ((x - qx) ** 2 + (z - qz) ** 2 <= (s.half + extra) ** 2) return s;
+    }
+    return null;
+  }
+
+  // segment index for "is this on a road" and placing buildings
+  function indexRoad(r) {
+    if (r.elevated) return;
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const [ax, az] = r.pts[i];
+      const [bx, bz] = r.pts[i + 1];
+      const s = { ax, az, bx, bz, half: r.half, road: r, i };
+      const m = r.half + SIDEWALK + 1;
+      segGrid.add(s, Math.min(ax, bx) - m, Math.min(az, bz) - m, Math.max(ax, bx) + m, Math.max(az, bz) + m);
+    }
+  }
+  roads.forEach(indexRoad);
+
+  // the commute wherever the downloaded network doesn't cover it (三重 north, 士林)
+  {
+    const dense = [];
+    const rp = MAP.route.p.map(g);
+    for (let i = 0; i < rp.length - 1; i++) {
+      const [ax, az] = rp[i];
+      const [bx, bz] = rp[i + 1];
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 6));
+      for (let k = 0; k < n; k++) dense.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+    }
+    dense.push(rp[rp.length - 1]);
+    let leg = [];
+    const flush = () => {
+      if (leg.length > 1) {
+        const pts = [leg[0]];
+        for (let i = 1; i < leg.length - 1; i++) {
+          // keep corners, drop points on straight stretches
+          const [ax, az] = pts[pts.length - 1];
+          const [bx, bz] = leg[i];
+          const [cx, cz] = leg[i + 1];
+          const cross = Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax));
+          if (cross > 4) pts.push(leg[i]);
+        }
+        pts.push(leg[leg.length - 1]);
+        const r = { id: 'route' + roads.length, name: '', kind: 'primary', oneway: false, bridge: false, elevated: false, lanes: 4, half: 2 * LANE, pts, ends: [null, null], route: true };
+        roads.push(r);
+        indexRoad(r);
+      }
+      leg = [];
+    };
+    for (let i = 0; i < dense.length; i++) {
+      const covered = !!roadAt(dense[i][0], dense[i][1], 1);
+      if (!covered) {
+        if (!leg.length && i > 0) leg.push(dense[i - 1]);
+        leg.push(dense[i]);
+      } else if (leg.length) {
+        leg.push(dense[i]);
+        flush();
+      }
+    }
+    flush();
+    // name the commute legs from OSRM steps (nearest step start)
+    for (const r of roads) {
+      if (!r.route) continue;
+      const [mx, mz] = r.pts[Math.floor(r.pts.length / 2)];
+      let best = Infinity;
+      for (const [name, sx, sz] of MAP.route.steps) {
+        const d = (sx * GEO - mx) ** 2 + (sz * GEO - mz) ** 2;
+        if (d < best) { best = d; r.name = name; }
+      }
+    }
+  }
+
+  // ---- water & parks ----
+  const water = MAP.water.map((p) => p.map(g));
+  for (const w of water) {
+    const xs = w.map((p) => p[0]);
+    const zs = w.map((p) => p[1]);
+    const item = { poly: w };
+    waterGrid.add(item, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs));
+  }
+  const tmpW = [];
+  const inWater = (x, z) => waterGrid.query(x, z, x, z, tmpW).some((w) => pointInPoly(x, z, w.poly));
+  const parks = MAP.parks.map((p) => ({ name: p.n, poly: p.p.map(g) }));
+  for (const p of parks) {
+    const xs = p.poly.map((q) => q[0]);
+    const zs = p.poly.map((q) => q[1]);
+    parkGrid.add(p, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs));
+  }
+  const tmpP = [];
+  const inPark = (x, z) => parkGrid.query(x, z, x, z, tmpP).some((p) => pointInPoly(x, z, p.poly));
+
+  // ---- ground ----
+  let bx0 = Infinity; let bx1 = -Infinity; let bz0 = Infinity; let bz1 = -Infinity;
+  for (const r of roads) for (const [x, z] of r.pts) { bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); bz0 = Math.min(bz0, z); bz1 = Math.max(bz1, z); }
+  const bounds = { x0: bx0 - 150, x1: bx1 + 150, z0: bz0 - 150, z1: bz1 + 150 };
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(bounds.x1 - bounds.x0, bounds.z1 - bounds.z0), new THREE.MeshLambertMaterial({ color: '#c8c5bc' }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set((bounds.x0 + bounds.x1) / 2, -0.02, (bounds.z0 + bounds.z1) / 2);
+  ground.receiveShadow = true;
+  root.add(ground);
+  const parkMat = new THREE.MeshLambertMaterial({ color: '#a3c07f' });
+  for (const p of parks) root.add(flatPoly(p.poly, 0.004, parkMat));
+  const waterMat = new THREE.MeshLambertMaterial({ color: '#7eb0c6' });
+  for (const w of water) root.add(flatPoly(w, 0.008, waterMat));
+
+  // ---- road meshes ----
+  const roadGeos = [];
+  const walkGeos = [];
+  const whiteGeos = [];
+  const yellowGeos = [];
+  const deckGeos = [];
+  for (const r of roads) {
+    if (r.elevated) {
+      deckGeos.push(ribbon(r.pts, r.half, 0, 0));
+      continue;
+    }
+    walkGeos.push(ribbon(r.pts, r.half + SIDEWALK, 0.012));
+    roadGeos.push(ribbon(r.pts, r.half, 0.022));
+    if (!r.oneway && r.lanes >= 2) yellowGeos.push(ribbon(r.pts, 0.18, 0.03));
+    const perDir = r.oneway ? r.lanes : r.lanes / 2;
+    for (let k = 1; k < perDir; k++) {
+      for (const side of r.oneway ? [1] : [1, -1]) {
+        const off = r.oneway ? -r.half + k * LANE : side * k * LANE;
+        for (const d of dashes(r.pts, 4, 5)) whiteGeos.push(ribbon(d, 0.14, 0.03, off));
+      }
+    }
+  }
+  const addMerged = (geos, material, y = 0, shadow = false) => {
+    if (!geos.length) return null;
+    const m = new THREE.Mesh(mergeGeometries(geos), material);
+    m.position.y = y;
+    m.receiveShadow = true;
+    m.castShadow = shadow;
+    root.add(m);
+    return m;
+  };
+  addMerged(walkGeos, new THREE.MeshLambertMaterial({ color: '#d4cfc4', side: THREE.DoubleSide }));
+  addMerged(roadGeos, new THREE.MeshLambertMaterial({ color: '#6c6d72', side: THREE.DoubleSide }));
+  addMerged(whiteGeos, new THREE.MeshBasicMaterial({ color: '#e9e9e4', side: THREE.DoubleSide }));
+  addMerged(yellowGeos, new THREE.MeshBasicMaterial({ color: '#e2c04a', side: THREE.DoubleSide }));
+  // elevated expressways (台64 and friends): a deck up high on pillars, not drivable
+  if (deckGeos.length) {
+    { const dm = toon('#9a9b9e'); dm.side = THREE.DoubleSide; addMerged(deckGeos, dm, 13, true); }
+    const pillarGeo = new THREE.BoxGeometry(2.2, 13, 2.2);
+    const pillars = [];
+    for (const r of roads) {
+      if (!r.elevated) continue;
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const [ax, az] = r.pts[i];
+        const [bx, bz] = r.pts[i + 1];
+        const L = Math.hypot(bx - ax, bz - az);
+        for (let t = 0; t < L; t += 36) {
+          const x = ax + ((bx - ax) * t) / L;
+          const z = az + ((bz - az) * t) / L;
+          if (roadAt(x, z, 0)) continue;
+          pillars.push([x, z]);
+          solids.add({ min: { x: x - 1.1, y: 0, z: z - 1.1 }, max: { x: x + 1.1, y: 13, z: z + 1.1 }, enabled: true }, x - 1.1, z - 1.1, x + 1.1, z + 1.1);
+        }
+      }
+    }
+    const im = new THREE.InstancedMesh(pillarGeo, toon('#a9aaad'), pillars.length);
+    const mtx = new THREE.Matrix4();
+    pillars.forEach(([x, z], i) => im.setMatrixAt(i, mtx.makeTranslation(x, 6.5, z)));
+    root.add(im);
+  }
+  // bridge rails, only where the bridge is actually over the river (a bridge way also runs over
+  // the streets at its ends, and rails there would wall those streets off)
+  const railGeos = [];
+  for (const r of roads) {
+    if (!r.bridge || r.elevated) continue;
+    const runs = [];
+    let run = [];
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const [ax, az] = r.pts[i];
+      const [bx, bz] = r.pts[i + 1];
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 4));
+      for (let k = 0; k <= n; k++) {
+        const x = ax + ((bx - ax) * k) / n;
+        const z = az + ((bz - az) * k) / n;
+        if (inWater(x, z)) run.push([x, z]);
+        else if (run.length) { runs.push(run); run = []; }
+      }
+    }
+    if (run.length) runs.push(run);
+    for (const pts of runs) {
+      if (pts.length < 2) continue;
+      for (const side of [-1, 1]) railGeos.push(ribbon(pts, 0.35, 0, side * (r.half + SIDEWALK - 0.3)));
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [ax, az] = pts[i];
+        const [bx, bz] = pts[i + 1];
+        const L = Math.hypot(bx - ax, bz - az) || 1;
+        const nx = -(bz - az) / L;
+        const nz = (bx - ax) / L;
+        for (const side of [-1, 1]) {
+          const o = side * (r.half + SIDEWALK - 0.3);
+          addSolid([[ax + nx * (o - 0.3), az + nz * (o - 0.3)], [bx + nx * (o - 0.3), bz + nz * (o - 0.3)], [bx + nx * (o + 0.3), bz + nz * (o + 0.3)], [ax + nx * (o + 0.3), az + nz * (o + 0.3)]], 0, 1.4, null);
+        }
+      }
+    }
+  }
+  if (railGeos.length) addMerged(railGeos, toon('#e9e6df'), 1.1);
+
+  function addSolid(poly, y0, y1, data) {
+    const xs = poly.map((p) => p[0]);
+    const zs = poly.map((p) => p[1]);
+    const s = {
+      poly, min: { x: Math.min(...xs), y: y0, z: Math.min(...zs) }, max: { x: Math.max(...xs), y: y1, z: Math.max(...zs) },
+      enabled: true, ...data,
+    };
+    solids.add(s, s.min.x, s.min.z, s.max.x, s.max.z);
+    return s;
+  }
+
+  // ---- landmarks ----
+  const labelMats = [];
+  function label(text, x, y, z, w = 22) {
+    const { t, aspect } = signTexture(text);
+    const m = new THREE.SpriteMaterial({ map: t, depthTest: true, fog: false });
+    const s = new THREE.Sprite(m);
+    s.scale.set(w, w / aspect, 1);
+    s.position.set(x, y, z);
+    s.renderOrder = 5;
+    root.add(s);
+    labelMats.push(m);
+    return s;
+  }
+  const seenNames = new Set();
+  for (const lm of MAP.landmarks) {
+    if (seenNames.has(lm.n)) continue;
+    const poly = lm.p ? lm.p.map(g) : null;
+    if (!poly) continue;
+    seenNames.add(lm.n);
+    const xs = poly.map((p) => p[0]);
+    const zs = poly.map((p) => p[1]);
+    const cx = xs.reduce((a, b) => a + b, 0) / xs.length;
+    const cz = zs.reduce((a, b) => a + b, 0) / zs.length;
+    const top = Math.max(...zs);
+    const isArea = KIND.area.has(lm.k) || /大學|國小|國中|公園|園邸|花園|特區|運動場|夜市|濕地|溼地|學/.test(lm.n);
+    const zoneLine = LINES[lm.n] || `這裡是${lm.n}。`;
+    zones.push({ name: lm.n, poly, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), line: zoneLine, seen: false });
+    if (isArea) {
+      const col = /大學|國小|國中|學/.test(lm.n) ? '#d8cfb8' : /運動場|球場/.test(lm.n) ? '#c96a52' : '#a9c585';
+      root.add(flatPoly(poly, 0.006, new THREE.MeshLambertMaterial({ color: col })));
+      lmSolids.push({ name: lm.n, poly, area: true });
+      label(lm.n, cx, 14, cz, Math.min(40, Math.max(18, lm.n.length * 4)));
+      continue;
+    }
+    const h = Math.max(8, (lm.h || KIND.heights[lm.k] || 30) * GEO);
+    const color = KIND.colors[lm.k] || '#d6d1c6';
+    const shape = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
+    geo.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, toon(color));
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+    if (lm.k === 'place_of_worship' || lm.k === 'museum') {
+      // temple / palace roof: a darker, slightly bigger slab on top
+      const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 1.6, bevelEnabled: true, bevelSize: 1.2, bevelThickness: 0.4, bevelSegments: 1 }).rotateX(-Math.PI / 2), toon(lm.k === 'museum' ? '#5f8a6a' : '#b8473a'));
+      roof.position.y = h;
+      root.add(roof);
+    }
+    const s = addSolid(poly, 0, h, { mesh, occluder: true, landmark: lm.n });
+    lmSolids.push({ name: lm.n, poly, solid: s });
+    label(lm.n, cx, h + 8, cz, Math.min(40, Math.max(16, lm.n.length * 4)));
+    // a sign at street level on the south face, readable from the camera
+    void top;
+  }
+  const inLandmark = (x, z, m = 0) => lmSolids.some((l) => {
+    const xs = l.poly.map((p) => p[0]);
+    const zs = l.poly.map((p) => p[1]);
+    if (x < Math.min(...xs) - m || x > Math.max(...xs) + m || z < Math.min(...zs) - m || z > Math.max(...zs) + m) return false;
+    return pointInPoly(x, z, l.poly);
+  });
+  // cache landmark bounds for the check above
+  for (const l of lmSolids) {
+    const xs = l.poly.map((p) => p[0]);
+    const zs = l.poly.map((p) => p[1]);
+    l.b = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  }
+
+  // ---- home: an apartment block beside 金門街, a little way in from 大觀路 ----
+  const home = (() => {
+    const step = MAP.route.steps.find((st) => st[0] === '金門街') || MAP.route.steps[0];
+    const tx = step[1] * GEO;
+    const tz = step[2] * GEO;
+    let best = null;
+    let bd = Infinity;
+    const named = roads.filter((r) => r.name === '金門街' && !r.elevated && !r.bridge);
+    for (const r of named.length ? named : roads) {
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const [ax, az] = r.pts[i];
+        const [bx, bz] = r.pts[i + 1];
+        const L = Math.hypot(bx - ax, bz - az);
+        if (L < 40) continue;
+        const ux = (bx - ax) / L;
+        const uz = (bz - az) / L;
+        for (let t = 20; t <= L - 20; t += 8) {
+          const x = ax + ux * t;
+          const z = az + uz * t;
+          for (const sd of [1, -1]) {
+            const nx = -uz * sd;
+            const nz = ux * sd;
+            // building centre and the apron in front of it must be clear of every other street
+            const cx = x + nx * (r.half + 25);
+            const cz = z + nz * (r.half + 25);
+            const ex = x + nx * (r.half + 8);
+            const ez = z + nz * (r.half + 8);
+            const hit = roadAt(cx, cz, 22);
+            const hit2 = roadAt(ex, ez, 2);
+            if ((hit && hit.road !== r) || (hit2 && hit2.road !== r) || inWater(cx, cz)) continue;
+            const d = Math.hypot(x - tx, z - tz);
+            if (d < bd) { bd = d; best = { x, z, ux, uz, nx, nz, half: r.half, road: r.name }; }
+          }
+        }
+      }
+    }
+    return best;
+  })();
+  const homeKeep = { x: home.x + home.nx * (home.half + 22), z: home.z + home.nz * (home.half + 22), r: 30 };
+
+  // ---- ordinary buildings along every road ----
+  const placed = new Grid(40);
+  const bldgs = [];
+  const tmpB = [];
+  function freeSpot(cx, cz, rad) {
+    if (inWater(cx, cz) || inPark(cx, cz)) return false;
+    if (Math.hypot(cx - homeKeep.x, cz - homeKeep.z) < homeKeep.r + rad) return false;
+    for (const l of lmSolids) {
+      if (cx < l.b[0] - rad || cx > l.b[1] + rad || cz < l.b[2] - rad || cz > l.b[3] + rad) continue;
+      if (pointInPoly(cx, cz, l.poly)) return false;
+    }
+    if (roadAt(cx, cz, SIDEWALK + rad * 0.95)) return false;
+    for (const b of placed.query(cx - rad - 20, cz - rad - 20, cx + rad + 20, cz + rad + 20, tmpB)) {
+      if (Math.hypot(b.x - cx, b.z - cz) < b.r + rad) return false;
+    }
+    return true;
+  }
+  for (const r of roads) {
+    if (r.elevated || r.bridge) continue;
+    const tall = r.kind === 'primary' || r.kind === 'trunk' || r.kind === 'secondary';
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const [ax, az] = r.pts[i];
+      const [bx, bz] = r.pts[i + 1];
+      const L = Math.hypot(bx - ax, bz - az);
+      if (L < 6) continue;
+      const ux = (bx - ax) / L;
+      const uz = (bz - az) / L;
+      const nx = -uz;
+      const nz = ux;
+      const ang = Math.atan2(ux, uz);
+      for (const side of [-1, 1]) {
+        let t = 4 + rand() * 6;
+        while (t < L - 4) {
+          const w = 9 + rand() * 12;
+          const d = 9 + rand() * 12;
+          const off = r.half + SIDEWALK + 0.6 + d / 2;
+          const cx = ax + ux * (t + w / 2) + nx * side * off;
+          const cz = az + uz * (t + w / 2) + nz * side * off;
+          const rad = Math.hypot(w, d) / 2;
+          if (t + w < L && freeSpot(cx, cz, rad * 0.8)) {
+            const h = tall ? 14 + rand() * 30 : 9 + rand() * 18;
+            const b = { x: cx, z: cz, w, d, h, ang, r: rad * 0.8 };
+            placed.add(b, cx - b.r, cz - b.r, cx + b.r, cz + b.r);
+            bldgs.push(b);
+          }
+          t += w + 0.8 + rand() * 3;
+        }
+      }
+    }
+  }
+  // fill the blocks between the streets: the downloaded core (板橋, 新莊, edge of 三重) and a
+  // corridor along the commute
+  {
+    const core = { x0: -5549 * GEO, x1: 2522 * GEO, z0: -5306 * GEO, z1: 6080 * GEO };
+    const routeRoads = roads.filter((r) => r.route);
+    const nearRoute = (x, z) => routeRoads.some((r) => r.pts.some(([px, pz]) => Math.abs(px - x) < 150 && Math.abs(pz - z) < 150));
+    const tmpS = [];
+    const STEP = 26;
+    for (let x = bounds.x0; x < bounds.x1; x += STEP) {
+      for (let z = bounds.z0; z < bounds.z1; z += STEP) {
+        const cx = x + (rand() - 0.5) * 12;
+        const cz = z + (rand() - 0.5) * 12;
+        const inCore = cx > core.x0 && cx < core.x1 && cz > core.z0 && cz < core.z1;
+        if (!inCore && !nearRoute(cx, cz)) continue;
+        const w = 10 + rand() * 12;
+        const d = 10 + rand() * 12;
+        const rad = Math.hypot(w, d) / 2;
+        if (!freeSpot(cx, cz, rad * 0.8)) continue;
+        // line up with the nearest street
+        let ang = rand() * Math.PI;
+        let bd = 70;
+        for (const sg of segGrid.query(cx - 70, cz - 70, cx + 70, cz + 70, tmpS)) {
+          const [qx, qz] = closestOnSeg(cx, cz, sg.ax, sg.az, sg.bx, sg.bz);
+          const dd = Math.hypot(qx - cx, qz - cz);
+          if (dd < bd) { bd = dd; ang = Math.atan2(sg.bx - sg.ax, sg.bz - sg.az); }
+        }
+        const h = rand() < 0.06 ? 40 + rand() * 35 : 10 + rand() * 22;
+        const b = { x: cx, z: cz, w, d, h, ang, r: rad * 0.8 };
+        placed.add(b, cx - b.r, cz - b.r, cx + b.r, cz + b.r);
+        bldgs.push(b);
+      }
+    }
+  }
+
+  const TINTS = ['#e6dfd2', '#d9d4ca', '#cfc7b8', '#e9e3d6', '#c3c8ca', '#ddd1bd', '#cdc3b3', '#e3d7c3', '#d3d6d2'].map((c) => new THREE.Color(c));
+  const bGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  // roof faces get no windows: give the top face plain uv
+  const uv = bGeo.attributes.uv;
+  for (let i = 8; i < 12; i++) uv.setXY(i, 0.02, 0.02);
+  const bMat = new THREE.MeshLambertMaterial({ map: facadeTexture() });
+  const inst = new THREE.InstancedMesh(bGeo, bMat, bldgs.length);
+  const mtx = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  bldgs.forEach((b, i) => {
+    q.setFromAxisAngle(up, b.ang);
+    mtx.compose(new THREE.Vector3(b.x, 0, b.z), q, new THREE.Vector3(b.d, b.h, b.w));
+    inst.setMatrixAt(i, mtx);
+    inst.setColorAt(i, TINTS[Math.floor(rand() * TINTS.length)]);
+    b.matrix = mtx.clone();
+    // solid footprint (rotated rectangle)
+    const c = Math.cos(b.ang);
+    const s = Math.sin(b.ang);
+    const hx = b.d / 2;
+    const hz = b.w / 2;
+    const corner = (a, bb) => [b.x + a * c + bb * s, b.z - a * s + bb * c];
+    addSolid([corner(-hx, -hz), corner(hx, -hz), corner(hx, hz), corner(-hx, hz)], 0, b.h, { occluder: true, inst: i });
+  });
+  inst.castShadow = true;
+  inst.receiveShadow = true;
+  inst.instanceMatrix.needsUpdate = true;
+  root.add(inst);
+
+  // ---- hide what stands between the camera and the cat ----
+  function sliceHits(poly, x0, x1, zMin) {
+    // does the footprint reach into the strip x0..x1, south of zMin?
+    for (const [x, z] of poly) if (x > x0 && x < x1 && z > zMin) return true;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [ax, az] = poly[j];
+      const [bx, bz] = poly[i];
+      for (const X of [x0, x1]) {
+        if ((ax - X) * (bx - X) > 0 || ax === bx) continue;
+        const z = az + ((bz - az) * (X - ax)) / (bx - ax);
+        if (z > zMin) return true;
+      }
+    }
+    return false;
+  }
+  const hidden = new Set();
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const tmpO = [];
+  function updateOccluders(target, cam) {
+    const want = new Set();
+    // only what crosses the thin slice of view between the camera (south, above) and the cat
+    const x0 = Math.min(target.x, cam.x) - 2.5;
+    const x1 = Math.max(target.x, cam.x) + 2.5;
+    for (const s of solids.query(x0, target.z + 1, x1, cam.z, tmpO)) {
+      if (!s.occluder) continue;
+      if (s.max.z < target.z + 2 || s.max.y < 4) continue;
+      if (s.poly && !sliceHits(s.poly, x0, x1, target.z + 2)) continue;
+      want.add(s);
+    }
+    for (const s of hidden) {
+      if (want.has(s)) continue;
+      if (s.inst !== undefined) inst.setMatrixAt(s.inst, bldgs[s.inst].matrix);
+      else if (s.mesh) s.mesh.visible = true;
+      hidden.delete(s);
+      inst.instanceMatrix.needsUpdate = true;
+    }
+    for (const s of want) {
+      if (hidden.has(s)) continue;
+      if (s.inst !== undefined) inst.setMatrixAt(s.inst, zero);
+      else if (s.mesh) s.mesh.visible = false;
+      hidden.add(s);
+      inst.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  // box colliders made elsewhere (the flat's furniture, the home block, the parked car)
+  function addColliders(list) { for (const c of list) solids.add(c, c.min.x, c.min.z, c.max.x, c.max.z); }
+  void colliders;
+
+  // start of the commute (a public junction near home) and the route in game units
+  const route = MAP.route.p.map(g);
+
+  return {
+    root, solids, roads, route, zones, bounds, roadAt, inWater, inPark, segGrid, updateOccluders,
+    addSolid, addColliders, buildingCount: bldgs.length, landmarks: lmSolids, home,
+    waterPolys: water, parkPolys: parks.map((p) => p.poly),
+  };
+}
+
+export function mulberry(a) {
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

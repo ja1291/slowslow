@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { toon, withOutline } from '../parts.js';
+import { pushCircle as pushOutOf } from './collide.js';
 
 // 林慢慢's car: an original low, smooth fastback EV (pearl white, one-piece glass canopy, light
 // bars front and back). Not a copy of any real model: no badges, no brand shapes.
@@ -11,9 +12,9 @@ import { toon, withOutline } from '../parts.js';
 
 const L = 11;
 const W = 4.8;
-const MAX_SPEED = 22;
-const REVERSE_SPEED = 7;
-const ACCEL = 14;
+const MAX_SPEED = 40;   // the commute to 東吳 is ~3 minutes at this pace
+const REVERSE_SPEED = 8;
+const ACCEL = 16;
 const BRAKE = 26;
 const DRAG = 3;
 const STEER = 2.4;        // rad/s at speed
@@ -151,16 +152,26 @@ export function createCar(world, scene) {
   group.rotation.y = heading;
   scene.add(group);
 
-  // the parked car is a box the cat can bump into and hop onto (hood height)
-  const collider = { min: new THREE.Vector3(), max: new THREE.Vector3(), enabled: true, name: 'car' };
-  world.colliders.push(collider);
+  // the parked car is a solid the cat can bump into and hop onto (hood height)
+  const collider = { min: new THREE.Vector3(), max: new THREE.Vector3(), enabled: true, name: 'car', poly: [[0, 0], [0, 0], [0, 0], [0, 0]] };
+  let registered = null;
   function syncCollider() {
-    const c = Math.abs(Math.cos(heading));
-    const s = Math.abs(Math.sin(heading));
-    const hx = (W / 2) * c + (L / 2 - 0.3) * s;
-    const hz = (W / 2) * s + (L / 2 - 0.3) * c;
-    collider.min.set(group.position.x - hx, 0, group.position.z - hz);
-    collider.max.set(group.position.x + hx, 2.6, group.position.z + hz);
+    const c = Math.cos(heading);
+    const s = Math.sin(heading);
+    const hl = L / 2 - 0.3;
+    const hw = W / 2;
+    const p = group.position;
+    const corner = (a, b) => [p.x + s * a + c * b, p.z + c * a - s * b];
+    collider.poly = [corner(hl, hw), corner(hl, -hw), corner(-hl, -hw), corner(-hl, hw)];
+    collider.min.set(Math.min(...collider.poly.map((q) => q[0])), 0, Math.min(...collider.poly.map((q) => q[1])));
+    collider.max.set(Math.max(...collider.poly.map((q) => q[0])), 2.6, Math.max(...collider.poly.map((q) => q[1])));
+    if (registered) world.solids.remove(collider, ...registered);
+    registered = [collider.min.x, collider.min.z, collider.max.x, collider.max.z];
+    world.solids.add(collider, ...registered);
+  }
+  function unregister() {
+    if (registered) world.solids.remove(collider, ...registered);
+    registered = null;
   }
   syncCollider();
 
@@ -172,34 +183,17 @@ export function createCar(world, scene) {
   const fwd = new THREE.Vector3();
   const tmp = new THREE.Vector3();
 
+  const probe = { x: 0, z: 0 };
   function pushCircle(cx, cz) {
-    // returns the push needed to get a circle out of every tall-enough box
-    let px = 0;
-    let pz = 0;
-    for (const c of world.colliders) {
+    // the push needed to get one of the car's circles out of the world (walls, buildings,
+    // other vehicles) and out of the river
+    probe.x = cx;
+    probe.z = cz;
+    for (const c of world.near(cx, cz, CIRCLE_R + 1)) {
       if (!c.enabled || c === collider || c.max.y < 1 || c.min.y > 2) continue;
-      const x = cx + px;
-      const z = cz + pz;
-      const qx = Math.min(Math.max(x, c.min.x), c.max.x);
-      const qz = Math.min(Math.max(z, c.min.z), c.max.z);
-      const dx = x - qx;
-      const dz = z - qz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 >= CIRCLE_R * CIRCLE_R) continue;
-      if (d2 > 1e-8) {
-        const d = Math.sqrt(d2);
-        px += (dx / d) * (CIRCLE_R - d);
-        pz += (dz / d) * (CIRCLE_R - d);
-      } else {
-        const pen = [x - c.min.x, c.max.x - x, z - c.min.z, c.max.z - z];
-        const i = pen.indexOf(Math.min(...pen));
-        if (i === 0) px -= pen[0] + CIRCLE_R;
-        else if (i === 1) px += pen[1] + CIRCLE_R;
-        else if (i === 2) pz -= pen[2] + CIRCLE_R;
-        else pz += pen[3] + CIRCLE_R;
-      }
+      pushOutOf(probe, CIRCLE_R, c);
     }
-    return [px, pz];
+    return [probe.x - cx, probe.z - cz];
   }
 
   function update(dt, input) {
@@ -236,7 +230,15 @@ export function createCar(world, scene) {
 
     // move, then resolve collisions with both circles
     fwd.set(Math.sin(heading), 0, Math.cos(heading));
+    const ox = group.position.x;
+    const oz = group.position.z;
     group.position.addScaledVector(fwd, speed * dt);
+    // no driving into the river (bridges are roads, so they're fine)
+    if (world.blocked(group.position.x + fwd.x * 4, group.position.z + fwd.z * 4)) {
+      group.position.x = ox;
+      group.position.z = oz;
+      speed *= -0.2;
+    }
     let hit = false;
     for (let k = 0; k < 2; k++) {
       for (const off of [CIRCLE_OFF, -CIRCLE_OFF]) {
@@ -260,7 +262,6 @@ export function createCar(world, scene) {
       w.spin.rotation.x += (speed * dt) / 0.9;
       if (w.front) w.pivot.rotation.y = steerVis * 0.9;
     }
-    if (!driving) syncCollider();
   }
 
   return {
@@ -271,7 +272,13 @@ export function createCar(world, scene) {
     get heading() { return heading; },
     enter() {
       driving = true;
-      collider.enabled = false;
+      unregister();
+    },
+    place(x, z, h) {
+      group.position.set(x, 0, z);
+      heading = h;
+      group.rotation.y = h;
+      syncCollider();
     },
     // place the cat beside the car (driver side first) and park
     exit(isFree) {
@@ -282,7 +289,6 @@ export function createCar(world, scene) {
       driving = false;
       speed = 0;
       syncCollider();
-      collider.enabled = true;
       for (const t of tries) {
         tmp.copy(group.position).add(t);
         if (isFree(tmp)) return tmp.clone();
