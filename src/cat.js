@@ -110,10 +110,18 @@ export function createCat() {
   head.add(blob(mats.cream, [0, -0.15, 0.36], [0.24, 0.15, 0.11], { outline: false }));
   head.add(blob(mats.cream, [0, -0.25, 0.3], [0.15, 0.08, 0.08], { outline: false }));
   head.add(blob(mats.nose, [0, -0.07, 0.47], [0.05, 0.032, 0.03], { outline: false, geo: lowSphereGeo }));
-  // mouth
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.06, 0.02), mats.dark);
-  mouth.position.set(0, -0.13, 0.475);
-  head.add(mouth);
+  // mouth: a closed line, plus an open mouth with tongue for meowing / yawning
+  const mouthLine = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.06, 0.02), mats.dark);
+  mouthLine.position.set(0, -0.13, 0.475);
+  const mouthOpen = new THREE.Group();
+  mouthOpen.position.set(0, -0.17, 0.455);
+  const mouthHole = new THREE.Mesh(sphereGeo, mats.dark);
+  mouthHole.scale.set(0.07, 0.065, 0.02);
+  const tongue = new THREE.Mesh(sphereGeo, mats.pink);
+  tongue.scale.set(0.045, 0.026, 0.015);
+  tongue.position.set(0, -0.03, 0.008);
+  mouthOpen.add(mouthHole, tongue);
+  head.add(mouthLine, mouthOpen);
 
   // ears: low-poly pyramids leaning outwards
   const earGeo = new THREE.ConeGeometry(0.22, 0.42, 4);
@@ -131,80 +139,160 @@ export function createCat() {
     inner.scale.set(1, 1, 0.5);
     ear.add(outer, inner);
     head.add(ear);
-    ears.push(ear);
+    ears.push({ ear, side });
   });
 
-  // half-closed sleepy eyes: heavy dark lid over a sliver of olive green
+  // eyes: iris + pupil + highlight, with an upper lid made of two halves so it can
+  // arch (alert / happy ^^), stay flat (sleepy) or sag (asleep)
+  const IRIS_RX = 0.08;
+  const IRIS_RY = 0.06;
+  const EYE_BOTTOM = -0.045;
+  const white = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  const lidGeo = new THREE.BoxGeometry(0.1, 0.028, 0.04);
   const eyes = [];
   [-1, 1].forEach((side) => {
     const eye = new THREE.Group();
     eye.position.set(0.24 * side, 0.05, 0.41);
     eye.rotation.y = 0.32 * side;
-    const iris = new THREE.Mesh(lowSphereGeo, mats.eye);
-    iris.scale.set(0.085, 0.026, 0.03);
-    iris.position.y = -0.012;
-    const pupil = new THREE.Mesh(lowSphereGeo, mats.dark);
-    pupil.scale.set(0.022, 0.024, 0.032);
-    pupil.position.set(0, -0.012, 0.004);
-    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.034, 0.04), mats.dark);
-    lid.position.y = 0.018;
-    lid.rotation.z = -0.12 * side;
-    eye.add(iris, pupil, lid);
+    const iris = new THREE.Mesh(sphereGeo, mats.eye);
+    const pupil = new THREE.Mesh(sphereGeo, mats.dark);
+    const glint = new THREE.Mesh(lowSphereGeo, white);
+    glint.scale.setScalar(0.013);
+    const pivots = [-1, 1].map((half) => {
+      const pivot = new THREE.Group();
+      const lid = new THREE.Mesh(lidGeo, mats.dark);
+      lid.position.x = 0.05 * half;
+      pivot.add(lid);
+      eye.add(pivot);
+      return { pivot, half };
+    });
+    eye.add(iris, pupil, glint);
     head.add(eye);
-    eyes.push({ eye, iris, pupil, lid });
+    eyes.push({ side, iris, pupil, glint, pivots });
   });
 
-  // ---- idle animation ----------------------------------------------------
+  // ---- moods -------------------------------------------------------------
+  // open: how far the eye is open; pupil: pupil half-width (slit -> round);
+  // arch: lid curve (+ = rounded/happy, - = sagging); droop: outer corner down (+) or up (-)
+  const MOODS = {
+    neutral: { open: 0.82, pupil: 0.02, arch: 0.18, droop: 0, earZ: 0, earX: 0, tilt: 0, drop: 0, mouth: 0, tailAmp: 0.05, tailSpeed: 0.9, breath: 1.6 },
+    curious: { open: 1, pupil: 0.046, arch: 0.26, droop: 0, earZ: -0.05, earX: -0.28, tilt: 0.16, drop: 0, mouth: 0, tailAmp: 0.03, tailSpeed: 0.6, breath: 1.9 },
+    sleepy: { open: 0.3, pupil: 0.02, arch: -0.02, droop: 0.12, earZ: 0.12, earX: 0.05, tilt: 0, drop: 0.04, mouth: 0, tailAmp: 0.03, tailSpeed: 0.6, breath: 1.2 },
+    grumpy: { open: 0.42, pupil: 0.016, arch: 0, droop: -0.24, earZ: 0.5, earX: 0.15, tilt: 0, drop: 0, mouth: 0, tailAmp: 0.13, tailSpeed: 3.2, breath: 1.7 },
+    happy: { open: 0.7, pupil: 0.03, arch: 0.3, droop: 0, earZ: 0.05, earX: -0.05, tilt: -0.1, drop: 0, mouth: 0, tailAmp: 0.05, tailSpeed: 0.8, breath: 1.4, slowBlink: true },
+    asleep: { open: 0, pupil: 0.02, arch: -0.3, droop: 0, earZ: 0.12, earX: 0.08, tilt: 0.05, drop: 0.1, mouth: 0, tailAmp: 0.015, tailSpeed: 0.4, breath: 0.9 },
+    meow: { open: 0.35, pupil: 0.024, arch: 0.32, droop: 0, earZ: 0.15, earX: 0.05, tilt: 0, drop: 0, mouth: 0, tailAmp: 0.06, tailSpeed: 1.2, breath: 1.6, meow: true },
+  };
+  let mood = 'neutral';
+  const cur = { ...MOODS.neutral };
+  const NUMERIC = Object.keys(MOODS.neutral);
+
   let nextBlink = 2.5;
   let blinkT = -1;
   let nextTwitch = 4;
   let twitchT = -1;
   let twitchEar = 0;
+  let cycleT = 0;
+  let phase = 0;
 
   function update(t, dt) {
-    // breathing
-    const breath = Math.sin(t * 1.6) * 0.012;
+    const target = MOODS[mood];
+    const ease = 1 - Math.exp(-dt * 7);
+    NUMERIC.forEach((k) => { cur[k] += (target[k] - cur[k]) * ease; });
+    cycleT += dt;
+
+    // breathing (speed depends on mood); phase accumulates so speed changes stay smooth
+    phase += dt * cur.breath;
+    const breath = Math.sin(phase) * 0.012;
     torso.scale.y = 0.42 * (1 + breath);
-    head.position.y = 1.15 + breath * 0.35;
+    head.position.y = 1.15 + breath * 0.35 - cur.drop;
+    head.rotation.z = cur.tilt;
+    head.rotation.x = cur.drop * 1.2;
 
-    // slow tail tip sway
-    tailGroup.rotation.y = Math.sin(t * 0.9) * 0.05;
+    tailGroup.rotation.y = Math.sin(t * cur.tailSpeed) * cur.tailAmp;
 
-    // blink: lids close fully, then reopen to the half-closed rest pose
-    if (t > nextBlink && blinkT < 0) blinkT = 0;
-    if (blinkT >= 0) {
-      blinkT += dt;
-      const k = Math.sin(Math.min(blinkT / 0.22, 1) * Math.PI);
-      eyes.forEach(({ iris, pupil, lid }) => {
-        iris.scale.y = 0.026 * (1 - k);
-        pupil.visible = k < 0.6;
-        lid.position.y = 0.018 - 0.02 * k;
-      });
-      if (blinkT > 0.22) {
-        blinkT = -1;
-        nextBlink = t + 2.5 + Math.random() * 3.5;
+    // eye openness: mood value, then slow blink / meow squint / normal blink on top
+    let open = cur.open;
+    let arch = cur.arch;
+    if (target.slowBlink) {
+      // cat "I love you" slow blink: close into ^^ , hold, reopen
+      const c = cycleT % 3.2;
+      const k = c < 0.8 ? c / 0.8 : c < 1.4 ? 1 : c < 2.2 ? 1 - (c - 1.4) / 0.8 : 0;
+      const s = k * k * (3 - 2 * k);
+      open *= 1 - s;
+      arch += s * 0.35;
+    }
+    let mouthAmt = 0;
+    if (target.meow) {
+      const c = cycleT % 2.4;
+      mouthAmt = c < 0.9 ? Math.sin((c / 0.9) * Math.PI) : 0;
+      open *= 1 - mouthAmt * 0.6;
+    }
+    if (!target.slowBlink && cur.open > 0.15) {
+      if (t > nextBlink && blinkT < 0) blinkT = 0;
+      if (blinkT >= 0) {
+        blinkT += dt;
+        const k = Math.sin(Math.min(blinkT / 0.2, 1) * Math.PI);
+        open *= 1 - k;
+        if (blinkT > 0.2) {
+          blinkT = -1;
+          nextBlink = t + 2.5 + Math.random() * 3.5;
+        }
       }
     }
 
-    // occasional ear twitch
+    const ry = Math.max(0.002, IRIS_RY * open);
+    const cy = EYE_BOTTOM + ry;
+    const top = EYE_BOTTOM + ry * 2;
+    eyes.forEach(({ side, iris, pupil, glint, pivots }) => {
+      const visible = ry > 0.006;
+      iris.visible = visible;
+      pupil.visible = visible;
+      glint.visible = open > 0.55;
+      iris.scale.set(IRIS_RX, ry, 0.03);
+      iris.position.set(0, cy, 0);
+      pupil.scale.set(cur.pupil, Math.min(ry * 0.92, 0.056), 0.032);
+      pupil.position.set(0, cy, 0.006);
+      glint.position.set(-0.025 * side, cy + ry * 0.45, 0.03);
+      pivots.forEach(({ pivot, half }) => {
+        pivot.position.set(0, top + 0.01, 0.004);
+        pivot.rotation.z = -half * arch - cur.droop * side;
+      });
+    });
+
+    mouthOpen.visible = mouthAmt > 0.05;
+    mouthOpen.scale.set(0.6 + 0.4 * mouthAmt, mouthAmt, 1);
+    mouthLine.visible = !mouthOpen.visible;
+
+    // ears: base pose + mood + occasional twitch
     if (t > nextTwitch && twitchT < 0) {
       twitchT = 0;
       twitchEar = Math.random() < 0.5 ? 0 : 1;
     }
+    let twitch = 0;
     if (twitchT >= 0) {
       twitchT += dt;
-      const side = twitchEar === 0 ? -1 : 1;
-      ears[twitchEar].rotation.z = -0.34 * side - Math.sin(Math.min(twitchT / 0.25, 1) * Math.PI) * 0.25 * side;
+      twitch = Math.sin(Math.min(twitchT / 0.25, 1) * Math.PI) * 0.25;
       if (twitchT > 0.25) {
         twitchT = -1;
         nextTwitch = t + 4 + Math.random() * 5;
       }
     }
+    ears.forEach(({ ear, side }, i) => {
+      ear.rotation.z = (-0.34 - cur.earZ - (i === twitchEar ? twitch : 0)) * side;
+      ear.rotation.x = -0.08 + cur.earX;
+    });
+  }
+
+  function setMood(name) {
+    if (!MOODS[name] || name === mood) return;
+    mood = name;
+    cycleT = 0;
   }
 
   function setOutline(on) {
     outlines.forEach((o) => { o.visible = on; });
   }
 
-  return { object: cat, update, setOutline };
+  return { object: cat, update, setOutline, setMood, moods: Object.keys(MOODS) };
 }

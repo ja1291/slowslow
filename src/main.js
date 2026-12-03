@@ -50,6 +50,7 @@ scene.add(cat.object);
 const VIEWS = {
   oblique: [2.0, 2.8, 4.6],
   front: [0, 1.0, 5.2],
+  face: [0, 1.3, 2.6],
   back: [0, 1.0, -5.2],
   left: [5.2, 1.0, -0.1],
   right: [-5.2, 1.0, -0.1],
@@ -98,6 +99,11 @@ $('btn-outline').onclick = () => { state.outline = !state.outline; cat.setOutlin
 $('btn-spin').onclick = () => { state.spin = !state.spin; controls.autoRotate = state.spin; syncButtons(); };
 $('pixel-size').oninput = (e) => { state.pixelSize = Number(e.target.value); resize(); syncButtons(); };
 document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => goTo(b.dataset.view); });
+function setMood(name) {
+  cat.setMood(name);
+  document.querySelectorAll('[data-mood]').forEach((b) => b.classList.toggle('on', b.dataset.mood === name));
+}
+document.querySelectorAll('[data-mood]').forEach((b) => { b.onclick = () => setMood(b.dataset.mood); });
 $('btn-ref').onclick = () => $('ref').classList.toggle('show');
 $('ref').onclick = () => $('ref').classList.remove('show');
 controls.autoRotateSpeed = 2.5;
@@ -111,6 +117,7 @@ if (q.get('view') && VIEWS[q.get('view')]) {
   camera.position.set(...VIEWS[q.get('view')]);
   floor.visible = q.get('view') !== 'bottom';
 }
+setMood(q.get('mood') || 'neutral');
 $('pixel-size').value = state.pixelSize;
 syncButtons();
 resize();

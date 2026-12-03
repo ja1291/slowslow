@@ -9,13 +9,23 @@
   <body>
     <header class="title">
       <h1>林慢慢</h1>
-      <p>主角 3D 檢視 v0.1・拖曳旋轉、雙指縮放</p>
+      <p>主角 3D 檢視 v0.2・拖曳旋轉、雙指縮放、切換心情</p>
     </header>
     <main id="app"></main>
 
     <nav class="panel">
+      <div class="row views moods">
+        <button data-mood="neutral" class="toggle">平常</button>
+        <button data-mood="curious" class="toggle">好奇</button>
+        <button data-mood="happy" class="toggle">撒嬌眨眼</button>
+        <button data-mood="sleepy" class="toggle">想睡</button>
+        <button data-mood="grumpy" class="toggle">厭世</button>
+        <button data-mood="meow" class="toggle">喵</button>
+        <button data-mood="asleep" class="toggle">睡著</button>
+      </div>
       <div class="row views">
         <button data-view="oblique">斜上</button>
+        <button data-view="face">臉部</button>
         <button data-view="front">正面</button>
         <button data-view="back">背面</button>
         <button data-view="left">左側</button>
