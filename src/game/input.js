@@ -1,9 +1,11 @@
 // Input: on-screen joystick + buttons for phones, WASD / arrows / Space / E for keyboards.
 // Produces a move vector in screen terms (x right, y up, length 0..1) and button edges.
 
-export function createInput({ stick, knob, jumpBtn, actBtn }) {
+export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }) {
   const keys = new Set();
-  const state = { x: 0, y: 0, jump: false, act: false };
+  const state = { x: 0, y: 0, jump: false, act: false, run: false, zoom: 0 };
+  let runToggle = false;
+  let zoomDelta = 0;
   let jumpEdge = false;
   let actEdge = false;
 
@@ -11,13 +13,16 @@ export function createInput({ stick, knob, jumpBtn, actBtn }) {
   const KEYMAP = {
     KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
     KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-    ShiftLeft: 'slow', ShiftRight: 'slow',
+    ShiftLeft: 'run', ShiftRight: 'run',
   };
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     if (KEYMAP[e.code]) { keys.add(KEYMAP[e.code]); e.preventDefault(); }
     if (e.code === 'Space') { jumpEdge = true; e.preventDefault(); }
     if (e.code === 'KeyE' || e.code === 'Enter') actEdge = true;
+    if (e.code === 'KeyR') setRun(!runToggle);
+    if (e.code === 'Equal' || e.code === 'NumpadAdd') zoomDelta -= 0.5;
+    if (e.code === 'Minus' || e.code === 'NumpadSubtract') zoomDelta += 0.5;
   });
   window.addEventListener('keyup', (e) => { if (KEYMAP[e.code]) keys.delete(KEYMAP[e.code]); });
   window.addEventListener('blur', () => keys.clear());
@@ -62,6 +67,32 @@ export function createInput({ stick, knob, jumpBtn, actBtn }) {
   stick.addEventListener('pointercancel', end);
 
   jumpBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); jumpEdge = true; });
+
+  // run: a toggle on the phone, hold Shift (or press R) on a keyboard
+  function setRun(on) {
+    runToggle = on;
+    runBtn.classList.toggle('on', on);
+  }
+  runBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); setRun(!runToggle); });
+
+  // zoom: mouse wheel, or pinch with two fingers anywhere on the game view
+  zoomTarget.addEventListener('wheel', (e) => { zoomDelta += Math.sign(e.deltaY) * 0.25; e.preventDefault(); }, { passive: false });
+  const pts = new Map();
+  let pinchD = 0;
+  zoomTarget.addEventListener('pointerdown', (e) => { pts.set(e.pointerId, [e.clientX, e.clientY]); });
+  zoomTarget.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinchD) zoomDelta += (pinchD - d) * 0.01;
+      pinchD = d;
+    }
+  });
+  const lift = (e) => { pts.delete(e.pointerId); pinchD = 0; };
+  zoomTarget.addEventListener('pointerup', lift);
+  zoomTarget.addEventListener('pointercancel', lift);
   actBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); actEdge = true; });
 
   function poll() {
@@ -72,9 +103,8 @@ export function createInput({ stick, knob, jumpBtn, actBtn }) {
       y = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0);
       const len = Math.hypot(x, y);
       if (len > 0) {
-        const mag = keys.has('slow') ? 0.4 : 1;
-        x = (x / len) * mag;
-        y = (y / len) * mag;
+        x /= len;
+        y /= len;
       }
     }
     // small dead zone
@@ -84,17 +114,22 @@ export function createInput({ stick, knob, jumpBtn, actBtn }) {
     state.y = y;
     state.jump = jumpEdge;
     state.act = actEdge;
+    state.run = runToggle || keys.has('run');
+    state.zoom = zoomDelta;
     jumpEdge = false;
     actEdge = false;
+    zoomDelta = 0;
     return state;
   }
 
   // lets scripted tests drive the cat: window.__input.set(x, y) / .jump() / .act()
   window.__input = {
     set(x, y) { sx = x; sy = y; },
+    run(on) { setRun(on); },
+    zoom(d) { zoomDelta += d; },
     jump() { jumpEdge = true; },
     act() { actEdge = true; },
   };
 
-  return { poll };
+  return { poll, setRun };
 }

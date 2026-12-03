@@ -110,6 +110,37 @@ html, body {
   background: rgba(255, 253, 248, 0.92);
   box-shadow: 0 3px 0 rgba(43, 45, 51, 0.3);
 }
+.buttons .row { display: flex; gap: 12px; align-items: flex-end; }
+.run {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  font-size: 17px;
+  font-weight: 700;
+  background: rgba(255, 253, 248, 0.92);
+  box-shadow: 0 3px 0 rgba(43, 45, 51, 0.3);
+}
+.run.on { background: #f08a5d; color: #fff; }
+.run.locked { opacity: 0.45; }
+.stamina {
+  width: 148px;
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(43, 45, 51, 0.18);
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.stamina.show { opacity: 1; }
+.stamina .fill {
+  height: 100%;
+  width: 100%;
+  background: #f0a35d;
+  border-radius: 99px;
+  transform-origin: left center;
+}
+.stamina.empty .fill { background: #9aa0a6; }
+.chip.round { width: 30px; padding: 6px 0; text-align: center; font-size: 14px; }
 .jump:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(43, 45, 51, 0.3); }
 .act {
   display: none;

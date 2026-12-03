@@ -171,6 +171,32 @@ export function createWorld(scene) {
     box(x + 2.8, -20.2, 0.3, 4, 0.3, COLORS.seat, { y: 4.2, solid: false });
     scooters.push({ x, z: -20.2, top: 3.0 });
   });
+  // ---- surroundings: only for looking at when zoomed out (not walkable yet) ----
+  // ground beyond the block, and a ring of apartment blocks so the city has a horizon
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshLambertMaterial({ color: '#b9b8b2' }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, -0.02, -15);
+  ground.receiveShadow = true;
+  root.add(ground);
+  const FACADES = ['#e3dccd', '#d6d3cc', '#cfc6b6', '#e8e1d3', '#bfc3c4', '#d9cfbd', '#c8beb0'];
+  let seed = 7;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const block = (x, z, w, d) => {
+    const h = 14 + Math.floor(rand() * 5) * 7; // 4–8 storey walk-ups and a few taller blocks
+    box(x, z, w, d, h, FACADES[Math.floor(rand() * FACADES.length)], { solid: false, shadow: false });
+    // rooftop water tanks, very Taiwan
+    if (rand() < 0.6) box(x + (rand() - 0.5) * w * 0.5, z + (rand() - 0.5) * d * 0.5, 3, 3, 3, '#d9d9d6', { y: h, solid: false, shadow: false });
+  };
+  for (let x = -110; x <= 110; x += 22) {
+    block(x, -62, 18, 18);    // across the far side (nothing south: the camera lives there)
+  }
+  for (let z = -62; z <= -18; z += 22) {
+    block(-70, z, 18, 18);
+    block(70, z, 18, 18);
+  }
+  // the home block itself, upstairs from the ground floor
+  box(0, 0, 76, 22, 18, '#ddd5c6', { y: 9.01, solid: false, occluder: true, shadow: false });
+
   // world bounds (invisible)
   const bound = (x, z, w, d) => colliders.push({ min: new THREE.Vector3(x - w / 2, 0, z - d / 2), max: new THREE.Vector3(x + w / 2, 50, z + d / 2), enabled: true });
   bound(-38.5, -15, 1, 60);

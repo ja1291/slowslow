@@ -19,7 +19,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 app.appendChild(renderer.domElement);
 
 const settings = { pixel: q.get('pixel') !== '0', pixelSize: Number(q.get('size')) || 4 };
-const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 250);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 400);
 
 function resize() {
   const w = app.clientWidth;
@@ -41,6 +41,7 @@ window.addEventListener('resize', resize);
 // ---- scene ---------------------------------------------------------------------
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#cfe3ec');
+scene.fog = new THREE.Fog('#cfe3ec', 140, 320);
 scene.add(new THREE.HemisphereLight('#ffffff', '#b8b4aa', 1.5));
 const sun = new THREE.DirectionalLight('#fff6ea', 2.0);
 sun.castShadow = true;
@@ -56,9 +57,12 @@ scene.add(cat.object);
 
 // ---- OS bubble, input, player --------------------------------------------------
 const thoughts = createThoughts($('os'));
-const input = createInput({ stick: $('stick'), knob: $('knob'), jumpBtn: $('btn-jump'), actBtn: $('btn-act') });
+const input = createInput({
+  stick: $('stick'), knob: $('knob'), jumpBtn: $('btn-jump'), actBtn: $('btn-act'), runBtn: $('btn-run'), zoomTarget: app,
+});
 const game = {
   say: (line) => thoughts.say(line),
+  onExhausted: () => input.setRun(false),
   setMood: (name, seconds) => player.setMood(name, seconds),
   rest: (opts) => player.rest(opts),
 };
@@ -66,19 +70,37 @@ const player = createPlayer(cat, world, game);
 if (q.get('spawn') === 'street') player.pos.set(0, 0, -14);
 
 // ---- camera: A Short Hike style, fixed angle, eased follow -----------------------
+// zoom: 1 = default distance, up to 4x further out for a sense of direction
 const CAM_OFFSET = new THREE.Vector3(0, 15, 19);
 const LOOK_OFFSET = new THREE.Vector3(0, 1.2, -3);
+const ZOOM_MIN = 1;
+const ZOOM_MAX = 4;
+let zoom = Number(q.get('zoom')) || 1;
+let zoomShown = zoom;
 const camTarget = new THREE.Vector3();
 const look = new THREE.Vector3();
+const offset = new THREE.Vector3();
 function placeCamera(dt, snap = false) {
-  camTarget.copy(player.pos).add(CAM_OFFSET);
+  zoomShown += (zoom - zoomShown) * (snap ? 1 : 1 - Math.exp(-dt * 8));
+  offset.copy(CAM_OFFSET).multiplyScalar(zoomShown);
+  camTarget.copy(player.pos).add(offset);
   const k = snap ? 1 : 1 - Math.exp(-dt * 5);
   camera.position.lerp(camTarget, k);
-  look.copy(camera.position).sub(CAM_OFFSET).add(LOOK_OFFSET);
+  look.copy(camera.position).sub(offset).add(LOOK_OFFSET);
   camera.lookAt(look);
-  sun.position.copy(player.pos).add(new THREE.Vector3(-8, 20, 10));
+  // keep the shadow area big enough for what is on screen
+  const sc = sun.shadow.camera;
+  const ext = 24 * zoomShown;
+  if (Math.abs(sc.right - ext) > 1) {
+    Object.assign(sc, { left: -ext, right: ext, top: ext, bottom: -ext, far: 80 + 40 * zoomShown });
+    sc.updateProjectionMatrix();
+  }
+  sun.position.copy(player.pos).add(new THREE.Vector3(-8, 20, 10).multiplyScalar(Math.max(1, zoomShown * 0.8)));
   sun.target.position.copy(player.pos);
 }
+function setZoom(z) { zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z)); }
+$('btn-zoom-in').onclick = () => setZoom(zoom - 0.75);
+$('btn-zoom-out').onclick = () => setZoom(zoom + 0.75);
 
 // hide walls that stand between the camera and the cat
 function updateOccluders() {
@@ -92,6 +114,9 @@ function updateOccluders() {
 
 // ---- interactions & zones ------------------------------------------------------
 const actBtn = $('btn-act');
+const runBtn = $('btn-run');
+const staminaEl = $('stamina');
+const staminaFill = $('stamina-fill');
 let current = null;
 function nearestInteractable() {
   if (player.isBusy() || !player.isGrounded()) return null;
@@ -151,6 +176,7 @@ renderer.setAnimationLoop((now) => {
   const dt = Math.min(timer.getDelta(), 1 / 20);
   const t = timer.getElapsed();
   const inp = input.poll();
+  if (inp.zoom) setZoom(zoom + inp.zoom);
 
   current = nearestInteractable();
   if (current) {
@@ -167,6 +193,12 @@ renderer.setAnimationLoop((now) => {
   }
 
   player.update(dt, inp);
+  // stamina bar: shown while running or refilling; grey while empty and locked
+  const st = player.stamina();
+  staminaFill.style.transform = `scaleX(${st.value.toFixed(3)})`;
+  staminaEl.classList.toggle('show', st.value < 0.999 || inp.run);
+  staminaEl.classList.toggle('empty', st.exhausted);
+  runBtn.classList.toggle('locked', st.exhausted);
   cat.update(t, dt);
   checkZones(dt);
   placeCamera(dt);

@@ -4,7 +4,13 @@ import * as THREE from 'three';
 // furniture, and drives the rig + moods. Physics is a simple circle-vs-box world: boxes whose top
 // is within a small step are walkable ground, taller ones push the cat out sideways.
 
-const SPEED = 3.0;          // full-stick speed (walk blends into trot past ~1.5)
+const WALK_SPEED = 1.8;     // full stick while walking (walk blends toward a trot near the top)
+const RUN_SPEED = 4.6;      // full stick while running (bounding gait)
+// stamina, in seconds of running: 10 s full; refills at 0.5/s whenever not running
+// (walking, sitting, anything), so empty -> full takes 20 s. Once empty, no running until full.
+const STAMINA_MAX = 10;
+const STAMINA_REFILL = STAMINA_MAX / 20;
+const RUNNING = 2.6;
 const ACCEL = 12;
 const DECEL = 16;
 const TURN = 10;            // rad/s
@@ -33,6 +39,8 @@ export function createPlayer(cat, world, hooks) {
   let busy = null; // resting / scripted state
   let moodTimer = 0;
   let moodSource = null;
+  let stamina = STAMINA_MAX;
+  let exhausted = false;
 
   cat.object.position.copy(pos);
   cat.object.rotation.y = heading;
@@ -105,6 +113,8 @@ export function createPlayer(cat, world, hooks) {
 
     // ---- resting / scripted ----
     if (busy) {
+      stamina = Math.min(STAMINA_MAX, stamina + STAMINA_REFILL * dt);
+      if (exhausted && stamina >= STAMINA_MAX) exhausted = false;
       if (busy.t < 1) {
         busy.t = Math.min(1, busy.t + dt / busy.dur);
         const k = busy.t * busy.t * (3 - 2 * busy.t);
@@ -127,12 +137,26 @@ export function createPlayer(cat, world, hooks) {
     }
 
     // ---- horizontal movement ----
+    const canRun = input.run && !exhausted && stamina > 0;
     const want = new THREE.Vector3(input.x, 0, -input.y);
-    if (mag > 0) want.normalize().multiplyScalar(SPEED * mag);
+    if (mag > 0) want.normalize().multiplyScalar((canRun ? RUN_SPEED : WALK_SPEED) * mag);
     const rate = mag > 0 ? ACCEL : DECEL;
     vel.x += (want.x - vel.x) * (1 - Math.exp(-dt * rate));
     vel.z += (want.z - vel.z) * (1 - Math.exp(-dt * rate));
     const speed = Math.hypot(vel.x, vel.z);
+    // stamina drains only while actually running fast; it refills the rest of the time
+    if (speed > RUNNING && canRun) {
+      stamina = Math.max(0, stamina - dt);
+      if (stamina === 0) {
+        exhausted = true;
+        hooks.say('跑不動了……先用走的，喘口氣。');
+        setMood('sleepy', 3);
+        hooks.onExhausted?.();
+      }
+    } else {
+      stamina = Math.min(STAMINA_MAX, stamina + STAMINA_REFILL * dt);
+      if (exhausted && stamina >= STAMINA_MAX) exhausted = false;
+    }
     if (speed > 0.15) heading = lerpAngle(heading, Math.atan2(vel.x, vel.z), 1 - Math.exp(-dt * TURN));
 
     // ---- jump & gravity ----
@@ -217,6 +241,7 @@ export function createPlayer(cat, world, hooks) {
   return {
     pos, update, rest, setMood,
     isBusy: () => !!busy,
+    stamina: () => ({ value: stamina / STAMINA_MAX, exhausted }),
     isGrounded: () => grounded,
     wake() { idleT = 0; if (moodSource === 'idle') clearMood(); },
   };

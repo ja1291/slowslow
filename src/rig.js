@@ -43,6 +43,12 @@ const POSES = {
     feet: [...mirror(0.13, 0.055, 0.45), ...mirror(0.17, 0.06, -0.5)],
     tail: [V(0, 1.02, -1.05), V(0, 1.14, -1.3), V(0, 1.24, -1.52), V(0, 1.36, -1.68)],
   }),
+  run: pose({
+    // running: body low and long, head forward, tail streaming back
+    hip: V(0, 0.8, -0.44), shoulder: V(0, 0.8, 0.42), head: V(0, 1.14, 0.96), headPitch: 0.15,
+    feet: [...mirror(0.13, 0.055, 0.45), ...mirror(0.17, 0.06, -0.5)],
+    tail: [V(0, 0.95, -1.08), V(0, 1.0, -1.35), V(0, 1.04, -1.6), V(0, 1.1, -1.8)],
+  }),
   loaf: pose({
     hip: V(0, 0.38, -0.32), shoulder: V(0, 0.4, 0.22), head: V(0, 0.8, 0.55), headPitch: 0.05,
     feet: [...mirror(0.12, 0.055, 0.33), ...mirror(0.3, 0.06, -0.12)],
@@ -101,6 +107,8 @@ const GAITS = {
   // strides are kept short enough that no leg is ever pulled straight (that read as a limp)
   walk: { freq: 1.0, offsets: [0.25, 0.75, 0, 0.5], duty: 0.62, stride: 0.3, lift: 0.1, bob: 0.015, tail: 0.1 },
   trot: { freq: 1.6, offsets: [0, 0.5, 0.5, 0], duty: 0.5, stride: 0.36, lift: 0.12, bob: 0.028, tail: 0.05 },
+  // bounding run: front pair, then hind pair; the spine stretches and gathers each stride
+  run: { freq: 3, offsets: [0, 0.1, 0.5, 0.6], duty: 0.38, stride: 0.5, lift: 0.16, bob: 0.05, tail: 0.04, flex: 0.07 },
 };
 
 export const ACTIONS = ['sit', 'stand', 'walk', 'trot', 'jump', 'loaf', 'stretch'];
@@ -264,10 +272,14 @@ export function createRig(mats) {
     } else if (action === 'move') {
       // walk blends into trot as speed rises; the gait cycle speeds up to match the ground speed
       const k = smooth(Math.min(Math.max((moveSpeed - 1.1) / 1.2, 0), 1));
+      const kr = smooth(Math.min(Math.max((moveSpeed - 2.4) / 1.2, 0), 1));
       copyPose(scratch, POSES.stand);
       lerpPose(scratch, POSES.trot, k);
+      lerpPose(scratch, POSES.run, kr);
       Object.assign(target, scratch);
-      if (gaitName === 'walk' && moveSpeed > 1.9) gaitName = 'trot';
+      if (moveSpeed > 2.6) gaitName = 'run';
+      else if (gaitName === 'run' && moveSpeed < 2.3) gaitName = 'trot';
+      else if (gaitName === 'walk' && moveSpeed > 1.9) gaitName = 'trot';
       else if (gaitName === 'trot' && moveSpeed < 1.5) gaitName = 'walk';
       gaitTarget = moveSpeed > 0.05 ? 1 : 0;
       const g = GAITS[gaitName];
@@ -314,6 +326,12 @@ export function createRig(mats) {
         feet[i].z += dz * gaitW;
         feet[i].y += dy * gaitW;
       }
+    }
+    if (gait.flex) {
+      // stretch out when the front paws reach, gather when the hind paws come under
+      const f = Math.sin(gaitPhase * Math.PI * 2) * gait.flex * gaitW;
+      hip.z -= f;
+      shoulder.z += f;
     }
     const bob = Math.sin(gaitPhase * Math.PI * 4) * gait.bob * gaitW;
     hip.y += bob;

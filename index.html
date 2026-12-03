@@ -14,6 +14,8 @@
     <header class="top">
       <span class="logo">林慢慢</span>
       <span class="spacer"></span>
+      <button id="btn-zoom-in" class="chip round" aria-label="拉近">＋</button>
+      <button id="btn-zoom-out" class="chip round" aria-label="拉遠">－</button>
       <button id="btn-pixel" class="chip">像素 4</button>
       <a class="chip" href="./viewer.html">角色檢視</a>
     </header>
@@ -22,10 +24,14 @@
       <div id="stick" class="stick"><div id="knob" class="knob"></div></div>
       <div class="buttons">
         <button id="btn-act" class="act"></button>
-        <button id="btn-jump" class="jump">跳</button>
+        <div class="stamina" id="stamina"><div class="fill" id="stamina-fill"></div></div>
+        <div class="row">
+          <button id="btn-run" class="run">跑</button>
+          <button id="btn-jump" class="jump">跳</button>
+        </div>
       </div>
     </div>
-    <p class="hint">搖桿或 WASD 移動・空白鍵跳・E 互動</p>
+    <p class="hint">WASD 移動・按住 Shift 跑・空白鍵跳・E 互動・滾輪或 +／- 縮放</p>
 
     <script type="module" src="/src/game/main.js"></script>
   </body>
