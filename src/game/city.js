@@ -193,7 +193,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   // ---- roads (core network + the commute outside it) ----
   const roads = [];
   for (const r of MAP.roads) {
-    const elevated = r.b && r.lv >= 1 && (r.k === 'motorway' || r.k === 'trunk' || r.k === 'link');
+    const elevated = r.k === 'motorway' || (r.b && r.lv >= 1 && (r.k === 'trunk' || r.k === 'link'));
     const total = r.ow ? Math.max(1, r.l) : Math.max(2, Math.min(6, r.l || ROAD[r.k].lanes));
     roads.push({
       id: r.id, name: r.n, kind: r.k, oneway: !!r.ow, bridge: !!r.b, elevated,
@@ -317,7 +317,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   const deckGeos = [];
   for (const r of roads) {
     if (r.elevated) {
-      deckGeos.push(ribbon(r.pts, r.half, 0, 0));
+      deckGeos.push(null);
       continue;
     }
     walkGeos.push(ribbon(r.pts, r.half + SIDEWALK, 0.012));
@@ -344,30 +344,110 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   addMerged(roadGeos, new THREE.MeshLambertMaterial({ color: '#6c6d72', side: THREE.DoubleSide }));
   addMerged(whiteGeos, new THREE.MeshBasicMaterial({ color: '#e9e9e4', side: THREE.DoubleSide }));
   addMerged(yellowGeos, new THREE.MeshBasicMaterial({ color: '#e2c04a', side: THREE.DoubleSide }));
-  // elevated expressways (台64 and friends): a deck up high on pillars, not drivable
-  if (deckGeos.length) {
-    { const dm = toon('#9a9b9e'); dm.side = THREE.DoubleSide; addMerged(deckGeos, dm, 13, true); }
-    const pillarGeo = new THREE.BoxGeometry(2.2, 13, 2.2);
+  // elevated expressways (國道, 台64 and friends): a thick deck with parapets on pillars. Where an
+  // elevated road meets a street at ground level it ramps down to it, so nothing hangs in the air.
+  // Not drivable (the cat's car stays on the streets).
+  {
+    const DECK = 13;
+    const RAMP = 70; // ground to deck height over this distance
+    const ends = new Map();
+    const ek = (p) => Math.round(p[0] / 3) + ',' + Math.round(p[1] / 3);
+    for (const r of roads) {
+      for (const p of [r.pts[0], r.pts[r.pts.length - 1]]) {
+        const k = ek(p);
+        if (!ends.has(k)) ends.set(k, { up: 0, ground: 0 });
+        ends.get(k)[r.elevated ? 'up' : 'ground'] += 1;
+      }
+    }
+    const deckParts = [];
     const pillars = [];
+    const tmpM = new THREE.Matrix4();
+    const tmpQ2 = new THREE.Quaternion();
+    const tmpE = new THREE.Euler(0, 0, 0, 'YXZ');
+    const box = (w, h, l, x, y, z, yaw, pitch) => {
+      const geo = new THREE.BoxGeometry(w, h, l);
+      tmpE.set(-pitch, yaw, 0);
+      tmpQ2.setFromEuler(tmpE);
+      tmpM.compose(new THREE.Vector3(x, y, z), tmpQ2, new THREE.Vector3(1, 1, 1));
+      geo.applyMatrix4(tmpM);
+      geo.deleteAttribute('uv');
+      deckParts.push(geo);
+    };
     for (const r of roads) {
       if (!r.elevated) continue;
+      // this end touches a street and no other elevated road: ramp down to it
+      const e0 = ends.get(ek(r.pts[0]));
+      const e1 = ends.get(ek(r.pts[r.pts.length - 1]));
+      const startGround = e0.ground > 0 && e0.up === 1;
+      const endGround = e1.ground > 0 && e1.up === 1;
+      const cum = [0];
+      for (let i = 1; i < r.pts.length; i++) cum.push(cum[i - 1] + Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]));
+      const total = cum[cum.length - 1];
+      const height = (s2) => {
+        let h = DECK;
+        if (startGround) h = Math.min(h, (s2 / RAMP) * DECK);
+        if (endGround) h = Math.min(h, ((total - s2) / RAMP) * DECK);
+        return Math.max(0.05, h);
+      };
+      r.height = height;
       for (let i = 0; i < r.pts.length - 1; i++) {
         const [ax, az] = r.pts[i];
         const [bx, bz] = r.pts[i + 1];
-        const L = Math.hypot(bx - ax, bz - az);
-        for (let t = 0; t < L; t += 36) {
-          const x = ax + ((bx - ax) * t) / L;
-          const z = az + ((bz - az) * t) / L;
-          if (roadAt(x, z, 0)) continue;
-          pillars.push([x, z]);
-          solids.add({ min: { x: x - 1.1, y: 0, z: z - 1.1 }, max: { x: x + 1.1, y: 13, z: z + 1.1 }, enabled: true }, x - 1.1, z - 1.1, x + 1.1, z + 1.1);
+        const L = cum[i + 1] - cum[i];
+        if (L < 0.5) continue;
+        // split long segments so ramps bend smoothly
+        const n = Math.max(1, Math.ceil(L / 20));
+        for (let k = 0; k < n; k++) {
+          const s0 = cum[i] + (L * k) / n;
+          const s1 = cum[i] + (L * (k + 1)) / n;
+          const x0 = ax + ((bx - ax) * k) / n;
+          const z0 = az + ((bz - az) * k) / n;
+          const x1 = ax + ((bx - ax) * (k + 1)) / n;
+          const z1 = az + ((bz - az) * (k + 1)) / n;
+          const h0 = height(s0);
+          const h1 = height(s1);
+          const len = Math.hypot(x1 - x0, z1 - z0, h1 - h0);
+          const yaw = Math.atan2(x1 - x0, z1 - z0);
+          const pitch = Math.atan2(h1 - h0, Math.hypot(x1 - x0, z1 - z0));
+          const mx = (x0 + x1) / 2;
+          const mz = (z0 + z1) / 2;
+          const my = (h0 + h1) / 2;
+          const w = r.half * 2 + 1.2;
+          box(w, 1.8, len + 0.6, mx, my - 0.9, mz, yaw, pitch);                     // deck slab
+          for (const sd of [-1, 1]) {
+            const ox = Math.cos(yaw) * sd * (w / 2 - 0.3);
+            const oz = -Math.sin(yaw) * sd * (w / 2 - 0.3);
+            box(0.5, 1.2, len + 0.6, mx + ox, my + 0.6, mz + oz, yaw, pitch);      // parapet
+          }
         }
       }
+      // pillars every ~28 along the road wherever the deck is high, kept off the streets below
+      for (let s2 = 10; s2 < total - 5; s2 += 28) {
+        const h = height(s2);
+        if (h < 3) continue;
+        let i = 1;
+        while (i < cum.length - 1 && cum[i] < s2) i++;
+        const t = (s2 - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1);
+        const x = r.pts[i - 1][0] + (r.pts[i][0] - r.pts[i - 1][0]) * t;
+        const z = r.pts[i - 1][1] + (r.pts[i][1] - r.pts[i - 1][1]) * t;
+        if (roadAt(x, z, 0.5)) continue;
+        pillars.push([x, z, h - 1.8]);
+        solids.add({ min: { x: x - 1.4, y: 0, z: z - 1.4 }, max: { x: x + 1.4, y: h, z: z + 1.4 }, enabled: true }, x - 1.4, z - 1.4, x + 1.4, z + 1.4);
+      }
     }
-    const im = new THREE.InstancedMesh(pillarGeo, toon('#a9aaad'), pillars.length);
-    const mtx = new THREE.Matrix4();
-    pillars.forEach(([x, z], i) => im.setMatrixAt(i, mtx.makeTranslation(x, 6.5, z)));
-    root.add(im);
+    if (deckParts.length) {
+      const dm = toon('#a7a8ab');
+      const deck = new THREE.Mesh(mergeGeometries(deckParts), dm);
+      deck.castShadow = true;
+      deck.receiveShadow = true;
+      root.add(deck);
+      const im = new THREE.InstancedMesh(new THREE.BoxGeometry(2.8, 1, 2.8).translate(0, 0.5, 0), toon('#b4b5b8'), pillars.length);
+      const m4 = new THREE.Matrix4();
+      pillars.forEach(([x, z, h], i) => im.setMatrixAt(i, m4.compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion(), new THREE.Vector3(1, h, 1))));
+      im.castShadow = true;
+      root.add(im);
+    }
+    void deckGeos;
   }
   // bridge rails, only where the bridge is actually over the river (a bridge way also runs over
   // the streets at its ends, and rails there would wall those streets off)

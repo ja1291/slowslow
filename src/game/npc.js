@@ -6,7 +6,7 @@ import { mulberry } from './city.js';
 // when they notice the cat (on foot or, more surprisingly, driving). Reactions only: a short line
 // over their head, stopping to look, a phone photo. No conversations.
 
-const COUNT = 30;
+const COUNT = 21; // James 2026-12-03: 30 felt crowded, 3 成 fewer
 const SPAWN_MIN = 40;
 const SPAWN_MAX = 150;
 const DESPAWN = 190;
@@ -132,11 +132,25 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {})
   function update(dt, cat) {
     const px = cat.x;
     const pz = cat.z;
-    for (let i = people.length - 1; i >= 0; i--) if (Math.hypot(people[i].x - px, people[i].z - pz) > DESPAWN) despawn(i);
+    for (let i = people.length - 1; i >= 0; i--) if (people[i].done || Math.hypot(people[i].x - px, people[i].z - pz) > DESPAWN) despawn(i);
     let guard = 0;
-    while (people.length < COUNT && guard++ < 3) spawn(px, pz, 0.08);
+    while (people.filter((q) => !q.crossing).length < COUNT && guard++ < 3) spawn(px, pz, 0.08);
 
     for (const p of people) {
+      if (p.crossing) {
+        const c = p.crossing;
+        c.t += p.speed * dt;
+        p.x = c.x0 + c.ux * c.t;
+        p.z = c.z0 + c.uz * c.t;
+        p.phase += dt * p.speed * 3.2;
+        const sw = Math.sin(p.phase) * 0.5;
+        p.legs[0].rotation.x = sw;
+        p.legs[1].rotation.x = -sw;
+        p.group.position.set(p.x, 0, p.z);
+        p.group.rotation.y = p.heading;
+        if (c.t > c.len) p.done = true;
+        continue;
+      }
       p.cooldown -= dt;
       const dx = px - p.x;
       const dz = pz - p.z;
@@ -182,13 +196,35 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {})
           // the pavement ends at a crossing street: turn back
           p.dir = -p.dir;
           p.t -= p.speed * dt * p.dir * -1;
+        } else if (cat.blockedAt && cat.blockedAt(nx2 + Math.sin(p.heading) * 0.8, nz2 + Math.cos(p.heading) * 0.8)) {
+          // a car is parked across the pavement: wait, then give up and walk back
+          p.t -= p.speed * dt * p.dir;
+          p.wait = (p.wait || 0) + dt;
+          if (p.wait > 1.8) { p.dir = -p.dir; p.wait = 0; }
         } else {
+          p.wait = 0;
           p.x = nx2;
           p.z = nz2;
         }
         p.heading = Math.atan2(ux * p.dir, uz * p.dir);
       }
-      p.phase += dt * (p.state === 'walk' ? p.speed * 3.2 : 0);
+      // a car rolled onto them: hop out of the way
+      if (cat.blockedAt && cat.blockedAt(p.x, p.z)) {
+        const ax = p.x - (cat.carX ?? p.x);
+        const az = p.z - (cat.carZ ?? p.z);
+        const L = Math.hypot(ax, az) || 1;
+        p.x += (ax / L) * 9 * dt;
+        p.z += (az / L) * 9 * dt;
+        p.dodged = true;
+        if (p.cooldown <= 0 || !p.saidDodge) {
+          p.saidDodge = true;
+          bubbles.show(p, ['哇！', '嚇死我了！', '人行道欸！'][Math.floor(rand() * 3)], p.height + 0.6, 1.8);
+        }
+      } else if (p.dodged) {
+        // back onto the pavement line
+        p.dodged = false;
+      }
+      p.phase += dt * (p.state === 'walk' && !p.wait ? p.speed * 3.2 : 0);
       const swing = p.state === 'walk' ? Math.sin(p.phase) * 0.5 : 0;
       p.legs[0].rotation.x = swing;
       p.legs[1].rotation.x = -swing;
@@ -203,7 +239,20 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {})
     return { ax, az, bx, bz, half: road.half, road, i };
   }
 
-  return { update, people, hooks };
+  // someone crossing the street in front of the cat's car (not at a crossing, of course)
+  function spawnCrossing(x, z, ux, uz, width) {
+    const p = makePerson(rand, false);
+    group.add(p.group);
+    const person = {
+      ...p, police: false, crossing: { x0: x - ux * width, z0: z - uz * width, ux, uz, len: width * 2, t: 0 },
+      x: x - ux * width, z: z - uz * width, speed: 1.1, phase: 0, state: 'cross', timer: 0, cooldown: 99, heading: Math.atan2(ux, uz), seg: null,
+    };
+    people.push(person);
+    bubbles.show(person, ['慢慢走……', '（看手機中）', '車子會停吧？'][Math.floor(rand() * 3)], p.height + 0.6, 3);
+    return person;
+  }
+
+  return { update, people, hooks, spawnCrossing };
 }
 
 // Little speech bubbles over NPC heads (DOM, positioned every frame)

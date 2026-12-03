@@ -11,7 +11,8 @@ import { createPeople, createBubbles } from './npc.js';
 import { createPickups } from './pickups.js';
 import { createSave } from './save.js';
 import { createMinimap } from './minimap.js';
-import { pointInPoly } from './collide.js';
+import { createEvents } from './events.js';
+import { pointInPoly, overFootprint } from './collide.js';
 import './game.css';
 
 const $ = (id) => document.getElementById(id);
@@ -70,6 +71,7 @@ scene.add(cat.object);
 
 // the environment the cat and the car collide with
 let traffic = null;
+let people = null;
 const SIDEWALK = 3.2;
 const env = {
   spawn: world.spawn,
@@ -78,6 +80,16 @@ const env = {
   near(x, z, r) {
     const out = city.solids.query(x - r, z - r, x + r, z + r).slice();
     if (traffic) for (const v of traffic.near(x, z, r)) out.push(v);
+    // someone walking across the street is solid too
+    if (people) {
+      for (const p of people.people) {
+        if (!p.crossing || Math.abs(p.x - x) > r + 2 || Math.abs(p.z - z) > r + 2) continue;
+        p.solid = p.solid || { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 4, z: 0 }, enabled: true };
+        Object.assign(p.solid.min, { x: p.x - 0.8, z: p.z - 0.8 });
+        Object.assign(p.solid.max, { x: p.x + 0.8, z: p.z + 0.8 });
+        out.push(p.solid);
+      }
+    }
     return out;
   },
   blocked: (x, z) => x > -5000 && city.inWater(x, z) && !city.roadAt(x, z, SIDEWALK),
@@ -147,13 +159,21 @@ const exitItem = { name: 'carExit', label: '下車', run: () => getOut() };
 
 // ---- traffic, people, things to pick up -------------------------------------------
 traffic = createTraffic(scene, city);
-const people = createPeople(scene, city, bubbles);
+people = createPeople(scene, city, bubbles);
 const pickups = createPickups(scene, city, save);
 const HONK = ['叭！', '叭叭！', '小貓咪讓一下喔～', '（輕輕按了一下喇叭）'];
 const DRIVER = ['旁邊那台……是貓在開？', '欸！貓咪開車！', '我要跟拍', '牠比我還會開……'];
 traffic.hooks.onHonk = (v) => {
   bubbles.show(v, HONK[Math.floor(Math.random() * HONK.length)], 6, 1.6);
   if (Math.random() < 0.35) setTimeout(() => thoughts.say('好啦好啦，我走快一點。'), 900);
+};
+const ANGRY = ['喂！會不會開車啊！', '叭叭叭叭！', '撞到了啦！看路！', '你、你是貓？……還是很生氣！', '我的新車欸！'];
+const SORRY = ['對不起對不起……肉球滑了一下。', '是它先停下來的……好啦是我。', '喵（裝可愛）'];
+car.hooks.onBump = (v, impact) => {
+  if (!traffic.bump(v)) return;
+  bubbles.show(v, ANGRY[Math.floor(Math.random() * ANGRY.length)], v.type === 'scooter' ? 5 : 6.5, 2.8);
+  player.setMood(impact > 12 ? 'grumpy' : 'curious', 2.5);
+  setTimeout(() => thoughts.say(SORRY[Math.floor(Math.random() * SORRY.length)]), 1100);
 };
 traffic.hooks.onSeeDriver = (v) => bubbles.show(v, DRIVER[Math.floor(Math.random() * DRIVER.length)], 6.5, 2.4);
 people.hooks.say = (line) => thoughts.say(line);
@@ -167,6 +187,9 @@ pickups.hooks.onPick = (p) => {
   thoughts.say(p.item.fish ? `撿到小魚乾 ×${p.amount}！` : `撿到${p.item.name}，帶回家。`);
   hud();
 };
+
+// things that happen on the road while driving
+const events = createEvents(scene, { car, traffic, people, city, thoughts, bubbles, sky: scene });
 
 // traffic lights near the cat: a small pool of poles, recoloured every frame
 const lightPool = [];
@@ -243,6 +266,8 @@ function hud() {
 }
 bagBtn.onclick = () => bagPanel.classList.toggle('show');
 $('bag-close').onclick = () => bagPanel.classList.remove('show');
+$('btn-menu').onclick = () => $('menu').classList.toggle('show');
+$('menu-close').onclick = () => $('menu').classList.remove('show');
 $('btn-reset').onclick = () => {
   if (!confirm('要從頭開始嗎？目前的存檔會被清掉。')) return;
   save.reset();
@@ -377,7 +402,23 @@ placeCamera(0, true);
 // ---- loop ----------------------------------------------------------------------
 const head = new THREE.Vector3();
 const NO_INPUT = { x: 0, y: 0, jump: false, act: false, run: false, zoom: 0 };
-const catState = { x: 0, z: 0, driving: false, indoors: false, obstacles: [] };
+// people on the pavement don't walk through cars (traffic, or the cat's car wherever it is)
+const vehicleAt = (x, z) => {
+  for (const c of env.near(x, z, 1)) {
+    if (!(c.type || c.name === 'car') || !c.enabled) continue;
+    if (overFootprint(x, z, 0.5, c)) return true;
+  }
+  if (car.driving) {
+    const p = car.object.position;
+    const dx = x - p.x;
+    const dz = z - p.z;
+    const f = dx * Math.sin(car.heading) + dz * Math.cos(car.heading);
+    const r = dx * Math.cos(car.heading) - dz * Math.sin(car.heading);
+    if (Math.abs(f) < 6.3 && Math.abs(r) < 3) return true;
+  }
+  return false;
+};
+const catState = { x: 0, z: 0, driving: false, indoors: false, obstacles: [], blockedAt: vehicleAt };
 const catObs = { x: 0, z: 0, r: 0.8, kind: 'cat' };
 const carObs = { x: 0, z: 0, r: 3.2, kind: 'car' };
 const timer = new THREE.Timer();
@@ -423,12 +464,17 @@ renderer.setAnimationLoop((now) => {
   catObs.z = player.pos.z;
   carObs.x = car.object.position.x;
   carObs.z = car.object.position.z;
+  catState.carX = carObs.x;
+  catState.carZ = carObs.z;
   catState.obstacles = indoors ? [carObs] : player.isDriving() ? [carObs] : [catObs, carObs];
   const focus = indoors ? car.object.position : player.pos;
   catState.x = focus.x;
   catState.z = focus.z;
+  // people crossing the street are obstacles for traffic too
+  for (const p of people.people) if (p.crossing) catState.obstacles.push({ x: p.x, z: p.z, r: 1, kind: 'ped' });
   traffic.update(dt, catState);
   people.update(dt, catState);
+  events.update(dt, { driving: player.isDriving(), focus, camera });
   if (!indoors) pickups.update(dt, catState);
   updateLights();
 
@@ -457,4 +503,4 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
-window.__game = { player, cat, world, city, camera, car, game, traffic, people, save, pickups };
+window.__game = { player, cat, world, city, camera, car, game, traffic, people, save, pickups, events };

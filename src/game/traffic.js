@@ -35,7 +35,7 @@ const CAR_COLORS = ['#f2f2ef', '#c9ccd0', '#2c2e33', '#8c9096', '#a33a32', '#2f4
 const SCOOTER_COLORS = ['#d8564c', '#4f86c6', '#e0c45c', '#7fb07a', '#f2f2ef', '#2c2e33', '#c27ab0'];
 const HELMETS = ['#f2f2ef', '#2c2e33', '#e0c45c', '#d8564c', '#4f86c6', '#f0a0b0'];
 
-function makeVehicle(type, rand) {
+export function makeVehicle(type, rand) {
   const pick = (a) => a[Math.floor(rand() * a.length)];
   const tyre = '#232428';
   const glass = '#3d4c59';
@@ -191,7 +191,7 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
       const v = {
         type, mesh, road: r, dir, s: dir > 0 ? along : r.len - along, speed: m.speed * 0.6, vmax: m.speed,
         len: m.len, wid: m.wid, r: m.r, laneIdx: Math.floor(rand() * 2), heading: 0, firstPlace: true,
-        min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 3, z: 0 }, enabled: true, honk: 0, saidCat: false,
+        min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 3, z: 0 }, enabled: true, honk: 0, saidCat: false, angry: 0,
       };
       v.max.y = type === 'bus' ? 5.5 : 3.4;
       place(v);
@@ -295,6 +295,8 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
       }
       if (blocked < Infinity) target = Math.min(target, Math.max(0, (blocked - 3) * 1.4));
       v.honk -= dt;
+      if (v.angry > 0) { v.angry -= dt; target = 0; } // stopped, glaring
+      if (v.jam > 0) { v.jam -= dt; target = Math.min(target, 2.5); } // crawling in a jam
       const rate = target < v.speed ? 6 : 1.6;
       v.speed += (target - v.speed) * (1 - Math.exp(-dt * rate));
       if (v.speed < 0.05) v.speed = 0;
@@ -330,5 +332,53 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     return out;
   }
 
-  return { update, near, vehicles, hooks, lightsNear, lightFor: (n, h) => lightFor(n, h, clock), get clock() { return clock; } };
+  // a traffic jam: a queue of slow cars on the street ahead of (x, z), going the same way
+  function spawnJam(x, z, heading, count = 6) {
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    const ax = x + fx * 70;
+    const az = z + fz * 70;
+    let best = null;
+    let bd = Infinity;
+    for (const sg of city.segGrid.query(ax - 40, az - 40, ax + 40, az + 40)) {
+      if (!sg.road.cum || sg.road.elevated) continue;
+      const L = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az) || 1;
+      const al = ((sg.bx - sg.ax) * fx + (sg.bz - sg.az) * fz) / L;
+      if (Math.abs(al) < 0.75) continue;
+      const d = Math.hypot((sg.ax + sg.bx) / 2 - ax, (sg.az + sg.bz) / 2 - az);
+      if (d < bd) { bd = d; best = { sg, dir: al > 0 ? 1 : -1 }; }
+    }
+    if (!best) return 0;
+    const { sg, dir } = best;
+    const r = sg.road;
+    if (r.oneway && dir < 0) return 0;
+    let n = 0;
+    for (let k = 0; k < count; k++) {
+      const along = Math.min(r.len - 1, Math.max(1, r.cum[sg.i] + (dir > 0 ? k * 13 : -k * 13)));
+      const type = rand() < 0.4 ? 'scooter' : 'car';
+      const m = makeVehicle(type, rand);
+      const mesh = new THREE.Mesh(m.geo, vmat);
+      mesh.castShadow = true;
+      group.add(mesh);
+      const v = {
+        type, mesh, road: r, dir, s: dir > 0 ? along : r.len - along, speed: 1, vmax: m.speed,
+        len: m.len, wid: m.wid, r: m.r, laneIdx: k % 2, heading: 0, firstPlace: true,
+        min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 3.4, z: 0 }, enabled: true, honk: 0, saidCat: true, angry: 0, jam: 30,
+      };
+      place(v);
+      vehicles.push(v);
+      n++;
+    }
+    return n;
+  }
+
+  // the cat's car ran into this one
+  function bump(v) {
+    if (v.angry > 0) return false;
+    v.angry = 3.5;
+    v.speed = 0;
+    return true;
+  }
+
+  return { update, near, vehicles, hooks, bump, spawnJam, lightsNear, lightFor: (n, h) => lightFor(n, h, clock), get clock() { return clock; } };
 }

@@ -75,5 +75,132 @@ export function createMinimap(canvas, city, world) {
     ctx.fill();
     ctx.restore();
   }
-  return { update };
+  // ---- the big map: tap the minimap; drag to pan, pinch / wheel / buttons to zoom ----
+  const big = document.getElementById('bigmap');
+  const bc = document.getElementById('bigmap-canvas');
+  const bx = bc.getContext('2d');
+  let view = { x: 0, z: 0, span: 900 }; // centre (world) and world units across the short side
+  let me = { x: 0, z: 0, h: 0 };
+  const labels = city.landmarks.map((l) => {
+    const xs = l.poly.map((p) => p[0]);
+    const zs = l.poly.map((p) => p[1]);
+    return { name: l.name, x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
+  });
+  function draw() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = bc.clientWidth;
+    const h = bc.clientHeight;
+    if (bc.width !== Math.round(w * dpr)) { bc.width = Math.round(w * dpr); bc.height = Math.round(h * dpr); }
+    const k = Math.min(w, h) / view.span; // css px per world unit
+    const sx = (x) => w / 2 + (x - view.x) * k;
+    const sz = (z) => h / 2 + (z - view.z) * k;
+    bx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bx.fillStyle = '#e6e1d6';
+    bx.fillRect(0, 0, w, h);
+    // vector drawing, so it stays sharp at any zoom
+    const path = (pts) => {
+      bx.beginPath();
+      pts.forEach(([x, z], i) => (i ? bx.lineTo(sx(x), sz(z)) : bx.moveTo(sx(x), sz(z))));
+    };
+    const fillPoly = (pts, c) => { path(pts); bx.closePath(); bx.fillStyle = c; bx.fill(); };
+    city.waterPolys.forEach((p) => fillPoly(p, '#9cc5d8'));
+    city.parkPolys.forEach((p) => fillPoly(p, '#c9dcae'));
+    city.landmarks.forEach((l) => fillPoly(l.poly, l.area ? '#c9dcae' : '#cdb89a'));
+    bx.lineCap = 'round';
+    bx.lineJoin = 'round';
+    const x0 = view.x - w / 2 / k - 50;
+    const x1 = view.x + w / 2 / k + 50;
+    const z0 = view.z - h / 2 / k - 50;
+    const z1 = view.z + h / 2 / k + 50;
+    for (const r of city.roads) {
+      if (!r.bb) {
+        const xs = r.pts.map((p) => p[0]);
+        const zs = r.pts.map((p) => p[1]);
+        r.bb = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+      }
+      if (r.bb[1] < x0 || r.bb[0] > x1 || r.bb[3] < z0 || r.bb[2] > z1) continue;
+      path(r.pts);
+      bx.lineWidth = Math.max(1, r.half * 2 * k);
+      bx.strokeStyle = r.elevated ? '#c4bfb5' : '#ffffff';
+      bx.stroke();
+    }
+    path(city.route);
+    bx.lineWidth = Math.max(3, 4 * k);
+    bx.strokeStyle = 'rgba(63,134,216,0.85)';
+    bx.stroke();
+    // landmark names
+    bx.font = '600 12px "Noto Sans TC", "PingFang TC", sans-serif';
+    bx.textAlign = 'center';
+    for (const l of labels) {
+      const x = sx(l.x);
+      const y = sz(l.z);
+      if (x < -60 || x > w + 60 || y < -20 || y > h + 20) continue;
+      if (view.span > 2600 && !/大學|大遠百|故宮|車站|市政府|夜市|大都會/.test(l.name)) continue;
+      bx.lineWidth = 3;
+      bx.strokeStyle = 'rgba(255,253,248,0.9)';
+      bx.strokeText(l.name, x, y);
+      bx.fillStyle = '#4a3f33';
+      bx.fillText(l.name, x, y);
+    }
+    // home and me
+    bx.fillStyle = '#f08a5d';
+    bx.beginPath();
+    bx.arc(sx(home.x), sz(home.z), 6, 0, Math.PI * 2);
+    bx.fill();
+    bx.save();
+    bx.translate(sx(me.x), sz(me.z));
+    bx.rotate(-me.h + Math.PI);
+    bx.fillStyle = '#2b2d33';
+    bx.beginPath();
+    bx.moveTo(0, -9);
+    bx.lineTo(6.5, 7);
+    bx.lineTo(-6.5, 7);
+    bx.closePath();
+    bx.fill();
+    bx.restore();
+  }
+  const zoomBy = (f) => { view.span = Math.max(150, Math.min(6000, view.span * f)); draw(); };
+  document.getElementById('minimap-btn').onclick = () => {
+    view = { x: me.x, z: me.z, span: 900 };
+    big.classList.add('show');
+    draw();
+  };
+  document.getElementById('bigmap-close').onclick = () => big.classList.remove('show');
+  document.getElementById('bigmap-in').onclick = () => zoomBy(0.6);
+  document.getElementById('bigmap-out').onclick = () => zoomBy(1 / 0.6);
+  document.getElementById('bigmap-me').onclick = () => { view.x = me.x; view.z = me.z; draw(); };
+  bc.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(e.deltaY > 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+  const pts = new Map();
+  let pinch = 0;
+  bc.addEventListener('pointerdown', (e) => { bc.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); });
+  bc.addEventListener('pointermove', (e) => {
+    const prev = pts.get(e.pointerId);
+    if (!prev) return;
+    const cur = [e.clientX, e.clientY];
+    pts.set(e.pointerId, cur);
+    const k = Math.min(bc.clientWidth, bc.clientHeight) / view.span;
+    if (pts.size === 1) {
+      view.x -= (cur[0] - prev[0]) / k;
+      view.z -= (cur[1] - prev[1]) / k;
+      draw();
+    } else if (pts.size === 2) {
+      const [a, c] = [...pts.values()];
+      const d = Math.hypot(a[0] - c[0], a[1] - c[1]);
+      if (pinch) zoomBy(pinch / d);
+      pinch = d;
+    }
+  });
+  const lift = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; };
+  bc.addEventListener('pointerup', lift);
+  bc.addEventListener('pointercancel', lift);
+  window.addEventListener('resize', () => { if (big.classList.contains('show')) draw(); });
+
+  const baseUpdate = update;
+  return {
+    update(pos, heading, indoors) {
+      me = { x: pos.x, z: pos.z, h: heading };
+      baseUpdate(pos, heading, indoors);
+    },
+    isOpen: () => big.classList.contains('show'),
+  };
 }

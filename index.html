@@ -22,16 +22,35 @@
       <span class="spacer"></span>
       <button id="btn-zoom-in" class="chip round" aria-label="拉近">＋</button>
       <button id="btn-zoom-out" class="chip round" aria-label="拉遠">－</button>
-      <button id="btn-pixel" class="chip">像素 2</button>
-      <a class="chip" href="./viewer.html">角色檢視</a>
+      <button id="btn-menu" class="chip">選單</button>
     </header>
 
-    <div class="minimap"><canvas id="minimap" width="240" height="240"></canvas></div>
+    <section id="menu" class="panel menu">
+      <header><b>選單</b><button id="menu-close" class="chip">關閉</button></header>
+      <div class="rows">
+        <button id="btn-pixel" class="chip">像素 2</button>
+        <a class="chip" href="./viewer.html">角色檢視</a>
+        <button id="btn-reset" class="chip">從頭開始</button>
+      </div>
+      <footer>存檔自動存在這台裝置的瀏覽器裡。</footer>
+    </section>
 
-    <section id="bag" class="bag">
+    <button id="minimap-btn" class="minimap" aria-label="打開地圖"><canvas id="minimap" width="240" height="240"></canvas></button>
+
+    <section id="bigmap" class="bigmap">
+      <canvas id="bigmap-canvas"></canvas>
+      <div class="bigmap-ui">
+        <button id="bigmap-in" class="chip round">＋</button>
+        <button id="bigmap-out" class="chip round">－</button>
+        <button id="bigmap-me" class="chip">回到我</button>
+        <button id="bigmap-close" class="chip">關閉</button>
+      </div>
+      <p class="bigmap-legend"><i class="lg-route"></i>去東吳的路 <i class="lg-home"></i>家 <i class="lg-me"></i>我</p>
+    </section>
+
+    <section id="bag" class="panel bag">
       <header><b>背包</b><button id="bag-close" class="chip">關閉</button></header>
       <ul id="bag-list"></ul>
-      <footer>自動存在這台裝置的瀏覽器裡。<button id="btn-reset" class="chip">從頭開始</button></footer>
     </section>
 
     <div class="hud">

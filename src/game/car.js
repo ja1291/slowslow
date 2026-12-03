@@ -184,6 +184,8 @@ export function createCar(world, scene) {
   const tmp = new THREE.Vector3();
 
   const probe = { x: 0, z: 0 };
+  let bumped = null;
+  const hooks = { onBump: null };
   function pushCircle(cx, cz) {
     // the push needed to get one of the car's circles out of the world (walls, buildings,
     // other vehicles) and out of the river
@@ -191,7 +193,7 @@ export function createCar(world, scene) {
     probe.z = cz;
     for (const c of world.near(cx, cz, CIRCLE_R + 1)) {
       if (!c.enabled || c === collider || c.max.y < 1 || c.min.y > 2) continue;
-      pushOutOf(probe, CIRCLE_R, c);
+      if (pushOutOf(probe, CIRCLE_R, c) && c.mesh && c.type && driving) bumped = c;
     }
     return [probe.x - cx, probe.z - cz];
   }
@@ -250,6 +252,12 @@ export function createCar(world, scene) {
         }
       }
     }
+    if (bumped) {
+      // ran into someone else's car or scooter
+      if (Math.abs(speed) > 3) hooks.onBump?.(bumped, Math.abs(speed));
+      speed *= 0.3;
+      bumped = null;
+    }
     if (hit) speed *= Math.pow(0.02, dt); // scrape along walls, lose speed
 
     group.rotation.y = heading;
@@ -267,6 +275,7 @@ export function createCar(world, scene) {
   return {
     object: group,
     update,
+    hooks,
     get driving() { return driving; },
     get speed() { return speed; },
     get heading() { return heading; },
