@@ -310,9 +310,6 @@ html, body {
 .shop-list .empty { font-size: 12px; opacity: 0.75; line-height: 1.6; border: 0; }
 .deco-btn { display: none; position: fixed; left: 16px; bottom: calc(176px + env(safe-area-inset-bottom)); font-size: 14px; padding: 8px 16px; z-index: 3; background: #f2c230; font-weight: 700; }
 .deco-btn.show { display: inline-block; }
-.deco-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(170px + env(safe-area-inset-bottom)); display: none; gap: 8px; z-index: 3; }
-.deco-bar.show { display: flex; }
-.deco-bar .chip { font-size: 14px; padding: 8px 14px; }
 
 /* vehicle paint */
 .paint { margin-top: 14px; }
@@ -327,3 +324,18 @@ html, body {
 .auto-status { position: fixed; left: 50%; transform: translateX(-50%); top: calc(52px + env(safe-area-inset-top)); display: none; align-items: center; gap: 10px; background: rgba(255,253,248,0.92); border: 1px solid rgba(43,45,51,0.15); border-radius: 999px; padding: 4px 6px 4px 14px; font-size: 13px; white-space: nowrap; z-index: 3; }
 .auto-status.show { display: flex; }
 .dest-item small { white-space: nowrap; }
+
+/* 布置 mode */
+.edit-top, .edit-bar, .sel-bar { display: none; position: fixed; z-index: 4; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+body.editing .edit-top, body.editing .edit-bar { display: flex; }
+.edit-top { top: calc(10px + env(safe-area-inset-top)); gap: 10px; align-items: center; background: rgba(255,253,248,0.94); border: 1px solid rgba(43,45,51,0.15); border-radius: 999px; padding: 6px 14px; font-size: 13px; }
+.edit-bar { bottom: calc(18px + env(safe-area-inset-bottom)); gap: 8px; }
+.edit-bar .chip { font-size: 15px; padding: 10px 16px; }
+.sel-bar { left: 0; top: 0; transform: translate(-50%, -100%); gap: 6px; align-items: center; background: rgba(255,253,248,0.95); border: 1px solid rgba(43,45,51,0.18); border-radius: 12px; padding: 5px 6px 5px 10px; font-size: 13px; box-shadow: 0 2px 8px rgba(43,45,51,0.15); }
+.sel-bar.show { display: flex; }
+body.editing .hud, body.editing .top, body.editing .minimap, body.editing .deco-btn, body.editing .act, body.editing .stamina, body.editing .os, body.editing .hint { display: none !important; }
+.tabs { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.tabs .tab.on { background: #2b2d33; color: #fffdf8; }
+.shop-head { font-size: 12px; font-weight: 700; opacity: 0.6; padding: 12px 2px 2px; border: 0; }
+.shop-item .btns { display: flex; gap: 6px; flex: none; }
+.drawer .shop-list { max-height: 44vh; }

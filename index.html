@@ -60,12 +60,6 @@
       <footer>買的東西會直接送到家，回家按「布置」拿出來擺。</footer>
     </section>
 
-    <section id="deco" class="panel shop">
-      <header><b>布置</b><button id="deco-done" class="chip">完成</button></header>
-      <ul id="deco-list" class="shop-list"></ul>
-      <footer>拿出來後東西會在小咪前面，走到想放的地方按「放下」。</footer>
-    </section>
-
     <button id="btn-deco" class="chip deco-btn">布置</button>
     <button id="btn-auto" class="chip auto-btn">自動駕駛</button>
 
@@ -80,11 +74,25 @@
       <footer>不跟車、不等紅燈，前面有車會從旁邊繞過去。推搖桿可以隨時接手。</footer>
     </section>
 
-    <div id="deco-bar" class="deco-bar">
-      <button id="deco-rotate" class="chip">旋轉</button>
-      <button id="deco-stow" class="chip">收回倉庫</button>
-      <button id="deco-list-btn" class="chip">倉庫</button>
+    <!-- 布置 (edit mode) -->
+    <div id="edit-top" class="edit-top"><b>布置中</b><span id="edit-comfort">舒適度 0</span></div>
+    <div id="edit-bar" class="edit-bar">
+      <button id="edit-drawer" class="chip">倉庫</button>
+      <button id="edit-styles" class="chip">地板牆紙</button>
+      <button id="edit-undo" class="chip">復原</button>
+      <button id="edit-done" class="chip buy">完成</button>
     </div>
+    <div id="sel-bar" class="sel-bar">
+      <b id="sel-name"></b>
+      <button id="sel-rotate" class="chip">旋轉</button>
+      <button id="sel-stow" class="chip">收回</button>
+    </div>
+    <section id="drawer" class="panel shop drawer">
+      <header><b>倉庫</b><button id="drawer-close" class="chip">關閉</button></header>
+      <div id="drawer-tabs" class="tabs"></div>
+      <ul id="drawer-list" class="shop-list"></ul>
+      <footer>點家具選取、拖曳移動；拖空地可以移動畫面，雙指或滾輪縮放。</footer>
+    </section>
 
     <section id="bag" class="panel bag">
       <header><b>背包</b><button id="bag-close" class="chip">關閉</button></header>

@@ -22,7 +22,7 @@ const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
 export const CATALOG = {
   box: {
-    name: '紙箱窩', price: 5, shop: 'shop', w: 2.6, d: 2.2, desc: '貓的第一個家，永遠的最愛。',
+    name: '紙箱窩', price: 5, shop: 'shop', cat: 'furniture', points: 3, w: 2.6, d: 2.2, desc: '貓的第一個家，永遠的最愛。',
     build(g) {
       const c = M('#c49a6c');
       add(g, B(2.6, 0.15, 2.2), c, 0, 0.08, 0);
@@ -36,7 +36,7 @@ export const CATALOG = {
     use: { label: '鑽進紙箱', y: 0.15, action: 'loaf', mood: 'asleep', line: '紙箱是世界上最高級的床。', hop: true },
   },
   scratcher: {
-    name: '貓抓板', price: 8, shop: 'shop', w: 3.2, d: 1.3, desc: '瓦楞紙做的，磨爪子專用。',
+    name: '貓抓板', price: 8, shop: 'shop', cat: 'furniture', points: 4, w: 3.2, d: 1.3, desc: '瓦楞紙做的，磨爪子專用。',
     build(g) {
       add(g, B(3.2, 0.4, 1.3), M('#d9b88a'), 0, 0.2, 0);
       for (let i = -5; i <= 5; i++) add(g, B(0.06, 0.02, 1.25), M('#b89566'), i * 0.28, 0.41, 0);
@@ -45,7 +45,7 @@ export const CATALOG = {
     use: { label: '磨爪子', y: 0.4, action: 'stretch', mood: 'smile', line: '抓抓抓，指甲磨好了。' },
   },
   cushion: {
-    name: '抱枕', price: 6, shop: 'shop', w: 1.8, d: 1.8, desc: '軟軟的，坐上去會陷下去。',
+    name: '抱枕', price: 6, shop: 'shop', cat: 'furniture', points: 3, w: 1.8, d: 1.8, desc: '軟軟的，坐上去會陷下去。',
     build(g) {
       const m = add(g, new THREE.SphereGeometry(1, 14, 8), M('#e9a7a0'), 0, 0.3, 0);
       m.scale.set(0.95, 0.35, 0.95);
@@ -54,7 +54,7 @@ export const CATALOG = {
     use: { label: '坐抱枕', y: 0.5, action: 'sit', mood: 'smile', line: '這個高度剛剛好。' },
   },
   rug: {
-    name: '圓地毯', price: 12, shop: 'shop', w: 5.2, d: 5.2, flat: true, desc: '米色圓地毯，冬天不冰腳。',
+    name: '圓地毯', price: 12, shop: 'shop', cat: 'furniture', points: 5, w: 5.2, d: 5.2, flat: true, desc: '米色圓地毯，冬天不冰腳。',
     build(g) {
       add(g, new THREE.CylinderGeometry(2.6, 2.6, 0.06, 28), M('#e3d2b4'), 0, 0.03, 0);
       add(g, new THREE.CylinderGeometry(1.9, 1.9, 0.07, 28), M('#d6c19c'), 0, 0.035, 0);
@@ -63,7 +63,7 @@ export const CATALOG = {
     use: null,
   },
   plant: {
-    name: '盆栽', price: 10, shop: 'shop', w: 1.4, d: 1.4, desc: '龜背芋，葉子很大片。（不能咬）',
+    name: '盆栽', price: 10, shop: 'shop', cat: 'furniture', points: 5, w: 1.4, d: 1.4, desc: '龜背芋，葉子很大片。（不能咬）',
     build(g) {
       add(g, new THREE.CylinderGeometry(0.6, 0.48, 1.1, 10), M('#d9d4ca'), 0, 0.55, 0);
       const leaf = M('#5f9a58');
@@ -78,7 +78,7 @@ export const CATALOG = {
     use: { label: '聞葉子', y: 0, action: 'sit', mood: 'curious', line: '葉子聞起來……像外面。', near: 1.4 },
   },
   ball: {
-    name: '毛線球', price: 3, shop: 'shop', w: 0.9, d: 0.9, desc: '一滾就停不下來。',
+    name: '毛線球', price: 3, shop: 'shop', cat: 'small', small: true, points: 2, w: 0.9, d: 0.9, desc: '一滾就停不下來。',
     build(g) {
       add(g, new THREE.SphereGeometry(0.45, 12, 8), M('#c27ab0'), 0, 0.45, 0);
     },
@@ -86,7 +86,7 @@ export const CATALOG = {
     use: { label: '玩毛線球', y: 0, action: 'stretch', mood: 'smile', line: '滾來滾去！（玩了十分鐘）', near: 1.2 },
   },
   lamp: {
-    name: '落地燈', price: 15, shop: 'mall', w: 1.4, d: 1.4, desc: '暖黃色的燈，晚上回家看得到。',
+    name: '落地燈', price: 15, shop: 'mall', cat: 'furniture', points: 6, w: 1.4, d: 1.4, desc: '暖黃色的燈，晚上回家看得到。',
     build(g) {
       add(g, new THREE.CylinderGeometry(0.6, 0.6, 0.12, 12), M('#3b3e46'), 0, 0.06, 0);
       add(g, new THREE.CylinderGeometry(0.07, 0.07, 4.4, 6), M('#3b3e46'), 0, 2.3, 0);
@@ -101,7 +101,7 @@ export const CATALOG = {
     use: { label: '開關燈', toggle: true },
   },
   sofa: {
-    name: '小沙發', price: 35, shop: 'mall', w: 5.2, d: 2.6, desc: '兩人座，現在是一貓座。',
+    name: '小沙發', price: 35, shop: 'mall', cat: 'furniture', points: 12, w: 5.2, d: 2.6, desc: '兩人座，現在是一貓座。',
     build(g) {
       const c = M('#7c9bb5');
       add(g, B(5.2, 1.0, 2.4), c, 0, 0.6, 0.1);
@@ -115,7 +115,7 @@ export const CATALOG = {
     use: { label: '躺沙發', y: 1.5, action: 'loaf', mood: 'smile', line: '沙發，是我的了。', hop: true, at: [0, 0.3] },
   },
   tower: {
-    name: '貓跳台', price: 45, shop: 'mall', w: 3.0, d: 3.0, desc: '三層樓，最上面有一個窩。可以一層一層跳上去。',
+    name: '貓跳台', price: 45, shop: 'mall', cat: 'furniture', points: 15, w: 3.0, d: 3.0, desc: '三層樓，最上面有一個窩。可以一層一層跳上去。',
     build(g) {
       const wood = M('#c79a68');
       const rope = M('#d8c49c');
@@ -131,7 +131,7 @@ export const CATALOG = {
     use: { label: '爬到最高層', y: 7.4, action: 'loaf', mood: 'smile', line: '最高的地方，是我的。', hop: true, from: 4.9 },
   },
   aquarium: {
-    name: '魚缸', price: 30, shop: 'mall', w: 3.2, d: 1.6, desc: '兩條小金魚。可以看，不能吃。',
+    name: '魚缸', price: 30, shop: 'mall', cat: 'furniture', points: 12, w: 3.2, d: 1.6, desc: '兩條小金魚。可以看，不能吃。',
     build(g) {
       add(g, B(3.2, 1.6, 1.6), M('#8a6a4a'), 0, 0.8, 0);
       const glass = add(g, B(3.0, 1.7, 1.4), new THREE.MeshLambertMaterial({ color: '#9fd0e6', transparent: true, opacity: 0.45 }), 0, 2.45, 0);
@@ -147,7 +147,7 @@ export const CATALOG = {
     use: { label: '看魚', y: 0, action: 'sit', mood: 'curious', line: '可以看，不能吃。可以看，不能吃。', near: 2.2 },
   },
   shelf: {
-    name: '書架', price: 25, shop: 'mall', w: 3.6, d: 1.2, desc: '放書，或是放貓。',
+    name: '書架', price: 25, shop: 'mall', cat: 'furniture', points: 8, surface: { y: 3.4, w: 3.4, d: 1.0 }, w: 3.6, d: 1.2, desc: '放書，或是放貓。',
     build(g) {
       const wood = M('#b98a5c');
       add(g, B(3.6, 0.2, 1.2), wood, 0, 0.1, 0);
@@ -162,7 +162,142 @@ export const CATALOG = {
     solids: [[-1.8, 1.8, -0.6, 0.6, 0, 3.4]],
     use: { label: '跳上書架', y: 3.4, action: 'loaf', mood: 'smile', line: '書架上面視野很好。', hop: true },
   },
+  // ---- tables and cabinets: small things can go on top ----
+  table: {
+    name: '小茶几', price: 14, shop: 'shop', cat: 'furniture', points: 6, w: 3.2, d: 2.0, desc: '矮矮的木頭茶几，上面可以放小東西。',
+    surface: { y: 1.5, w: 3.0, d: 1.8 },
+    build(g) {
+      const wood = M('#c79a68');
+      add(g, B(3.2, 0.2, 2.0), wood, 0, 1.4, 0);
+      for (const x of [-1.4, 1.4]) for (const z of [-0.8, 0.8]) add(g, B(0.2, 1.3, 0.2), M('#a87e52'), x, 0.65, z);
+    },
+    solids: [[-1.6, 1.6, -1.0, 1.0, 1.3, 1.5]],
+    use: { label: '跳上茶几', y: 1.5, action: 'sit', mood: 'smile', line: '茶几上面是我的展示台。', hop: true },
+  },
+  lowcab: {
+    name: '矮櫃', price: 20, shop: 'mall', cat: 'furniture', points: 7, w: 4.0, d: 1.4, desc: '兩格抽屜的矮櫃，上面可以放小東西。',
+    surface: { y: 2.2, w: 3.8, d: 1.2 },
+    build(g) {
+      add(g, B(4.0, 2.2, 1.4), M('#e8e1d3'), 0, 1.1, 0);
+      for (const x of [-1, 1]) {
+        add(g, B(1.8, 0.8, 0.05), M('#d6cfc2'), x, 1.5, 0.71);
+        add(g, B(0.5, 0.08, 0.08), M('#8a6a4a'), x, 1.5, 0.75);
+        add(g, B(1.8, 0.8, 0.05), M('#d6cfc2'), x, 0.55, 0.71);
+      }
+    },
+    solids: [[-2.0, 2.0, -0.7, 0.7, 0, 2.2]],
+    use: { label: '跳上矮櫃', y: 2.2, action: 'loaf', mood: 'smile', line: '這個高度看窗外剛好。', hop: true },
+  },
+
+  // ---- small things (floor, or on a table / cabinet / bookshelf) ----
+  deskLamp: {
+    name: '檯燈', price: 9, shop: 'shop', cat: 'small', small: true, points: 4, w: 0.9, d: 0.9, desc: '可以放在桌上的小檯燈。',
+    build(g) {
+      add(g, new THREE.CylinderGeometry(0.35, 0.4, 0.12, 12), M('#3b3e46'), 0, 0.06, 0);
+      add(g, new THREE.CylinderGeometry(0.05, 0.05, 1.0, 6), M('#3b3e46'), 0, 0.6, 0);
+      const shade = add(g, new THREE.ConeGeometry(0.45, 0.5, 14, 1, true), M('#f3e3c0'), 0, 1.15, 0);
+      shade.material.side = THREE.DoubleSide;
+      const light = new THREE.PointLight('#ffd9a0', 0, 10, 1.5);
+      light.position.set(0, 0.95, 0);
+      g.add(light);
+      g.userData.light = light;
+    },
+    solids: [],
+    use: { label: '開關檯燈', toggle: true, near: 1.4 },
+  },
+  succulent: {
+    name: '多肉盆栽', price: 4, shop: 'shop', cat: 'small', small: true, points: 3, w: 0.8, d: 0.8, desc: '小小一盆，不太需要照顧。',
+    build(g) {
+      add(g, new THREE.CylinderGeometry(0.32, 0.26, 0.4, 10), M('#c96f4a'), 0, 0.2, 0);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const l = add(g, new THREE.SphereGeometry(0.14, 6, 5), M('#7fb07a'), Math.cos(a) * 0.14, 0.48, Math.sin(a) * 0.14);
+        l.scale.set(1, 1.6, 1);
+      }
+    },
+    solids: [],
+    use: null,
+  },
+  frame: {
+    name: '相框', price: 6, shop: 'shop', cat: 'small', small: true, points: 3, w: 0.9, d: 0.5, desc: '放了一張主人和小咪的合照。',
+    build(g) {
+      const f = add(g, B(0.8, 0.6, 0.08), M('#8a6a4a'), 0, 0.35, 0);
+      f.rotation.x = -0.2;
+      const pic = add(g, B(0.62, 0.44, 0.02), M('#cfe0e8'), 0, 0.36, 0.05);
+      pic.rotation.x = -0.2;
+    },
+    solids: [],
+    use: null,
+  },
+
+  // ---- on the walls ----
+  painting: {
+    name: '掛畫', price: 12, shop: 'mall', cat: 'wall', wall: true, wallY: 4.4, points: 6, w: 3.0, d: 0.2, desc: '一幅抽象畫，看起來有點像魚。',
+    build(g) {
+      add(g, B(3.0, 2.2, 0.15), M('#3b3e46'), 0, 0, 0);
+      add(g, B(2.7, 1.9, 0.05), M('#f3efe6'), 0, 0, 0.09);
+      add(g, B(1.4, 0.5, 0.04), M('#e8945a'), -0.2, 0.1, 0.12);
+      add(g, B(0.4, 0.4, 0.04), M('#9cc3de'), 0.7, -0.4, 0.12);
+    },
+    solids: [],
+    use: null,
+  },
+  clock: {
+    name: '時鐘', price: 10, shop: 'shop', cat: 'wall', wall: true, wallY: 6.2, points: 5, w: 1.6, d: 0.2, desc: '指針真的會走的掛鐘。',
+    build(g) {
+      const face = add(g, new THREE.CylinderGeometry(0.75, 0.75, 0.12, 20), M('#f3efe6'), 0, 0, 0);
+      face.rotation.x = Math.PI / 2;
+      const rim = add(g, new THREE.TorusGeometry(0.75, 0.07, 6, 20), M('#3b3e46'), 0, 0, 0.02);
+      void rim;
+      const hour = add(g, B(0.06, 0.4, 0.03), M('#2a2b2f'), 0, 0.15, 0.09);
+      const minute = add(g, B(0.04, 0.6, 0.03), M('#2a2b2f'), 0, 0.25, 0.1);
+      hour.geometry.translate(0, 0.05, 0);
+      g.userData.hands = { hour, minute };
+    },
+    solids: [],
+    use: null,
+  },
+  wallShelf: {
+    name: '牆面層板', price: 18, shop: 'mall', cat: 'wall', wall: true, wallY: 3.1, wallOff: 0.02, points: 6, w: 3.0, d: 1.3, desc: '釘在牆上的貓咪層板，從地上可以跳上去。',
+    build(g) {
+      add(g, B(3.0, 0.25, 1.3), M('#c79a68'), 0, 0, 0.55);
+      for (const x of [-1.1, 1.1]) add(g, B(0.15, 0.6, 0.9), M('#a87e52'), x, -0.4, 0.35);
+    },
+    solids: [[-1.5, 1.5, -0.1, 1.2, -0.12, 0.12]],
+    use: { label: '跳上層板', y: 0.12, wallUse: true, action: 'loaf', mood: 'smile', line: '牆上的位置，視野很好。', hop: true },
+  },
+  wallShelfHigh: {
+    name: '高層板', price: 18, shop: 'mall', cat: 'wall', wall: true, wallY: 5.6, wallOff: 0.02, points: 6, w: 3.0, d: 1.3, desc: '比較高的層板，從矮層板或櫃子再跳一次。',
+    build(g) {
+      add(g, B(3.0, 0.25, 1.3), M('#c79a68'), 0, 0, 0.55);
+      for (const x of [-1.1, 1.1]) add(g, B(0.15, 0.6, 0.9), M('#a87e52'), x, -0.4, 0.35);
+    },
+    solids: [[-1.5, 1.5, -0.1, 1.2, -0.12, 0.12]],
+    use: { label: '跳上高層板', y: 0.12, wallUse: true, from: 3.2, action: 'loaf', mood: 'smile', line: '最高的地方，主人摸不到我。', hop: true },
+  },
 };
+
+// floors and wallpaper: bought once, then switch any time in 布置
+export const STYLES = {
+  floor: {
+    tile: { name: '白磁磚', price: 0, desc: '原本的地板' },
+    wood: { name: '木地板', price: 20, shop: 'mall', desc: '溫暖的淺色木紋', points: 12 },
+    tatami: { name: '榻榻米', price: 25, shop: 'mall', desc: '貓咪最愛抓的那種', points: 14 },
+    cement: { name: '水泥粉光', price: 15, shop: 'shop', desc: '冷冷的灰，夏天很涼', points: 10 },
+    check: { name: '黑白格', price: 18, shop: 'shop', desc: '復古咖啡廳的地板', points: 11 },
+  },
+  wall: {
+    plain: { name: '米白牆', price: 0, desc: '原本的牆' },
+    milktea: { name: '奶茶色牆', price: 8, shop: 'shop', desc: '暖暖的奶茶色', points: 6 },
+    mint: { name: '薄荷牆', price: 8, shop: 'shop', desc: '淡淡的薄荷綠', points: 6 },
+    mist: { name: '霧藍牆', price: 8, shop: 'shop', desc: '安靜的霧藍色', points: 6 },
+    brick: { name: '紅磚牆', price: 20, shop: 'mall', desc: '老公寓的紅磚', points: 10 },
+    woodpanel: { name: '木牆板', price: 22, shop: 'mall', desc: '直條木紋牆板', points: 11 },
+  },
+};
+
+// 舒適度 milestones: reaching them pays out once
+export const COMFORT_REWARDS = [[30, 20], [60, 40], [100, 60], [150, 100], [220, 150]];
 
 export const SHOPS = {
   shop: { name: '巷口居家雜貨', greet: '歡迎光臨～貓咪也可以買東西喔。' },

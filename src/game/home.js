@@ -1,97 +1,185 @@
 import * as THREE from 'three';
-import { CATALOG, rotPoint, footprint } from './furniture.js';
+import { CATALOG, STYLES, COMFORT_REWARDS, rotPoint, footprint } from './furniture.js';
 import { HOME } from './world.js';
 
-// Decorating the flat: furniture bought with 小魚乾 waits in storage; in 布置 mode the cat picks a
-// piece up (it hovers in front of her), walks it to a spot, turns it, and puts it down. Placed
-// pieces are solid (the cat can jump onto sofas, shelves, the cat tower) and have their own use
-// ("躺沙發", "看魚", ...). Everything is saved.
+// Decorating the flat, the way home-design games do it (Animal Crossing, The Sims build mode,
+// Unpacking): 布置 switches to an overhead room view with a grid; you tap a piece to pick it,
+// drag it with a finger (it snaps to the grid, green where it fits, red where it doesn't), turn
+// it, or put it back in storage. Big furniture goes on the floor; small things also go on top of
+// tables, cabinets and the bookshelf (and ride along when those move); wall pieces slide along
+// the walls. Floors and wallpaper switch with one tap. Every change can be undone. A 舒適度
+// (comfort) score adds up how nice the room is, and milestones pay out 小魚乾 once.
 
 const H = HOME.x;
 const ROOM = { x0: -13.9, x1: 13.9, z0: -9.9, z1: 9.9 };
 // built-in things in the flat (local coords): bed, cabinet, paper bag, bowl, the space by the door
 const FIXED = [[-13.5, -3.5, -9.7, -0.7], [8, 11, -6.6, -4.4], [3.3, 5.7, 3.1, 4.9], [10.7, 12.3, 5.7, 7.3], [-3, 3, -10, -6.5]];
+// wall spans for hanging things: north (door and window cut out), west, east
+const WALLS = {
+  n: { axis: 'x', at: -10, min: -13.8, max: 13.8, q: 0, blocked: [[-2.8, 2.8], [5.6, 12.4]] },
+  w: { axis: 'z', at: -14, min: -9.8, max: 9.8, q: 1, blocked: [] },
+  e: { axis: 'z', at: 14, min: -9.8, max: 9.8, q: 3, blocked: [] },
+};
+const SNAP = 0.5;
+const snap = (v) => Math.round(v / SNAP) * SNAP;
+const lightOn = (id) => (id === 'deskLamp' ? 25 : 60);
 
-export function createHome(scene, { city, world, save, player, cat, game }) {
-  const placed = []; // { uid, id, x, z, q, on, group, solids, items }
+// ---- floor & wallpaper textures ----
+function canvasTex(w, h, draw, rx, ry) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d'));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rx, ry);
+  t.magFilter = THREE.NearestFilter;
+  return t;
+}
+const FLOOR_TEX = {
+  tile: () => canvasTex(32, 32, (g) => { g.fillStyle = '#eeeae2'; g.fillRect(0, 0, 32, 32); g.fillStyle = '#d2ccc0'; g.fillRect(0, 0, 32, 1); g.fillRect(0, 0, 1, 32); }, 7, 5),
+  wood: () => canvasTex(64, 32, (g) => {
+    const tones = ['#d8b48a', '#cfa97d', '#ddbb92', '#c9a274'];
+    for (let r = 0; r < 4; r++) { g.fillStyle = tones[r]; g.fillRect(0, r * 8, 64, 8); g.fillStyle = '#b48c62'; g.fillRect(0, r * 8, 64, 1); g.fillRect((r * 23) % 64, r * 8, 1, 8); }
+  }, 4, 7),
+  tatami: () => canvasTex(32, 64, (g) => { g.fillStyle = '#c9c98a'; g.fillRect(0, 0, 32, 64); g.fillStyle = '#b8b878'; for (let y = 0; y < 64; y += 3) g.fillRect(0, y, 32, 1); g.fillStyle = '#4f6a4a'; g.fillRect(0, 0, 32, 2); g.fillRect(0, 62, 32, 2); }, 7, 2.5),
+  cement: () => canvasTex(32, 32, (g) => { g.fillStyle = '#b9b8b4'; g.fillRect(0, 0, 32, 32); for (let i = 0; i < 40; i++) { g.fillStyle = i % 2 ? '#b2b1ad' : '#c1c0bc'; g.fillRect((i * 13) % 32, (i * 7) % 32, 2, 1); } }, 3, 2),
+  check: () => canvasTex(32, 32, (g) => { g.fillStyle = '#f2f0ea'; g.fillRect(0, 0, 32, 32); g.fillStyle = '#2f3036'; g.fillRect(0, 0, 16, 16); g.fillRect(16, 16, 16, 16); }, 7, 5),
+};
+const WALL_STYLE = {
+  plain: { color: '#efe9dd' },
+  milktea: { color: '#e3cdb0' },
+  mint: { color: '#cfe3d6' },
+  mist: { color: '#c9d6e3' },
+  brick: { color: '#ffffff', tex: () => canvasTex(32, 32, (g) => { g.fillStyle = '#b8614a'; g.fillRect(0, 0, 32, 32); g.fillStyle = '#d8c8b8'; for (let r = 0; r < 4; r++) { g.fillRect(0, r * 8, 32, 1); g.fillRect(r % 2 ? 8 : 24, r * 8, 1, 8); } }, 2, 2) },
+  woodpanel: { color: '#ffffff', tex: () => canvasTex(32, 32, (g) => { g.fillStyle = '#cfa97d'; g.fillRect(0, 0, 32, 32); g.fillStyle = '#b48c62'; for (let x = 0; x < 32; x += 6) g.fillRect(x, 0, 1, 32); }, 3, 1) },
+};
+
+export function createHome(scene, { city, world, save, game, camera, dom }) {
+  const placed = []; // { rec, group, solids, items }
   let uidNext = 1 + Math.max(0, ...(save.data.homeItems || []).map((h) => h.uid || 0));
-  let deco = false;
-  let carry = null; // { id, q, from (placed record or null), ghost }
-  const ghostMat = new THREE.MeshBasicMaterial({ color: '#7fd38a', transparent: true, opacity: 0.5, depthWrite: false });
+  let editing = false;
+  let selected = null;
+  const undoStack = [];
+  const hooks = { onChange: null, onSelect: null };
+  save.data.styles = { floor: 'tile', wall: 'plain', ownedFloor: ['tile'], ownedWall: ['plain'], ...(save.data.styles || {}) };
+  save.data.comfortPaid = save.data.comfortPaid || [];
 
-  function build(id) {
-    const g = new THREE.Group();
-    CATALOG[id].build(g);
-    return g;
-  }
-
-  function boxesOf(id, x, z, q) {
-    // world-space solid boxes of a piece at local (x, z), rotated q quarter turns
-    return CATALOG[id].solids.map(([x0, x1, z0, z1, y0, y1]) => {
-      const a = rotPoint(x0, z0, q);
-      const b = rotPoint(x1, z1, q);
-      return {
-        min: new THREE.Vector3(H + x + Math.min(a[0], b[0]), y0, z + Math.min(a[1], b[1])),
-        max: new THREE.Vector3(H + x + Math.max(a[0], b[0]), y1, z + Math.max(a[1], b[1])),
-        enabled: true, furniture: true,
-        // thin shelves up in the air (the cat tower's platforms) are floors only: you can jump
-        // up through them from below and land on top
-        platform: y1 - y0 <= 0.5 && y0 > 0.5,
-      };
-    });
-  }
-
+  // ---------------------------------------------------------------- geometry helpers
+  const build = (id) => { const g = new THREE.Group(); CATALOG[id].build(g); return g; };
   function rectOf(id, x, z, q) {
     const [w, d] = footprint(id, q);
     return [x - w / 2, x + w / 2, z - d / 2, z + d / 2];
   }
-
-  function fits(id, x, z, q, ignore) {
-    const [x0, x1, z0, z1] = rectOf(id, x, z, q);
-    if (x0 < ROOM.x0 || x1 > ROOM.x1 || z0 < ROOM.z0 || z1 > ROOM.z1) return false;
-    if (CATALOG[id].flat) return true; // a rug can go under things
-    const hit = (r) => x0 < r[1] && x1 > r[0] && z0 < r[3] && z1 > r[2];
-    if (FIXED.some(hit)) return false;
-    for (const p of placed) {
-      if (p === ignore || CATALOG[p.id].flat) continue;
-      if (hit(rectOf(p.id, p.x, p.z, p.q))) return false;
-    }
-    return true;
+  const overlap = (a, b) => a[0] < b[1] && a[1] > b[0] && a[2] < b[3] && a[3] > b[2];
+  function surfaceRect(p) {
+    const s = CATALOG[p.rec.id].surface;
+    const [w, d] = p.rec.q % 2 ? [s.d, s.w] : [s.w, s.d];
+    return [p.rec.x - w / 2, p.rec.x + w / 2, p.rec.z - d / 2, p.rec.z + d / 2];
+  }
+  function solidsOf(rec) {
+    return CATALOG[rec.id].solids.map(([x0, x1, z0, z1, y0, y1]) => {
+      const a = rotPoint(x0, z0, rec.q);
+      const b = rotPoint(x1, z1, rec.q);
+      const base = rec.y || 0;
+      return {
+        min: new THREE.Vector3(H + rec.x + Math.min(a[0], b[0]), base + y0, rec.z + Math.min(a[1], b[1])),
+        max: new THREE.Vector3(H + rec.x + Math.max(a[0], b[0]), base + y1, rec.z + Math.max(a[1], b[1])),
+        enabled: true, furniture: true,
+        // thin boards up in the air (tower platforms, wall shelves, table tops) are floors only:
+        // the cat jumps up through them from below and lands on top
+        platform: y1 - y0 <= 0.5 && base + y0 > 0.5,
+      };
+    });
   }
 
-  function addInteractions(p) {
-    const it = CATALOG[p.id];
-    const [x0, x1, z0, z1] = rectOf(p.id, p.x, p.z, p.q);
-    const pad = it.use?.near ?? 1.3;
-    const rect = [H + x0 - pad, H + x1 + pad, z0 - pad, z1 + pad];
-    p.items = [];
-    // move (布置 mode only)
-    p.items.push({
-      name: 'move', label: `移動${it.name}`, x: H + p.x, z: p.z, y: 0, rect,
-      enabled: () => deco && !carry,
-      run: () => pickUp(p),
-    });
-    if (it.use) {
-      const u = it.use;
-      const [ax, az] = u.at ? rotPoint(u.at[0], u.at[1], p.q) : [0, 0];
-      p.items.push({
-        name: 'use', label: u.label, x: H + p.x, z: p.z, y: u.from ?? 0, rect,
-        enabled: () => !deco,
-        run: (g) => {
-          if (u.toggle) {
-            p.on = !p.on;
-            p.group.userData.light.intensity = p.on ? 60 : 0;
-            g.say(p.on ? '開燈了，暖暖的。' : '關燈。');
-            persist();
-            return;
-          }
-          g.rest({ x: H + p.x + ax, y: u.y, z: p.z + az, action: u.action, mood: u.mood, line: u.line, hop: !!u.hop });
-        },
-      });
+  // ---------------------------------------------------------------- placement rules
+  // Where would `id` land if dropped at local (x, z)? -> { x, z, y, q, wall?, parent?, ok }
+  function resolve(id, x, z, q, ignore) {
+    const it = CATALOG[id];
+    const skip = (p) => p === ignore || (ignore && p.rec.parent === ignore.rec.uid);
+    if (it.wall) {
+      const cands = [['n', Math.abs(z - WALLS.n.at)], ['w', Math.abs(x - WALLS.w.at)], ['e', Math.abs(x - WALLS.e.at)]].sort((a, b) => a[1] - b[1]);
+      const key = cands[0][0];
+      const W = WALLS[key];
+      const half = it.w / 2;
+      const along = Math.min(W.max - half, Math.max(W.min + half, snap(W.axis === 'x' ? x : z)));
+      const out = { wall: key, q: W.q, y: it.wallY, ok: true };
+      const off = it.wallOff ?? it.d / 2; // from the wall face to the piece's origin
+      if (W.axis === 'x') { out.x = along; out.z = W.at + off; } else { out.z = along; out.x = W.at + (key === 'w' ? off : -off); }
+      const span = [along - half, along + half];
+      if (W.blocked.some(([a, b]) => span[0] < b && span[1] > a)) out.ok = false;
+      for (const p of placed) {
+        if (skip(p) || p.rec.wall !== key) continue;
+        const o = CATALOG[p.rec.id];
+        const pa = W.axis === 'x' ? p.rec.x : p.rec.z;
+        if (Math.abs(p.rec.y - it.wallY) < 1.4 && span[0] < pa + o.w / 2 && span[1] > pa - o.w / 2) out.ok = false;
+      }
+      return out;
     }
+    x = snap(x);
+    z = snap(z);
+    const r = rectOf(id, x, z, q);
+    if (it.small) {
+      // over a table / cabinet / bookshelf: goes on top of it
+      for (const p of placed) {
+        if (skip(p) || !CATALOG[p.rec.id].surface) continue;
+        const s = surfaceRect(p);
+        if (x < s[0] || x > s[1] || z < s[2] || z > s[3]) continue;
+        let ok = r[0] >= s[0] - 0.01 && r[1] <= s[1] + 0.01 && r[2] >= s[2] - 0.01 && r[3] <= s[3] + 0.01;
+        for (const o of placed) {
+          if (skip(o) || o.rec.parent !== p.rec.uid) continue;
+          if (overlap(r, rectOf(o.rec.id, o.rec.x, o.rec.z, o.rec.q))) ok = false;
+        }
+        return { x, z, q, y: CATALOG[p.rec.id].surface.y + (p.rec.y || 0), parent: p.rec.uid, ok };
+      }
+    }
+    let ok = !(r[0] < ROOM.x0 || r[1] > ROOM.x1 || r[2] < ROOM.z0 || r[3] > ROOM.z1);
+    if (ok && !it.flat) {
+      if (FIXED.some((f) => overlap(r, f))) ok = false;
+      for (const p of placed) {
+        if (skip(p) || p.rec.wall || p.rec.parent || CATALOG[p.rec.id].flat) continue;
+        if (overlap(r, rectOf(p.rec.id, p.rec.x, p.rec.z, p.rec.q))) { ok = false; break; }
+      }
+    }
+    return { x, z, q, y: 0, ok };
+  }
+
+  // ---------------------------------------------------------------- pieces in the scene
+  function wallFront(rec, out) {
+    if (rec.wall === 'n') return [rec.x, WALLS.n.at + out];
+    if (rec.wall === 'w') return [WALLS.w.at + out, rec.z];
+    return [WALLS.e.at - out, rec.z];
+  }
+  function addInteractions(p) {
+    p.items = [];
+    const it = CATALOG[p.rec.id];
+    if (!it.use) return;
+    const u = it.use;
+    const [x0, x1, z0, z1] = p.rec.wall
+      ? (WALLS[p.rec.wall].axis === 'x' ? [p.rec.x - it.w / 2, p.rec.x + it.w / 2, p.rec.z - 1, p.rec.z + 2] : [p.rec.x - 2, p.rec.x + 2, p.rec.z - it.w / 2, p.rec.z + it.w / 2])
+      : rectOf(p.rec.id, p.rec.x, p.rec.z, p.rec.q);
+    const pad = u.near ?? 1.3;
+    const [ax, az] = u.at ? rotPoint(u.at[0], u.at[1], p.rec.q) : [0, 0];
+    p.items.push({
+      name: 'use', label: u.label, x: H + p.rec.x, z: p.rec.z, y: u.from ?? (u.wallUse ? 0 : p.rec.y || 0),
+      rect: [H + x0 - pad, H + x1 + pad, z0 - pad, z1 + pad],
+      enabled: () => !editing,
+      run: (g) => {
+        if (u.toggle) {
+          p.rec.on = !p.rec.on;
+          p.group.userData.light.intensity = p.rec.on ? lightOn(p.rec.id) : 0;
+          g.say(p.rec.on ? '開燈了，暖暖的。' : '關燈。');
+          persist();
+          return;
+        }
+        const [wx, wz] = u.wallUse ? wallFront(p.rec, 0.65) : [p.rec.x + ax, p.rec.z + az];
+        g.rest({ x: H + wx, y: (p.rec.y || 0) + u.y, z: wz, action: u.action, mood: u.mood, line: u.line, hop: !!u.hop });
+      },
+    });
     world.interactables.push(...p.items);
   }
-
   function removeInteractions(p) {
     for (const it of p.items || []) {
       const i = world.interactables.indexOf(it);
@@ -99,122 +187,376 @@ export function createHome(scene, { city, world, save, player, cat, game }) {
     }
     p.items = [];
   }
-
+  function show(p) {
+    p.group.position.set(H + p.rec.x, p.rec.y || 0, p.rec.z);
+    p.group.rotation.y = (p.rec.q * Math.PI) / 2;
+  }
   function put(rec) {
-    const p = { ...rec, group: build(rec.id) };
-    p.group.position.set(H + p.x, 0, p.z);
-    p.group.rotation.y = (p.q * Math.PI) / 2;
-    if (p.group.userData.light) p.group.userData.light.intensity = p.on ? 60 : 0;
+    const p = { rec: { ...rec }, group: build(rec.id) };
+    p.group.traverse((o) => { o.userData.owner = p; });
+    if (p.group.userData.light) p.group.userData.light.intensity = rec.on ? lightOn(rec.id) : 0;
+    show(p);
     scene.add(p.group);
-    p.solids = boxesOf(p.id, p.x, p.z, p.q);
+    p.solids = solidsOf(p.rec);
     city.addColliders(p.solids);
     addInteractions(p);
     placed.push(p);
     return p;
   }
-
   function take(p) {
     scene.remove(p.group);
     for (const s of p.solids) city.solids.remove(s, s.min.x, s.min.z, s.max.x, s.max.z);
     removeInteractions(p);
     placed.splice(placed.indexOf(p), 1);
   }
-
-  function persist() {
-    save.update({ homeItems: placed.map(({ uid, id, x, z, q, on }) => ({ uid, id, x, z, q, on: !!on })) });
-    save.flush();
+  function refresh(p) {
+    for (const s of p.solids) city.solids.remove(s, s.min.x, s.min.z, s.max.x, s.max.z);
+    removeInteractions(p);
+    show(p);
+    p.solids = solidsOf(p.rec);
+    city.addColliders(p.solids);
+    addInteractions(p);
   }
+  const childrenOf = (p) => placed.filter((o) => o.rec.parent === p.rec.uid);
 
-  // ---- carrying ----
-  function startCarry(id, from) {
-    const ghost = build(id);
-    ghost.traverse((o) => { if (o.isMesh) { o.material = ghostMat; o.castShadow = false; } if (o.isLight) o.intensity = 0; });
-    scene.add(ghost);
-    carry = { id, q: from ? from.q : 0, from, ghost, x: 0, z: 0, ok: false };
+  // ---------------------------------------------------------------- save, undo, comfort
+  const snapshot = () => JSON.stringify({ items: placed.map((p) => p.rec), storage: save.data.storage, styles: save.data.styles });
+  function pushUndo() {
+    undoStack.push(snapshot());
+    if (undoStack.length > 40) undoStack.shift();
+  }
+  function persist() {
+    save.update({ homeItems: placed.map((p) => ({ ...p.rec })), storage: save.data.storage, styles: save.data.styles });
+    save.flush();
+    checkComfort();
     hooks.onChange?.();
   }
-  function pickUp(p) {
-    const rec = { uid: p.uid, id: p.id, x: p.x, z: p.z, q: p.q, on: p.on };
-    take(p);
-    startCarry(p.id, rec);
-    game.say(`把${CATALOG[p.id].name}抬起來了。`);
+  function restore(snap) {
+    const s = JSON.parse(snap);
+    select(null);
+    for (const p of [...placed]) take(p);
+    save.data.storage = s.storage;
+    save.data.styles = s.styles;
+    for (const rec of s.items) put(rec);
+    applyStyles();
+    persist();
   }
+  function comfort() {
+    let pts = 0;
+    const kinds = new Set();
+    for (const p of placed) {
+      pts += CATALOG[p.rec.id].points || 0;
+      kinds.add(p.rec.id);
+    }
+    pts += kinds.size * 2; // variety counts too
+    pts += STYLES.floor[save.data.styles.floor]?.points || 0;
+    pts += STYLES.wall[save.data.styles.wall]?.points || 0;
+    return pts;
+  }
+  function checkComfort() {
+    const c = comfort();
+    for (const [need, fish] of COMFORT_REWARDS) {
+      if (c >= need && !save.data.comfortPaid.includes(need)) {
+        save.data.comfortPaid.push(need);
+        save.addFish(fish);
+        save.update({ comfortPaid: save.data.comfortPaid });
+        game.say(`家裡越來越舒服了（舒適度 ${need}）。主人給了 ${fish} 條小魚乾！`);
+      }
+    }
+  }
+  const nextReward = () => COMFORT_REWARDS.find(([need]) => comfort() < need) || null;
+
+  // ---------------------------------------------------------------- floors & walls
+  const floorMat = world.flat.floor.material;
+  const wallMat = world.flat.wallMat;
+  function applyStyles() {
+    const st = save.data.styles;
+    floorMat.map = (FLOOR_TEX[st.floor] || FLOOR_TEX.tile)();
+    floorMat.needsUpdate = true;
+    const w = WALL_STYLE[st.wall] || WALL_STYLE.plain;
+    wallMat.color.set(w.color);
+    wallMat.map = w.tex ? w.tex() : null;
+    wallMat.needsUpdate = true;
+  }
+  function setStyle(kind, key) {
+    if (save.data.styles[kind] === key) return;
+    pushUndo();
+    save.data.styles[kind] = key;
+    applyStyles();
+    persist();
+  }
+
+  // ---------------------------------------------------------------- editing
+  const outlineMat = new THREE.MeshBasicMaterial({ color: '#7fd38a', transparent: true, opacity: 0.55, depthWrite: false });
+  const outline = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), outlineMat);
+  outline.renderOrder = 3;
+  outline.visible = false;
+  scene.add(outline);
+  const grid = new THREE.GridHelper(28, 28, '#b9b2a4', '#cfc8ba');
+  grid.scale.set(1, 1, 20 / 28);
+  grid.position.set(H, 0.02, 0);
+  grid.material.transparent = true;
+  grid.material.opacity = 0.55;
+  grid.visible = false;
+  scene.add(grid);
+
+  function markOutline(p, ok) {
+    if (!p) { outline.visible = false; return; }
+    const it = CATALOG[p.rec.id];
+    const [w, d] = p.rec.wall ? (WALLS[p.rec.wall].axis === 'x' ? [it.w, 1.2] : [1.2, it.w]) : footprint(p.rec.id, p.rec.q);
+    outline.visible = true;
+    outline.scale.set(w + 0.3, 1, d + 0.3);
+    const [ox, oz] = p.rec.wall ? wallFront(p.rec, 0.6) : [p.rec.x, p.rec.z];
+    outline.position.set(H + ox, (p.rec.wall ? 0 : p.rec.y || 0) + 0.04, oz);
+    outlineMat.color.set(ok ? '#7fd38a' : '#e5675b');
+  }
+  function select(p) {
+    selected = p;
+    markOutline(p, true);
+    hooks.onSelect?.(p);
+  }
+
+  // move a piece (and whatever sits on it) to a resolved spot
+  function moveTo(p, res) {
+    const dq = (((res.q - p.rec.q) % 4) + 4) % 4;
+    const ox = p.rec.x;
+    const oz = p.rec.z;
+    Object.assign(p.rec, { x: res.x, z: res.z, q: res.q, y: res.y || 0 });
+    if (res.wall) p.rec.wall = res.wall; else delete p.rec.wall;
+    if (res.parent) p.rec.parent = res.parent; else delete p.rec.parent;
+    show(p);
+    for (const c of childrenOf(p)) {
+      const [rx, rz] = rotPoint(c.rec.x - ox, c.rec.z - oz, dq);
+      c.rec.x = res.x + rx;
+      c.rec.z = res.z + rz;
+      c.rec.q = (c.rec.q + dq) % 4;
+      c.rec.y = (res.y || 0) + CATALOG[p.rec.id].surface.y;
+      show(c);
+    }
+  }
+
+  // pointer on the 3D view: tap to select, drag to move, drag empty floor to look around
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const hit = new THREE.Vector3();
+  let drag = null;
+  let pan = null;
+  function setRay(e) {
+    const r = dom.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+  }
+  function floorPoint(e, y = 0) {
+    setRay(e);
+    plane.constant = -y;
+    return ray.ray.intersectPlane(plane, hit) ? [hit.x - H, hit.z] : null;
+  }
+  function pick(e) {
+    setRay(e);
+    const hits = ray.intersectObjects(placed.map((p) => p.group), true);
+    return hits.length ? hits[0].object.userData.owner : null;
+  }
+  function onDown(e) {
+    if (!editing || e.button > 0) return;
+    const p = pick(e);
+    if (p) {
+      const fp = floorPoint(e, 0) || [p.rec.x, p.rec.z];
+      drag = {
+        p, start: JSON.parse(JSON.stringify(p.rec)), kids: childrenOf(p).map((c) => ({ c, rec: { ...c.rec } })),
+        grab: [fp[0] - p.rec.x, fp[1] - p.rec.z], moved: false, px: e.clientX, py: e.clientY, ok: true,
+      };
+      select(p);
+    } else {
+      pan = { px: e.clientX, py: e.clientY, x: editCam.x, z: editCam.z, moved: false };
+    }
+  }
+  function onMove(e) {
+    if (!editing) return;
+    if (drag) {
+      if (!drag.moved && Math.hypot(e.clientX - drag.px, e.clientY - drag.py) < 6) return;
+      if (!drag.moved) pushUndo();
+      drag.moved = true;
+      const fp = floorPoint(e, 0);
+      if (!fp) return;
+      const res = resolve(drag.p.rec.id, fp[0] - drag.grab[0], fp[1] - drag.grab[1], drag.p.rec.q, drag.p);
+      moveTo(drag.p, res);
+      drag.ok = res.ok;
+      markOutline(drag.p, res.ok);
+    } else if (pan) {
+      const k = editCam.dist / 650;
+      editCam.x = Math.min(14, Math.max(-14, pan.x - (e.clientX - pan.px) * k));
+      editCam.z = Math.min(10, Math.max(-10, pan.z - (e.clientY - pan.py) * k));
+      if (Math.hypot(e.clientX - pan.px, e.clientY - pan.py) > 6) pan.moved = true;
+    }
+  }
+  function onUp() {
+    if (!editing) return;
+    if (drag) {
+      const { p, start, kids, moved, ok } = drag;
+      drag = null;
+      if (!moved) return;
+      if (ok) {
+        refresh(p);
+        for (const c of childrenOf(p)) refresh(c);
+        persist();
+      } else {
+        // doesn't fit: back where it was
+        undoStack.pop();
+        p.rec = { ...start };
+        show(p);
+        for (const { c, rec } of kids) { c.rec = { ...rec }; show(c); }
+        game.say('那裡放不下……');
+      }
+      markOutline(p, true);
+    } else if (pan) {
+      if (!pan.moved) select(null); // a tap on empty floor clears the selection
+      pan = null;
+    }
+  }
+  dom.addEventListener('pointerdown', onDown);
+  dom.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+
+  function rotateSelected() {
+    const p = selected;
+    if (!p || CATALOG[p.rec.id].wall) return;
+    const res = resolve(p.rec.id, p.rec.x, p.rec.z, (p.rec.q + 1) % 4, p);
+    if (!res.ok) {
+      game.say('轉過去會撞到東西……');
+      markOutline(p, false);
+      setTimeout(() => selected === p && markOutline(p, true), 450);
+      return;
+    }
+    pushUndo();
+    moveTo(p, res);
+    refresh(p);
+    for (const c of childrenOf(p)) refresh(c);
+    markOutline(p, true);
+    persist();
+  }
+  function stowSelected() {
+    const p = selected;
+    if (!p) return;
+    pushUndo();
+    for (const c of [...childrenOf(p), p]) {
+      save.data.storage[c.rec.id] = (save.data.storage[c.rec.id] || 0) + 1;
+      take(c);
+    }
+    game.say(`把${CATALOG[p.rec.id].name}收起來了。`);
+    select(null);
+    persist();
+  }
+  // out of storage: appears in the first free spot near the middle of the view, selected
   function fromStorage(id) {
-    if (!(save.data.storage[id] > 0)) return;
-    if (carry) stow();
+    if (!(save.data.storage[id] > 0)) return false;
+    const it = CATALOG[id];
+    let res = null;
+    if (it.wall) {
+      outer: for (const key of ['n', 'w', 'e']) {
+        for (let v = 0; v <= 13; v += 0.5) {
+          for (const sgn of [1, -1]) {
+            const a = v * sgn;
+            const t = resolve(id, key === 'n' ? a : WALLS[key].at, key === 'n' ? WALLS.n.at : a, 0, null);
+            if (t.ok) { res = t; break outer; }
+          }
+        }
+      }
+    } else {
+      outer: for (let r = 0; r < 16; r += 0.5) {
+        for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
+          const t = resolve(id, editCam.x + Math.cos(a) * r, editCam.z + Math.sin(a) * r, 0, null);
+          if (t.ok && !t.parent) { res = t; break outer; }
+          if (r === 0) break;
+        }
+      }
+    }
+    if (!res) { game.say('家裡放不下了……先收一些東西吧。'); return false; }
+    pushUndo();
     save.data.storage[id] -= 1;
     if (!save.data.storage[id]) delete save.data.storage[id];
-    save.update({ storage: save.data.storage });
-    startCarry(id, null);
-    game.say(`把${CATALOG[id].name}拿出來了，要放哪裡呢？`);
-  }
-  function rotate() { if (carry) carry.q = (carry.q + 1) % 4; }
-  function drop() {
-    if (!carry) return false;
-    if (!carry.ok) { game.say('這裡放不下……換個地方。'); return false; }
-    const rec = { uid: carry.from?.uid ?? uidNext++, id: carry.id, x: carry.x, z: carry.z, q: carry.q, on: carry.from?.on ?? false };
-    scene.remove(carry.ghost);
-    carry = null;
-    put(rec);
+    const rec = { uid: uidNext++, id, x: res.x, z: res.z, q: res.q, y: res.y || 0, on: false };
+    if (res.wall) rec.wall = res.wall;
+    const p = put(rec);
+    select(p);
     persist();
-    game.say(['放好了。', '嗯，這樣比較好看。', '完美。（自己覺得）'][Math.floor(Math.random() * 3)]);
-    hooks.onChange?.();
     return true;
   }
-  function stow() {
-    // back into storage (a piece that was already placed goes back too)
-    if (!carry) return;
-    save.data.storage[carry.id] = (save.data.storage[carry.id] || 0) + 1;
-    save.update({ storage: save.data.storage });
-    scene.remove(carry.ghost);
-    game.say(`把${CATALOG[carry.id].name}收起來了。`);
-    carry = null;
+  function sell(id) {
+    if (!(save.data.storage[id] > 0)) return;
+    pushUndo();
+    save.data.storage[id] -= 1;
+    if (!save.data.storage[id]) delete save.data.storage[id];
+    const back = Math.floor(CATALOG[id].price / 2);
+    save.addFish(back);
+    game.say(`把${CATALOG[id].name}賣掉了，拿回 ${back} 條小魚乾。`);
     persist();
+  }
+
+  // ---------------------------------------------------------------- the edit camera
+  const editCam = { x: 0, z: 1, dist: 46 };
+  function setEditing(on) {
+    editing = on;
+    grid.visible = on;
+    if (!on) { select(null); drag = null; pan = null; }
+    if (on) {
+      const aspect = dom.clientWidth / Math.max(1, dom.clientHeight);
+      editCam.x = 0;
+      editCam.z = 1;
+      editCam.dist = Math.min(72, Math.max(34, 29 / Math.max(0.35, aspect)));
+    }
     hooks.onChange?.();
   }
-
-  function update() {
-    if (!carry) return;
-    const h = cat.object.rotation.y;
-    const [w, d] = footprint(carry.id, carry.q);
-    const reach = 1.1 + Math.max(w, d) / 2;
-    const snap = (v) => Math.round(v * 4) / 4;
-    carry.x = snap(player.pos.x - H + Math.sin(h) * reach);
-    carry.z = snap(player.pos.z + Math.cos(h) * reach);
-    carry.ok = fits(carry.id, carry.x, carry.z, carry.q, null);
-    carry.ghost.position.set(H + carry.x, 0.02, carry.z);
-    carry.ghost.rotation.y = (carry.q * Math.PI) / 2;
-    ghostMat.color.set(carry.ok ? '#7fd38a' : '#e5675b');
+  function cameraFor(pos, look) {
+    // overhead, tilted a little so the furniture still reads as 3D
+    look.set(H + editCam.x, 0, editCam.z);
+    pos.set(H + editCam.x, editCam.dist * 0.92, editCam.z + editCam.dist * 0.42);
   }
 
-  const hooks = { onChange: null };
-
-  // restore
-  for (const rec of save.data.homeItems || []) if (CATALOG[rec.id]) put(rec);
+  // ---------------------------------------------------------------- restore
+  for (const rec of save.data.homeItems || []) if (CATALOG[rec.id]) put({ q: 0, y: 0, ...rec });
+  applyStyles();
 
   return {
-    update, rotate, drop, stow, fromStorage,
-    get deco() { return deco; },
-    setDeco(on) {
-      deco = on;
-      if (!on && carry) stow();
-      hooks.onChange?.();
-    },
-    get carrying() { return carry; },
+    get editing() { return editing; },
+    setEditing,
+    get selected() { return selected; },
+    rotateSelected, stowSelected, fromStorage, sell, setStyle,
+    undo() { if (undoStack.length) restore(undoStack.pop()); else game.say('沒有可以復原的了。'); },
+    canUndo: () => undoStack.length > 0,
+    comfort, nextReward,
+    editCam, cameraFor,
+    zoomEdit(d) { editCam.dist = Math.min(80, Math.max(18, editCam.dist * (d > 0 ? 1.12 : 1 / 1.12))); },
     storage: () => save.data.storage,
+    styles: () => save.data.styles,
     hooks,
-    count: (id) => (save.data.storage[id] || 0) + placed.filter((p) => p.id === id).length,
-    // drive the aquarium's fish etc.
+    count: (id) => (save.data.storage[id] || 0) + placed.filter((p) => p.rec.id === id).length,
+    selectedScreen(v) {
+      // where to float the selection toolbar
+      if (!selected) return null;
+      v.set(selected.group.position.x, selected.group.position.y + 3, selected.group.position.z).project(camera);
+      return v;
+    },
     animate(t) {
+      const now = new Date();
       for (const p of placed) {
         const f = p.group.userData.fish;
-        if (!f) continue;
-        f.forEach((m, i) => {
-          m.position.x = Math.sin(t * (0.6 + i * 0.3) + i * 2) * 1.1;
-          m.position.y = 2.3 + Math.sin(t * 0.9 + i) * 0.35;
-          m.rotation.y = Math.cos(t * (0.6 + i * 0.3) + i * 2) > 0 ? 0 : Math.PI;
-        });
+        if (f) {
+          f.forEach((m, i) => {
+            m.position.x = Math.sin(t * (0.6 + i * 0.3) + i * 2) * 1.1;
+            m.position.y = 2.3 + Math.sin(t * 0.9 + i) * 0.35;
+            m.rotation.y = Math.cos(t * (0.6 + i * 0.3) + i * 2) > 0 ? 0 : Math.PI;
+          });
+        }
+        const hands = p.group.userData.hands;
+        if (hands) {
+          // a real clock: the device's time
+          hands.hour.rotation.z = -(((now.getHours() % 12) + now.getMinutes() / 60) / 12) * Math.PI * 2;
+          hands.minute.rotation.z = -(now.getMinutes() / 60) * Math.PI * 2;
+        }
       }
+      if (selected && editing && !drag) outlineMat.opacity = 0.4 + Math.sin(t * 5) * 0.15;
     },
   };
 }

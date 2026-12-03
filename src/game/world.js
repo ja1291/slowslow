@@ -176,9 +176,11 @@ export function createWorld(scene, home) {
   OX = HOME.x;
   OZ = HOME.z;
   const H = HOME.x;
-  floor(0, 0, 28, 20, new THREE.MeshLambertMaterial({ map: tileTexture(C.tile, C.grout, 7, 5) }));
+  const flatFloor = floor(0, 0, 28, 20, new THREE.MeshLambertMaterial({ map: tileTexture(C.tile, C.grout, 7, 5) }));
+  // the flat's walls get their own material so wallpaper can be changed
+  const flatWallMat = new THREE.MeshLambertMaterial({ color: C.wall });
   rect(-60, 60, -50, 50, '#d9d4ca', -0.05); // the building's floor slab around the flat
-  const wall = (x, z, w, d, h, opts = {}) => box(x, z, w, d, h, C.wall, { occluder: true, ...opts });
+  const wall = (x, z, w, d, h, opts = {}) => box(x, z, w, d, h, C.wall, { occluder: true, material: flatWallMat, ...opts });
   wall(-14.5, 0, 1, 21, 9);
   wall(14.5, 0, 1, 21, 9);
   wall(-8.5, -10.5, 12, 1, 9);
@@ -316,6 +318,7 @@ export function createWorld(scene, home) {
   const motoAt = at(-1.5, edge + 4);
   return {
     root, colliders, interactables, zones, homeSolid, shopSolid: world2.shopSolid,
+    flat: { floor: flatFloor, wallMat: flatWallMat },
     spawn: flatSpawn,
     places: {
       flat: { pos: flatDoorInside, heading: 0 },

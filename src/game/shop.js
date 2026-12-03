@@ -1,10 +1,30 @@
-import { CATALOG, SHOPS } from './furniture.js';
+import { CATALOG, SHOPS, STYLES } from './furniture.js';
 
-// The shop panel: buy furniture with 小魚乾. Bought things are delivered home (into storage) and
-// put out from the 布置 panel.
+// The shop panel: buy furniture, floors and wallpaper with 小魚乾. Furniture is delivered home
+// (into storage); floors and wallpaper are yours to switch to in 布置.
 
 export function createShop({ panel, list, title, balance, close, save, home, say }) {
   let current = null;
+  const owned = (kind, key) => (kind === 'floor' ? save.data.styles.ownedFloor : save.data.styles.ownedWall).includes(key);
+
+  function row(name, desc, price, can, label, onBuy) {
+    const li = document.createElement('li');
+    li.className = 'shop-item';
+    li.innerHTML = `<div><b>${name}</b><small>${desc}</small></div>`;
+    const btn = document.createElement('button');
+    btn.className = 'chip buy';
+    btn.textContent = label;
+    btn.disabled = !can;
+    btn.onclick = onBuy;
+    li.appendChild(btn);
+    list.appendChild(li);
+  }
+  function head(text) {
+    const li = document.createElement('li');
+    li.className = 'shop-head';
+    li.textContent = text;
+    list.appendChild(li);
+  }
 
   function render() {
     if (!current) return;
@@ -12,19 +32,24 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     title.textContent = SHOPS[current].name;
     balance.textContent = `小魚乾 ${fish}`;
     list.innerHTML = '';
-    for (const [id, it] of Object.entries(CATALOG)) {
-      if (it.shop !== current) continue;
-      const li = document.createElement('li');
-      li.className = 'shop-item';
-      const owned = home.count(id);
-      li.innerHTML = `<div><b>${it.name}</b><small>${it.desc}${owned ? `（家裡有 ${owned}）` : ''}</small></div>`;
-      const btn = document.createElement('button');
-      btn.className = 'chip buy';
-      btn.textContent = `${it.price} 條`;
-      btn.disabled = fish < it.price;
-      btn.onclick = () => buy(id);
-      li.appendChild(btn);
-      list.appendChild(li);
+    const groups = [['furniture', '家具'], ['small', '小東西（可以放在桌上）'], ['wall', '掛在牆上']];
+    for (const [cat, label] of groups) {
+      const items = Object.entries(CATALOG).filter(([, it]) => it.shop === current && (it.cat || 'furniture') === cat);
+      if (!items.length) continue;
+      head(label);
+      for (const [id, it] of items) {
+        const n = home.count(id);
+        row(it.name, `${it.desc}${n ? `（家裡有 ${n}）` : ''}・舒適度 +${it.points || 0}`, it.price, fish >= it.price, `${it.price} 條`, () => buy(id));
+      }
+    }
+    for (const [kind, label] of [['floor', '地板'], ['wall', '牆紙']]) {
+      const items = Object.entries(STYLES[kind]).filter(([, st]) => st.shop === current);
+      if (!items.length) continue;
+      head(label);
+      for (const [key, st] of items) {
+        const have = owned(kind, key);
+        row(st.name, `${st.desc}・舒適度 +${st.points || 0}`, st.price, !have && fish >= st.price, have ? '已擁有' : `${st.price} 條`, () => buyStyle(kind, key));
+      }
     }
   }
 
@@ -36,6 +61,16 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     save.update({ storage: save.data.storage });
     save.flush();
     say([`買了${it.name}！已經送到家了。`, `${it.name}，帶回家囉。`, `花了 ${it.price} 條小魚乾……值得。`][Math.floor(Math.random() * 3)]);
+    render();
+  }
+  function buyStyle(kind, key) {
+    const st = STYLES[kind][key];
+    if (owned(kind, key) || save.data.fish < st.price) return;
+    save.addFish(-st.price);
+    (kind === 'floor' ? save.data.styles.ownedFloor : save.data.styles.ownedWall).push(key);
+    save.update({ styles: save.data.styles });
+    save.flush();
+    say(`買了${st.name}，回家按「布置」換上去。`);
     render();
   }
 
@@ -51,29 +86,68 @@ export function createShop({ panel, list, title, balance, close, save, home, say
   return { open, isOpen: () => !!current };
 }
 
-// The 布置 panel: what's in storage, waiting to be put out.
-export function createDecoPanel({ panel, list, done, home }) {
+// The 布置 drawer: storage by category (put out / sell back), floors and wallpaper you own.
+export function createDrawer({ panel, tabs, list, home }) {
+  let tab = 'furniture';
+  const TABS = [['furniture', '家具'], ['small', '小東西'], ['wall', '牆上'], ['floor', '地板'], ['wallpaper', '牆紙']];
+  tabs.innerHTML = '';
+  for (const [key, label] of TABS) {
+    const b = document.createElement('button');
+    b.className = 'chip tab';
+    b.dataset.tab = key;
+    b.textContent = label;
+    b.onclick = () => { tab = key; render(); };
+    tabs.appendChild(b);
+  }
   function render() {
+    tabs.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     list.innerHTML = '';
-    const items = Object.entries(home.storage()).filter(([, n]) => n > 0);
-    if (!items.length) {
-      list.innerHTML = '<li class="empty">倉庫是空的。去巷口雜貨店或大遠百買東西，會直接送到家。<br>靠近已經擺好的家具，按「移動」可以重新擺。</li>';
-    }
-    for (const [id, n] of items) {
+    const add = (name, desc, buttons) => {
       const li = document.createElement('li');
       li.className = 'shop-item';
-      li.innerHTML = `<div><b>${CATALOG[id].name}</b><small>倉庫裡有 ${n} 個</small></div>`;
-      const btn = document.createElement('button');
-      btn.className = 'chip buy';
-      btn.textContent = '拿出來';
-      btn.onclick = () => { home.fromStorage(id); panel.classList.remove('show'); };
-      li.appendChild(btn);
+      li.innerHTML = `<div><b>${name}</b><small>${desc}</small></div>`;
+      const box = document.createElement('span');
+      box.className = 'btns';
+      for (const [label, fn, primary] of buttons) {
+        const b = document.createElement('button');
+        b.className = 'chip' + (primary ? ' buy' : '');
+        b.textContent = label;
+        b.onclick = fn;
+        box.appendChild(b);
+      }
+      li.appendChild(box);
+      list.appendChild(li);
+    };
+    if (tab === 'floor' || tab === 'wallpaper') {
+      const kind = tab === 'floor' ? 'floor' : 'wall';
+      const st = home.styles();
+      const ownedKeys = kind === 'floor' ? st.ownedFloor : st.ownedWall;
+      for (const [key, s] of Object.entries(STYLES[kind])) {
+        const have = ownedKeys.includes(key);
+        const using = st[kind] === key;
+        if (have) add(s.name, using ? '使用中' : s.desc, using ? [] : [['換上', () => { home.setStyle(kind, key); render(); }, true]]);
+        else add(s.name, `${s.desc}・在${s.shop === 'mall' ? '大遠百' : '巷口雜貨'}買（${s.price} 條）`, []);
+      }
+      return;
+    }
+    const items = Object.entries(home.storage()).filter(([id, n]) => n > 0 && (CATALOG[id].cat || 'furniture') === tab);
+    if (!items.length) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = '倉庫裡沒有這類東西。去巷口雜貨或大遠百買，會直接送到家。';
       list.appendChild(li);
     }
+    for (const [id, n] of items) {
+      const it = CATALOG[id];
+      add(it.name, `倉庫 ${n} 個・舒適度 +${it.points || 0}`, [
+        ['賣', () => { home.sell(id); render(); }, false],
+        ['擺出來', () => { if (home.fromStorage(id)) panel.classList.remove('show'); }, true],
+      ]);
+    }
   }
-  done.onclick = () => { home.setDeco(false); panel.classList.remove('show'); };
   return {
-    open() { home.setDeco(true); render(); panel.classList.add('show'); },
+    open() { render(); panel.classList.add('show'); },
+    close() { panel.classList.remove('show'); },
     render,
   };
 }

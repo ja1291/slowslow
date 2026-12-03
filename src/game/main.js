@@ -14,8 +14,10 @@ import { createSave } from './save.js';
 import { createMinimap } from './minimap.js';
 import { createEvents } from './events.js';
 import { createHome } from './home.js';
+import { CATALOG } from './furniture.js';
+const CATALOG_NAME = (id) => CATALOG[id].name;
 import { createAutopilot } from './autopilot.js';
-import { createShop, createDecoPanel } from './shop.js';
+import { createShop, createDrawer } from './shop.js';
 import { pointInPoly, overFootprint } from './collide.js';
 import './game.css';
 
@@ -243,23 +245,39 @@ pickups.hooks.onPick = (p) => {
 };
 
 // ---- furniture, the shops, decorating the flat ------------------------------------
-const home = createHome(scene, { city, world, save, player, cat, game });
+const home = createHome(scene, { city, world, save, game, camera, dom: renderer.domElement });
 const shop = createShop({
   panel: $('shop'), list: $('shop-list'), title: $('shop-title'), balance: $('shop-fish'), close: $('shop-close'),
   save, home, say: (l) => thoughts.say(l),
 });
-const decoPanel = createDecoPanel({ panel: $('deco'), list: $('deco-list'), done: $('deco-done'), home });
+const drawer = createDrawer({ panel: $('drawer'), tabs: $('drawer-tabs'), list: $('drawer-list'), home });
 const decoBtn = $('btn-deco');
-const decoBar = $('deco-bar');
-decoBtn.onclick = () => (home.deco ? (home.setDeco(false), $('deco').classList.remove('show')) : decoPanel.open());
-$('deco-rotate').onclick = () => home.rotate();
-$('deco-stow').onclick = () => home.stow();
-$('deco-list-btn').onclick = () => { decoPanel.render(); $('deco').classList.add('show'); };
-home.hooks.onChange = () => {
-  decoBtn.textContent = home.deco ? '完成布置' : '布置';
-  decoBar.classList.toggle('show', !!home.carrying);
+const selBar = $('sel-bar');
+function setEditing(on) {
+  home.setEditing(on);
+  document.body.classList.toggle('editing', on);
+  if (!on) { drawer.close(); selBar.classList.remove('show'); }
+  if (on) thoughts.say('來布置一下。');
+}
+decoBtn.onclick = () => setEditing(true);
+$('edit-done').onclick = () => setEditing(false);
+$('edit-drawer').onclick = () => drawer.open();
+$('edit-styles').onclick = () => { drawer.open(); $('drawer-tabs').querySelector('[data-tab="floor"]').click(); };
+$('edit-undo').onclick = () => home.undo();
+$('drawer-close').onclick = () => drawer.close();
+$('sel-rotate').onclick = () => home.rotateSelected();
+$('sel-stow').onclick = () => home.stowSelected();
+function editHud() {
+  const c = home.comfort();
+  const next = home.nextReward();
+  $('edit-comfort').textContent = next ? `舒適度 ${c}・到 ${next[0]} 可領 ${next[1]} 條小魚乾` : `舒適度 ${c}・全部獎勵都領完了`;
+}
+home.hooks.onChange = editHud;
+home.hooks.onSelect = (p) => {
+  selBar.classList.toggle('show', !!p);
+  if (p) $('sel-name').textContent = CATALOG_NAME(p.rec.id);
 };
-const dropItem = { name: 'drop', label: '放下', run: () => home.drop() };
+editHud();
 // 大遠百: walk up to it to shop (its home-goods floor)
 const mall = city.landmarks.find((l) => l.name === '大遠百');
 if (mall) {
@@ -443,6 +461,8 @@ const camTarget = new THREE.Vector3();
 const look = new THREE.Vector3();
 const offset = new THREE.Vector3();
 const lead = new THREE.Vector3();
+const editLook = new THREE.Vector3();
+const editLookTarget = new THREE.Vector3();
 let driveMul = 1;
 function placeCamera(dt, snap = false) {
   // the camera pulls back while driving (and looks ahead of the car); indoors it stays close
@@ -458,11 +478,20 @@ function placeCamera(dt, snap = false) {
   const ls = R ? Math.max(-6, Math.min(12, R.speed * 0.3)) : 0;
   const lh = R ? R.heading : 0;
   lead.lerp(seatTmp.set(Math.sin(lh) * ls, 0, Math.cos(lh) * ls), snap ? 1 : 1 - Math.exp(-dt * 2));
-  camTarget.copy(player.pos).add(lead).add(offset);
   const k = snap ? 1 : 1 - Math.exp(-dt * 5);
-  camera.position.lerp(camTarget, k);
-  look.copy(camera.position).sub(offset).add(LOOK_OFFSET);
-  camera.lookAt(look);
+  if (home.editing) {
+    // 布置: overhead view of the room
+    home.cameraFor(camTarget, editLookTarget);
+    camera.position.lerp(camTarget, k);
+    editLook.lerp(editLookTarget, k);
+    camera.lookAt(editLook);
+  } else {
+    camTarget.copy(player.pos).add(lead).add(offset);
+    camera.position.lerp(camTarget, k);
+    look.copy(camera.position).sub(offset).add(LOOK_OFFSET);
+    editLook.copy(look);
+    camera.lookAt(look);
+  }
   const sc = sun.shadow.camera;
   const ext = Math.min(24 * zoomShown, 90);
   scene.fog.near = 110 + 40 * zoomShown;
@@ -496,7 +525,7 @@ const staminaFill = $('stamina-fill');
 let current = null;
 function nearestInteractable() {
   if (player.isDriving()) return Math.abs(ride.speed) < 1.5 ? exitItem : null;
-  if (home.carrying) return dropItem;
+  if (home.editing) return null;
   if (player.isBusy() || !player.isGrounded()) return null;
   let best = null;
   let bestD = Infinity;
@@ -587,7 +616,8 @@ renderer.setAnimationLoop((now) => {
   const dt = Math.min(timer.getDelta(), 1 / 20);
   const t = timer.getElapsed();
   const inp = input.poll();
-  if (inp.zoom) setZoom(zoom + inp.zoom);
+  if (inp.zoom) { if (home.editing) home.zoomEdit(inp.zoom); else setZoom(zoom + inp.zoom); }
+  if (home.editing) { inp.x = 0; inp.y = 0; inp.jump = false; inp.act = false; }
   if (fading) { inp.x = 0; inp.y = 0; inp.jump = false; inp.act = false; }
 
   current = nearestInteractable();
@@ -649,10 +679,13 @@ renderer.setAnimationLoop((now) => {
   autoStatus.classList.toggle('show', autopilot.active);
   if (autopilot.active) autoText.textContent = `自動駕駛：往${autopilot.dest.name}・剩 ${km(autopilot.remaining())} 公里`;
   minimap.setPath(autopilot.active ? autopilot.route.pts : null);
-  home.update();
   home.animate(t);
+  if (home.editing && home.selected) {
+    const v = home.selectedScreen(head);
+    selBar.style.transform = `translate(-50%, -100%) translate(${(v.x * 0.5 + 0.5) * app.clientWidth}px, ${(-v.y * 0.5 + 0.5) * app.clientHeight + app.offsetTop - 8}px)`;
+  }
   decoBtn.classList.toggle('show', indoors);
-  if (!indoors && home.deco) home.setDeco(false);
+  if (!indoors && home.editing) setEditing(false);
 
   const st = player.stamina();
   staminaFill.style.transform = `scaleX(${st.value.toFixed(3)})`;
@@ -662,7 +695,8 @@ renderer.setAnimationLoop((now) => {
   cat.update(t, dt);
   checkZones(dt);
   placeCamera(dt);
-  if (indoors) updateFlatOccluders();
+  if (home.editing) for (const c of world.colliders) { if (c.occluder && c.mesh) c.mesh.visible = true; }
+  else if (indoors) updateFlatOccluders();
   else city.updateOccluders(player.pos, camera.position);
   minimap.update(player.pos, ride ? ride.heading : cat.object.rotation.y, indoors);
 
