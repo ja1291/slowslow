@@ -90,7 +90,7 @@ function goTo(name) {
 camera.position.set(...VIEWS.oblique);
 
 // ---- pixel filter -----------------------------------------------------------
-const state = { pixel: true, pixelSize: 3, outline: true, spin: false };
+const state = { pixel: true, pixelSize: 4, outline: true, spin: false };
 
 function resize() {
   const w = app.clientWidth;
