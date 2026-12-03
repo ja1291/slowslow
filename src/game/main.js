@@ -14,6 +14,8 @@ import { createSave } from './save.js';
 import { createMinimap } from './minimap.js';
 import { createEvents } from './events.js';
 import { createHome } from './home.js';
+import { createNeeds } from './needs.js';
+import { createMall } from './mall.js';
 import { CATALOG } from './furniture.js';
 const CATALOG_NAME = (id) => CATALOG[id].name;
 import { createAutopilot } from './autopilot.js';
@@ -251,6 +253,42 @@ const shop = createShop({
   save, home, say: (l) => thoughts.say(l),
 });
 const drawer = createDrawer({ panel: $('drawer'), tabs: $('drawer-tabs'), list: $('drawer-list'), home });
+// ---- 林慢慢's needs (tamagotchi) and 大遠百's inside -------------------------------------
+const needs = createNeeds({ save, player, cat, home, world, scene, game, isHome: () => world.isFlat(player.pos) });
+game.feed = () => needs.feed();
+game.cleanLitter = () => needs.cleanLitter();
+const mallInside = createMall(scene, { world, bubbles, game });
+city.addColliders(mallInside.colliders);
+world.places.mallIn = mallInside.entrance;
+world.places.mallOut = { pos: world.carSpot.pos.clone(), heading: 0 };
+const NEED_KEYS = ['food', 'energy', 'fun', 'clean'];
+const NEED_NAMES = { food: '飽足', energy: '精神', fun: '心情', clean: '乾淨' };
+let needsT = 0;
+function needsHud() {
+  const N = needs.state;
+  for (const k of NEED_KEYS) {
+    const el = $('n-' + k);
+    el.style.width = `${N[k].toFixed(0)}%`;
+    el.className = N[k] < 25 ? 'low' : N[k] < 50 ? 'mid' : '';
+  }
+  if ($('status').classList.contains('show')) statusPanel();
+}
+function statusPanel() {
+  const N = needs.state;
+  const tips = [];
+  if (N.food < 50) tips.push('肚子餓：回家在碗那邊吃飯（背包要有乾乾、罐罐或肉泥）。');
+  if (N.energy < 50) tips.push('想睡：去床、紙箱、沙發或貓窩墊睡一下。');
+  if (N.fun < 50) tips.push('無聊：玩毛線球、貓抓板、爬貓跳台、看魚缸，或出門逛逛。');
+  if (N.clean < 60 || N.poops) tips.push(`要清理：${home.has('litter') ? '貓砂盆' : '地上的便便（買個貓砂盆比較方便）'}。`);
+  const next = needs.nextLevel();
+  $('status-body').innerHTML = NEED_KEYS.map((k) => `<div class="row"><span>${NEED_NAMES[k]}</span><b><em style="width:${N[k].toFixed(0)}%;background:${N[k] < 25 ? '#e5675b' : N[k] < 50 ? '#e8c46a' : '#7fb07a'}"></em></b><small>${N[k].toFixed(0)}</small></div>`).join('')
+    + `<div class="meta">親密度 ${N.love}${next ? ` / ${next}` : ''}・${needs.title()}<br>來家裡第 ${needs.ageDays() + 1} 天</div>`
+    + `<div class="tips">${tips.length ? tips.join('<br>') : '現在什麼都不缺，很滿足。'}</div>`;
+}
+$('needs').onclick = () => { statusPanel(); $('status').classList.add('show'); };
+$('status-close').onclick = () => $('status').classList.remove('show');
+needsHud();
+
 const decoBtn = $('btn-deco');
 const selBar = $('sel-bar');
 function setEditing(on) {
@@ -282,7 +320,7 @@ editHud();
 const mall = city.landmarks.find((l) => l.name === '大遠百');
 if (mall) {
   world.interactables.push({
-    name: 'mall', label: '逛大遠百', x: 0, z: 0, y: 0, r: 0,
+    name: 'mall', label: '進入大遠百', x: 0, z: 0, y: 0, r: 0,
     test: (p) => {
       if (p.x > -5000 && Math.abs(p.x - mall.b[0]) < 400) {
         for (let i = 0, j = mall.poly.length - 1; i < mall.poly.length; j = i++) {
@@ -296,7 +334,11 @@ if (mall) {
       }
       return false;
     },
-    run: () => shop.open('mall'),
+    run: () => {
+      // step inside; come back out where you went in
+      world.places.mallOut = { pos: player.pos.clone(), heading: cat.object.rotation.y + Math.PI };
+      game.travel('mallIn', '進去大遠百逛逛。');
+    },
   });
 }
 
@@ -407,9 +449,11 @@ let saveT = 0;
 const savedEl = $('saved');
 function persist(now = false) {
   const indoors = world.isIndoors(player.pos);
+  const inMall = mallInside.inside(player.pos);
+  const out = world.places.mallOut.pos;
   save.update({
-    place: indoors ? 'flat' : 'city',
-    pos: indoors ? null : [player.pos.x, player.isDriving() ? 0 : player.pos.y, player.pos.z],
+    place: indoors && !inMall ? 'flat' : 'city',
+    pos: inMall ? [out.x, 0, out.z] : indoors ? null : [player.pos.x, player.isDriving() ? 0 : player.pos.y, player.pos.z],
     heading: ride ? ride.heading : cat.object.rotation.y,
     driving: ride ? ride.name : false,
     car: [car.object.position.x, car.object.position.z, car.heading],
@@ -467,7 +511,7 @@ let driveMul = 1;
 function placeCamera(dt, snap = false) {
   // the camera pulls back while driving (and looks ahead of the car); indoors it stays close
   const indoors = world.isIndoors(player.pos);
-  const maxZ = indoors ? 1.6 : ZOOM_MAX;
+  const maxZ = world.isFlat(player.pos) ? 1.6 : indoors ? 2.6 : ZOOM_MAX;
   if (zoom > maxZ) zoom = maxZ;
   const R = ride;
   const speedPull = R ? (R === moto ? 1.3 : 1.5) + Math.min(1, Math.abs(R.speed) / 40) * 0.6 : 1;
@@ -684,8 +728,12 @@ renderer.setAnimationLoop((now) => {
     const v = home.selectedScreen(head);
     selBar.style.transform = `translate(-50%, -100%) translate(${(v.x * 0.5 + 0.5) * app.clientWidth}px, ${(-v.y * 0.5 + 0.5) * app.clientHeight + app.offsetTop - 8}px)`;
   }
-  decoBtn.classList.toggle('show', indoors);
-  if (!indoors && home.editing) setEditing(false);
+  decoBtn.classList.toggle('show', world.isFlat(player.pos));
+  mallInside.update(dt, catState);
+  needs.update(dt, { running: inp.run && Math.hypot(inp.x, inp.y) > 0.3 && !ride, driving: !!ride, outside: !indoors });
+  needsT += dt;
+  if (needsT > 0.5) { needsT = 0; needsHud(); }
+  if (!world.isFlat(player.pos) && home.editing) setEditing(false);
 
   const st = player.stamina();
   staminaFill.style.transform = `scaleX(${st.value.toFixed(3)})`;
@@ -713,4 +761,4 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
-window.__game = { player, cat, world, city, camera, car, moto, game, autopilot, destinations, traffic, people, save, pickups, events, home, shop };
+window.__game = { player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

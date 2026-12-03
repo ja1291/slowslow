@@ -1,4 +1,4 @@
-import { CATALOG, SHOPS, STYLES } from './furniture.js';
+import { CATALOG, SHOPS, STYLES, FOOD } from './furniture.js';
 
 // The shop panel: buy furniture, floors and wallpaper with 小魚乾. Furniture is delivered home
 // (into storage); floors and wallpaper are yours to switch to in 布置.
@@ -34,7 +34,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     list.innerHTML = '';
     const groups = [['furniture', '家具'], ['small', '小東西（可以放在桌上）'], ['wall', '掛在牆上']];
     for (const [cat, label] of groups) {
-      const items = Object.entries(CATALOG).filter(([, it]) => it.shop === current && (it.cat || 'furniture') === cat);
+      const items = Object.entries(CATALOG).filter(([, it]) => (it.sold || []).includes(current) && (it.cat || 'furniture') === cat);
       if (!items.length) continue;
       head(label);
       for (const [id, it] of items) {
@@ -42,8 +42,16 @@ export function createShop({ panel, list, title, balance, close, save, home, say
         row(it.name, `${it.desc}${n ? `（家裡有 ${n}）` : ''}・舒適度 +${it.points || 0}`, it.price, fish >= it.price, `${it.price} 條`, () => buy(id));
       }
     }
+    const foods = Object.entries(FOOD).filter(([, f]) => f.sold.includes(current));
+    if (foods.length) {
+      head('吃的（放進背包，回家在碗那邊吃）');
+      for (const [key, f] of foods) {
+        const n = save.data.bag[f.name] || 0;
+        row(f.name, `${f.desc}${n ? `（背包有 ${n}）` : ''}`, f.price, fish >= f.price, `${f.price} 條`, () => buyFood(key));
+      }
+    }
     for (const [kind, label] of [['floor', '地板'], ['wall', '牆紙']]) {
-      const items = Object.entries(STYLES[kind]).filter(([, st]) => st.shop === current);
+      const items = Object.entries(STYLES[kind]).filter(([, st]) => (st.sold || []).includes(current));
       if (!items.length) continue;
       head(label);
       for (const [key, st] of items) {
@@ -51,6 +59,16 @@ export function createShop({ panel, list, title, balance, close, save, home, say
         row(st.name, `${st.desc}・舒適度 +${st.points || 0}`, st.price, !have && fish >= st.price, have ? '已擁有' : `${st.price} 條`, () => buyStyle(kind, key));
       }
     }
+  }
+
+  function buyFood(key) {
+    const f = FOOD[key];
+    if (save.data.fish < f.price) return;
+    save.addFish(-f.price);
+    save.addItem(f.name, 1);
+    save.flush();
+    say(`買了${f.name}，放進背包。`);
+    render();
   }
 
   function buy(id) {
@@ -126,7 +144,7 @@ export function createDrawer({ panel, tabs, list, home }) {
         const have = ownedKeys.includes(key);
         const using = st[kind] === key;
         if (have) add(s.name, using ? '使用中' : s.desc, using ? [] : [['換上', () => { home.setStyle(kind, key); render(); }, true]]);
-        else add(s.name, `${s.desc}・在${s.shop === 'mall' ? '大遠百' : '巷口雜貨'}買（${s.price} 條）`, []);
+        else add(s.name, `${s.desc}・在${(s.sold || []).includes('shop') ? '巷口雜貨或' : ''}大遠百地板牆紙專櫃買（${s.price} 條）`, []);
       }
       return;
     }

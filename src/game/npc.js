@@ -39,7 +39,7 @@ const CAT_REPLY = {
   photo: ['我的左臉比較好看。', '拍好看一點喔。'],
 };
 
-function makePerson(rand, police) {
+export function makePerson(rand, police) {
   const pick = (a) => a[Math.floor(rand() * a.length)];
   const top = police ? '#2b3f66' : pick(TOPS);
   const bottom = police ? '#1f2c47' : pick(BOTTOMS);

@@ -167,6 +167,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       rect: [H + x0 - pad, H + x1 + pad, z0 - pad, z1 + pad],
       enabled: () => !editing,
       run: (g) => {
+        if (u.litter) { g.cleanLitter?.(); return; }
         if (u.toggle) {
           p.rec.on = !p.rec.on;
           p.group.userData.light.intensity = p.rec.on ? lightOn(p.rec.id) : 0;
@@ -175,7 +176,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
           return;
         }
         const [wx, wz] = u.wallUse ? wallFront(p.rec, 0.65) : [p.rec.x + ax, p.rec.z + az];
-        g.rest({ x: H + wx, y: (p.rec.y || 0) + u.y, z: wz, action: u.action, mood: u.mood, line: u.line, hop: !!u.hop });
+        g.rest({ x: H + wx, y: (p.rec.y || 0) + u.y, z: wz, action: u.action, mood: u.mood, line: u.line, hop: !!u.hop, kind: u.kind });
       },
     });
     world.interactables.push(...p.items);
@@ -532,6 +533,14 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     styles: () => save.data.styles,
     hooks,
     count: (id) => (save.data.storage[id] || 0) + placed.filter((p) => p.rec.id === id).length,
+    has: (id) => placed.some((p) => p.rec.id === id),
+    // show how dirty the litter box is
+    setLitter(n) {
+      for (const p of placed) {
+        const d = p.group.userData.dirt;
+        if (d) d.forEach((m, i) => { m.visible = i < n; });
+      }
+    },
     selectedScreen(v) {
       // where to float the selection toolbar
       if (!selected) return null;

@@ -339,3 +339,19 @@ body.editing .hud, body.editing .top, body.editing .minimap, body.editing .deco-
 .shop-head { font-size: 12px; font-weight: 700; opacity: 0.6; padding: 12px 2px 2px; border: 0; }
 .shop-item .btns { display: flex; gap: 6px; flex: none; }
 .drawer .shop-list { max-height: 44vh; }
+
+/* needs (tamagotchi) */
+.needs { position: fixed; left: 12px; top: calc(48px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 3px; background: rgba(255,253,248,0.85); border: 1px solid rgba(43,45,51,0.12); border-radius: 10px; padding: 5px 7px; z-index: 3; cursor: pointer; }
+.need { display: flex; align-items: center; gap: 5px; font-size: 11px; line-height: 1; }
+.need i { font-style: normal; font-weight: 700; width: 12px; }
+.need b { display: block; width: 54px; height: 6px; border-radius: 3px; background: rgba(43,45,51,0.12); overflow: hidden; }
+.need em { display: block; height: 100%; width: 50%; background: #7fb07a; border-radius: 3px; transition: width 0.4s, background 0.4s; }
+.need em.low { background: #e5675b; }
+.need em.mid { background: #e8c46a; }
+.status .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 14px; }
+.status .row span { width: 48px; font-weight: 700; }
+.status .row b { flex: 1; height: 10px; border-radius: 5px; background: rgba(43,45,51,0.12); overflow: hidden; }
+.status .row b em { display: block; height: 100%; background: #7fb07a; }
+.status .row small { width: 34px; text-align: right; opacity: 0.7; }
+.status .meta { font-size: 13px; line-height: 1.7; margin-top: 8px; }
+.status .tips { font-size: 12px; opacity: 0.8; margin-top: 6px; line-height: 1.6; }

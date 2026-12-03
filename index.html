@@ -41,6 +41,19 @@
       <footer>存檔自動存在這台裝置的瀏覽器裡。</footer>
     </section>
 
+    <button id="needs" class="needs" aria-label="小咪的狀態">
+      <span class="need"><i>飽</i><b><em id="n-food"></em></b></span>
+      <span class="need"><i>精</i><b><em id="n-energy"></em></b></span>
+      <span class="need"><i>樂</i><b><em id="n-fun"></em></b></span>
+      <span class="need"><i>淨</i><b><em id="n-clean"></em></b></span>
+    </button>
+
+    <section id="status" class="panel status">
+      <header><b>小咪的狀態</b><button id="status-close" class="chip">關閉</button></header>
+      <div id="status-body"></div>
+      <footer>不玩的時候也會慢慢餓、慢慢想睡，但不會掉到太低。小咪不會生病，只會抱怨。</footer>
+    </section>
+
     <button id="minimap-btn" class="minimap" aria-label="打開地圖"><canvas id="minimap" width="240" height="240"></canvas></button>
 
     <section id="bigmap" class="bigmap">

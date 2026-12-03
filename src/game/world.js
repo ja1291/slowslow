@@ -210,19 +210,19 @@ export function createWorld(scene, home) {
   });
   add({
     name: 'bed', x: -8.5, z: -5, y: 3.3, rect: [-13.3, -3.7, -9.5, -1.3], label: '鑽進被子',
-    run: (g) => g.rest({ x: H - 8.5, y: 3.3, z: -5, action: 'loaf', mood: 'asleep', line: '被窩是世界上最安全的地方。' }),
+    run: (g) => g.rest({ x: H - 8.5, y: 3.3, z: -5, action: 'loaf', mood: 'asleep', line: '被窩是世界上最安全的地方。', kind: 'sleep' }),
   });
   add({
     name: 'hammock', x: 9.5, z: -5.5, y: 3.1, r: 2.6, label: '跳上吊床曬太陽',
-    run: (g) => g.rest({ x: H + 9, y: 6.1, z: -8.9, action: 'loaf', mood: 'smile', line: '從窗戶看得到巷子，誰回家都知道。', hop: true }),
+    run: (g) => g.rest({ x: H + 9, y: 6.1, z: -8.9, action: 'loaf', mood: 'smile', line: '從窗戶看得到巷子，誰回家都知道。', hop: true, kind: 'play' }),
   });
   add({
     name: 'bag', x: 4.5, z: 4, r: 2.6, label: '坐進紙袋',
-    run: (g) => g.rest({ x: H + 4.5, y: 0.6, z: 4, action: 'sit', mood: 'smile', line: '這個袋子剛剛好是我的尺寸。', hop: true }),
+    run: (g) => g.rest({ x: H + 4.5, y: 0.6, z: 4, action: 'sit', mood: 'smile', line: '這個袋子剛剛好是我的尺寸。', hop: true, kind: 'sleep' }),
   });
   add({
     name: 'bowl', x: 11.5, z: 6.5, r: 2.2, label: '吃飯',
-    run: (g) => g.rest({ x: H + 11.5, y: 0, z: 4.6, action: 'loaf', mood: 'smile', line: '今天也是乾乾。好吃。', face: 0 }),
+    run: (g) => g.feed(),
   });
   const flatSpawn = new THREE.Vector3(H + 1, 0, 3);
   const flatDoorInside = new THREE.Vector3(H, 0, -7.5);
@@ -319,6 +319,8 @@ export function createWorld(scene, home) {
   return {
     root, colliders, interactables, zones, homeSolid, shopSolid: world2.shopSolid,
     flat: { floor: flatFloor, wallMat: flatWallMat },
+    flatOrigin: HOME.x,
+    isFlat: (p) => Math.abs(p.x - HOME.x) < 200,
     spawn: flatSpawn,
     places: {
       flat: { pos: flatDoorInside, heading: 0 },

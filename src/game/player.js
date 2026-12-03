@@ -43,6 +43,7 @@ export function createPlayer(cat, world, hooks) {
   let stamina = STAMINA_MAX;
   let exhausted = false;
   let drive = null; // { seat(out), heading() } while sitting in the car
+  const limits = { speed: 1, noRun: false }; // set by the needs (hunger, tiredness)
 
   cat.object.position.copy(pos);
   cat.object.rotation.y = heading;
@@ -61,10 +62,10 @@ export function createPlayer(cat, world, hooks) {
   }
 
   // snap into a resting spot (bed, hammock, bag ...) with an optional little hop
-  function rest({ x, y, z, action, mood, line, hop = false, face }) {
+  function rest({ x, y, z, action, mood, line, hop = false, face, kind }) {
     busy = {
       from: pos.clone(), to: new THREE.Vector3(x, y, z), t: 0, dur: hop ? 0.45 : 0.3, hop,
-      action, mood, face: face ?? heading,
+      action, mood, face: face ?? heading, kind,
     };
     vel.set(0, 0, 0);
     vy = 0;
@@ -123,9 +124,10 @@ export function createPlayer(cat, world, hooks) {
     }
 
     // ---- horizontal movement ----
-    const canRun = input.run && !exhausted && stamina > 0;
+    // needs: too hungry to run, too tired to walk fast
+    const canRun = input.run && !exhausted && stamina > 0 && !limits.noRun;
     const want = new THREE.Vector3(input.x, 0, -input.y);
-    if (mag > 0) want.normalize().multiplyScalar((canRun ? RUN_SPEED : WALK_SPEED) * mag);
+    if (mag > 0) want.normalize().multiplyScalar((canRun ? RUN_SPEED : WALK_SPEED) * mag * limits.speed);
     const rate = mag > 0 ? ACCEL : DECEL;
     vel.x += (want.x - vel.x) * (1 - Math.exp(-dt * rate));
     vel.z += (want.z - vel.z) * (1 - Math.exp(-dt * rate));
@@ -261,7 +263,9 @@ export function createPlayer(cat, world, hooks) {
   }
 
   return {
-    pos, update, rest, setMood, teleport,
+    pos, update, rest, setMood, teleport, limits,
+    // what the cat is doing on a rest spot right now ('sleep', 'play', ...), once settled
+    restKind: () => (busy && busy.t >= 1 ? busy.kind || 'rest' : null),
     drive(d) {
       drive = d;
       busy = null;
