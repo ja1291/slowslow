@@ -314,6 +314,8 @@ export function createCar(world, scene, opts = {}) {
     probe.z = cz;
     for (const c of world.near(cx, cz, CIRCLE_R + 1)) {
       if (!c.enabled || c === collider || c.max.y < 1 || c.min.y > 2) continue;
+      // on self-driving, traffic and people never hold the car up
+      if (api.ghostTraffic && (c.type || c.ped)) continue;
       if (pushOutOf(probe, CIRCLE_R, c) && c.mesh && c.type && driving) bumped = c;
     }
     return [probe.x - cx, probe.z - cz];
@@ -394,10 +396,11 @@ export function createCar(world, scene, opts = {}) {
     }
   }
 
-  return {
+  const api = {
     object: group,
     update,
     hooks,
+    ghostTraffic: false,
     name: opts.name ?? 'car',
     setColor(c) { group.userData.paint?.color.set(c); },
     pose: opts.pose ?? 'loaf',
@@ -442,6 +445,7 @@ export function createCar(world, scene, opts = {}) {
       return Math.hypot(dx, dz) < r && p.y < 2.5;
     },
   };
+  return api;
 }
 
 function angleDiff(a, b) {

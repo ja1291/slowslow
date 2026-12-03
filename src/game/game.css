@@ -320,3 +320,10 @@ html, body {
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
 .swatch { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(43, 45, 51, 0.15); cursor: pointer; padding: 0; position: relative; }
 .swatch.on { border-color: #2b2d33; box-shadow: 0 0 0 2px #fffdf8 inset; }
+
+/* self-driving */
+.auto-btn { display: none; position: fixed; left: 16px; bottom: calc(176px + env(safe-area-inset-bottom)); font-size: 14px; padding: 8px 16px; z-index: 3; background: #9cc3de; font-weight: 700; }
+.auto-btn.show { display: inline-block; }
+.auto-status { position: fixed; left: 50%; transform: translateX(-50%); top: calc(52px + env(safe-area-inset-top)); display: none; align-items: center; gap: 10px; background: rgba(255,253,248,0.92); border: 1px solid rgba(43,45,51,0.15); border-radius: 999px; padding: 4px 6px 4px 14px; font-size: 13px; white-space: nowrap; z-index: 3; }
+.auto-status.show { display: flex; }
+.dest-item small { white-space: nowrap; }

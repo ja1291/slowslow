@@ -14,6 +14,7 @@ import { createSave } from './save.js';
 import { createMinimap } from './minimap.js';
 import { createEvents } from './events.js';
 import { createHome } from './home.js';
+import { createAutopilot } from './autopilot.js';
 import { createShop, createDecoPanel } from './shop.js';
 import { pointInPoly, overFootprint } from './collide.js';
 import './game.css';
@@ -90,6 +91,7 @@ const env = {
         p.solid = p.solid || { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 4, z: 0 }, enabled: true };
         Object.assign(p.solid.min, { x: p.x - 0.8, z: p.z - 0.8 });
         Object.assign(p.solid.max, { x: p.x + 0.8, z: p.z + 0.8 });
+        p.solid.ped = true;
         out.push(p.solid);
       }
     }
@@ -160,6 +162,7 @@ function getIn(v) {
 }
 function getOut() {
   const v = ride;
+  if (autopilot?.active) autopilot.stop();
   const p = v.exit((pt) => player.isFree(pt));
   ride = null;
   player.stopDriving(p, v.heading);
@@ -278,6 +281,60 @@ if (mall) {
     run: () => shop.open('mall'),
   });
 }
+
+// ---- places with something to do: the self-driving destinations ---------------------
+// (anything new with a purpose registers itself here and shows up in the list)
+const destinations = [];
+const addDestination = (d) => destinations.push(d);
+addDestination({ id: 'home', name: '家', desc: '金門街旁的大樓，車停門口', x: world.carSpot.pos.x, z: world.carSpot.pos.z, park: true });
+{
+  const it = world.interactables.find((i) => i.name === 'shop');
+  addDestination({ id: 'shop', name: '巷口居家雜貨', desc: '便宜的小家具', x: it.x, z: it.z });
+}
+if (mall) {
+  const cx = mall.poly.reduce((a, p) => a + p[0], 0) / mall.poly.length;
+  const cz = mall.poly.reduce((a, p) => a + p[1], 0) / mall.poly.length;
+  addDestination({ id: 'mall', name: '大遠百', desc: '生活家居樓層：沙發、貓跳台、魚缸', x: cx, z: cz });
+}
+{
+  const end = city.route[city.route.length - 1];
+  addDestination({ id: 'scu', name: '東吳大學（外雙溪）', desc: '每天的通勤目的地', x: end[0], z: end[1] });
+}
+
+// ---- self-driving ---------------------------------------------------------------------
+const autopilot = createAutopilot({ city, car, traffic });
+const autoBtn = $('btn-auto');
+const autoStatus = $('auto-status');
+const autoText = $('auto-text');
+const destPanel = $('dest');
+const km = (u) => (u / 0.4 / 1000).toFixed(1); // game units -> real kilometres
+function openDest() {
+  const list = $('dest-list');
+  list.innerHTML = '';
+  const p = car.object.position;
+  for (const d of destinations) {
+    const li = document.createElement('li');
+    li.className = 'shop-item dest-item';
+    const straight = Math.hypot(d.x - p.x, d.z - p.z);
+    li.innerHTML = `<div><b>${d.name}</b><small>${d.desc}・直線 ${km(straight)} 公里</small></div>`;
+    const b = document.createElement('button');
+    b.className = 'chip buy';
+    b.textContent = '出發';
+    b.onclick = () => {
+      destPanel.classList.remove('show');
+      if (straight < 25) { thoughts.say('已經在這裡了啦。'); return; }
+      if (autopilot.start(d)) thoughts.say(`自動駕駛，目的地：${d.name}。我負責看風景。`);
+    };
+    li.appendChild(b);
+    list.appendChild(li);
+  }
+  destPanel.classList.add('show');
+}
+autoBtn.onclick = openDest;
+$('dest-close').onclick = () => destPanel.classList.remove('show');
+$('auto-cancel').onclick = () => { autopilot.stop(); thoughts.say('好，我自己開。'); };
+autopilot.hooks.onArrive = (d) => { thoughts.say(`到了，${d.name}！`); player.setMood('smile', 3); };
+autopilot.hooks.onFail = () => thoughts.say('咦，找不到路過去……');
 
 // things that happen on the road while driving
 const rideProxy = {
@@ -549,7 +606,13 @@ renderer.setAnimationLoop((now) => {
 
   if (ride) {
     if (inp.jump) { thoughts.say(ride === moto ? '嗶嗶！' : '叭叭！'); player.setMood('meow', 0.8); }
-    for (const v of rides) v.update(dt, v === ride ? inp : NO_INPUT);
+    let drive = inp;
+    if (ride === car && autopilot.active) {
+      // pushing the stick takes the wheel back
+      if (Math.hypot(inp.x, inp.y) > 0.35) { autopilot.stop(); thoughts.say('好，換我開。'); }
+      else drive = autopilot.update(dt) || inp;
+    }
+    for (const v of rides) v.update(dt, v === ride ? drive : NO_INPUT);
     player.update(dt, NO_INPUT);
   } else {
     for (const v of rides) v.update(dt, NO_INPUT);
@@ -582,6 +645,10 @@ renderer.setAnimationLoop((now) => {
   events.update(dt, { driving: player.isDriving(), focus, camera });
   if (!indoors) pickups.update(dt, catState);
   updateLights();
+  autoBtn.classList.toggle('show', ride === car && !autopilot.active);
+  autoStatus.classList.toggle('show', autopilot.active);
+  if (autopilot.active) autoText.textContent = `自動駕駛：往${autopilot.dest.name}・剩 ${km(autopilot.remaining())} 公里`;
+  minimap.setPath(autopilot.active ? autopilot.route.pts : null);
   home.update();
   home.animate(t);
   decoBtn.classList.toggle('show', indoors);
@@ -612,4 +679,4 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
-window.__game = { player, cat, world, city, camera, car, moto, game, traffic, people, save, pickups, events, home, shop };
+window.__game = { player, cat, world, city, camera, car, moto, game, autopilot, destinations, traffic, people, save, pickups, events, home, shop };

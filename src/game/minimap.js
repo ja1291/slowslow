@@ -44,6 +44,7 @@ export function createMinimap(canvas, city, world) {
   const ctx = canvas.getContext('2d');
   const size = canvas.width;
   const home = world.carSpot.pos;
+  let path = null;
   function update(pos, heading, indoors) {
     canvas.parentElement.classList.toggle('hide', indoors);
     if (indoors) return;
@@ -53,6 +54,15 @@ export function createMinimap(canvas, city, world) {
     ctx.fillRect(0, 0, size, size);
     ctx.setTransform(s, 0, 0, s, size / 2 - X(pos.x) * s, size / 2 - Z(pos.z) * s);
     ctx.drawImage(off, 0, 0);
+    if (path) {
+      // the self-driving route, in orange
+      ctx.beginPath();
+      path.forEach((p, i) => (i ? ctx.lineTo(X(p.x), Z(p.z)) : ctx.moveTo(X(p.x), Z(p.z))));
+      ctx.lineWidth = 3.5 / s;
+      ctx.strokeStyle = '#f08a3c';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
     ctx.restore();
     // home
     const hx = size / 2 + (home.x - pos.x) * SCALE * s;
@@ -128,6 +138,12 @@ export function createMinimap(canvas, city, world) {
     bx.lineWidth = Math.max(3, 4 * k);
     bx.strokeStyle = 'rgba(63,134,216,0.85)';
     bx.stroke();
+    if (autoPath) {
+      path(autoPath.map((p) => [p.x, p.z]));
+      bx.lineWidth = Math.max(3, 4 * k);
+      bx.strokeStyle = 'rgba(240,138,60,0.95)';
+      bx.stroke();
+    }
     // landmark names
     bx.font = '600 12px "Noto Sans TC", "PingFang TC", sans-serif';
     bx.textAlign = 'center';
@@ -196,11 +212,13 @@ export function createMinimap(canvas, city, world) {
   window.addEventListener('resize', () => { if (big.classList.contains('show')) draw(); });
 
   const baseUpdate = update;
+  let autoPath = null;
   return {
     update(pos, heading, indoors) {
       me = { x: pos.x, z: pos.z, h: heading };
       baseUpdate(pos, heading, indoors);
     },
     isOpen: () => big.classList.contains('show'),
+    setPath(p) { path = p; autoPath = p; },
   };
 }
