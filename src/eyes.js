@@ -56,7 +56,7 @@ export function createEye(side) {
   }
 
   function tearLine(y) {
-    g.lineWidth = 3;
+    g.lineWidth = 4;
     g.beginPath();
     g.moveTo(X(12), y);
     g.lineTo(X(5), y + 12);
@@ -74,7 +74,7 @@ export function createEye(side) {
 
     if (open < 0.07) {
       // closed: happy ^^, sleeping curve, or a plain line (blink / calm)
-      g.lineWidth = 5;
+      g.lineWidth = 6;
       g.beginPath();
       if (closed === 'happy') {
         g.moveTo(X(14), 66);
@@ -150,7 +150,7 @@ export function createEye(side) {
     g.save();
     opening(2);
     g.clip();
-    g.lineWidth = 3;
+    g.lineWidth = 4;
     eyeShape();
     g.stroke();
     g.restore();
@@ -158,7 +158,7 @@ export function createEye(side) {
     g.save();
     eyeShape();
     g.clip();
-    g.lineWidth = 4.5;
+    g.lineWidth = 6;
     g.beginPath();
     lidPath();
     g.stroke();
