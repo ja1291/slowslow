@@ -45,6 +45,8 @@ scene.add(new THREE.HemisphereLight('#ffffff', '#b8b4aa', 1.5));
 const sun = new THREE.DirectionalLight('#fff6ea', 2.0);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.bias = -0.0008;
+sun.shadow.normalBias = 0.06;
 Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 80 });
 scene.add(sun, sun.target);
 
