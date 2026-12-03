@@ -1,0 +1,6 @@
+node_modules/
+dist/
+out/
+.DS_Store
+# 真貓照片只留在本機，不進公開 repo
+photos/
