@@ -5,7 +5,7 @@ import { createCity } from './city.js';
 import { createPlayer } from './player.js';
 import { createInput } from './input.js';
 import { createThoughts } from './thoughts.js';
-import { createCar } from './car.js';
+import { createCar, HATCH } from './car.js';
 import { SCOOTER } from './scooter.js';
 import { createTraffic } from './traffic.js';
 import { createPeople, createBubbles } from './npc.js';
@@ -141,7 +141,7 @@ const player = createPlayer(cat, env, game);
 game.openShop = (key) => shop.open(key);
 
 // ---- the car and the scooter -------------------------------------------------------
-const car = createCar(env, scene);
+const car = createCar(env, scene, HATCH);
 const moto = createCar(env, scene, { ...SCOOTER, spot: world.motoSpot });
 const rides = [car, moto];
 let ride = null; // the vehicle the cat is on, if any

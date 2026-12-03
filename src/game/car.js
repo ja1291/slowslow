@@ -48,6 +48,120 @@ function extrudeSide(shape, width, bevel) {
   return g;
 }
 
+// 林慢慢's car (James 2026-12-03): an original little retro two-door hatchback. Short and tall,
+// rounded corners, wheels pushed out to the corners, a wrap-around glass cabin with a glass roof
+// (so the cat shows from above), pill-shaped lamps and a plain slot grille, one solid colour.
+// Not modelled on any real car: no brand shapes, badges or names.
+export function buildHatch(body, group, color = '#a9cbb8') {
+  const paint = toon(color);
+  const dark = toon('#2a2b2f');
+  const grey = toon('#9a9ea3');
+  // body side profile (front +x), with wheel arches
+  const shape = profile([
+    [-4.1, 0.7],
+    [-3.95, 0.7],
+    [-3.95, 1.95, -2.85, 1.95],    // rear arch
+    [-1.75, 1.95, -1.75, 0.7],
+    [1.75, 0.7],
+    [1.75, 1.95, 2.85, 1.95],      // front arch
+    [3.95, 1.95, 3.95, 0.7],
+    [4.15, 0.7],
+    [4.5, 0.75, 4.5, 1.2],         // chin
+    [4.48, 2.15, 4.2, 2.3],        // upright, rounded nose
+    [3.2, 2.5, 2.3, 2.55],         // short hood
+    [-3.7, 2.6],                   // flat belt line
+    [-4.25, 2.6, -4.3, 2.2],       // near-vertical tail
+    [-4.35, 1.2, -4.25, 0.8],
+    [-4.2, 0.7, -4.1, 0.7],
+  ]);
+  const W = 4.6;
+  const shell = new THREE.Mesh(shapeUp(extrudeSide(shape, W, 0.32), { taper: 0.08, tumbleFrom: 2.0, tumble: 0.08, halfL: 4.6 }), paint);
+  shell.castShadow = true;
+  shell.receiveShadow = true;
+  withOutline(shell, 0.06);
+  body.add(shell);
+  // tall cabin: wrap-around glass with a glass roof
+  const cabin = profile([
+    [2.3, 2.5],
+    [1.95, 3.55, 1.2, 3.85],       // fairly upright windscreen
+    [-3.5, 3.9],                   // long flat roof
+    [-3.95, 3.85, -4.05, 2.6],     // steep back window
+    [2.3, 2.5],
+  ]);
+  const glass = new THREE.Mesh(
+    shapeUp(extrudeSide(cabin, W - 0.55, 0.28), { taper: 0.06, tumbleFrom: 2.6, tumble: 0.1, halfL: 4.6 }),
+    new THREE.MeshLambertMaterial({ color: '#33424f', transparent: true, opacity: 0.42, depthWrite: false }),
+  );
+  glass.renderOrder = 2;
+  body.add(glass);
+  // body-coloured pillars and roof rails frame the glass
+  const pillar = (x0, y0, x1, y1) => {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    for (const sd of [-1, 1]) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.22, len, 0.32), paint);
+      m.position.set(sd * (W / 2 - 0.45), (y0 + y1) / 2, (x0 + x1) / 2);
+      m.rotation.x = Math.atan2(x1 - x0, y1 - y0);
+      body.add(m);
+    }
+  };
+  pillar(2.25, 2.55, 1.3, 3.82); // A
+  pillar(-0.9, 2.6, -0.9, 3.9);  // B
+  pillar(-3.9, 2.65, -3.65, 3.85); // C
+  for (const sd of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 5.0), paint);
+    rail.position.set(sd * (W / 2 - 0.5), 3.92, -1.2);
+    body.add(rail);
+  }
+  // bumpers, slot grille, pill lamps, mirrors
+  for (const z of [4.62, -4.47]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(W - 0.2, 0.42, 0.3), grey);
+    b.position.set(0, 0.95, z);
+    body.add(b);
+  }
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.28, 0.12), dark);
+  grille.position.set(0, 1.5, 4.55);
+  body.add(grille);
+  const lampMat = new THREE.MeshBasicMaterial({ color: '#fff7dc' });
+  const tailMat = new THREE.MeshBasicMaterial({ color: '#d8352f' });
+  for (const sd of [-1, 1]) {
+    const lamp = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.55, 4, 10), lampMat);
+    lamp.rotation.z = Math.PI / 2;
+    lamp.position.set(sd * 1.45, 1.95, 4.45);
+    body.add(lamp);
+    const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.45, 4, 8), tailMat);
+    tail.position.set(sd * 1.75, 1.95, -4.38);
+    body.add(tail);
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.3, 0.5), paint);
+    mirror.position.set(sd * (W / 2 + 0.12), 2.75, 1.9);
+    body.add(mirror);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 0.6), dark);
+    handle.position.set(sd * (W / 2 + 0.02), 2.3, -0.5);
+    body.add(handle);
+  }
+  // wheels at the corners
+  const wheels = [];
+  const tyreGeo = new THREE.CylinderGeometry(0.88, 0.88, 0.7, 18).rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.72, 6).rotateZ(Math.PI / 2);
+  for (const [x, z] of [[-1, 2.85], [1, 2.85], [-1, -2.85], [1, -2.85]]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(x * (W / 2 - 0.42), 0.88, z);
+    const spin = new THREE.Group();
+    const t = new THREE.Mesh(tyreGeo, dark);
+    t.castShadow = true;
+    spin.add(t, new THREE.Mesh(rimGeo, toon('#d9dcdf')));
+    pivot.add(spin);
+    group.add(pivot);
+    wheels.push({ pivot, spin, front: z > 0 });
+  }
+  return wheels;
+}
+
+// handling and size for the hatchback (shorter than the old car, so a touch nimbler)
+export const HATCH = {
+  name: 'car', L: 9.0, W: 4.6, maxSpeed: 40, steer: 2.7, circleR: 2.25, circleOff: 2.4, hood: 2.6,
+  seat: new THREE.Vector3(0.75, 2.6, -0.7), build: (b, g) => buildHatch(b, g),
+};
+
 export function createCar(world, scene, opts = {}) {
   // a vehicle: the car by default; opts override size, handling, model and parking spot
   const L = opts.L ?? 11;

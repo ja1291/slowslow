@@ -255,7 +255,7 @@ export function createWorld(scene, home) {
   const [ax, az] = at(0, (edge + front) / 2);
   apron.position.set(ax, 0.03, az);
   root.add(apron);
-  const glass = new THREE.Mesh(new THREE.BoxGeometry(9, 6, 0.4), new THREE.MeshLambertMaterial({ color: C.lobbyGlass }));
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(9, 6, 0.4), new THREE.MeshLambertMaterial({ color: C.lobbyGlass, transparent: true, opacity: 0.35, depthWrite: false }));
   const [gx, gz] = at(-6, front - 0.1);
   glass.position.set(gx, 3, gz);
   glass.rotation.y = angle;
