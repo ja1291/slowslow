@@ -161,25 +161,27 @@ export function createCat() {
   const eyes = [];
   [-1, 1].forEach((side) => {
     const eye = createEye(side);
-    eye.mesh.position.set(0.205 * side, -0.005, 0.44);
+    eye.mesh.position.set(0.205 * side, -0.01, 0.44);
     eye.mesh.rotation.y = 0.3 * side;
     head.add(eye.mesh);
     eyes.push(eye);
   });
 
   // ---- moods -------------------------------------------------------------
-  // open: eye opening 0..1; pupil: slit 0 .. round 1; slope: how much lower the upper lid
-  // sits on the inner side (stern look); closed: shape when the eye is shut
+  // eye: open (upper lid height), arch (lid curve, 0 = flat), slope (+ outer side lower = sad,
+  // - inner side lower = cross), squint (lower lid raised), pupil (slit 0 .. round 1)
+  const eye = (open, arch, slope, squint, pupil, closed = 'flat') => ({ open, arch, slope, squint, pupil, closed });
   const MOODS = {
-    neutral: { open: 0.92, pupil: 0.5, slope: 0.4, closed: 'flat', earZ: 0, earX: 0, tilt: 0, drop: 0, tailAmp: 0.05, tailSpeed: 0.9, breath: 1.6 },
-    curious: { open: 1, pupil: 0.95, slope: 0.05, closed: 'flat', earZ: -0.05, earX: -0.28, tilt: 0.16, drop: 0, tailAmp: 0.03, tailSpeed: 0.6, breath: 1.9 },
-    smile: { open: 0, pupil: 0.4, slope: 0, closed: 'happy', earZ: 0.05, earX: -0.05, tilt: -0.08, drop: 0, tailAmp: 0.06, tailSpeed: 0.8, breath: 1.4 },
-    slowblink: { open: 0.75, pupil: 0.45, slope: 0.25, closed: 'happy', earZ: 0.05, earX: -0.05, tilt: -0.1, drop: 0, tailAmp: 0.05, tailSpeed: 0.8, breath: 1.4, slowBlink: true },
-    closed: { open: 0, pupil: 0.4, slope: 0, closed: 'flat', earZ: 0.06, earX: 0, tilt: 0, drop: 0.02, tailAmp: 0.03, tailSpeed: 0.6, breath: 1.3 },
-    sleepy: { open: 0.38, pupil: 0.35, slope: 0.15, closed: 'flat', earZ: 0.12, earX: 0.05, tilt: 0, drop: 0.04, tailAmp: 0.03, tailSpeed: 0.6, breath: 1.2 },
-    grumpy: { open: 0.6, pupil: 0.35, slope: 0.85, closed: 'flat', earZ: 0.5, earX: 0.15, tilt: 0, drop: 0, tailAmp: 0.13, tailSpeed: 3.2, breath: 1.7 },
-    meow: { open: 0.5, pupil: 0.4, slope: 0.2, closed: 'happy', earZ: 0.15, earX: 0.05, tilt: 0, drop: 0, tailAmp: 0.06, tailSpeed: 1.2, breath: 1.6, meow: true },
-    asleep: { open: 0, pupil: 0.4, slope: 0, closed: 'sleep', earZ: 0.12, earX: 0.08, tilt: 0.05, drop: 0.1, tailAmp: 0.015, tailSpeed: 0.4, breath: 0.9 },
+    neutral: { ...eye(0.8, 0.06, -0.04, 0.05, 0.5), earZ: 0, earX: 0, tilt: 0, drop: 0, tailAmp: 0.05, tailSpeed: 0.9, breath: 1.6 },
+    curious: { ...eye(1, 0.6, 0, 0, 0.95), earZ: -0.05, earX: -0.28, tilt: 0.16, drop: 0, tailAmp: 0.03, tailSpeed: 0.6, breath: 1.9 },
+    smile: { ...eye(0, 0, 0, 0, 0.4, 'happy'), earZ: 0.05, earX: -0.05, tilt: -0.08, drop: 0, tailAmp: 0.06, tailSpeed: 0.8, breath: 1.4 },
+    slowblink: { ...eye(0.8, 0.3, 0, 0, 0.45, 'happy'), earZ: 0.05, earX: -0.05, tilt: -0.1, drop: 0, tailAmp: 0.05, tailSpeed: 0.8, breath: 1.4, slowBlink: true },
+    closed: { ...eye(0, 0, 0, 0, 0.4), earZ: 0.06, earX: 0, tilt: 0, drop: 0.02, tailAmp: 0.03, tailSpeed: 0.6, breath: 1.3 },
+    sleepy: { ...eye(0.4, 0.1, 0.05, 0.15, 0.35), earZ: 0.12, earX: 0.05, tilt: 0, drop: 0.04, tailAmp: 0.03, tailSpeed: 0.6, breath: 1.2 },
+    // 厭世: flat lid straight across, lower lid pushed up, eyes become a level slit (not drooping = not sad)
+    grumpy: { ...eye(0.55, 0, -0.15, 0.35, 0.35), earZ: 0.5, earX: 0.15, tilt: 0, drop: 0, tailAmp: 0.13, tailSpeed: 3.2, breath: 1.7 },
+    meow: { ...eye(0.5, 0.4, 0, 0.4, 0.4, 'happy'), earZ: 0.15, earX: 0.05, tilt: 0, drop: 0, tailAmp: 0.06, tailSpeed: 1.2, breath: 1.6, meow: true },
+    asleep: { ...eye(0, 0, 0, 0, 0.4, 'sleep'), earZ: 0.12, earX: 0.08, tilt: 0.05, drop: 0.1, tailAmp: 0.015, tailSpeed: 0.4, breath: 0.9 },
   };
   let mood = 'neutral';
   const cur = { ...MOODS.neutral };
@@ -239,7 +241,9 @@ export function createCat() {
     }
     // snap tiny values so the decal is not redrawn every frame
     const q = (v, n = 40) => Math.round(v * n) / n;
-    eyes.forEach((e) => e.draw({ open: q(open), pupil: q(cur.pupil, 20), slope: q(cur.slope, 20), closed: closedStyle }));
+    eyes.forEach((e) => e.draw({
+      open: q(open), pupil: q(cur.pupil, 20), slope: q(cur.slope, 20), arch: q(cur.arch, 20), squint: q(cur.squint, 20), closed: closedStyle,
+    }));
 
     mouthOpen.visible = mouthAmt > 0.05;
     mouthOpen.scale.set(0.6 + 0.4 * mouthAmt, mouthAmt, 1);
