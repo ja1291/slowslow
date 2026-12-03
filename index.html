@@ -48,6 +48,26 @@
       <p class="bigmap-legend"><i class="lg-route"></i>去東吳的路 <i class="lg-home"></i>家 <i class="lg-me"></i>我</p>
     </section>
 
+    <section id="shop" class="panel shop">
+      <header><b id="shop-title">商店</b><span id="shop-fish" class="chip fish">小魚乾 0</span><button id="shop-close" class="chip">離開</button></header>
+      <ul id="shop-list" class="shop-list"></ul>
+      <footer>買的東西會直接送到家，回家按「布置」拿出來擺。</footer>
+    </section>
+
+    <section id="deco" class="panel shop">
+      <header><b>布置</b><button id="deco-done" class="chip">完成</button></header>
+      <ul id="deco-list" class="shop-list"></ul>
+      <footer>拿出來後東西會在小咪前面，走到想放的地方按「放下」。</footer>
+    </section>
+
+    <button id="btn-deco" class="chip deco-btn">布置</button>
+
+    <div id="deco-bar" class="deco-bar">
+      <button id="deco-rotate" class="chip">旋轉</button>
+      <button id="deco-stow" class="chip">收回倉庫</button>
+      <button id="deco-list-btn" class="chip">倉庫</button>
+    </div>
+
     <section id="bag" class="panel bag">
       <header><b>背包</b><button id="bag-close" class="chip">關閉</button></header>
       <ul id="bag-list"></ul>

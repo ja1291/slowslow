@@ -232,6 +232,7 @@ export function createWorld(scene, home) {
   // An elevator apartment block next to the street near 金門街 (placed by the city, which keeps
   // the spot free). Lobby doors face the street; the cat's car is parked on the apron in front.
   const H2 = home;
+  const world2 = {};
   const u = [H2.ux, H2.uz];          // along the street
   const n = [H2.nx, H2.nz];          // from the street toward the building
   const at = (a, b) => [H2.x + u[0] * a + n[0] * b, H2.z + u[1] * a + n[1] * b];
@@ -278,10 +279,42 @@ export function createWorld(scene, home) {
     run: (g) => g.travel('flat', '回家囉。'),
   });
 
+  // the little 居家雜貨 shop next door (cheap furniture: boxes, cushions, plants ...)
+  {
+    const sw = 14;
+    const sd = 12;
+    const sf = edge + 2;
+    const [scx, scz] = at(36, sf + sd / 2);
+    const shopMesh = new THREE.Mesh(new THREE.BoxGeometry(sw, 9, sd), toon('#efe3cf'));
+    shopMesh.position.set(scx, 4.5, scz);
+    shopMesh.rotation.y = angle;
+    shopMesh.castShadow = true;
+    root.add(shopMesh);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.3, 2.6), toon('#5f9a8a'));
+    const [awx, awz] = at(36, sf - 1.1);
+    awning.position.set(awx, 5.6, awz);
+    awning.rotation.y = angle;
+    root.add(awning);
+    const win = new THREE.Mesh(new THREE.BoxGeometry(9, 3.6, 0.3), new THREE.MeshLambertMaterial({ color: '#f6e7b0' }));
+    const [wx, wz] = at(36, sf - 0.1);
+    win.position.set(wx, 2.6, wz);
+    win.rotation.y = angle;
+    root.add(win);
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.6), new THREE.MeshBasicMaterial({ map: signTexture('巷口居家雜貨', '#5f9a8a') }));
+    const [sgx, sgz] = at(36, sf - 0.2);
+    sg.position.set(sgx, 7.2, sgz);
+    sg.rotation.y = angle + Math.PI;
+    root.add(sg);
+    const sp = [at(36 - sw / 2, sf), at(36 + sw / 2, sf), at(36 + sw / 2, sf + sd), at(36 - sw / 2, sf + sd)];
+    world2.shopSolid = { poly: sp, min: { x: Math.min(...sp.map((p) => p[0])), y: 0, z: Math.min(...sp.map((p) => p[1])) }, max: { x: Math.max(...sp.map((p) => p[0])), y: 9, z: Math.max(...sp.map((p) => p[1])) }, enabled: true, occluder: true, mesh: shopMesh };
+    const [ix, iz] = at(36, sf - 2.2);
+    add({ name: 'shop', x: ix, z: iz, r: 4, label: '逛雜貨店', run: (g) => g.openShop('shop') });
+  }
+
   const lobbyOut = at(-6, front - 3.5);
   const carAt = at(8, (edge + front) / 2);
   return {
-    root, colliders, interactables, zones, homeSolid,
+    root, colliders, interactables, zones, homeSolid, shopSolid: world2.shopSolid,
     spawn: flatSpawn,
     places: {
       flat: { pos: flatDoorInside, heading: 0 },

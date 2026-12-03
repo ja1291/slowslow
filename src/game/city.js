@@ -594,7 +594,11 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
             const ez = z + nz * (r.half + 8);
             const hit = roadAt(cx, cz, 22);
             const hit2 = roadAt(ex, ez, 2);
-            if ((hit && hit.road !== r) || (hit2 && hit2.road !== r) || inWater(cx, cz)) continue;
+            // room for the little 居家雜貨 shop next door, too
+            const sx = x + ux * 36 + nx * (r.half + 18);
+            const sz = z + uz * 36 + nz * (r.half + 18);
+            const hit3 = roadAt(sx, sz, 10);
+            if ((hit && hit.road !== r) || (hit2 && hit2.road !== r) || (hit3 && hit3.road !== r) || inWater(cx, cz) || inWater(sx, sz)) continue;
             const d = Math.hypot(x - tx, z - tz);
             if (d < bd) { bd = d; best = { x, z, ux, uz, nx, nz, half: r.half, road: r.name }; }
           }
@@ -604,6 +608,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     return best;
   })();
   const homeKeep = { x: home.x + home.nx * (home.half + 22), z: home.z + home.nz * (home.half + 22), r: 30 };
+  const shopKeep = { x: home.x + home.ux * 36 + home.nx * (home.half + 18), z: home.z + home.uz * 36 + home.nz * (home.half + 18), r: 16 };
 
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);
@@ -612,6 +617,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   function freeSpot(cx, cz, rad) {
     if (inWater(cx, cz) || inPark(cx, cz)) return false;
     if (Math.hypot(cx - homeKeep.x, cz - homeKeep.z) < homeKeep.r + rad) return false;
+    if (Math.hypot(cx - shopKeep.x, cz - shopKeep.z) < shopKeep.r + rad) return false;
     for (const l of lmSolids) {
       if (cx < l.b[0] - rad || cx > l.b[1] + rad || cz < l.b[2] - rad || cz > l.b[3] + rad) continue;
       if (pointInPoly(cx, cz, l.poly)) return false;

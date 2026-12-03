@@ -88,7 +88,7 @@ export function createPlayer(cat, world, hooks) {
 
   function pushOut() {
     for (const c of cands) {
-      if (!c.enabled) continue;
+      if (!c.enabled || c.platform) continue;
       if (c.max.y <= pos.y + STEP || c.min.y >= pos.y + HEIGHT) continue;
       pushCircle(pos, RADIUS, c);
     }

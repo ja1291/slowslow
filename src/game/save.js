@@ -26,6 +26,8 @@ export function fresh() {
     bag: {},                // item name -> count
     picked: [],             // ids of world pickups already taken
     seen: [],               // zones already visited (OS lines said)
+    storage: {},            // furniture bought but not put out: id -> count
+    homeItems: [],          // furniture in the flat: { uid, id, x, z, q, on }
     playtime: 0,
     savedAt: 0,
   };
@@ -33,6 +35,8 @@ export function fresh() {
 
 export function createSave(store = localStore) {
   let data = { ...fresh(), ...(store.load() || {}) };
+  data.storage = data.storage || {};
+  data.homeItems = data.homeItems || [];
   const listeners = new Set();
   let dirty = false;
   return {

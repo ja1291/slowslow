@@ -12,6 +12,8 @@ import { createPickups } from './pickups.js';
 import { createSave } from './save.js';
 import { createMinimap } from './minimap.js';
 import { createEvents } from './events.js';
+import { createHome } from './home.js';
+import { createShop, createDecoPanel } from './shop.js';
 import { pointInPoly, overFootprint } from './collide.js';
 import './game.css';
 
@@ -63,7 +65,7 @@ const save = createSave();
 const city = createCity(scene);
 const world = createWorld(scene, city.home);
 city.addColliders(world.colliders);
-city.addColliders([world.homeSolid]);
+city.addColliders([world.homeSolid, world.shopSolid]);
 const zones = [...world.zones, ...city.zones];
 for (const z of zones) if (save.data.seen.includes(z.name)) z.seen = true;
 const cat = createCat();
@@ -135,6 +137,7 @@ const game = {
   },
 };
 const player = createPlayer(cat, env, game);
+game.openShop = (key) => shop.open(key);
 
 // ---- the car ---------------------------------------------------------------------
 const car = createCar(env, scene);
@@ -187,6 +190,46 @@ pickups.hooks.onPick = (p) => {
   thoughts.say(p.item.fish ? `撿到小魚乾 ×${p.amount}！` : `撿到${p.item.name}，帶回家。`);
   hud();
 };
+
+// ---- furniture, the shops, decorating the flat ------------------------------------
+const home = createHome(scene, { city, world, save, player, cat, game });
+const shop = createShop({
+  panel: $('shop'), list: $('shop-list'), title: $('shop-title'), balance: $('shop-fish'), close: $('shop-close'),
+  save, home, say: (l) => thoughts.say(l),
+});
+const decoPanel = createDecoPanel({ panel: $('deco'), list: $('deco-list'), done: $('deco-done'), home });
+const decoBtn = $('btn-deco');
+const decoBar = $('deco-bar');
+decoBtn.onclick = () => (home.deco ? (home.setDeco(false), $('deco').classList.remove('show')) : decoPanel.open());
+$('deco-rotate').onclick = () => home.rotate();
+$('deco-stow').onclick = () => home.stow();
+$('deco-list-btn').onclick = () => { decoPanel.render(); $('deco').classList.add('show'); };
+home.hooks.onChange = () => {
+  decoBtn.textContent = home.deco ? '完成布置' : '布置';
+  decoBar.classList.toggle('show', !!home.carrying);
+};
+const dropItem = { name: 'drop', label: '放下', run: () => home.drop() };
+// 大遠百: walk up to it to shop (its home-goods floor)
+const mall = city.landmarks.find((l) => l.name === '大遠百');
+if (mall) {
+  world.interactables.push({
+    name: 'mall', label: '逛大遠百', x: 0, z: 0, y: 0, r: 0,
+    test: (p) => {
+      if (p.x > -5000 && Math.abs(p.x - mall.b[0]) < 400) {
+        for (let i = 0, j = mall.poly.length - 1; i < mall.poly.length; j = i++) {
+          const [ax, az] = mall.poly[j];
+          const [bx, bz] = mall.poly[i];
+          const dx = bx - ax;
+          const dz = bz - az;
+          const t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.z - az) * dz) / (dx * dx + dz * dz || 1)));
+          if (Math.hypot(p.x - ax - dx * t, p.z - az - dz * t) < 3.5) return true;
+        }
+      }
+      return false;
+    },
+    run: () => shop.open('mall'),
+  });
+}
 
 // things that happen on the road while driving
 const events = createEvents(scene, { car, traffic, people, city, thoughts, bubbles, sky: scene });
@@ -338,6 +381,7 @@ const staminaFill = $('stamina-fill');
 let current = null;
 function nearestInteractable() {
   if (player.isDriving()) return Math.abs(car.speed) < 1.5 ? exitItem : null;
+  if (home.carrying) return dropItem;
   if (player.isBusy() || !player.isGrounded()) return null;
   let best = null;
   let bestD = Infinity;
@@ -477,6 +521,10 @@ renderer.setAnimationLoop((now) => {
   events.update(dt, { driving: player.isDriving(), focus, camera });
   if (!indoors) pickups.update(dt, catState);
   updateLights();
+  home.update();
+  home.animate(t);
+  decoBtn.classList.toggle('show', indoors);
+  if (!indoors && home.deco) home.setDeco(false);
 
   const st = player.stamina();
   staminaFill.style.transform = `scaleX(${st.value.toFixed(3)})`;
@@ -503,4 +551,4 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
-window.__game = { player, cat, world, city, camera, car, game, traffic, people, save, pickups, events };
+window.__game = { player, cat, world, city, camera, car, game, traffic, people, save, pickups, events, home, shop };

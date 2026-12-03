@@ -298,3 +298,18 @@ html, body {
 }
 .osm a { color: inherit; }
 @media (pointer: fine) { .osm { bottom: calc(22px + env(safe-area-inset-bottom)); } }
+
+/* shop & decorating */
+.shop header b { flex: 1; }
+.shop-list { list-style: none; margin: 10px 0 0; padding: 0; max-height: 52vh; overflow: auto; }
+.shop-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 2px; border-bottom: 1px dashed rgba(43, 45, 51, 0.15); }
+.shop-item b { display: block; font-size: 14px; }
+.shop-item small { display: block; font-size: 11px; opacity: 0.7; margin-top: 2px; }
+.shop-item .buy { flex: none; font-size: 13px; padding: 6px 12px; background: #f2c230; border-color: rgba(43,45,51,0.2); font-weight: 700; }
+.shop-item .buy:disabled { background: #e8e4da; color: #9a958c; font-weight: 400; }
+.shop-list .empty { font-size: 12px; opacity: 0.75; line-height: 1.6; border: 0; }
+.deco-btn { display: none; position: fixed; left: 16px; bottom: calc(176px + env(safe-area-inset-bottom)); font-size: 14px; padding: 8px 16px; z-index: 3; background: #f2c230; font-weight: 700; }
+.deco-btn.show { display: inline-block; }
+.deco-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(170px + env(safe-area-inset-bottom)); display: none; gap: 8px; z-index: 3; }
+.deco-bar.show { display: flex; }
+.deco-bar .chip { font-size: 14px; padding: 8px 14px; }
