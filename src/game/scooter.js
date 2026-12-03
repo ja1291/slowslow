@@ -8,6 +8,7 @@ import { toon, withOutline } from '../parts.js';
 
 export function buildScooter(body, group) {
   const white = toon('#f4f3ee');
+  group.userData.paint = white; // the body colour, changeable from the menu
   const dark = toon('#2a2b2f');
   const tan = toon('#c8a27a');
   const chrome = toon('#b9bdc2');

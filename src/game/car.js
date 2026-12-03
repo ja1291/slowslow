@@ -54,6 +54,7 @@ function extrudeSide(shape, width, bevel) {
 // Not modelled on any real car: no brand shapes, badges or names.
 export function buildHatch(body, group, color = '#a9cbb8') {
   const paint = toon(color);
+  group.userData.paint = paint; // the body colour, changeable from the menu
   const dark = toon('#2a2b2f');
   const grey = toon('#9a9ea3');
   // body side profile (front +x), with wheel arches
@@ -398,6 +399,7 @@ export function createCar(world, scene, opts = {}) {
     update,
     hooks,
     name: opts.name ?? 'car',
+    setColor(c) { group.userData.paint?.color.set(c); },
     pose: opts.pose ?? 'loaf',
     halfL: L / 2,
     halfW: W / 2,

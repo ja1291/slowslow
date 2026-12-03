@@ -177,6 +177,35 @@ world.interactables.push({
 });
 const exitItem = { name: 'carExit', label: '下車', run: () => getOut() };
 
+// ---- vehicle colours (menu) ---------------------------------------------------------
+const PAINTS = [
+  ['薄荷綠', '#a9cbb8'], ['奶油黃', '#efd9a7'], ['天空藍', '#9cc3de'], ['磚紅', '#c0645a'], ['珍珠白', '#f4f3ee'],
+  ['石墨灰', '#5b5f66'], ['櫻花粉', '#ebb3bf'], ['橄欖綠', '#8f9a62'], ['海軍藍', '#36507a'], ['橘子', '#e8945a'],
+];
+function paintRow(el, key, vehicle) {
+  el.innerHTML = '';
+  for (const [name, hex] of PAINTS) {
+    const b = document.createElement('button');
+    b.className = 'swatch' + (save.data.colors[key] === hex ? ' on' : '');
+    b.style.background = hex;
+    b.title = name;
+    b.setAttribute('aria-label', name);
+    b.onclick = () => {
+      save.data.colors[key] = hex;
+      save.update({ colors: save.data.colors });
+      save.flush();
+      vehicle.setColor(hex);
+      paintRow(el, key, vehicle);
+      thoughts.say(`${key === 'car' ? '車子' : '機車'}換成${name}了。`);
+    };
+    el.appendChild(b);
+  }
+}
+car.setColor(save.data.colors.car);
+moto.setColor(save.data.colors.scooter);
+paintRow($('sw-car'), 'car', car);
+paintRow($('sw-scooter'), 'scooter', moto);
+
 // ---- traffic, people, things to pick up -------------------------------------------
 traffic = createTraffic(scene, city);
 people = createPeople(scene, city, bubbles);

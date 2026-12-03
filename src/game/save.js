@@ -28,6 +28,7 @@ export function fresh() {
     seen: [],               // zones already visited (OS lines said)
     storage: {},            // furniture bought but not put out: id -> count
     homeItems: [],          // furniture in the flat: { uid, id, x, z, q, on }
+    colors: { car: '#a9cbb8', scooter: '#f4f3ee' }, // vehicle paint
     playtime: 0,
     savedAt: 0,
   };
@@ -37,6 +38,7 @@ export function createSave(store = localStore) {
   let data = { ...fresh(), ...(store.load() || {}) };
   data.storage = data.storage || {};
   data.homeItems = data.homeItems || [];
+  data.colors = { car: '#a9cbb8', scooter: '#f4f3ee', ...(data.colors || {}) };
   const listeners = new Set();
   let dirty = false;
   return {
