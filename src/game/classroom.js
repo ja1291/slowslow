@@ -562,6 +562,24 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     backDoor: { pos: new THREE.Vector3(X + W / 2 - 7, 0, Z + D / 2 - 4), heading: Math.PI },
     talkEntrance: { pos: new THREE.Vector3(TX - TW / 2 + 5, 0, TZ + TD / 2 - 4), heading: Math.PI },
     get busy() { return !!cls; },
+    // the camera during a class (James 2026-12-05): pulled back and up behind the back row so the
+    // whole class, the lectern and the board are on screen at once, whatever the screen's shape
+    overview(aspect, fovDeg, out) {
+      const pitch = 0.98; // about 56° down
+      const halfW = 21; // the desks and the students, side to side
+      const near = -17; // the lectern / board end
+      const far = 19; // behind the back row
+      const tanV = Math.tan((fovDeg * Math.PI) / 360);
+      const tanH = tanV * aspect;
+      const depth = far - near;
+      // distance so the width fits across, and the depth (foreshortened) fits up and down; a bit of
+      // room for the bars at the top and the buttons at the bottom
+      const d = Math.max((halfW / tanH) * 1.18, (((depth * Math.sin(pitch)) / 2) / tanV) * 1.6);
+      const cz = Z + (near + far) / 2 + 1.5;
+      out.look.set(X, 0, cz);
+      out.pos.set(X, Math.sin(pitch) * d, cz + Math.cos(pitch) * d);
+      return out;
+    },
     get today() { return job(); },
     get crisis() { return crisis; },
     // testing: a crisis now

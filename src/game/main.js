@@ -1022,7 +1022,8 @@ $('dest-close').onclick = () => destPanel.classList.remove('show');
 // vehicle is on the last stretch before the campus (it parks itself from there as usual); the
 // clock moves on 20 game minutes and the tank pays for the distance skipped.
 const SKIP_MIN = 20;
-const canSkip = () => autopilot.active && autopilot.dest?.id === 'scu' && ride === autopilot.vehicle && autopilot.remaining() > 500;
+// (and home again: James 2026-12-05)
+const canSkip = () => autopilot.active && ['scu', 'home'].includes(autopilot.dest?.id) && ride === autopilot.vehicle && autopilot.remaining() > 500;
 $('auto-skip').onclick = () => {
   if (!canSkip() || fading) return;
   fade(() => {
@@ -1045,7 +1046,8 @@ $('auto-skip').onclick = () => {
     clock.set(Math.floor(m / 1440) + 1, Math.floor((m % 1440) / 60), Math.floor(m % 60));
     autopilot.start(d, v);
     placeCamera(0, true);
-    thoughts.say(v === moto ? '一路順風，快到東吳了。' : '一路順暢，快到東吳了。');
+    const there = d.id === 'home' ? '快到家了' : '快到東吳了';
+    thoughts.say(v === moto ? `一路順風，${there}。` : `一路順暢，${there}。`);
   });
 };
 $('auto-cancel').onclick = () => { if (walkPilot.active) { walkPilot.stop(); input.setRun(false); thoughts.say('好，我自己走。'); return; } autopilot.stop(); thoughts.say('好，我自己開。'); };
@@ -1531,6 +1533,8 @@ function farView() {
   if (!view.easing) view.pitchShown = Math.max(view.pitch, low);
   else if (view.pitchShown < low) view.pitchShown = low;
 }
+let classCamT = 0;
+const classCam = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
 function placeCamera(dt, snap = false) {
   // the camera pulls back while driving (and looks ahead of the car); indoors it stays close
   const indoors = world.isIndoors(player.pos);
@@ -1641,14 +1645,24 @@ function placeCamera(dt, snap = false) {
     if (camFree < 1) editLook.lerp(look, k);
     else editLook.copy(look);
     camera.lookAt(editLook);
+    // in class (James 2026-12-05): pull right back so every student is in view; eased in and out
+    classCamT += ((classroom.busy ? 1 : 0) - classCamT) * (snap ? 1 : 1 - Math.exp(-dt * 2.2));
+    if (classCamT > 0.001) {
+      if (classroom.busy) { view.yaw = 0; view.easing = true; } // the stick's "up" is towards the board
+      classroom.overview(camera.aspect, camera.fov, classCam);
+      const e = classCamT * classCamT * (3 - 2 * classCamT);
+      camera.position.lerp(classCam.pos, e);
+      classCam.look.lerp(editLook, 1 - e);
+      camera.lookAt(classCam.look);
+    }
     if (fppT > 0) fppBlend(dt, snap);
   }
   const fov = 40 + 12 * fppEase(); // (close behind the cat a wider lens shows more of the street)
   if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   const sc = sun.shadow.camera;
-  const ext = Math.min(24 * zoomShown, 90);
-  scene.fog.near = 110 + 40 * zoomShown;
-  scene.fog.far = 300 + 70 * zoomShown;
+  const ext = Math.max(Math.min(24 * zoomShown, 90), 50 * classCamT); // (the whole classroom in class)
+  scene.fog.near = 110 + 40 * zoomShown + 200 * classCamT;
+  scene.fog.far = 300 + 70 * zoomShown + 300 * classCamT;
   if (Math.abs(sc.right - ext) > 1) {
     Object.assign(sc, { left: -ext, right: ext, top: ext, bottom: -ext, far: 120 + 40 * zoomShown });
     sc.updateProjectionMatrix();
@@ -2119,7 +2133,9 @@ function frame(now) {
   // the commute's expressway (James 2026-12-04): ×1.8 top speed on it, eased in and out
   if (ride) {
     const rp = ride.object.position;
-    const on = player.isDriving() && !!city.roadAt(rp.x, rp.z, 2)?.road?.express;
+    // (never the last stretch up to 東吳 or the streets round home: those stay at town speed)
+    const calm = destinations.some((d) => (d.id === 'scu' || d.id === 'home') && Math.hypot(rp.x - d.x, rp.z - d.z) < 300);
+    const on = player.isDriving() && !calm && !!city.roadAt(rp.x, rp.z, 2)?.road?.express;
     const want = on ? EXPRESS : 1;
     ride.express = (ride.express ?? 1) + (want - (ride.express ?? 1)) * (1 - Math.exp(-dt * (on ? 0.8 : 2.5)));
     if (on && !expressSaid) { expressSaid = true; thoughts.say('上快速道路了，可以開快一點。'); }
