@@ -186,6 +186,9 @@ export function createWorld(scene, home) {
   wall(-8.5, -10.5, 12, 1, 9);
   wall(8.5, -10.5, 12, 1, 9);
   wall(0, -10.5, 5, 1, 3, { y: 6 });
+  // the back wall (James 2026-12-04: the room is fully 3D now, the camera can look this way too);
+  // cut away like the others whenever it stands between the camera and the cat
+  wall(0, 10.7, 30, 1, 9, { solid: false });
   const flatDoorBox = box(0, -10.4, 5, 0.6, 6, C.door, { occluder: true, name: 'flatDoor' });
   // (a bare shell since James 2026-12-04: windows, rooms, floors and furniture are all the
   // player's, see build.js and home.js)

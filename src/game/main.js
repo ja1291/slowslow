@@ -1279,10 +1279,18 @@ const PITCH0 = Math.atan2(CAM_OFFSET.y, CAM_OFFSET.z);
 // Only "回正" eases back. Following the cat is smoothed separately (the pivot), so a turn never
 // makes the camera cut across the circle and catch up.
 const view = { yaw: 0, pitch: PITCH0, yawShown: 0, pitchShown: PITCH0, easing: false };
+// indoors the view is fully 3D (James 2026-12-04): tilt down to eye level, come in close, and the
+// camera stays inside the room (walls between it and the cat pull it in) instead of looking down
+// over cut-away walls
+const PITCH_MIN = 0.32;
+const PITCH_MIN_IN = 0.04;
+const PITCH_MAX = 1.35;
+const PITCH_MAX_IN = 1.5;
+let camIndoors = false;
 function turnView(dx, dy) {
   view.easing = false;
   view.yaw = view.yawShown - dx;
-  view.pitch = Math.min(1.35, Math.max(0.32, view.pitchShown + dy));
+  view.pitch = Math.min(camIndoors ? PITCH_MAX_IN : PITCH_MAX, Math.max(camIndoors ? PITCH_MIN_IN : PITCH_MIN, view.pitchShown + dy));
   view.yawShown = view.yaw;
   view.pitchShown = view.pitch;
 }
@@ -1298,6 +1306,7 @@ function toWorld(inp) {
   return inp;
 }
 const ZOOM_MIN = q.has('closeup') ? 0.2 : 1; // closeup: debugging only
+const ZOOM_MIN_IN = 0.3;
 const ZOOM_MAX = 4;
 let zoom = Number(q.get('zoom')) || 1;
 let zoomShown = zoom;
@@ -1315,11 +1324,48 @@ let saidShortLegs = false;
 let camFree = 1;
 const editLookTarget = new THREE.Vector3();
 let driveMul = 1;
+// walls between the cat and where the camera wants to be (indoors): how far along the line it can go
+const rayO = new THREE.Vector3();
+const rayD = new THREE.Vector3();
+let wallRoom = Infinity;
+function roomAlong(o, d, len, camY) {
+  let best = len;
+  for (const c of world.colliders) {
+    if (!c.min || !c.max || !c.mesh || c.max.y < 4.5) continue; // visible walls only, not furniture or invisible fences
+    // a camera up above the walls looks down into the room as before (those walls are cut away)
+    if (c.max.y < camY) continue;
+    if (Math.abs(c.min.x - o.x) > 80 && Math.abs(c.max.x - o.x) > 80) continue;
+    if (Math.abs(c.min.z - o.z) > 80 && Math.abs(c.max.z - o.z) > 80) continue;
+    let t0 = 0;
+    let t1 = best;
+    let hit = true;
+    for (const ax of ['x', 'y', 'z']) {
+      const lo = c.min[ax] - 0.35;
+      const hi = c.max[ax] + 0.35;
+      if (Math.abs(d[ax]) < 1e-9) { if (o[ax] < lo || o[ax] > hi) { hit = false; break; } continue; }
+      let a = (lo - o[ax]) / d[ax];
+      let b = (hi - o[ax]) / d[ax];
+      if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a);
+      t1 = Math.min(t1, b);
+      if (t0 > t1) { hit = false; break; }
+    }
+    // (a wall the cat itself stands in, t0 = 0, doesn't count)
+    if (hit && t0 > 0.05 && t0 < best) best = t0;
+  }
+  return best;
+}
 function placeCamera(dt, snap = false) {
   // the camera pulls back while driving (and looks ahead of the car); indoors it stays close
   const indoors = world.isIndoors(player.pos);
+  camIndoors = indoors && !home.editing;
   const maxZ = world.isFlat(player.pos) ? 1.6 : indoors ? 2.6 : ZOOM_MAX;
   if (zoom > maxZ) zoom = maxZ;
+  // back outside: the 2.5D limits again
+  if (!indoors) {
+    if (zoom < ZOOM_MIN) zoom = ZOOM_MIN;
+    if (view.pitch < PITCH_MIN) { view.pitch = PITCH_MIN; view.easing = true; }
+  }
   const R = ride;
   const speedPull = R ? (R === moto ? 1.3 : 1.5) + Math.min(1, Math.abs(R.speed) / 40) * 0.6 : 1;
   driveMul += (speedPull - driveMul) * (snap ? 1 : 1 - Math.exp(-dt * 1.5));
@@ -1354,7 +1400,23 @@ function placeCamera(dt, snap = false) {
     // the pivot follows the cat smoothly; the camera sits on the orbit around it exactly
     camTarget.copy(player.pos).add(lead);
     if (snap || !pivotSet) { pivot.copy(camTarget); pivotSet = true; } else pivot.lerp(camTarget, k);
-    camTarget.copy(pivot).add(offset);
+    if (indoors) {
+      // stay on this side of the walls: shorten the arm to just before the first wall in the way
+      rayO.copy(pivot);
+      rayO.y += 1.6;
+      rayD.copy(pivot).add(offset).sub(rayO);
+      const len = rayD.length() || 1;
+      rayD.divideScalar(len);
+      const room = Math.max(2.2, roomAlong(rayO, rayD, len, rayO.y + rayD.y * len) - 0.5);
+      // in at once (never through a wall), back out gently
+      wallRoom = snap || room < wallRoom ? room : wallRoom + (room - wallRoom) * (1 - Math.exp(-dt * 3));
+      if (wallRoom < len - 1e-3) camTarget.copy(rayO).addScaledVector(rayD, wallRoom);
+      else camTarget.copy(pivot).add(offset);
+      if (camTarget.y < 0.9) camTarget.y = 0.9;
+    } else {
+      wallRoom = Infinity;
+      camTarget.copy(pivot).add(offset);
+    }
     // coming back from the 布置 overhead view: glide down once, then stay locked to the orbit
     camFree = snap ? 1 : Math.min(1, camFree + dt * 1.2);
     if (camFree < 1) camera.position.lerp(camTarget, k);
@@ -1379,7 +1441,7 @@ function placeCamera(dt, snap = false) {
   sun.position.copy(player.pos).add(lead).add(new THREE.Vector3(-8, 20, 10).multiplyScalar(Math.max(1.5, zoomShown)));
   sun.target.position.copy(player.pos).add(lead);
 }
-function setZoom(z) { zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z)); }
+function setZoom(z) { zoom = Math.min(ZOOM_MAX, Math.max(camIndoors ? ZOOM_MIN_IN : ZOOM_MIN, z)); }
 $('btn-zoom-in').onclick = () => setZoom(zoom - 0.75);
 $('btn-zoom-out').onclick = () => setZoom(zoom + 0.75);
 
