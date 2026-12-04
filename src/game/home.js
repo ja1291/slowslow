@@ -47,6 +47,8 @@ function applyRoom(h) {
 const RAW_WALL = () => canvasTex(32, 32, (g) => { g.fillStyle = '#b4b2ac'; g.fillRect(0, 0, 32, 32); for (let i = 0; i < 30; i++) { g.fillStyle = i % 2 ? '#aaa8a2' : '#bdbbb5'; g.fillRect((i * 13) % 32, (i * 7) % 32, 2, 1); } }, 3, 2);
 const SNAP = 0.5;
 const snap = (v) => Math.round(v / SNAP) * SNAP;
+const fineSnap = (v) => Math.round(v * 10) / 10;
+let fine = false;
 const lightOn = (id) => (id === 'deskLamp' || id === 'crystalLamp' ? 25 : 60);
 const glow = (g, on) => { g.userData.glow?.material.emissive.set(on ? '#8a6a30' : '#000000'); };
 
@@ -104,6 +106,22 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   const hooks = { onChange: null, onSelect: null };
   let mode = 'furniture'; // or 'build' (施工)
   let blockers = null; // walls built in the flat (from the build module)
+  // 自由擺放 (James 2026-12-04): wall pieces also hang on the partition walls. The build module
+  // hands over the faces of every partition (collinear stretches merged, doorways leave gaps).
+  let partitionFaces = () => [];
+  // every wall a piece can hang on: the outside ones, and both faces of each partition line.
+  // { axis: along which the piece slides, at: the face, dir: +1/-1 the way it faces, q, segs }
+  const OUTER_DIR = { n: 1, w: 1, e: -1 };
+  function wallDefs() {
+    const out = {};
+    for (const [k, W] of Object.entries(WALLS)) out[k] = { ...W, dir: OUTER_DIR[k], segs: [[W.min, W.max]] };
+    for (const f of partitionFaces()) out[f.key] = { ...f, blocked: [] };
+    return out;
+  }
+  let defsCache = null;
+  const wallDef = (key) => (defsCache || wallDefs())[key] || WALLS[key] || null;
+  // pieces on partitions hang a bit lower: those walls are 5 high, not 9
+  const PART_Y = 3.0;
   let extraComfort = () => 0;
   let bedBusy = () => false;
   let reward = null; // what a comfort milestone gives (building materials; never 小魚乾) // 拉拉 asleep in the bed: the cat gets in with her instead
@@ -144,26 +162,43 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     const it = CATALOG[id];
     const skip = (p) => p === ignore || (ignore && p.rec.parent === ignore.rec.uid);
     if (it.wall) {
-      const cands = [['n', Math.abs(z - WALLS.n.at)], ['w', Math.abs(x - WALLS.w.at)], ['e', Math.abs(x - WALLS.e.at)]].sort((a, b) => a[1] - b[1]);
+      defsCache = wallDefs();
+      // the nearest face, on the side the pointer is (a partition's face only counts along its length)
+      const cands = [];
+      for (const [k, W] of Object.entries(defsCache)) {
+        const a = W.axis === 'x' ? x : z;
+        const c = W.axis === 'x' ? z : x;
+        if (W.partition) {
+          if ((c - W.at) * W.dir < -0.3) continue; // the other face is nearer from this side
+          if (!W.segs.some(([s0, s1]) => a > s0 - 1 && a < s1 + 1)) continue;
+        }
+        cands.push([k, Math.abs(c - W.at)]);
+      }
+      cands.sort((a, b) => a[1] - b[1]);
       const key = cands[0][0];
-      const W = WALLS[key];
+      const W = defsCache[key];
       const half = it.w / 2;
-      const along = Math.min(W.max - half, Math.max(W.min + half, snap(W.axis === 'x' ? x : z)));
-      const out = { wall: key, q: W.q, y: it.wallY, ok: true };
+      // slide along the stretch the pointer is over (a partition can be in several pieces)
+      const a0 = W.axis === 'x' ? x : z;
+      const seg = W.segs.reduce((best, sg) => (Math.abs(a0 - (sg[0] + sg[1]) / 2) < Math.abs(a0 - (best[0] + best[1]) / 2) ? sg : best), W.segs[0]);
+      const along = Math.min(seg[1] - half, Math.max(seg[0] + half, (fine ? fineSnap : snap)(a0)));
+      const out = { wall: key, q: W.q, y: W.partition ? Math.min(it.wallY, PART_Y) : it.wallY, ok: true };
       const off = it.wallOff ?? it.d / 2; // from the wall face to the piece's origin
-      if (W.axis === 'x') { out.x = along; out.z = W.at + off; } else { out.z = along; out.x = W.at + (key === 'w' ? off : -off); }
+      if (W.axis === 'x') { out.x = along; out.z = W.at + W.dir * off; } else { out.z = along; out.x = W.at + W.dir * off; }
       const span = [along - half, along + half];
+      if (span[0] < seg[0] - 0.01 || span[1] > seg[1] + 0.01) { out.ok = false; out.why = '這段牆不夠長'; }
       if (W.blocked.some(([a, b]) => span[0] < b && span[1] > a)) { out.ok = false; out.why = key === 'n' && span[0] < 2.8 && span[1] > -2.8 ? '大門上面不能掛東西' : (save.data.house?.exits || []).some((e) => e.wall === key && span[0] < e.at + EXIT_HALF && span[1] > e.at - EXIT_HALF) ? '通往別間的門不能掛東西' : '窗戶的位置不能掛東西（不管窗戶裝了沒）'; }
       for (const p of placed) {
         if (skip(p) || p.rec.wall !== key) continue;
         const o = CATALOG[p.rec.id];
         const pa = W.axis === 'x' ? p.rec.x : p.rec.z;
-        if (Math.abs(p.rec.y - it.wallY) < 1.4 && span[0] < pa + o.w / 2 && span[1] > pa - o.w / 2) { out.ok = false; out.why = `和牆上的「${o.name}」重疊`; }
+        if (Math.abs(p.rec.y - out.y) < 1.4 && span[0] < pa + o.w / 2 && span[1] > pa - o.w / 2) { out.ok = false; out.why = `和牆上的「${o.name}」重疊`; }
       }
+      defsCache = null;
       return out;
     }
-    x = snap(x);
-    z = snap(z);
+    x = (fine ? fineSnap : snap)(x);
+    z = (fine ? fineSnap : snap)(z);
     const r = rectOf(id, x, z, q);
     if (it.small) {
       // over a table / cabinet / bookshelf: goes on top of it
@@ -198,9 +233,9 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
 
   // ---------------------------------------------------------------- pieces in the scene
   function wallFront(rec, out) {
-    if (rec.wall === 'n') return [rec.x, WALLS.n.at + out];
-    if (rec.wall === 'w') return [WALLS.w.at + out, rec.z];
-    return [WALLS.e.at - out, rec.z];
+    const W = wallDef(rec.wall);
+    if (!W) return [rec.x, rec.z];
+    return W.axis === 'x' ? [rec.x, W.at + W.dir * out] : [W.at + W.dir * out, rec.z];
   }
   function addInteractions(p) {
     p.items = [];
@@ -208,7 +243,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     if (!it.use) return;
     const u = it.use;
     const [x0, x1, z0, z1] = p.rec.wall
-      ? (WALLS[p.rec.wall].axis === 'x' ? [p.rec.x - it.w / 2, p.rec.x + it.w / 2, p.rec.z - 1, p.rec.z + 2] : [p.rec.x - 2, p.rec.x + 2, p.rec.z - it.w / 2, p.rec.z + it.w / 2])
+      ? (wallDef(p.rec.wall)?.axis === 'x' ? [p.rec.x - it.w / 2, p.rec.x + it.w / 2, p.rec.z - 1, p.rec.z + 2] : [p.rec.x - 2, p.rec.x + 2, p.rec.z - it.w / 2, p.rec.z + it.w / 2])
       : rectOf(p.rec.id, p.rec.x, p.rec.z, p.rec.q);
     const pad = u.near ?? 1.3;
     const [ax, az] = u.at ? rotPoint(u.at[0], u.at[1], p.rec.q) : [0, 0];
@@ -422,7 +457,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   function markOutline(p, ok) {
     if (!p) { outline.visible = false; return; }
     const it = CATALOG[p.rec.id];
-    const [w, d] = p.rec.wall ? (WALLS[p.rec.wall].axis === 'x' ? [it.w, 1.2] : [1.2, it.w]) : footprint(p.rec.id, p.rec.q);
+    const [w, d] = p.rec.wall ? (wallDef(p.rec.wall)?.axis === 'x' ? [it.w, 1.2] : [1.2, it.w]) : footprint(p.rec.id, p.rec.q);
     outline.visible = true;
     outline.scale.set(w + 0.3, 1, d + 0.3);
     const [ox, oz] = p.rec.wall ? wallFront(p.rec, 0.6) : [p.rec.x, p.rec.z];
@@ -806,7 +841,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       let n = 0;
       for (const p of [...placed]) {
         if (p.rec.wall !== side) continue;
-        const at = WALLS[side].axis === 'x' ? p.rec.x : p.rec.z;
+        const at = wallDef(side).axis === 'x' ? p.rec.x : p.rec.z;
         const w = CATALOG[p.rec.id].w;
         if (at + w / 2 <= a || at - w / 2 >= b) continue;
         take(p);
@@ -836,6 +871,41 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       hooks.onChange?.();
     },
     setBlockers(f) { blockers = f; },
+    setPartitionFaces(f) { partitionFaces = f; },
+    // for testing: take one from storage and put it where (x, z) resolves to
+    debugPlaceAt(id, x, z, q = 0) {
+      if (!(save.data.storage[id] > 0)) return { ok: false, why: 'none in storage' };
+      const res = resolve(id, x, z, q, null);
+      if (!res.ok) return res;
+      save.data.storage[id] -= 1;
+      const rec = { uid: uidNext++, id, x: res.x, z: res.z, q: res.q, y: res.y || 0, on: false };
+      if (res.wall) rec.wall = res.wall;
+      if (res.parent) rec.parent = res.parent;
+      put(rec);
+      persist();
+      return res;
+    },
+    // partitions changed (built, knocked down, made into a door): what hung on a face that's gone
+    // or no longer long enough goes back to storage
+    dropOrphans() {
+      const defs = wallDefs();
+      let n = 0;
+      for (const p of [...placed]) {
+        if (!p.rec.wall || WALLS[p.rec.wall]) continue;
+        const W = defs[p.rec.wall];
+        const a = W ? (W.axis === 'x' ? p.rec.x : p.rec.z) : 0;
+        const h = CATALOG[p.rec.id].w / 2;
+        if (W && W.segs.some(([s0, s1]) => a - h >= s0 - 0.01 && a + h <= s1 + 0.01)) continue;
+        take(p);
+        if (!p.rec.preview) save.data.storage[p.rec.id] = (save.data.storage[p.rec.id] || 0) + 1;
+        n++;
+      }
+      if (n) { persist(); game.say(`牆拆掉了，上面掛的 ${n} 樣東西收回倉庫。`); }
+      return n;
+    },
+    // 細調 (James 2026-12-04 自由擺放): snap to a tenth of a square instead of half
+    get fine() { return fine; },
+    setFine(on) { fine = !!on; },
     debug: { resolve },
     // the house's outline on the ground, outside walls included (relative to the set's origin).
     // The far view, its centre and the walls it takes away all follow this, so a house that grows
@@ -851,7 +921,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     // footprints (flat-local) of everything standing on the floor, rugs included
     footprints: () => placed.filter((p) => !p.rec.wall && !p.rec.parent).map((p) => rectOf(p.rec.id, p.rec.x, p.rec.z, p.rec.q)),
     // spans taken along an outside wall by things hanging there
-    wallSpans: (side) => placed.filter((p) => p.rec.wall === side).map((p) => { const a = WALLS[side].axis === 'x' ? p.rec.x : p.rec.z; const w = CATALOG[p.rec.id].w; return [a - w / 2, a + w / 2]; }),
+    wallSpans: (side) => placed.filter((p) => p.rec.wall === side).map((p) => { const a = wallDef(side).axis === 'x' ? p.rec.x : p.rec.z; const w = CATALOG[p.rec.id].w; return [a - w / 2, a + w / 2]; }),
     // placed pieces, for 拉拉 (her bed, desk, TV, beanbag)
     placedOf: (id) => placed.filter((p) => p.rec.id === id && !p.rec.preview),
     get selected() { return selected; },

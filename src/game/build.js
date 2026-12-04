@@ -941,6 +941,35 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     get painted() { return S().painted; },
     sillAt,
     updateDoors,
+    // 自由擺放 (James 2026-12-04): the faces of the partition walls, for hanging things. Walls on
+    // one line are merged into stretches; a doorway (or a gap) splits them. Flat-local coords.
+    wallFaces() {
+      const lines = {};
+      for (const k of walls) {
+        if (doors.has(k)) continue;
+        const e = edgeEnds(k);
+        const c = e.t === 'v' ? e.x0 : e.z0;
+        const span = e.t === 'v' ? [e.z0, e.z1] : [e.x0, e.x1];
+        (lines[`${e.t}${c}`] || (lines[`${e.t}${c}`] = { t: e.t, c, spans: [] })).spans.push(span);
+      }
+      const out = [];
+      for (const L of Object.values(lines)) {
+        L.spans.sort((a, b) => a[0] - b[0]);
+        const segs = [];
+        for (const sp of L.spans) { const last = segs.at(-1); if (last && sp[0] <= last[1] + 0.01) last[1] = Math.max(last[1], sp[1]); else segs.push([...sp]); }
+        // keep clear of the posts and the walls they meet
+        const trimmed = segs.map(([a, b]) => [a + T / 2 + 0.05, b - T / 2 - 0.05]).filter(([a, b]) => b - a > 0.8);
+        if (!trimmed.length) continue;
+        for (const dir of [1, -1]) {
+          out.push({
+            key: `p${L.t}${L.c}${dir > 0 ? '+' : '-'}`, partition: true, dir, segs: trimmed,
+            axis: L.t === 'v' ? 'z' : 'x', at: L.c + (dir * T) / 2,
+            q: L.t === 'v' ? (dir > 0 ? 1 : 3) : dir > 0 ? 0 : 2,
+          });
+        }
+      }
+      return out;
+    },
     // rects (flat-local) that block walking and furniture: walls, and the posts of doorways
     blockRects() {
       const out = [];

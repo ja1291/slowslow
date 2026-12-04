@@ -417,6 +417,7 @@ const drawer = createDrawer({ panel: $('drawer'), tabs: $('drawer-tabs'), list: 
 // 施工: building the flat up from a bare shell (walls, doors, windows, floors, paint)
 const build = createBuild(scene, { city, world, save, game, camera, dom: renderer.domElement, home, player, lalaPos: () => (lala ? { x: lala.group.position.x - HOME.x, z: lala.group.position.z } : null) });
 home.setBlockers((r) => build.blocks(r));
+home.setPartitionFaces(() => build.wallFaces());
 home.setExtraComfort(() => { const st = build.stats(); return st.floorPts + st.doors * 2 + st.windows * 3 + (st.painted ? 5 : 0); });
 home.setReward((v) => { const got = { wood: Math.ceil(v / 5), cement: Math.ceil(v / 10), paint: Math.max(1, Math.floor(v / 30)) }; build.give(got); return build.costText(got); });
 home.recheck();
@@ -684,7 +685,7 @@ function buildHud() {
   $('build-paint').disabled = build.painted;
   floorChips();
 }
-build.hooks.onChange = () => { buildHud(); hud(); };
+build.hooks.onChange = () => { buildHud(); hud(); home.dropOrphans(); };
 build.hooks.onHint = (t) => { $('build-hint').textContent = t; };
 $('edit-build').onclick = () => setBuildMode(home.mode !== 'build');
 // zoom while editing: buttons, not pinching (James 2026-12-04)
@@ -822,6 +823,8 @@ $('edit-styles').onclick = () => { drawer.open(); $('drawer-tabs').querySelector
 $('edit-undo').onclick = () => (home.mode === 'build' ? build.undo() : home.undo());
 $('drawer-close').onclick = () => drawer.close();
 $('sel-rotate').onclick = () => home.rotateSelected();
+// 細調 (James 2026-12-04 自由擺放): line things up by a tenth of a square instead of half
+$('edit-fine').onclick = () => { home.setFine(!home.fine); $('edit-fine').textContent = `細調：${home.fine ? '開' : '關'}`; $('edit-fine').classList.toggle('on', home.fine); };
 $('sel-stow').onclick = () => home.stowSelected();
 function editHud() {
   const c = home.comfort();

@@ -476,6 +476,7 @@ export const CATALOG = {
   },
   plasticStool: {
     name: '紅色塑膠椅', price: 15, sold: ['furniture'], style: 'tw', tier: 1, cat: 'furniture', points: 4, w: 1.3, d: 1.3, desc: '辦桌、夜市、廟口都有它。疊起來可以疊很高。',
+    surface: { y: 1.05, w: 1.1, d: 1.1 },
     build(g) {
       const red = M('#c8332c');
       add(g, new THREE.CylinderGeometry(0.6, 0.6, 0.1, 18), red, 0, 1.0, 0);
@@ -491,6 +492,7 @@ export const CATALOG = {
   },
   oldTV: {
     name: '木殼老電視', price: 80, sold: ['furniture'], style: 'tw', tier: 1, cat: 'furniture', points: 10, w: 2.4, d: 1.8, desc: '有四隻腳和兩個旋鈕，要拍一拍才會有畫面。',
+    surface: { y: 2.4, w: 2.0, d: 1.3 },
     build(g) {
       const wood = M('#8a5a32');
       add(g, B(2.2, 1.7, 1.5), wood, 0, 1.55, 0);
