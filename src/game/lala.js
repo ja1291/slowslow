@@ -172,16 +172,15 @@ export function buildPerson(look = {}) {
   mouth.position.set(0, -0.27, 0.79);
   head.add(mouth);
 
-  // phone (in her right hand when she's on it)
+  // phone, held in both hands (James 2026-12-04: the screen faced the ceiling). It hangs off the
+  // model, not an arm: animateProps puts it just past the two hands every frame and turns its
+  // screen (the +z face) to the eyes, whatever the pose.
   const phone = new THREE.Group();
-  const ph = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.46, 0.04), mats.dark);
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.4), new THREE.MeshBasicMaterial({ color: '#bfe3ff' }));
-  screen.position.z = -0.025;
-  screen.rotation.y = Math.PI;
+  const ph = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.52, 0.045), mats.dark);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.45), new THREE.MeshBasicMaterial({ color: '#bfe3ff' }));
+  screen.position.z = 0.026;
   phone.add(ph, screen);
-  phone.position.set(0, -0.9, 0.12);
-  phone.rotation.x = -Math.PI / 2;
-  arms[1].add(phone);
+  model.add(phone);
   phone.visible = false;
 
   // a blanket for sleeping (James 2026-12-04: she wasn't really under it): a soft quilt from her
@@ -195,6 +194,104 @@ export function buildPerson(look = {}) {
   blanket.visible = false;
 
   return { group, model, waist, skirt, legs, legL, legR, torso, arms, head, eyes, mouth, phone, blanket };
+}
+
+// ---- things that used to pop in and out (James 2026-12-04: 動作要有銜接動畫) ----
+// The phone comes out and goes away (it grows from the hands), and its screen always faces the
+// eyes. The blanket is pulled up from the feet once she is lying down and thrown back before she
+// gets up: `cover` in a pose is how far up it comes (1 = to the chin, 0.8 = to the chest with the
+// arms out, for the phone). Shared by 拉拉 and 高市長.
+const _h0 = new THREE.Vector3();
+const _h1 = new THREE.Vector3();
+const _eye = new THREE.Vector3();
+const QUILT_LEN = 2.75;
+const QUILT_FOOT = 0.82 - QUILT_LEN / 2;
+export function animateProps(L, cur, target, dt, { quilt = null, wide = 1 } = {}) {
+  const ease = (rate) => 1 - Math.exp(-dt * rate);
+  cur.phoneK = (cur.phoneK || 0) + ((target.phone ? 1 : 0) - (cur.phoneK || 0)) * ease(target.phone ? 5 : 9);
+  L.phone.visible = cur.phoneK > 0.04;
+  if (L.phone.visible) {
+    for (const [arm, v] of [[L.arms[0], _h0], [L.arms[1], _h1]]) { arm.updateMatrix(); v.set(0, -1.1, 0.03).applyMatrix4(arm.matrix); }
+    L.phone.position.copy(_h0).add(_h1).multiplyScalar(0.5);
+    L.phone.scale.setScalar(Math.max(0.05, cur.phoneK));
+    L.head.updateWorldMatrix(true, false);
+    _eye.set(0, 0.12, 0.6).applyMatrix4(L.head.matrixWorld);
+    L.phone.lookAt(_eye);
+  }
+  const want = target.blanket && cur.lie > 0.85 ? target.cover ?? 1 : 0;
+  cur.cover = (cur.cover || 0) + (want - (cur.cover || 0)) * ease(want > (cur.cover || 0) ? 2.4 : 8);
+  L.blanket.visible = cur.cover > 0.06 && cur.lie > 0.55;
+  if (L.blanket.visible) {
+    const { quilt: q, fold } = L.blanket.userData;
+    if (quilt) q.material.color.set(quilt);
+    const len = QUILT_LEN * cur.cover;
+    q.scale.set(wide, cur.cover, 1);
+    q.position.set((wide - 1) * 1.15, QUILT_FOOT + len / 2, 0.27);
+    fold.scale.x = wide;
+    fold.position.set((wide - 1) * 1.15, QUILT_FOOT + len - 0.12, 0.15);
+  }
+}
+// sitting on the edge of the bed on the way in and out, and sitting up in it with the legs out
+export const SIT_EDGE = { y: 0, lie: 0, skirt: -1.35, legs: 1.35, armL: [-0.25, 0.2], armR: [-0.25, -0.2], head: [0.1, 0], eyes: 1 };
+export const SIT_BED = { y: 0, lie: 0, skirt: -1.35, legs: 0, armL: [-0.3, 0.3], armR: [-0.3, -0.3], head: [0.08, 0], eyes: 1 };
+const smooth = (k) => k * k * (3 - 2 * k);
+const turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+// Into bed in three moves instead of one slide (James 2026-12-04: 不要一瞬間完成): up onto the
+// edge with her back to the bed, legs up and over to her place, then lying back. `floor` is where
+// she stood, `seat` where her feet end up lying down (her head is 3 behind that), `face` the way
+// she lies. k: 0..1 over the whole move; out of bed is the same played backwards (k 1 -> 0, out =
+// true, so each pose starts ahead of the move, not behind it).
+// -> { pose: 'stand' | 'edge' | 'bed' | 'lie', heading }, and pos is set
+const HIP = 1.5; // from her feet to her hips, lying down
+const _edge = new THREE.Vector3();
+const _hip = new THREE.Vector3();
+function bedPoints(floor, seat, face) {
+  _hip.set(seat.x - Math.sin(face) * HIP, seat.y, seat.z - Math.cos(face) * HIP);
+  const dx = _hip.x - floor.x;
+  const dz = _hip.z - floor.z;
+  const d = Math.hypot(dx, dz) || 1;
+  const e = Math.min(1.5, d) / d; // the floor spot is a step out from the side of the bed
+  _edge.set(floor.x + dx * e, seat.y, floor.z + dz * e);
+  return Math.atan2(-dx, -dz); // sitting on the edge she faces away from the bed
+}
+// how long getting in takes: up onto the edge, over to her place (longer when that is the far
+// side of the bed), lying back
+const T_UP = 0.65;
+const T_BACK = 0.75;
+const scootTime = () => 0.5 + _edge.distanceTo(_hip) * 0.27;
+export function bedTime(floor, seat, face) {
+  bedPoints(floor, seat, face);
+  return T_UP + scootTime() + T_BACK;
+}
+export function bedMove(pos, floor, floorH, seat, face, k, out = false) {
+  const away = bedPoints(floor, seat, face);
+  const tb = scootTime();
+  const total = T_UP + tb + T_BACK;
+  const k1 = T_UP / total;
+  const k2 = (T_UP + tb) / total;
+  if (k < k1) {
+    const e = smooth(k / k1);
+    pos.lerpVectors(floor, _edge, e);
+    return { pose: e > (out ? 0.55 : 0.3) ? 'edge' : 'stand', heading: turnTo(floorH, away, Math.min(1, e * 1.4)) };
+  }
+  if (k < k2) {
+    const e = smooth((k - k1) / (k2 - k1));
+    const turnK = Math.min(1, (e * tb) / 0.6); // legs up and round in the first half second
+    // straight in across the bed first, then up it to her place (round the feet of whoever is
+    // already lying on the near side, not through them)
+    const fx = Math.sin(face);
+    const fz = Math.cos(face);
+    const along = (_hip.x - _edge.x) * fx + (_hip.z - _edge.z) * fz;
+    const cx = _hip.x - fx * along;
+    const cz = _hip.z - fz * along;
+    const a = (1 - e) * (1 - e);
+    const b = 2 * e * (1 - e);
+    pos.set(_edge.x * a + cx * b + _hip.x * e * e, seat.y, _edge.z * a + cz * b + _hip.z * e * e);
+    return { pose: out && turnK < 0.5 ? 'edge' : 'bed', heading: turnTo(away, face, turnK) };
+  }
+  const e = smooth((k - k2) / (1 - k2));
+  pos.lerpVectors(_hip, seat, e);
+  return { pose: out ? 'bed' : 'lie', heading: face };
 }
 
 // change someone's clothes: rebuild the model inside the same group, keep the rig references fresh
@@ -253,6 +350,12 @@ export const X0 = -13.5;
 export const Z0 = -9.5;
 export const NX = 55;
 export const NZ = 39;
+// is there floor to stand on there? (inside the room, nothing on it)
+export function freeCell(blocked, x, z) {
+  const i = Math.round((x - X0) / G);
+  const j = Math.round((z - Z0) / G);
+  return i >= 0 && j >= 0 && i < NX && j < NZ && !blocked[j * NX + i];
+}
 export function findPath(blocked, sx, sz, tx, tz) {
   const ci = (x, z) => [Math.round((x - X0) / G), Math.round((z - Z0) / G)];
   let [ax, az] = ci(sx, sz);
@@ -342,12 +445,19 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     stand: { y: 0, lie: 0, skirt: 0, legs: 0, armL: [0, 0.1], armR: [0, -0.1], head: [0, 0], eyes: 1, phone: false, blanket: false },
     sitTv: { y: 0, lie: 0, skirt: -1.35, legs: 1.35, armL: [-0.55, 0.45], armR: [-0.55, -0.45], head: [0.05, 0], eyes: 1 },
     sitPc: { y: 0, lie: 0, skirt: -1.35, legs: 1.35, armL: [-1.15, 0.18], armR: [-1.15, -0.18], head: [0.12, 0], eyes: 1 },
-    phoneSit: { y: 0, lie: 0, skirt: -1.35, legs: 1.35, armL: [-0.6, 0.3], armR: [-1.45, -0.2], head: [0.3, 0], eyes: 1, phone: true },
+    phoneSit: { y: 0, lie: 0, skirt: -1.35, legs: 1.35, armL: [-1.2, 0.36], armR: [-1.2, -0.36], head: [0.38, 0], eyes: 1, phone: true },
     lie: { y: 0, lie: 1, skirt: 0, legs: 0, armL: [0, 0.15], armR: [0, -0.15], head: [0, 0], eyes: 0, blanket: true },
-    phoneLie: { y: 0, lie: 1, skirt: 0, legs: 0, armL: [-0.5, 0.3], armR: [-1.6, -0.15], head: [-0.15, 0], eyes: 1, phone: true },
+    // on her back under the duvet to the chest, both arms out holding the phone up over her
+    // collarbone, chin tucked to look at it (the pillow props her head)
+    phoneLie: { y: 0, lie: 1, skirt: 0, legs: 0, armL: [-1.5, 0.36], armR: [-1.5, -0.36], head: [0.34, 0], eyes: 1, phone: true, blanket: true, cover: 0.8 },
+    sitEdge: SIT_EDGE,
+    sitBed: SIT_BED,
     pet: { y: 0, lie: 0, skirt: 0, legs: 0, armL: [-0.3, 0.2], armR: [-1.05, -0.15], head: [0.4, 0], eyes: 1 },
     eat: { y: 0, lie: 0, skirt: 0, legs: 0, armL: [-1.2, 0.3], armR: [-1.9, -0.25], head: [0.1, 0], eyes: 1 },
   };
+  P.lieOpen = { ...P.lie, blanket: false, eyes: 1 }; // lying there awake, the blanket thrown back
+  const seatTmp = new THREE.Vector3();
+  const BED_POSE = { stand: P.stand, edge: P.sitEdge, bed: P.sitBed, lie: P.lieOpen };
   const cur = JSON.parse(JSON.stringify(P.stand));
   let target = P.stand;
 
@@ -418,18 +528,32 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     }
     return best;
   }
+  // Her place in the big bed, and which side she gets in from: her own side when there is floor to
+  // stand on there, else round the other (the bed against a wall). (James 2026-12-04)
+  function bedSpot(bed, spot, pose) {
+    const grid = blockedGrid();
+    const own = Math.sign(spot.seat[0]) || 1;
+    let s = null;
+    for (const side of [own, -own]) {
+      const t = place(bed, { ...spot, at: [side * 6.2, side === own ? spot.at[1] : 2.8] }, pose); // the far side: in by the foot of the bed
+      s = s || t;
+      if (freeCell(grid, t.at[0], t.at[1])) { s = t; break; }
+    }
+    s.quilt = '#9cc3de'; // under the bed's own blue duvet
+    return s;
+  }
   function spotFor(act) {
     const bed = first('bigBed');
     const bean = first('beanbag');
     if (act === 'sleep') {
-      if (bed) { const s = place(bed, CATALOG.bigBed.lala.sleep, 'lie'); s.quilt = '#9cc3de'; const c = CATALOG.bigBed.lala.cuddle; const [cx, cz] = rotPoint(c[0], c[2], bed.rec.q); s.cuddle = [bed.rec.x + cx, c[1], bed.rec.z + cz, c[3] + (bed.rec.q * Math.PI) / 2]; return s; }
+      if (bed) { const s = bedSpot(bed, CATALOG.bigBed.lala.sleep, 'lie'); const c = CATALOG.bigBed.lala.cuddle; const [cx, cz] = rotPoint(c[0], c[2], bed.rec.q); s.cuddle = [bed.rec.x + cx, c[1], bed.rec.z + cz, c[3] + (bed.rec.q * Math.PI) / 2]; return s; }
       if (!floorBed) floorBed = freeFloorSpot();
       if (!floorBed) return null;
       const { x, z } = floorBed;
       return { at: [x + 1.8, z], x, y: 0.25, z, face: 0, pose: 'lie', cuddle: [x + 0.4, 0.4, z - 1.8, Math.PI] };
     }
     if (act === 'phone') {
-      if (bed) return place(bed, CATALOG.bigBed.lala.phone, 'phoneLie');
+      if (bed) return bedSpot(bed, CATALOG.bigBed.lala.phone, 'phoneLie');
       if (bean) return place(bean, CATALOG.beanbag.lala.phone, 'phoneSit');
       return null;
     }
@@ -451,7 +575,11 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     return null;
   }
 
+  // in bed, on the beanbag, at the desk: she gets up from there properly before anything else
+  const seated = () => state.kind === 'do' && !!state.spot && (pos.y > 0.5 || cur.lie > 0.5);
+  const then = (next) => (typeof next === 'function' ? next() : go(next));
   function go(act, instant = false) {
+    if (!instant && seated()) { if (!sameSpot(act)) getUp(act); return; } // (James 2026-12-04: no popping out of bed)
     last = act;
     if (act === 'wander') {
       const grid = blockedGrid();
@@ -495,8 +623,22 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
 
   function getUp(next) {
     const s = state.spot || { at: [lx(), pos.z] };
-    state = { kind: 'getup', t: 0, from: pos.clone(), to: new THREE.Vector3(H + s.at[0], 0, s.at[1]), next };
-    target = P.stand;
+    const bed = cur.lie > 0.5 && pos.y > 1;
+    state = { kind: 'getup', t: 0, from: pos.clone(), fromH: heading, to: new THREE.Vector3(H + s.at[0], 0, s.at[1]), next, bed };
+    state.toH = Math.atan2(state.to.x - pos.x, state.to.z - pos.z);
+    if (!bed) target = P.stand;
+  }
+  // the same place in the same bed (asleep <-> on the phone): no getting up and lying down again,
+  // just the pose changes where she is
+  function sameSpot(next) {
+    const a = state.spot;
+    const b = a && spotFor(next);
+    if (!b || !a.pose || Math.hypot(a.x - b.x, a.z - b.z) > 0.2 || Math.abs(a.y - b.y) > 0.2) return false;
+    b.at = a.at; // she gets out the side she got in
+    state = { kind: 'do', act: next, spot: b, t: 0, dur: durFor(next) };
+    last = next;
+    target = P[b.pose];
+    return true;
   }
 
   // ---- her meals (James 2026-12-04): three a day by the game clock (08:00, 12:00, 18:30). At
@@ -806,6 +948,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
 
   let yieldT = 0;
   function stepWalk(dt) {
+    if (pos.y > 0) pos.y = Math.max(0, pos.y - dt * 7); // never walking in the air (called away half out of bed)
     const p = state.path[state.i];
     const tx = H + p[0];
     const tz = p[1];
@@ -862,19 +1005,42 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     } else if (state.kind === 'settle') {
       // climb onto the bed / sit down
       const s = state.spot;
-      state.t += dt / 0.9;
+      const bed = P[s.pose].lie === 1 && s.y > 1; // a real bed: onto the edge, legs up, then lie back
+      seatTmp.set(H + s.x, s.y, s.z);
+      if (bed && !state.dur) state.dur = bedTime(state.from, seatTmp, s.face);
+      state.t += dt / (bed ? state.dur : 0.9);
       const k = Math.min(1, state.t);
-      const e = k * k * (3 - 2 * k);
-      pos.lerpVectors(state.from, new THREE.Vector3(H + s.x, s.y, s.z), e);
-      heading = turn(state.fromH, s.face, e);
-      target = P[s.pose];
+      if (bed) {
+        const m = bedMove(pos, state.from, state.fromH, seatTmp, s.face, k);
+        heading = m.heading;
+        target = m.pose === 'lie' ? P[s.pose] : BED_POSE[m.pose];
+      } else {
+        const e = k * k * (3 - 2 * k);
+        pos.lerpVectors(state.from, seatTmp.set(H + s.x, s.y, s.z), e);
+        heading = turn(state.fromH, s.face, e);
+        target = P[s.pose];
+      }
       if (k >= 1) state = { kind: 'do', act: state.act, spot: s, t: 0, dur: durFor(state.act) };
     } else if (state.kind === 'getup') {
-      state.t += dt / 0.8;
-      const k = Math.min(1, state.t);
-      const e = k * k * (3 - 2 * k);
-      pos.lerpVectors(state.from, state.to, e);
-      if (k >= 1) go(state.next);
+      if (state.bed) {
+        // the blanket back first, then sit up on the edge, then onto her feet
+        if (cur.cover > 0.12 && state.t === 0) target = P.lieOpen;
+        else {
+          if (!state.dur) state.dur = bedTime(state.to, state.from, state.fromH) * 0.9;
+          state.t += dt / state.dur;
+          const k = Math.min(1, state.t);
+          const m = bedMove(pos, state.to, state.toH, state.from, state.fromH, 1 - k, true);
+          heading = m.heading;
+          target = BED_POSE[m.pose];
+          if (k >= 1) then(state.next);
+        }
+      } else {
+        state.t += dt / 0.8;
+        const k = Math.min(1, state.t);
+        const e = k * k * (3 - 2 * k);
+        pos.lerpVectors(state.from, state.to, e);
+        if (k >= 1) then(state.next);
+      }
     } else if (state.kind === 'do') {
       state.t += dt;
       const act = state.act;
@@ -891,7 +1057,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
         const next = choose();
         if (act === 'wander') go(next);
         else if (next === act) state.t = 0;
-        else getUp(next);
+        else if (!sameSpot(next)) getUp(next);
       } else if (asleep && state.t > state.dur) state.t = 0;
     } else if (state.kind === 'pet' || state.kind === 'eat') {
       state.t += dt;
@@ -928,17 +1094,9 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     L.head.rotation.y = cur.head[1];
     const blink = cur.eyes > 0.5 && (t % 4.2) < 0.12 ? 0.1 : 1;
     for (const e of L.eyes) e.scale.y = Math.max(0.12, cur.eyes * blink);
-    L.phone.visible = !!target.phone && cur.lie > -1;
-    L.blanket.visible = !!target.blanket && cur.lie > 0.8;
-    if (L.blanket.visible) {
-      // in the big bed it's the bed's own blue duvet pulled up to her chin; on the floor, her own
-      // blanket. The cat curled up beside her goes under it too: it spreads over to that side.
-      const { quilt, fold } = L.blanket.userData;
-      quilt.material.color.set(state.spot?.quilt || C.duvet);
-      const cuddling = player.restKind() === 'cuddle';
-      const w = cuddling ? 1.75 : 1;
-      for (const o of [quilt, fold]) { o.scale.x = w; o.position.x = (w - 1) * 1.15; }
-    }
+    // the phone coming out, the blanket pulled up (in the big bed it's the bed's own blue duvet;
+    // the cat curled up beside her goes under it too: it spreads over to that side)
+    animateProps(L, cur, target, dt, { quilt: state.spot?.quilt || C.duvet, wide: player.restKind() === 'cuddle' ? 1.75 : 1 });
 
     // ---- screens ----
     const doing = state.kind === 'do' ? state.act : null;
@@ -974,6 +1132,12 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   // ---- what the cat can do with her (James 2026-12-04): a little menu ----
   function petMe() {
     if (state.kind === 'do' && state.act === 'sleep') return false;
+    if (state.kind === 'getup') return false;
+    if (seated()) { getUp(startPet); return true; } // out of bed first, then the petting
+    startPet();
+    return true;
+  }
+  function startPet() {
     const dur = 10 + Math.random() * 10;
     pos.y = 0;
     const fx = Math.sin(heading);
@@ -986,7 +1150,6 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     needs.bump('fun', 12);
     needs.love(2);
     petCool = 12;
-    return true;
   }
   function goSleep() {
     if (state.kind === 'do' && state.act === 'sleep') return;
@@ -999,6 +1162,10 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   function eatWith(key) {
     // feed her, then sit down to it together
     feed(key);
+    if (seated()) getUp(() => startEat(key)); // out of bed first
+    else startEat(key);
+  }
+  function startEat(key) {
     const fx = Math.sin(heading);
     const fz = Math.cos(heading);
     pos.y = 0;
@@ -1063,7 +1230,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   };
   const item = {
     name: 'lala', label: '蹭蹭拉拉', x: 0, z: 0, y: 0, r: 3.4,
-    enabled: () => !trip && present && state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat',
+    enabled: () => !trip && present && state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat' && state.kind !== 'getup',
     run: () => {
       const asleep = state.kind === 'do' && state.act === 'sleep';
       const food = !asleep ? foodInBag() : null;
@@ -1097,6 +1264,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     askNow: () => { S().meal = '點心'; ask(); },
     notice,
     // for testing: jump straight to something
-    debugGo: (a, instant, keep) => { hold = keep ? a : null; go(a, instant); },
+    rig: L, debugGo: (a, instant, keep) => { hold = keep ? a : null; go(a, instant); },
+    get debugState() { return { kind: state.kind, act: state.act, lie: cur.lie, cover: cur.cover, phoneK: cur.phoneK, y: L.group.position.y, x: L.group.position.x, z: L.group.position.z }; },
   };
 }

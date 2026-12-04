@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { HOME } from './world.js';
 import { CATALOG, LALA_FOOD, rotPoint } from './furniture.js';
-import { buildPerson, restyle, findPath, G, X0, Z0, NX, NZ, PAD, drawTv, screenOff } from './lala.js';
+import { buildPerson, restyle, findPath, freeCell, G, X0, Z0, NX, NZ, PAD, drawTv, screenOff, animateProps, bedMove, bedTime, SIT_EDGE, SIT_BED } from './lala.js';
 import { dressLook } from './wardrobe.js';
 
 // 高市長 (James 2026-12-04): 拉拉's husband, the cat's other human. Same chunky style as 拉拉,
@@ -61,11 +61,16 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     sitTv: { lie: 0, skirt: -1.35, legs: 1.35, armL: [-0.4, 0.5], armR: [-0.4, -0.5], head: [0.05, 0], eyes: 1 },
     standTv: { lie: 0, skirt: 0, legs: 0, armL: [-1.2, 0.9], armR: [-1.2, -0.9], head: [0.05, 0], eyes: 1 },
     lie: { lie: 1, skirt: 0, legs: 0, armL: [0, 0.15], armR: [0, -0.15], head: [0, 0], eyes: 0, blanket: true },
-    phoneLie: { lie: 1, skirt: 0, legs: 0, armL: [-0.5, 0.3], armR: [-1.6, -0.15], head: [-0.15, 0], eyes: 1, phone: true },
+    phoneLie: { lie: 1, skirt: 0, legs: 0, armL: [-1.5, 0.36], armR: [-1.5, -0.36], head: [0.34, 0], eyes: 1, phone: true, blanket: true, cover: 0.8 },
+    sitEdge: SIT_EDGE,
+    sitBed: SIT_BED,
     stretch: { lie: 0, skirt: 0, legs: 0, armL: [-2.9, 0.3], armR: [-2.9, -0.3], head: [-0.25, 0], eyes: 1 },
     pet: { lie: 0, skirt: 0, legs: 0, armL: [-0.3, 0.2], armR: [-1.05, -0.15], head: [0.4, 0], eyes: 1 },
     eat: { lie: 0, skirt: 0, legs: 0, armL: [-1.2, 0.3], armR: [-1.9, -0.25], head: [0.1, 0], eyes: 1 },
   };
+  P.lieOpen = { ...P.lie, blanket: false, eyes: 1 };
+  const seatTmp = new THREE.Vector3();
+  const BED_POSE = { stand: P.stand, edge: P.sitEdge, bed: P.sitBed, lie: P.lieOpen };
   const cur = JSON.parse(JSON.stringify(P.stand));
   let target = P.stand;
 
@@ -93,9 +98,17 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     const bed = first('bigBed');
     if (act === 'sleep' || act === 'phone') {
       if (!bed) return act === 'sleep' ? { at: [8, 6], x: 8, y: 0.25, z: 4.2, face: 0, pose: 'lie' } : null;
-      // his side of the bed: the mirror of 拉拉's
-      const s = { at: [-6.2, act === 'sleep' ? 0.6 : 1.6], seat: [1.9, 3.3, -0.4], face: 0 };
-      return { ...place(bed, s, act === 'sleep' ? 'lie' : 'phoneLie'), quilt: '#9cc3de' }; // under the bed's blue duvet
+      // his side of the bed: the mirror of 拉拉's. He gets in from his own side when there is floor
+      // to stand on there, else round the other (the bed against a wall).
+      const grid = blockedGrid();
+      let s = null;
+      for (const side of [1, -1]) {
+        const t = place(bed, { at: [side * 6.2, side < 0 ? 2.8 : act === 'sleep' ? 0.6 : 1.6], seat: [1.9, 3.3, -0.4], face: 0 }, act === 'sleep' ? 'lie' : 'phoneLie');
+        s = s || t;
+        if (freeCell(grid, t.at[0], t.at[1])) { s = t; break; }
+      }
+      s.quilt = '#9cc3de'; // under the bed's blue duvet
+      return s;
     }
     if (act === 'tv') {
       const tv = first('tvStand');
@@ -140,7 +153,11 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     return 'wander';
   }
   const durFor = (act) => (act === 'sleep' ? 30 : act === 'stretch' ? 5 : 40 + Math.random() * 60);
+  // in bed: he gets up from there properly before anything else (James 2026-12-04)
+  const seated = () => state.kind === 'do' && !!state.spot?.at && (pos.y > 0.5 || cur.lie > 0.5);
+  const then = (next) => (typeof next === 'function' ? next() : go(next));
   function go(act, instant = false) {
+    if (!instant && seated()) { if (!sameSpot(act)) getUp(act); return; }
     last = act;
     if (act === 'wander' || act === 'stretch') {
       const grid = blockedGrid();
@@ -172,8 +189,19 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
   }
   function getUp(next) {
     const s = state.spot?.at ? state.spot : { at: [lx(), pos.z] };
-    state = { kind: 'getup', t: 0, from: pos.clone(), to: new THREE.Vector3(H + s.at[0], 0, s.at[1]), next };
-    target = P.stand;
+    const bed = cur.lie > 0.5 && pos.y > 1;
+    state = { kind: 'getup', t: 0, from: pos.clone(), fromH: heading, to: new THREE.Vector3(H + s.at[0], 0, s.at[1]), next, bed };
+    state.toH = Math.atan2(state.to.x - pos.x, state.to.z - pos.z);
+    if (!bed) target = P.stand;
+  }
+  // asleep <-> on the phone in the same place in the bed: only the pose changes
+  function sameSpot(next) {
+    const a = state.spot;
+    const b = a?.at && spotFor(next);
+    if (!b || Math.hypot(a.x - b.x, a.z - b.z) > 0.2 || Math.abs(a.y - b.y) > 0.2) return false;
+    b.at = a.at; // out the side he got in
+    state = { kind: 'do', act: next, spot: b, t: 0, dur: durFor(next) };
+    return true;
   }
   // off to work: out of the door (the lift corner by the entrance), and gone until the evening
   function leave() {
@@ -274,6 +302,12 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
   let petCool = 0;
   function petMe() {
     if (state.kind === 'away' || (state.kind === 'do' && state.act === 'sleep')) return false;
+    if (state.kind === 'getup') return false;
+    if (seated()) { getUp(startPet); return true; } // out of bed first, then the petting
+    startPet();
+    return true;
+  }
+  function startPet() {
     const dur = 10 + Math.random() * 10;
     const fx = Math.sin(heading);
     const fz = Math.cos(heading);
@@ -287,7 +321,6 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     needs.bump('fun', 12);
     needs.love(2);
     petCool = 15;
-    return true;
   }
   function goSleep() {
     const h = clock.hour;
@@ -312,6 +345,11 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     g.want = null;
     g.hunger = Math.min(100, (g.hunger ?? 60) + f.fill);
     save.update({ bag, gao: g });
+    if (seated()) getUp(() => startEat(f, wanted)); // out of bed first
+    else startEat(f, wanted);
+    return true;
+  }
+  function startEat(f, wanted) {
     // they eat together: he stands with his bowl, the cat sits by him and has some too
     const fx = Math.sin(heading);
     const fz = Math.cos(heading);
@@ -323,7 +361,6 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     needs.bump('fun', 8);
     needs.love(f.home ? 4 : 2);
     if (f.home) { needs.bump('energy', 15); setTimeout(() => bubbles.show(speaker, pick(['自己煮的？比便當好吃多了。', '有家的味道。小咪，你很會。', '這個要常常煮。']), 5.2, 3.5), 3200); }
-    return true;
   }
   const options = () => {
     const out = [];
@@ -342,6 +379,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
 
   let yieldT = 0;
   function stepWalk(dt) {
+    if (pos.y > 0) pos.y = Math.max(0, pos.y - dt * 7); // never walking in the air (called away half out of bed)
     const p = state.path[state.i];
     const tx = H + p[0];
     const tz = p[1];
@@ -401,19 +439,42 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       if (state.t > 0.45) state = { kind: 'away' };
     }
     if (state.kind === 'walk') { target = P.stand; stepWalk(dt); } else if (state.kind === 'settle') {
+      // (the same two moves into bed as 拉拉: sit on the edge, then lie back)
       const s = state.spot;
-      state.t += dt / 0.9;
+      const bed = P[s.pose].lie === 1 && s.y > 1;
+      seatTmp.set(H + s.x, s.y, s.z);
+      if (bed && !state.dur) state.dur = bedTime(state.from, seatTmp, s.face);
+      state.t += dt / (bed ? state.dur : 0.9);
       const k = Math.min(1, state.t);
-      const e = k * k * (3 - 2 * k);
-      pos.lerpVectors(state.from, new THREE.Vector3(H + s.x, s.y, s.z), e);
-      heading = turn(state.fromH, s.face, e);
-      target = P[s.pose];
+      if (bed) {
+        const m = bedMove(pos, state.from, state.fromH, seatTmp, s.face, k);
+        heading = m.heading;
+        target = m.pose === 'lie' ? P[s.pose] : BED_POSE[m.pose];
+      } else {
+        const e = k * k * (3 - 2 * k);
+        pos.lerpVectors(state.from, seatTmp.set(H + s.x, s.y, s.z), e);
+        heading = turn(state.fromH, s.face, e);
+        target = P[s.pose];
+      }
       if (k >= 1) state = { kind: 'do', act: state.act, spot: s, t: 0, dur: durFor(state.act) };
     } else if (state.kind === 'getup') {
-      state.t += dt / 0.8;
-      const k = Math.min(1, state.t);
-      pos.lerpVectors(state.from, state.to, k * k * (3 - 2 * k));
-      if (k >= 1) go(state.next);
+      if (state.bed) {
+        if (cur.cover > 0.12 && state.t === 0) target = P.lieOpen;
+        else {
+          if (!state.dur) state.dur = bedTime(state.to, state.from, state.fromH) * 0.9;
+          state.t += dt / state.dur;
+          const k = Math.min(1, state.t);
+          const m = bedMove(pos, state.to, state.toH, state.from, state.fromH, 1 - k, true);
+          heading = m.heading;
+          target = BED_POSE[m.pose];
+          if (k >= 1) then(state.next);
+        }
+      } else {
+        state.t += dt / 0.8;
+        const k = Math.min(1, state.t);
+        pos.lerpVectors(state.from, state.to, k * k * (3 - 2 * k));
+        if (k >= 1) then(state.next);
+      }
     } else if (state.kind === 'do') {
       state.t += dt;
       target = P[state.spot?.pose] || P.stand;
@@ -424,7 +485,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
         const next = choose();
         if (state.act === 'wander' || state.act === 'stretch') go(next);
         else if (next === state.act) state.t = 0;
-        else getUp(next);
+        else if (!sameSpot(next)) getUp(next);
       }
     } else if (state.kind === 'pet' || state.kind === 'eat') {
       state.t += dt;
@@ -457,9 +518,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     L.head.rotation.x = cur.head[0];
     const blink = cur.eyes > 0.5 && (t % 3.7) < 0.12 ? 0.1 : 1;
     for (const e of L.eyes) e.scale.y = Math.max(0.12, cur.eyes * blink);
-    L.phone.visible = !!target.phone;
-    L.blanket.visible = !!target.blanket && cur.lie > 0.8;
-    if (L.blanket.visible) L.blanket.userData.quilt.material.color.set(state.spot?.quilt || '#f3efe6');
+    animateProps(L, cur, target, dt, { quilt: state.spot?.quilt || '#f3efe6' });
     // the TV, while he's watching
     const scr = state.kind === 'do' && state.act === 'tv' ? state.spot?.screen : null;
     if (scr) drawTv(scr, t + 3);
@@ -482,7 +541,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     item.y = pos.y > 2 ? pos.y : 0;
   }
 
-  const item = { name: 'family', who: 'gao', label: '跟高市長互動', x: 0, z: 0, y: 0, r: 3.4, enabled: () => present && state.kind !== 'away' && state.kind !== 'door' && state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat' && options().length > 0, run: null };
+  const item = { name: 'family', who: 'gao', label: '跟高市長互動', x: 0, z: 0, y: 0, r: 3.4, enabled: () => present && state.kind !== 'away' && state.kind !== 'door' && state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat' && state.kind !== 'getup' && options().length > 0, run: null };
 
   return {
     update, item, solid, group: L.group, options, petMe, goSleep, eatWith,
@@ -495,7 +554,8 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     get away() { return state.kind === 'away'; },
     get hunger() { return S().hunger ?? 80; },
     get wants() { return S().want; },
-    debugGo: (a, instant) => go(a, instant),
+    rig: L, debugGo: (a, instant) => go(a, instant),
+    get debugState() { return { kind: state.kind, act: state.act, lie: cur.lie, cover: cur.cover, phoneK: cur.phoneK, y: L.group.position.y, x: L.group.position.x, z: L.group.position.z }; },
     debugLeave: leave,
     debugArrive: arrive,
   };
