@@ -206,6 +206,6 @@ export function createCat() {
   return {
     object: cat, update, setOutline, setMood, moods: Object.keys(MOODS),
     setAction: rig.setAction, getAction: rig.getAction, groundSpeed: rig.groundSpeed,
-    setMove: rig.setMove, setAir: rig.setAir, actions: ACTIONS, getMood: () => mood,
+    setMove: rig.setMove, setAir: rig.setAir, setReach: rig.setReach, reachInfo: rig.reachInfo, actions: ACTIONS, getMood: () => mood,
   };
 }

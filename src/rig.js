@@ -61,6 +61,14 @@ const POSES = {
     frontPole: V(0, 1, -0.2),
     tail: [V(0, 1.2, -0.95), V(0, 1.5, -1.0), V(0, 1.72, -0.92), V(0, 1.82, -0.78)],
   }),
+  ride: pose({
+    // on the scooter seat like a person: haunches on the seat, chest up and forward, front paws
+    // reaching for the handlebar (the paws are steered onto the grips with setReach)
+    hip: V(0, 0.42, -0.3), shoulder: V(0, 0.88, 0.3), head: V(0, 1.3, 0.46), headPitch: 0.08,
+    feet: [...mirror(0.3, 0.6, 0.9), ...mirror(0.24, 0.06, -0.14)],
+    frontPole: V(0, -1, -0.4), hindPole: V(0, 0.5, 1),
+    tail: [V(0.15, 0.1, -0.72), V(0.32, 0.08, -0.82), V(0.46, 0.0, -0.78), V(0.52, -0.14, -0.66)],
+  }),
   // ---- jump keyframes: crouch -> push off -> tucked in the air -> reach down -> land ----
   jCrouch: pose({
     hip: V(0, 0.58, -0.46), shoulder: V(0, 0.66, 0.32), head: V(0, 1.02, 0.84), headPitch: 0.22,
@@ -111,11 +119,11 @@ const GAITS = {
   run: { freq: 3, offsets: [0, 0.1, 0.5, 0.6], duty: 0.36, stride: 0.66, lift: 0.18, bob: 0.06, tail: 0.04, flex: 0.09 },
 };
 
-export const ACTIONS = ['sit', 'stand', 'walk', 'trot', 'jump', 'loaf', 'stretch'];
+export const ACTIONS = ['sit', 'stand', 'walk', 'trot', 'jump', 'loaf', 'stretch', 'ride'];
 // gameplay-driven states (set by the player controller, not shown as viewer buttons):
 //   move  speed-driven gait, walk blending into trot; air  pose follows vertical speed; land  short absorb
 const GAME_ACTIONS = ['move', 'air', 'land'];
-const BASE = { sit: 'sit', stand: 'stand', walk: 'stand', trot: 'trot', loaf: 'loaf', stretch: 'stretch' };
+const BASE = { sit: 'sit', stand: 'stand', walk: 'stand', trot: 'trot', loaf: 'loaf', stretch: 'stretch', ride: 'ride' };
 
 function clonePose(p) {
   return {
@@ -229,6 +237,16 @@ export function createRig(mats) {
   const up = V(0, 1, 0);
   const target = clonePose(POSES.sit);
   const feet = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)];
+  // front paws held onto something (handlebar grips), in cat space; eased in and out
+  const reach = [V(0, 0, 0), V(0, 0, 0)];
+  let reachOn = false;
+  let reachW = 0;
+  function setReach(targets) {
+    if (!targets) { reachOn = false; reachW = 0; return; } // letting go is instant (getting off)
+    reach[0].copy(targets[0]);
+    reach[1].copy(targets[1]);
+    reachOn = true;
+  }
 
   function setAction(name) {
     if (!ACTIONS.includes(name) && !GAME_ACTIONS.includes(name)) return;
@@ -328,6 +346,8 @@ export function createRig(mats) {
         feet[i].y += dy * gaitW;
       }
     }
+    reachW += ((reachOn ? 1 : 0) - reachW) * (1 - Math.exp(-dt * 7));
+    if (reachW > 0.001) for (let i = 0; i < 2; i++) feet[i].lerp(reach[i], reachW);
     if (gait.flex) {
       // stretch out when the front paws reach, gather when the hind paws come under
       const f = Math.sin(gaitPhase * Math.PI * 2) * gait.flex * gaitW;
@@ -398,5 +418,7 @@ export function createRig(mats) {
   const setMove = (speed) => { moveSpeed = speed; };
   const setAir = (vy) => { airVy = vy; };
 
-  return { root, headAnchor, update, setAction, getAction: () => action, groundSpeed, setMove, setAir };
+  // how far each front paw is from its target, as a share of the leg's full length (1 = can't reach)
+  const reachInfo = () => legs.slice(0, 2).map((l, i) => l.rootPt.distanceTo(feet[i]) / (l.l1 + l.l2));
+  return { root, headAnchor, update, setAction, getAction: () => action, groundSpeed, setMove, setAir, setReach, reachInfo };
 }

@@ -6,13 +6,20 @@ import { toon, withOutline } from '../parts.js';
 // model. Toy scale: ~5.6 long, seat ~2 up. Local +z is the front.
 // Returns the wheel list createCar() expects ({ pivot, spin, front }).
 
+// The cat rides it like a person rides a scooter, so it's built at the cat's size (S): its paws
+// have to reach the grips without stretching.
+export const S = 0.6;
+
 export function buildScooter(body, group) {
+  const kit = new THREE.Group();
+  kit.scale.setScalar(S);
+  body.add(kit);
   const white = toon('#f4f3ee');
   group.userData.paint = white; // the body colour, changeable from the menu
   const dark = toon('#2a2b2f');
   const tan = toon('#c8a27a');
   const chrome = toon('#b9bdc2');
-  const add = (geo, mat, x, y, z, parent = body) => {
+  const add = (geo, mat, x, y, z, parent = kit) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
     m.castShadow = true;
@@ -34,17 +41,29 @@ export function buildScooter(body, group) {
   // seat
   const seat = add(new THREE.BoxGeometry(0.95, 0.32, 1.9), tan, 0, 2.08, -1.05);
   seat.geometry.translate(0, 0, 0);
-  // steering column, handlebar housing, round headlight, mirrors
+  // steering column; the handlebar (housing, round headlight, mirrors, grips) turns with the steering
   add(new THREE.CylinderGeometry(0.13, 0.13, 1.7, 8), white, 0, 2.35, 1.62);
-  add(new THREE.BoxGeometry(1.9, 0.22, 0.34), white, 0, 3.2, 1.62);
-  const lamp = add(new THREE.CylinderGeometry(0.3, 0.3, 0.16, 16), new THREE.MeshBasicMaterial({ color: '#fff7dc' }), 0, 3.22, 1.82);
+  const bars = new THREE.Group();
+  bars.position.set(0, 3.2, 1.62);
+  kit.add(bars);
+  add(new THREE.BoxGeometry(1.05, 0.22, 0.34), white, 0, 0, 0, bars);
+  const lamp = add(new THREE.CylinderGeometry(0.3, 0.3, 0.16, 16), new THREE.MeshBasicMaterial({ color: '#fff7dc' }), 0, 0.02, 0.2, bars);
   lamp.rotation.x = Math.PI / 2;
-  add(new THREE.CylinderGeometry(0.34, 0.34, 0.12, 16), chrome, 0, 3.22, 1.76).rotation.x = Math.PI / 2;
+  add(new THREE.CylinderGeometry(0.34, 0.34, 0.12, 16), chrome, 0, 0.02, 0.14, bars).rotation.x = Math.PI / 2;
+  const grips = [];
   for (const s of [-1, 1]) {
-    add(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 6), chrome, s * 0.7, 3.55, 1.55);
-    add(new THREE.SphereGeometry(0.18, 8, 6), chrome, s * 0.7, 3.95, 1.55).scale.set(1, 0.6, 0.3);
-    add(new THREE.CylinderGeometry(0.09, 0.09, 0.35, 8), dark, s * 1.0, 3.2, 1.62).rotation.z = Math.PI / 2; // grips
+    const stem = add(new THREE.CylinderGeometry(0.05, 0.05, 0.8, 6), chrome, s * 0.62, 0.36, 0.12, bars);
+    stem.rotation.z = -s * 0.35;
+    add(new THREE.SphereGeometry(0.18, 8, 6), chrome, s * 0.76, 0.74, 0.12, bars).scale.set(1, 0.6, 0.3);
+    add(new THREE.CylinderGeometry(0.1, 0.1, 0.36, 8), dark, s * 0.66, 0, 0, bars).rotation.z = Math.PI / 2; // grips
+    // where a paw holds on: just on top of the grip
+    const g = new THREE.Object3D();
+    g.position.set(s * 0.66, 0.16, -0.02);
+    bars.add(g);
+    grips.push(g);
   }
+  group.userData.bars = bars;
+  group.userData.grips = grips;
   // tail light and a small rear rack
   add(new THREE.BoxGeometry(0.45, 0.16, 0.1), new THREE.MeshBasicMaterial({ color: '#d8352f' }), 0, 1.55, -2.78);
   add(new THREE.BoxGeometry(0.85, 0.08, 0.6), chrome, 0, 2.15, -2.25);
@@ -55,7 +74,8 @@ export function buildScooter(body, group) {
   const rimGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.36, 8).rotateZ(Math.PI / 2);
   for (const [z, front] of [[1.95, true], [-1.75, false]]) {
     const pivot = new THREE.Group();
-    pivot.position.set(0, 0.52, z);
+    pivot.position.set(0, 0.52 * S, z * S);
+    pivot.scale.setScalar(S);
     const spin = new THREE.Group();
     const t = new THREE.Mesh(tyreGeo, dark);
     t.castShadow = true;
@@ -76,7 +96,7 @@ export function buildScooter(body, group) {
 
 // handling for the scooter: nippier and narrower than the car, a bit slower at the top
 export const SCOOTER = {
-  name: 'scooter', L: 5.6, W: 1.6, maxSpeed: 27, reverse: 3, accel: 22, brake: 30, drag: 3.5, steer: 3.6,
-  circleR: 1.0, circleOff: 1.4, hood: 2.2, seat: new THREE.Vector3(0, 2.25, -0.95), lean: 0.32, leanMul: -4, pose: 'sit',
+  name: 'scooter', L: 5.6 * S, W: 1.6 * S, maxSpeed: 27, reverse: 3, accel: 22, brake: 30, drag: 3.5, steer: 3.6,
+  circleR: 1.0 * S, circleOff: 1.4 * S, hood: 2.2 * S, seat: new THREE.Vector3(0, 2.24 * S, 0), lean: 0.32, leanMul: -4, pose: 'ride',
   build: buildScooter,
 };

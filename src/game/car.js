@@ -394,6 +394,7 @@ export function createCar(world, scene, opts = {}) {
       w.spin.rotation.x += (speed * dt) / 0.9;
       if (w.front) w.pivot.rotation.y = steerVis * 0.9;
     }
+    if (group.userData.bars) group.userData.bars.rotation.y = steerVis * 0.45;
   }
 
   const api = {
@@ -434,9 +435,11 @@ export function createCar(world, scene, opts = {}) {
       }
       return group.position.clone().add(tries[0]);
     },
+    // the seat moves with the body's tilt (a scooter leans into turns, the rider with it)
     seat(out) {
-      return out.copy(SEAT).applyAxisAngle(THREE.Object3D.DEFAULT_UP, heading).add(group.position);
+      return out.copy(SEAT).applyEuler(body.rotation).add(body.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, heading).add(group.position);
     },
+    tilt: () => [body.rotation.x, body.rotation.z],
     near(p, r = 4) {
       // distance from the car's outline, not its centre, so any side of the car works
       tmp.copy(p).sub(group.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -heading);

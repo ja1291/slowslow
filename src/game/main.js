@@ -173,7 +173,7 @@ const LINES_OUT = { car: '停好了。我的車技越來越好了。', scooter: 
 function getIn(v) {
   v.enter();
   ride = v;
-  player.drive({ seat: (out) => v.seat(out), heading: () => v.heading, pose: v.pose });
+  player.drive({ seat: (out) => v.seat(out), heading: () => v.heading, tilt: v.tilt, pose: v.pose });
   const l = LINES_IN[v.name];
   thoughts.say(l[Math.floor(Math.random() * l.length)]);
 }
@@ -540,7 +540,7 @@ function toWorld(inp) {
   inp.y = s * x + c * y;
   return inp;
 }
-const ZOOM_MIN = 1;
+const ZOOM_MIN = q.has('closeup') ? 0.2 : 1; // closeup: debugging only
 const ZOOM_MAX = 4;
 let zoom = Number(q.get('zoom')) || 1;
 let zoomShown = zoom;
@@ -824,6 +824,13 @@ renderer.setAnimationLoop((now) => {
   staminaEl.classList.toggle('show', !player.isDriving() && (st.value < 0.999 || inp.run));
   staminaEl.classList.toggle('empty', st.exhausted);
   runBtn.classList.toggle('locked', st.exhausted);
+  // on the scooter the front paws hold the grips (they turn with the handlebar)
+  if (ride === moto && player.isDriving()) {
+    moto.object.updateMatrixWorld(true);
+    cat.object.updateMatrixWorld(true);
+    const [ga, gb] = moto.object.userData.grips.map((g) => cat.object.worldToLocal(g.getWorldPosition(new THREE.Vector3())));
+    cat.setReach(ga.x < gb.x ? [ga, gb] : [gb, ga]);
+  } else cat.setReach(null);
   cat.update(t, dt);
   checkZones(dt);
   placeCamera(dt);

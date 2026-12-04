@@ -245,6 +245,16 @@ export function createPlayer(cat, world, hooks) {
     }
     cat.object.position.copy(pos);
     cat.object.rotation.y = heading;
+    if (drive?.tilt) {
+      // lean with the vehicle (yaw, then pitch, then roll: same order as the vehicle's body)
+      const [px, rz] = drive.tilt();
+      cat.object.rotation.order = 'YXZ';
+      cat.object.rotation.x = px;
+      cat.object.rotation.z = rz;
+    } else {
+      cat.object.rotation.x = 0;
+      cat.object.rotation.z = 0;
+    }
   }
 
   // place the cat somewhere else instantly (elevator, getting out of the car)
@@ -259,7 +269,7 @@ export function createPlayer(cat, world, hooks) {
     clearMood();
     cat.setAction('move');
     cat.object.position.copy(pos);
-    cat.object.rotation.y = heading;
+    cat.object.rotation.set(0, heading, 0);
   }
 
   return {
