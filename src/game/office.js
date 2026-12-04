@@ -26,13 +26,16 @@ const PIG_COLOURS = [
   { name: '灰', fur: '#9a9592', snout: '#b3aeab' },
   { name: '奶茶', fur: '#e6cfb0', snout: '#d9b994' },
 ];
+// the six are all 輔導老師, the same job as the cat (James 2026-12-04); the 主任 is an old pig
+// with a desk of their own
 export const STAFF = [
-  { id: 'mianhua', name: '棉花', role: '健諮中心主任', species: 'shiba', white: true, cloth: '#7d93b4', she: true },
-  { id: 'achai', name: '阿柴', role: '專任輔導老師', species: 'shiba', white: false, cloth: '#5f8a6e', she: false },
-  { id: 'duoduo', name: '朵朵', role: '諮商心理師', species: 'pig', she: true, cloth: '#e3a7b7' },
-  { id: 'yuyuan', name: '芋圓', role: '行政組員', species: 'pig', she: true, cloth: '#b6a3d4' },
-  { id: 'mantou', name: '饅頭', role: '資源教室個管老師', species: 'pig', she: false, cloth: '#d6b25e' },
+  { id: 'mianhua', name: '棉花', role: '輔導老師', species: 'shiba', white: true, cloth: '#7d93b4', she: true },
+  { id: 'achai', name: '阿柴', role: '輔導老師', species: 'shiba', white: false, cloth: '#5f8a6e', she: false },
+  { id: 'duoduo', name: '朵朵', role: '輔導老師', species: 'pig', she: true, cloth: '#e3a7b7' },
+  { id: 'yuyuan', name: '芋圓', role: '輔導老師', species: 'pig', she: true, cloth: '#b6a3d4' },
+  { id: 'mantou', name: '饅頭', role: '輔導老師', species: 'pig', she: false, cloth: '#d6b25e' },
   { id: 'dabao', name: '大寶', role: '輔導老師', species: 'pig', she: false, cloth: '#6f9fc0' },
+  { id: 'zhuren', name: '主任', role: '健諮中心主任', species: 'pig', old: true, cloth: '#8a6a4a', look: { fur: '#d9b8b2', snout: '#c99c95' } },
 ];
 
 // what they get up to: where, how, how long (s), and what they say about it
@@ -51,6 +54,15 @@ const TASKS = {
   meeting: { at: 'meeting', pose: 'sit', dur: [14, 24], w: 1.2, lines: ['個案研討的資料準備好了嗎？', '下個月的宣導活動要辦什麼？', '這學期的成果報告誰來寫？'] },
   visit: { at: 'visit', pose: 'talk', dur: [6, 10], w: 1.5, lines: ['這個個案你怎麼看？', '這份表單要怎麼填？', '借我一下釘書機'] },
   stretch: { at: 'desk', pose: 'stretch', dur: [3, 5], w: 0.8, lines: ['坐太久了，伸個懶腰', '眼睛好酸……'] },
+};
+// what the 主任 does: approves everyone's paperwork, takes calls, walks round to check in
+const BOSS_TASKS = {
+  approve: { at: 'desk', pose: 'stamp', dur: [14, 24], w: 4, lines: ['這份公文我看一下……', '核章，核章，再核章', '這個預算再寫清楚一點'] },
+  read: { at: 'desk', pose: 'type', dur: [12, 20], w: 2, lines: ['下週要跟校長報告', '學務處又來一份調查表', '這學期的成果報告……'] },
+  call: { at: 'desk', pose: 'phone', dur: [10, 16], w: 2, lines: ['校長好，關於那個個案……', '學務長，我們這邊會處理', '好好好，我請老師聯絡家長'] },
+  rounds: { at: 'visit', pose: 'talk', dur: [8, 12], w: 2.5, lines: ['最近個案量還好嗎？', '辛苦了，有困難要說喔', '這個個案要不要提個案研討？'] },
+  meeting: { at: 'meeting', pose: 'sit', dur: [16, 26], w: 1.2, lines: ['來，我們來討論一下', '這個月的轉介有點多'] },
+  tea: { at: 'tea', pose: 'drink', dur: [8, 12], w: 1.5, lines: ['年紀大了，要多喝熱茶', '大家辛苦了，喝杯茶吧'] },
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -87,7 +99,7 @@ function buildVillager(s, look) {
   torso.scale.z = 0.8;
   mesh(new THREE.BoxGeometry(0.34, 0.44, 0.05), '#f6f6f2', 0, 0.42, 0.5, body, 0);
   mesh(new THREE.BoxGeometry(0.3, 0.1, 0.06), s.species === 'pig' ? '#5c8fbf' : '#c0504d', 0, 0.58, 0.51, body, 0);
-  if (s.species === 'pig' && !s.she) mesh(new THREE.BoxGeometry(0.16, 0.5, 0.05), '#33445c', 0.0, 0.72, 0.47, body, 0); // a tie
+  if (s.species === 'pig' && !s.she && !s.old) mesh(new THREE.BoxGeometry(0.16, 0.5, 0.05), '#33445c', 0.0, 0.72, 0.47, body, 0); // a tie
   // arms (pivot at the shoulder); a hand at the end holds props
   const arms = [-1, 1].map((side) => {
     const a = new THREE.Group();
@@ -146,7 +158,19 @@ function buildVillager(s, look) {
     if (look.spots) for (const [x, y, z, r] of [[0.5, 1.2, 0.55, 0.28], [-0.62, 0.55, 0.55, 0.22], [0.2, 0.3, -0.5, 0.3]]) mesh(new THREE.SphereGeometry(r, 10, 8), look.spots, x, y, z, head, 0).scale.set(1, 1, 0.45);
     const tail = mesh(new THREE.TorusGeometry(0.16, 0.06, 6, 12, Math.PI * 1.8), fur, 0, 0.4, -0.52, body, 0.015);
     tail.rotation.set(0.2, Math.PI / 2, 0);
-    if (s.she) {
+    if (s.old) {
+      // the 主任: round glasses, bushy white eyebrows, a white tuft on top
+      for (const x of [-0.32, 0.32]) {
+        const ring = mesh(new THREE.TorusGeometry(0.2, 0.035, 6, 16), '#3a3a3a', x, 0.86, 0.9, head, 0);
+        void ring;
+        const brow = mesh(new THREE.SphereGeometry(0.13, 8, 6), '#f4f2ee', x, 1.14, 0.82, head, 0);
+        brow.scale.set(1.5, 0.6, 0.6);
+      }
+      mesh(new THREE.BoxGeometry(0.24, 0.035, 0.035), '#3a3a3a', 0, 0.88, 0.95, head, 0);
+      for (const [x, z] of [[0, 0.2], [-0.2, 0.05], [0.2, 0.05], [0, -0.1]]) mesh(new THREE.SphereGeometry(0.18, 8, 6), '#f4f2ee', x, 1.62, z, head, 0);
+      for (const y of [0.25, 0.5, 0.75]) mesh(new THREE.SphereGeometry(0.045, 6, 4), '#e8d9b0', 0.12, y, 0.48, body, 0);
+      body.rotation.x = 0.1; // a bit of a stoop
+    } else if (s.she) {
       // a little flower clip by her ear
       for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; mesh(new THREE.SphereGeometry(0.1, 8, 6), '#f7f0b0', 0.62 + Math.cos(a) * 0.12, 1.25 + Math.sin(a) * 0.12, 0.62, head, 0); }
       mesh(new THREE.SphereGeometry(0.08, 8, 6), '#e58f6a', 0.62, 1.25, 0.66, head, 0);
@@ -250,6 +274,18 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
         desks.push({ x, z, seat: { x, y: 1.2, z: sz }, face: row > 0 ? Math.PI : 0, row });
       }
     }
+  }
+  // the 主任's desk, on its own in the north-east corner
+  {
+    const x = 15;
+    const z = -10;
+    box(5.2, 2.0, 2.6, x, 0, z, '#a58560');
+    box(1.8, 1.1, 0.14, x - 0.8, 2.55, z + 0.6, '#2f3036', false, false);
+    box(1.2, 0.5, 1.2, x + 1.5, 2.0, z, '#fbfbf5', false, false);
+    box(1.6, 1.4, 1.5, x, 0, z - 2.3, '#5a3f2c', false, false);
+    box(1.6, 2.0, 0.3, x, 1.4, z - 3.0, '#5a3f2c', false, false);
+    sign('主任', '#8a6a4a', 1.4, 0.45, x, 2.35, z + 1.31);
+    desks.push({ x, z, seat: { x, y: 1.2, z: z - 2.3 }, face: 0, row: -1, boss: true });
   }
   // the cat's own desk (the one by the window), a nameplate on it
   const mine = desks[7];
@@ -363,16 +399,17 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
   };
   const taken = new Map(); // spot -> colleague
   const staff = STAFF.map((s, k) => {
-    const look = s.species === 'pig' ? pigLook(s.id) : { fur: s.white ? '#f7f4ee' : '#d9863f' };
+    const look = s.look || (s.species === 'pig' ? pigLook(s.id) : { fur: s.white ? '#f7f4ee' : '#d9863f' });
     const v = buildVillager(s, look);
     root.add(v.group);
-    const desk = desks[[0, 1, 2, 3, 4, 5][k]];
+    const desk = s.old ? desks.find((d) => d.boss) : desks[k];
     const c = {
       ...s, look, v, desk, x: desk.seat.x, z: desk.seat.z, y: desk.seat.y, heading: desk.face,
-      state: { kind: 'do', task: 'notes', t: 0, dur: 4 + Math.random() * 8, spot: { ...desk.seat, face: desk.face, pose: 'type' } },
+      state: { kind: 'do', task: s.old ? 'approve' : 'notes', t: 0, dur: 4 + Math.random() * 8, spot: { ...desk.seat, face: desk.face, pose: s.old ? 'stamp' : 'type' } },
       walk: 0, cool: 3 + Math.random() * 10, hello: 0, sp: { x: 0, z: 0 }, pose: 'type',
+      tasks: s.old ? BOSS_TASKS : TASKS, speed: s.old ? 1.8 : 2.6,
     };
-    c.colourName = s.species === 'pig' ? look.name : s.white ? '純白' : '赤柴';
+    c.colourName = s.old ? '老豬' : s.species === 'pig' ? look.name : s.white ? '純白' : '赤柴';
     return c;
   });
   // a spot to stand next to someone's chair (for a chat)
@@ -392,16 +429,17 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
     return s ? { ...s, y: 0, key: s } : null;
   }
   function chooseTask(c) {
-    const entries = Object.entries(TASKS);
+    const entries = Object.entries(c.tasks);
     for (let tries = 0; tries < 6; tries++) {
       let r = Math.random() * entries.reduce((a, [, t]) => a + t.w, 0);
       let name = entries[0][0];
       for (const [k, t] of entries) { r -= t.w; if (r <= 0) { name = k; break; } }
-      const t = TASKS[name];
+      const t = c.tasks[name];
       const spot = spotFor(c, t.at);
       if (spot) return { name, t, spot };
     }
-    return { name: 'notes', t: TASKS.notes, spot: spotFor(c, 'desk') };
+    const fallback = Object.keys(c.tasks).find((k) => c.tasks[k].at === 'desk');
+    return { name: fallback, t: c.tasks[fallback], spot: spotFor(c, 'desk') };
   }
   function release(c) { for (const [k, v] of taken) if (v === c) taken.delete(k); }
   function start(c) {
@@ -423,7 +461,7 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
     const s = c.state;
     if (s.kind !== 'do') return;
     c.cool = 14 + Math.random() * 16;
-    bubbles.show(c.sp, pick(TASKS[s.task].lines), headY(c) + 0.9, 3);
+    bubbles.show(c.sp, pick(c.tasks[s.task].lines), headY(c) + 0.9, 3);
   }
   const headY = (c) => c.y + 3.9;
 
@@ -484,19 +522,24 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
     meeting: '個案研討中，等等再聊。',
     visit: '我們在討論個案，你也一起來聽？',
     stretch: '坐太久，腰好痠……',
+    approve: '小咪啊，你的晤談紀錄我看過了，寫得很好。',
+    read: '在看學務處的公文，眼睛都花了。',
+    call: '（摀著話筒）校長打來的，等我一下。',
+    rounds: '小咪啊，最近還習慣嗎？有事隨時來找我。',
   };
   const items = staff.map((c) => ({
     name: 'colleague', y: 0, r: 3,
     get x() { return c.x + X; },
     get z() { return c.z + Z; },
-    get label() { return `跟${c.name}打招呼`; },
+    get label() { return c.old ? '跟主任打招呼' : `跟${c.name}打招呼`; },
     enabled: () => c.v.group.visible && c.hello <= 0,
     run: () => {
       c.hello = 20;
       const s = c.state;
       const first = !c.met;
       c.met = true;
-      const line = first ? `我是${c.name}，${c.role}。${s.kind === 'do' ? HELLO[s.task] : '我去拿個東西。'}` : s.kind === 'do' ? HELLO[s.task] : pick(['小咪早～', '辛苦了！', '今天學生多嗎？']);
+      const intro = c.old ? '我是健諮中心主任，叫我主任就好。' : `我是${c.name}，也是輔導老師。`;
+      const line = first ? `${intro}${s.kind === 'do' ? HELLO[s.task] : '我去拿個東西。'}` : s.kind === 'do' ? HELLO[s.task] : pick(['小咪早～', '辛苦了！', '今天學生多嗎？']);
       bubbles.show(c.sp, line, headY(c) + 0.9, 3.5);
       needs?.bump('fun', 3);
       player.setMood('smile', 2);
@@ -532,7 +575,7 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
         const dx = p[0] - c.x;
         const dz = p[1] - c.z;
         const d = Math.hypot(dx, dz);
-        const sp = 2.6;
+        const sp = c.speed;
         if (d < sp * dt + 0.02) {
           c.x = p[0];
           c.z = p[1];

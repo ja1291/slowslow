@@ -206,11 +206,25 @@ export function buildCampus({ root, addSolid, label, flatPoly, ribbon, roadAt, z
   for (const [x, z] of trees) addSolid([[x - 0.4, z - 0.4], [x + 0.4, z - 0.4], [x + 0.4, z + 0.4], [x - 0.4, z + 0.4]], 0, 3, null);
 
   // ---- 文間山: the wooded hill behind the campus (north) ----
+  // (never over a road: James 2026-12-04 found the western ones sitting on 中正路, a big green
+  // blob across the commute. A hill that would cover a road is pushed back up the slope, or left out.)
+  const coversRoad = (x, z, sx, sz) => {
+    for (let a = -1; a <= 1; a += 0.1) for (let b = -1; b <= 1; b += 0.1) {
+      if (a * a + b * b > 1) continue;
+      if (roadAt(x + a * sx, z + b * sz, 4)) return true;
+    }
+    return false;
+  };
   for (let i = 0; i < 9; i++) {
     const x = R.x0 - 40 + (i / 8) * (R.x1 - R.x0 + 80);
+    const sx = 48 + (i % 3) * 10;
+    const sz = 40;
+    let z = R.z0 - 46 - (i % 2) * 14;
+    for (let k = 0; k < 8 && coversRoad(x, z, sx, sz); k++) z -= 12;
+    if (coversRoad(x, z, sx, sz)) continue;
     const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), i % 2 ? mats.hill : mats.hillDark);
-    hill.scale.set(48 + (i % 3) * 10, 34 + ((i * 7) % 4) * 8, 40);
-    hill.position.set(x, -6, R.z0 - 46 - (i % 2) * 14);
+    hill.scale.set(sx, 34 + ((i * 7) % 4) * 8, sz);
+    hill.position.set(x, -6, z);
     group.add(hill);
   }
 
