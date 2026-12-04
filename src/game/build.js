@@ -377,7 +377,101 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   function solidOf([x0, x1, z0, z1], y0, y1) {
     return { min: new THREE.Vector3(H + x0, y0, z0), max: new THREE.Vector3(H + x1, y1, z1), enabled: true, wall: true };
   }
+  // ---- 中式雙開門 with a 門檻 (James 2026-12-04: the inside doors become traditional double doors
+  // with a raised threshold). Two lattice leaves hinged on the posts swing open when anyone (the
+  // cat, 拉拉, 高市長) comes near and close again behind them. The threshold is a low solid the cat
+  // steps up onto and down from (lower than the player's STEP); 拉拉 and 高市長 lift their feet over
+  // it through sillAt(). The leaves are only to look at: they're open by the time anyone passes.
+  const SILL_H = 0.28;
+  const SILL_D = T + 0.16;
+  const leafRed = new THREE.MeshLambertMaterial({ color: '#8a2e24' });
+  const leafDark = new THREE.MeshLambertMaterial({ color: '#5e1f19' });
+  const paperMat = new THREE.MeshLambertMaterial({ color: '#efe2c2' });
+  const sillMat = new THREE.MeshLambertMaterial({ color: '#6b3a22' });
+  const brassMat = new THREE.MeshLambertMaterial({ color: '#c9a03c' });
+  let leafDoors = [];
+  let sills = [];
+  function chineseDoor(k, e, cx, cz, ghost) {
+    const g = new THREE.Group();
+    g.position.set(cx, 0, cz);
+    if (e.t === 'v') g.rotation.y = Math.PI / 2; // build along local x, across local z
+    root.add(g);
+    const gap = CELL - 0.3; // between the posts
+    const m = (mat) => (ghost ? draftMat : mat);
+    // the threshold: a heavy plank across the opening, a little proud of the wall on both sides
+    box(gap, SILL_H, SILL_D, 0, 0, 0, m(sillMat), g);
+    box(gap, 0.05, SILL_D + 0.06, 0, SILL_H - 0.02, 0, m(leafDark), g);
+    const r = e.t === 'v' ? [e.x0 - SILL_D / 2, e.x0 + SILL_D / 2, e.z0 + 0.15, e.z1 - 0.15] : [e.x0 + 0.15, e.x1 - 0.15, e.z0 - SILL_D / 2, e.z0 + SILL_D / 2];
+    const sill = solidOf(r, 0, SILL_H);
+    sill.wall = false;
+    sill.sill = true;
+    solids.push(sill);
+    sills.push({ r, along: e.t === 'v' ? 'z' : 'x' });
+    // two leaves, each hinged on its own post
+    const leafW = gap / 2 - 0.02;
+    const y0 = SILL_H + 0.03;
+    const h = 3.75 - y0 - 0.03;
+    const pivots = [];
+    for (const sd of [-1, 1]) {
+      const pivot = new THREE.Group();
+      pivot.position.set((sd * gap) / 2, 0, 0);
+      g.add(pivot);
+      const leaf = new THREE.Group();
+      leaf.position.set((-sd * leafW) / 2, 0, 0);
+      pivot.add(leaf);
+      // stiles and rails, a paper lattice window above, a raised panel below, a brass ring
+      box(leafW, h, 0.1, 0, y0, 0, m(leafRed), leaf);
+      const pw = leafW - 0.2;
+      const ph = h * 0.5;
+      const py = y0 + h * 0.42;
+      for (const f of [1, -1]) {
+        box(pw, ph, 0.02, 0, py, f * 0.055, m(paperMat), leaf);
+        for (let i = 1; i < 3; i++) box(0.04, ph, 0.03, -pw / 2 + (pw * i) / 3, py, f * 0.065, m(leafDark), leaf);
+        for (let i = 1; i < 4; i++) box(pw, 0.04, 0.03, 0, py + (ph * i) / 4, f * 0.065, m(leafDark), leaf);
+        box(pw - 0.1, h * 0.22, 0.03, 0, y0 + h * 0.1, f * 0.06, m(leafDark), leaf);
+        if (!ghost) {
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.015, 6, 14), brassMat);
+          ring.position.set((sd * leafW) / 2 - sd * 0.14, y0 + h * 0.38, f * 0.08);
+          leaf.add(ring);
+        }
+      }
+      pivots.push({ pivot, sd });
+    }
+    // fades with the walls when it stands between the camera and the cat
+    occluders.push({ min: new THREE.Vector3(H + Math.min(e.x0, e.x1) - T / 2, 0, Math.min(e.z0, e.z1) - T / 2), max: new THREE.Vector3(H + Math.max(e.x0, e.x1) + T / 2, 3.9, Math.max(e.z0, e.z1) + T / 2), occluder: true, mesh: g, enabled: false });
+    leafDoors.push({ x: cx, z: cz, pivots, k: 0, ghost });
+  }
+  // the threshold under someone's feet at (world x, z): a smooth lift over it, 0 elsewhere
+  function sillAt(x, z) {
+    const lx = x - H;
+    let best = 0;
+    for (const s of sills) {
+      const [x0, x1, z0, z1] = s.r;
+      const reach = 0.55; // feet start lifting a little before the plank
+      const across = s.along === 'x' ? [z0, z1, z] : [x0, x1, lx];
+      const along = s.along === 'x' ? [x0, x1, lx] : [z0, z1, z];
+      if (along[2] < along[0] - 0.2 || along[2] > along[1] + 0.2) continue;
+      const mid = (across[0] + across[1]) / 2;
+      const d = Math.abs(across[2] - mid);
+      const half = (across[1] - across[0]) / 2 + reach;
+      if (d >= half) continue;
+      const u = 1 - d / half;
+      best = Math.max(best, (SILL_H + 0.06) * Math.sin((u * Math.PI) / 2));
+    }
+    return best;
+  }
+  function updateDoors(dt, who) {
+    for (const d of leafDoors) {
+      let near = d.ghost ? 0 : 1e9;
+      for (const p of who) if (p) near = Math.min(near, Math.hypot(p.x - H - d.x, p.z - d.z));
+      const want = d.ghost || near < 2.6 ? 1 : 0;
+      d.k += (want - d.k) * (1 - Math.exp(-dt * (want ? 9 : 4)));
+      for (const { pivot, sd } of d.pivots) pivot.rotation.y = sd * d.k * 1.45;
+    }
+  }
   function clear() {
+    leafDoors = [];
+    sills = [];
     for (const s of solids) city.solids.remove(s, s.min.x, s.min.z, s.max.x, s.max.z);
     solids = [];
     for (const o of occluders) { const i = world.colliders.indexOf(o); if (i >= 0) world.colliders.splice(i, 1); }
@@ -433,6 +527,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
         // wooden frame round the opening
         const fr = e.t === 'v' ? [T + 0.1, 0.15, 1.7] : [1.7, 0.15, T + 0.1];
         box(fr[0], fr[1], fr[2], cx, 3.75, cz, frameMat);
+        chineseDoor(k, e, cx, cz, draft?.walls.has(k));
         continue;
       }
       const m = box(along[0], WALL_H, along[1], cx, 0, cz, draft?.walls.has(k) ? draftMat : wallMat);
@@ -843,6 +938,8 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     mats: () => M(),
     has, costText,
     get painted() { return S().painted; },
+    sillAt,
+    updateDoors,
     // rects (flat-local) that block walking and furniture: walls, and the posts of doorways
     blockRects() {
       const out = [];

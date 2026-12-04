@@ -2059,6 +2059,10 @@ function frame(now) {
   doors.flat?.update(dt);
   doors.main?.update(dt);
   gao.update(dt, t);
+  // 中式雙開門 (James 2026-12-04): the leaves open for whoever comes near; 拉拉 and 高市長 lift
+  // their feet over the 門檻 (the cat steps onto it like any low step)
+  build.updateDoors(dt, [player.pos, lala.away ? null : lala.group.position, gao.away ? null : gao.group.position]);
+  for (const p of [lala, gao]) { const g = p.group.position; if (g.y < 0.05) g.y += build.sillAt(g.x, g.z); }
   trips.update(dt);
   // sound that runs along: the engine, footsteps, the background, a crisis bell at school
   sfx.engine(player.isDriving() && ride ? ride.speed : null, ride === moto ? 'moto' : 'car');
