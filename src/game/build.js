@@ -386,7 +386,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     render();
     clearCat();
     persist();
-    game.say(`砌了 ${fresh.length} 段牆（${costText(cost)}）。`);
+    game.say(`砌了 ${fresh.length} 段牆（消耗 ${costText(cost)}）。`);
     return true;
   }
   // the cat standing where a wall just went up: hop it to the nearer side
@@ -417,7 +417,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     doors.add(k);
     render();
     persist();
-    game.say(`開了一扇門（${costText(cost)}）。`);
+    game.say(`開了一扇門（消耗 ${costText(cost)}）。`);
   }
   function demolish(k) {
     if (!walls.has(k)) return;
@@ -439,7 +439,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     S().windows.push(side);
     render();
     persist();
-    game.say(`窗戶裝好了，光線好多了（${costText(cost)}）。`);
+    game.say(`窗戶裝好了，光線好多了（消耗 ${costText(cost)}）。`);
   }
   function paintWalls() {
     if (S().painted) { game.say('牆已經粉刷過了，可以在倉庫的「牆紙」換顏色。'); return; }
@@ -463,7 +463,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     S().floor = f.join('');
     drawFloor();
     persist();
-    game.say(type === 'raw' ? `把 ${n} 格地板拆回水泥。` : `鋪好 ${n} 格${STYLES.floor[type].name}（${costText(cost) || '免費'}）。`);
+    game.say(type === 'raw' ? `把 ${n} 格地板拆回水泥。` : `鋪好 ${n} 格${STYLES.floor[type].name}（${costText(cost) ? `消耗 ${costText(cost)}` : '免費'}）。`);
   }
 
   // ---------------------------------------------------------------- pointer
@@ -572,13 +572,13 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
       let ok = true;
       for (const k of keys) { const bad = !!wallProblem(k); ok = ok && !bad; ghostEdge(k, !bad); }
       const cost = addCost({}, BUILD_COST.wall, fresh.length);
-      hint(fresh.length ? `${fresh.length} 段牆・${costText(cost)}${has(cost) ? '' : '（材料不夠）'}` : '從一個格線交點拖到另一個');
+      hint(fresh.length ? `${fresh.length} 段牆・消耗 ${costText(cost)}${has(cost) ? '' : '（材料不夠）'}` : '從一個格線交點拖到另一個');
       drag.ok = ok;
     } else if (drag.kind === 'floor') {
       const cells = drag.moved ? rectCells(drag.a, drag.b) : roomOf(drag.a[0], drag.a[1]);
       const { n, cost } = floorCost(floorType, cells);
       ghostCells(cells, has(cost));
-      hint(`${drag.moved ? '這塊' : '整間'} ${n} 格・${floorType === 'raw' ? '拆回水泥' : costText(cost) || '免費'}`);
+      hint(`${drag.moved ? '這塊' : '整間'} ${n} 格・${floorType === 'raw' ? '拆回水泥' : costText(cost) ? `消耗 ${costText(cost)}` : '免費'}`);
     }
   }
   function onUp(e) {

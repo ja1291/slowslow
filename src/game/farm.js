@@ -229,11 +229,11 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom 
   dom.close?.addEventListener?.('click', close);
 
   // ---- free seed packets in the parks, a fresh lot every game day ----
-  const parks = (city.parkPolys || []).map((poly) => {
+  const parks = (city.parkPolys || []).map((poly, n) => {
     let x = 0;
     let z = 0;
     for (const [a, b] of poly) { x += a; z += b; }
-    return { poly, x: x / poly.length, z: z / poly.length };
+    return { poly, x: x / poly.length, z: z / poly.length, name: city.parkNames?.[n] || '' };
   }).filter((p) => !city.roadAt(p.x, p.z, 1) && !city.inWater(p.x, p.z));
   const packGeo = new THREE.BoxGeometry(0.7, 0.12, 0.9);
   const packMat = toon('#e9d27a');
@@ -304,6 +304,8 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom 
   return {
     items, update, harvest, water,
     get state() { return F(); },
+    // parks with a packet lying in them today (for the map)
+    packetParks: () => live.map((l) => ({ name: `${parks[l.i].name || '公園'} 🌱`, x: l.x, z: l.z, kind: 'park' })),
     debug: { tick, draw, act, parks: () => parks.length, live: () => live },
   };
 }

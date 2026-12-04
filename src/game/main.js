@@ -110,6 +110,7 @@ let people = null;
 const SIDEWALK = 3.2;
 let lala = null; // 拉拉 (created once the home is set up)
 let gaoRef = null; // 高市長
+let extraPlaces = []; // more named map places added by other systems (stalls, gas stations)
 const env = {
   spawn: world.spawn,
   carSpot: world.carSpot,
@@ -554,10 +555,10 @@ const buildBar = $('build-bar');
 const TOOLS = [['look', '移動'], ['wall', '砌牆'], ['door', '開門'], ['window', '裝窗'], ['floor', '鋪地板'], ['demolish', '拆除']];
 const TOOL_HINT = {
   look: '拖曳移動畫面。選一個工具開始蓋。',
-  wall: '在格線上拖曳，從一個交點拉到另一個。一段牆：磚塊 2、水泥 1',
-  door: '點一段牆，變成門口。一扇門：木板 4',
-  window: '點外牆上灰色的窗洞。一扇窗：玻璃 3、木板 2',
-  floor: '點一個房間整間鋪，或拖曳選一塊。每坪（4 格）1 份材料',
+  wall: '在格線上拖曳，從一個交點拉到另一個。一段牆消耗：磚塊 2、水泥 1',
+  door: '點一段牆，變成門口。一扇門消耗：木板 4',
+  window: '點外牆上灰色的窗洞。一扇窗消耗：玻璃 3、木板 2',
+  floor: '點一個房間整間鋪，或拖曳選一塊。每坪（4 格）消耗 1 份材料',
   demolish: '點牆或門拆掉，收回一半材料',
 };
 function setBuildMode(on) {
@@ -585,8 +586,8 @@ function floorChips() {
 }
 function buildHud() {
   const m = build.mats();
-  $('build-mats').innerHTML = MAT_KEYS.map((k) => `<span>${MATERIALS[k].name} <b>${m[k] || 0}</b></span>`).join('');
-  $('build-paint').textContent = build.painted ? '已粉刷' : '粉刷牆面（油漆 8）';
+  $('build-mats').innerHTML = '<span>持有：</span>' + MAT_KEYS.map((k) => `<span>${MATERIALS[k].name} <b>${m[k] || 0}</b></span>`).join('');
+  $('build-paint').textContent = build.painted ? '已粉刷' : '粉刷牆面（消耗油漆 8）';
   $('build-paint').disabled = build.painted;
   floorChips();
 }
@@ -885,7 +886,7 @@ const bagBtn = $('btn-bag');
 const bagPanel = $('bag');
 const bagList = $('bag-list');
 function hud() {
-  fishEl.textContent = `小魚乾 ${save.data.fish}`;
+  fishEl.textContent = `小魚乾 持有 ${save.data.fish}`;
   const items = Object.entries(save.data.bag);
   bagBtn.textContent = `背包 ${items.reduce((a, [, n]) => a + n, 0)}`;
   const mats = MAT_KEYS.map((k) => [MATERIALS[k].name, save.data.mats?.[k] || 0]);
@@ -1216,6 +1217,18 @@ function checkZones(dt) {
 
 // ---- minimap ---------------------------------------------------------------------
 const minimap = createMinimap($('minimap'), city, world);
+// the map's names: only places with something to do
+{
+  const at = (n) => world.interactables.find((i) => i.name === n);
+  const fixed = [
+    ['家（三合院）', world.carSpot.pos, 'home', true],
+    ['巷口居家雜貨', at('shop')], ['巷口五金行', at('hardware')], ['慢慢機車行', at('motoShop')], ['汽車展示中心', at('carShop')],
+    ['阿嬤蔬果行', at('vegShop')], ['花花植栽店', at('plantShop')],
+  ].filter(([, p]) => p).map(([name, p, kind = 'shop', major = false]) => ({ name, x: p.x, z: p.z, kind, major }));
+  for (const d of destinations) if (d.id === 'mall') fixed.push({ name: '大遠百', x: d.x, z: d.z, kind: 'shop', major: true });
+  fixed.push({ name: '東吳大學 愛徒樓（上班）', x: city.campus.door.x, z: city.campus.door.z, kind: 'work', major: true });
+  minimap.setPlaces(() => [...fixed, ...farm.packetParks(), ...(extraPlaces || [])]);
+}
 
 // ---- settings ------------------------------------------------------------------
 const pixelBtn = $('btn-pixel');

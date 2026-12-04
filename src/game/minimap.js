@@ -134,11 +134,9 @@ export function createMinimap(canvas, city, world) {
   const bx = bc.getContext('2d');
   let view = { x: 0, z: 0, span: 900 }; // centre (world) and world units across the short side
   let me = { x: 0, z: 0, h: 0 };
-  const labels = city.landmarks.map((l) => {
-    const xs = l.poly.map((p) => p[0]);
-    const zs = l.poly.map((p) => p[1]);
-    return { name: l.name, x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
-  });
+  // names only for places the cat can do something at (James 2026-12-04): shops, home, work,
+  // and parks with a seed packet lying in them today. The list comes from the game.
+  let placesFn = () => [];
   function draw() {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = bc.clientWidth;
@@ -190,11 +188,21 @@ export function createMinimap(canvas, city, world) {
     // landmark names
     bx.font = '600 12px "Noto Sans TC", "PingFang TC", sans-serif';
     bx.textAlign = 'center';
-    for (const l of labels) {
+    // big places first; a name that would overlap one already drawn waits for a closer zoom
+    const drawn = [];
+    for (const l of placesFn().slice().sort((p, q) => (q.major ? 1 : 0) - (p.major ? 1 : 0))) {
       const x = sx(l.x);
       const y = sz(l.z);
       if (x < -60 || x > w + 60 || y < -20 || y > h + 20) continue;
-      if (view.span > 2600 && !/大學|大遠百|故宮|車站|市政府|夜市|大都會/.test(l.name)) continue;
+      if (view.span > 2600 && !l.major) continue;
+      bx.fillStyle = l.kind === 'park' ? '#6f9a55' : l.kind === 'work' ? '#3f86d8' : '#c0504d';
+      bx.beginPath();
+      bx.arc(x, y + 6, 3.5, 0, Math.PI * 2);
+      bx.fill();
+      const tw = bx.measureText(l.name).width;
+      const box = [x - tw / 2 - 2, y - 12, x + tw / 2 + 2, y + 2];
+      if (drawn.some((d) => box[0] < d[2] && box[2] > d[0] && box[1] < d[3] && box[3] > d[1])) continue;
+      drawn.push(box);
       bx.lineWidth = 3;
       bx.strokeStyle = 'rgba(255,253,248,0.9)';
       bx.strokeText(l.name, x, y);
@@ -286,6 +294,7 @@ export function createMinimap(canvas, city, world) {
       baseUpdate(pos, heading, indoors);
     },
     isOpen: () => big.classList.contains('show'),
+    setPlaces(f) { placesFn = f; },
     setPath(p) { path = p; autoPath = p; },
     // [{ kind: 'car' | 'moto', x, z, color, label }]: the ones not being ridden
     setVehicles(list) {

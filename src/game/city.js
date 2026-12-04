@@ -1004,7 +1004,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   return {
     root, solids, roads, route, zones, bounds, roadAt, inWater, inPark, segGrid, updateOccluders,
     addSolid, addColliders, buildingCount: bldgs.length, landmarks: lmSolids, home, campus,
-    waterPolys: water, parkPolys: parks.map((p) => p.poly),
+    waterPolys: water, parkPolys: parks.map((p) => p.poly), parkNames: parks.map((p) => p.name || ''),
   };
 }
 

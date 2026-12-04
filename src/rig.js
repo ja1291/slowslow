@@ -113,10 +113,13 @@ const smooth = (k) => k * k * (3 - 2 * k);
 // gait cycles: phase offsets per foot [FL, FR, HL, HR], stance share, stride, step height
 const GAITS = {
   // strides are kept short enough that no leg is ever pulled straight (that read as a limp)
-  walk: { freq: 1.0, offsets: [0.25, 0.75, 0, 0.5], duty: 0.62, stride: 0.3, lift: 0.1, bob: 0.015, tail: 0.1 },
-  trot: { freq: 1.6, offsets: [0, 0.5, 0.5, 0], duty: 0.5, stride: 0.36, lift: 0.12, bob: 0.028, tail: 0.05 },
-  // bounding run: front pair, then hind pair; the spine stretches and gathers each stride
-  run: { freq: 3, offsets: [0, 0.1, 0.5, 0.6], duty: 0.36, stride: 0.66, lift: 0.18, bob: 0.06, tail: 0.04, flex: 0.09 },
+  walk: { freq: 1.0, offsets: [0.25, 0.75, 0, 0.5], duty: 0.62, stride: 0.42, lift: 0.1, bob: 0.015, tail: 0.1 },
+  trot: { freq: 1.6, offsets: [0, 0.5, 0.5, 0], duty: 0.5, stride: 0.72, lift: 0.15, bob: 0.03, tail: 0.05 },
+  // a real cat's gallop (James 2026-12-04): front paws land one after the other, then the hind
+  // pair; the spine stretches right out after the hind push-off and bunches up after the front
+  // push-off, the body rocks nose-up / nose-down, and there are two moments with all four paws in
+  // the air. Paws are on the ground only a quarter of each stride.
+  run: { freq: 3.5, offsets: [0, 0.08, 0.5, 0.58], duty: 0.26, stride: 1.15, lift: 0.28, bob: 0.02, tail: 0.02, flex: 0.17, rock: 0.1, air: 0.16, gallop: true },
 };
 
 export const ACTIONS = ['sit', 'stand', 'walk', 'trot', 'jump', 'loaf', 'stretch', 'ride'];
@@ -295,16 +298,16 @@ export function createRig(mats) {
     } else if (action === 'move') {
       // walk blends into trot as speed rises; the gait cycle speeds up to match the ground speed
       // walk -> trot (brisk walking, up to ~3.6) -> gallop when actually running (> ~5)
-      const k = smooth(Math.min(Math.max((moveSpeed - 1.1) / 1.2, 0), 1));
-      const kr = smooth(Math.min(Math.max((moveSpeed - 4.4) / 2, 0), 1));
+      const k = smooth(Math.min(Math.max((moveSpeed - 2.2) / 2.4, 0), 1));
+      const kr = smooth(Math.min(Math.max((moveSpeed - 8.8) / 4, 0), 1));
       copyPose(scratch, POSES.stand);
       lerpPose(scratch, POSES.trot, k);
       lerpPose(scratch, POSES.run, kr);
       Object.assign(target, scratch);
-      if (moveSpeed > 5) gaitName = 'run';
-      else if (gaitName === 'run' && moveSpeed < 4.4) gaitName = 'trot';
-      else if (gaitName === 'walk' && moveSpeed > 1.9) gaitName = 'trot';
-      else if (gaitName === 'trot' && moveSpeed < 1.5) gaitName = 'walk';
+      if (moveSpeed > 10) gaitName = 'run';
+      else if (gaitName === 'run' && moveSpeed < 8.8) gaitName = 'trot';
+      else if (gaitName === 'walk' && moveSpeed > 3.8) gaitName = 'trot';
+      else if (gaitName === 'trot' && moveSpeed < 3.0) gaitName = 'walk';
       gaitTarget = moveSpeed > 0.05 ? 1 : 0;
       const g = GAITS[gaitName];
       if (moveSpeed > 0.05) gaitFreq = Math.min((moveSpeed * g.duty) / g.stride, 6);
@@ -356,10 +359,23 @@ export function createRig(mats) {
       if (reachW[i] > 0.001) feet[i].lerp(reach[i], reachW[i]);
     }
     if (gait.flex) {
-      // stretch out when the front paws reach, gather when the hind paws come under
-      const f = Math.sin(gaitPhase * Math.PI * 2) * gait.flex * gaitW;
+      // stretch out after the hind push-off (front paws reaching for the ground), bunch up after
+      // the front push-off (hind paws swinging up under the chest)
+      const f = Math.sin((gaitPhase - (gait.gallop ? 0.63 : 0)) * Math.PI * 2) * gait.flex * gaitW;
       hip.z -= f;
       shoulder.z += f;
+      headPos.z += f * 0.9; // the head goes with the chest, never left behind
+    }
+    if (gait.rock) {
+      // the see-saw: chest up as the front paws push off, hips up as the hind paws do
+      const a = gaitPhase * Math.PI * 2;
+      shoulder.y += Math.sin(a + 0.4) * gait.rock * gaitW;
+      headPos.y += Math.sin(a + 0.4) * gait.rock * 0.35 * gaitW;
+      hip.y += Math.sin(a + 0.4 - Math.PI * 0.9) * gait.rock * gaitW;
+    }
+    if (gait.air) {
+      // the two flights: the whole cat off the ground
+      root.position.y = rootY + Math.max(0, Math.sin((gaitPhase - 0.26) * Math.PI * 4)) * gait.air * gaitW;
     }
     const bob = Math.sin(gaitPhase * Math.PI * 4) * gait.bob * gaitW;
     hip.y += bob;

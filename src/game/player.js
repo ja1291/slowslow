@@ -5,13 +5,13 @@ import { pushCircle, overFootprint } from './collide.js';
 // furniture, and drives the rig + moods. Physics is a simple circle-vs-box world: boxes whose top
 // is within a small step are walkable ground, taller ones push the cat out sideways.
 
-const WALK_SPEED = 3.6;     // full stick while walking (a brisk trot at the top)
-const RUN_SPEED = 9.2;      // full stick while running (galloping)
+const WALK_SPEED = 7.2;     // full stick while walking (a brisk trot at the top); doubled (James 2026-12-04)
+const RUN_SPEED = 18.4;     // full stick while running (a real gallop); doubled (James 2026-12-04)
 // stamina, in seconds of running (James 2026-12-03): 20 s full; refills whenever not running
 // (walking, sitting, anything); empty -> full takes 10 s. Once empty, no running until full.
 const STAMINA_MAX = 20;
 const STAMINA_REFILL = STAMINA_MAX / 10;
-const RUNNING = 4.5;
+const RUNNING = 9;
 const ACCEL = 12;
 const DECEL = 16;
 const TURN = 10;            // rad/s
