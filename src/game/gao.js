@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { HOME } from './world.js';
 import { CATALOG, LALA_FOOD, rotPoint, BED_LIE, BED_TOP } from './furniture.js';
-import { buildPerson, restyle, findPath, freeCell, G, X0, Z0, NX, NZ, PAD, drawTv, screenOff, animateProps, bedMove, bedTime, SIT_EDGE, SIT_BED, CRAWL, CRAWL_UP, bedEntries } from './lala.js';
+import { buildPerson, restyle, findPath, freeCell, G, X0, Z0, NX, NZ, PAD, drawTv, screenOff, animateProps, bedMove, bedTime, SIT_EDGE, SIT_BED, bedEntries } from './lala.js';
 import { dressLook } from './wardrobe.js';
 
 // 高市長 (James 2026-12-04): 拉拉's husband, the cat's other human. Same chunky style as 拉拉,
@@ -70,7 +70,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
   };
   P.lieOpen = { ...P.lie, blanket: false, eyes: 1 };
   const seatTmp = new THREE.Vector3();
-  const BED_POSE = { stand: P.stand, edge: P.sitEdge, crawl: CRAWL, bed: P.sitBed, lie: P.lieOpen };
+  const BED_POSE = { stand: P.stand, edge: P.sitEdge, bed: P.sitBed, lie: P.lieOpen };
   const cur = JSON.parse(JSON.stringify(P.stand));
   let target = P.stand;
 
@@ -104,7 +104,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       const onBed = pos.y > 0.5;
       let s = null;
       let fallback = null;
-      for (const at of bedEntries(1.9, act === 'sleep' ? 0.6 : 1.6)) {
+      for (const at of bedEntries(1.9)) {
         const t = place(bed, { at, seat: [1.9, BED_LIE, -0.4], face: 0 }, act === 'sleep' ? 'lie' : 'phoneLie');
         fallback = fallback || t;
         if (!freeCell(grid, t.at[0], t.at[1])) continue;
@@ -480,7 +480,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
         const m = bedMove(pos, state.from, state.fromH, seatTmp, s.face, k, false, s.top ?? s.y, cur.lie);
         heading = m.heading;
         target = m.pose === 'lie' ? P[s.pose] : BED_POSE[m.pose];
-        state.crawl = m.crawl;
+        state.step = m.step;
       } else {
         const e = k * k * (3 - 2 * k);
         pos.lerpVectors(state.from, seatTmp.set(H + s.x, s.y, s.z), e);
@@ -502,7 +502,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
           const m = bedMove(pos, state.to, state.toH, state.from, state.fromH, 1 - k, true, state.top ?? state.from.y, cur.lie);
           heading = m.heading;
           target = BED_POSE[m.pose];
-          state.crawl = m.crawl;
+          state.step = m.step;
           if (k >= 1) { const next = state.next; state = { kind: 'do', act: 'wander', t: 0, dur: 0, spot: { pose: 'stand' } }; then(next); }
         }
       } else {
@@ -535,20 +535,19 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     const k = 1 - Math.exp(-dt * 6);
     for (const key of ['lie', 'skirt', 'legs', 'eyes']) cur[key] += ((target[key] ?? 0) - cur[key]) * k;
     for (const key of ['armL', 'armR', 'head']) for (let i = 0; i < 2; i++) cur[key][i] += (target[key][i] - cur[key][i]) * k;
-    // (crawling across the bed moves the limbs too, James 2026-12-05)
-    const crawling = !!state.crawl && (state.kind === 'settle' || state.kind === 'getup');
-    if (crawling) walkPhase += dt * 9;
-    const walking = state.kind === 'walk' || crawling;
-    const sw = walking ? Math.sin(walkPhase) * (crawling ? 0.7 : 1) : 0;
+    // (walking across the bed moves the legs like any other walk, James 2026-12-05)
+    const stepping = !!state.step && (state.kind === 'settle' || state.kind === 'getup');
+    if (stepping) walkPhase += dt * 7;
+    const walking = state.kind === 'walk' || stepping;
+    const sw = walking ? Math.sin(walkPhase) : 0;
     // (a position that is not a number would leave them invisible for the rest of the session)
     if (!Number.isFinite(pos.x + pos.y + pos.z + heading)) { pos.set(H, 0, -8.2); heading = 0; state = { kind: 'do', act: 'wander', t: 0, dur: 1, spot: { pose: 'stand' } }; }
     L.group.position.copy(pos);
     L.group.rotation.y = heading;
     L.model.rotation.x = -cur.lie * Math.PI / 2;
-    const down = Math.max(0, -cur.lie); // on hands and knees
-    L.model.position.y = Math.max(0, cur.lie) * 0.5 + down * CRAWL_UP + (walking ? Math.abs(Math.sin(walkPhase)) * 0.06 : 0);
+    L.model.position.y = cur.lie * 0.5 + (walking ? Math.abs(Math.sin(walkPhase)) * 0.06 : 0);
     const sitK = Math.min(1, Math.abs(cur.skirt) / 1.35);
-    L.model.position.y -= sitK * 1.3 * (1 - down);
+    L.model.position.y -= sitK * 1.3;
     L.waist.rotation.x = cur.skirt;
     L.legs.rotation.x = cur.legs;
     L.legL.rotation.x = sw * 0.45;

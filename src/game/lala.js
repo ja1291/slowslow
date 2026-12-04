@@ -256,20 +256,19 @@ export const SIT_EDGE = { y: 0, lie: 0, skirt: -1.35, legs: 1.35, armL: [-0.25, 
 export const SIT_BED = { y: 0, lie: 0, skirt: -1.35, legs: 0, armL: [-0.3, 0.3], armR: [-0.3, -0.3], head: [0.08, 0], eyes: 1 };
 const smooth = (k) => k * k * (3 - 2 * k);
 const turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
-// Into bed without sliding (James 2026-12-04: 不要一瞬間完成; 2026-12-05: 用走的，不要用飛的).
-// The bed is wide, so sitting on the edge and gliding to her place looked like flying. Now she
-// climbs on facing the bed, crawls on hands and knees to her place (the limbs move, at a crawl's
-// pace), sits up and turns round, then lies back. Out of bed: sits up, turns, crawls to the edge,
-// sits there with her legs over the side and stands up.
+// Into bed without sliding (James 2026-12-04: 不要一瞬間完成; 2026-12-05: 用走的，不要用飛的,
+// and no crawling on hands and knees either: 像喪屍跪著上床). The bed is wide, so there are two ways:
+//  - her place is near the side she comes to: she sits on the edge with her back to the bed,
+//    swings her legs up and shuffles over on her bottom in a few little hops, then lies back;
+//  - it is on the far side (the bed against a wall): she hops up onto the bed, walks across it to
+//    her place (her ordinary walk, a little slower), turns, sits down and lies back.
+// Out of bed is the same played backwards.
 // `floor` is where she stood, `seat` where her feet end up lying down (her head is 3 behind that),
 // `face` the way she lies, `top` the height she moves at on the way (on the duvet; she lies under
 // it). k: 0..1 over the whole move; out of bed runs k 1 -> 0 with out = true. `lie` is her pose's
-// lie value right now (1 on her back, -1 on hands and knees): the body always pivots about the
-// hips, so nothing jumps while one pose blends into the next.
-// -> { pose: 'stand' | 'edge' | 'crawl' | 'bed' | 'lie', heading, crawl }, and pos is set
-export const CRAWL = { y: 0, lie: -1, skirt: -1.35, legs: 1.35, armL: [-1.5, 0.12], armR: [-1.5, -0.12], head: [-1.25, 0], eyes: 1 };
+// lie value right now: the body pivots about the hips, so lying back never slides her along.
+// -> { pose: 'stand' | 'edge' | 'bed' | 'lie', heading, step (walking: move the legs) }, pos is set
 const HIP = 1.5; // from her feet to her hips, lying down
-export const CRAWL_UP = 1.3; // how high her back is off the bed on hands and knees
 const _edge = new THREE.Vector3();
 const _hip = new THREE.Vector3();
 const _mid = new THREE.Vector3();
@@ -290,7 +289,7 @@ function bedPoints(floor, seat, face, top) {
   return Math.atan2(-dx, -dz); // sitting on the edge she faces away from the bed
 }
 // her hips at e along the way across (into _q), and the heading of the way in at that point
-function crawlAt(e) {
+function acrossAt(e) {
   const a = (1 - e) * (1 - e);
   const b = 2 * e * (1 - e);
   _q.set(_edge.x * a + _mid.x * b + _hip.x * e * e, _hip.y, _edge.z * a + _mid.z * b + _hip.z * e * e);
@@ -299,62 +298,80 @@ function crawlAt(e) {
   if (Math.hypot(tx, tz) < 0.05) { tx = _hip.x - _edge.x; tz = _hip.z - _edge.z; }
   return Math.atan2(tx, tz);
 }
-// how long getting in takes: climbing on, the crawl (longer to the far side of the bed), sitting
-// up and turning round, lying back
-const T_UP = 1.1;
-const T_TURN = 0.9;
+const NEAR = 3.3; // up to this far from the edge she shuffles over sitting; further, she walks
+const T_UP = 0.9; // onto the edge (or the hop up onto the bed: T_HOP)
+const T_HOP = 0.75;
+const T_TURN = 0.9; // walking: turning round and sitting down at her place
 const T_BACK = 0.75;
-const CRAWL_SPEED = 2.1; // a little under half her walking pace
-const crawlTime = () => 0.3 + ((_edge.distanceTo(_mid) + _mid.distanceTo(_hip)) * 0.9) / CRAWL_SPEED;
+const HOP = 0.9; // how far one shuffle on her bottom takes her
+const acrossLen = () => (_edge.distanceTo(_mid) + _mid.distanceTo(_hip)) * 0.9;
+const isNear = () => _edge.distanceTo(_hip) <= NEAR;
+const acrossTime = () => (isNear() ? 0.45 + _edge.distanceTo(_hip) / 1.5 : 0.2 + acrossLen() / 2.3);
 export function bedTime(floor, seat, face) {
   bedPoints(floor, seat, face, seat.y);
-  return T_UP + crawlTime() + T_TURN + T_BACK;
+  return isNear() ? T_UP + acrossTime() + T_BACK : T_HOP + acrossTime() + T_TURN + T_BACK;
 }
 export function bedMove(pos, floor, floorH, seat, face, k, out = false, top = seat.y, lie = 0) {
   const away = bedPoints(floor, seat, face, top);
-  const tc = crawlTime();
-  const total = T_UP + tc + T_TURN + T_BACK;
-  const k1 = T_UP / total;
-  const k2 = (T_UP + tc) / total;
-  const k3 = (T_UP + tc + T_TURN) / total;
+  const near = isNear();
+  const ta = acrossTime();
+  const t1 = near ? T_UP : T_HOP;
+  const tt = near ? 0 : T_TURN;
+  const total = t1 + ta + tt + T_BACK;
+  const k1 = t1 / total;
+  const k2 = (t1 + ta) / total;
+  const k3 = (t1 + ta + tt) / total;
   const clamp = (v) => Math.max(0, Math.min(1, v));
   let pose;
   let heading;
-  let crawl = false;
+  let step = false;
   if (k < k1) {
     const e = smooth(k / k1);
     _q.lerpVectors(floor, _edge, e);
-    if (out) {
-      // sitting on the edge with her legs over the side, then onto her feet
-      pose = e > 0.55 ? 'edge' : 'stand';
+    if (near) {
+      // up onto the edge with her back to the bed
+      pose = e > (out ? 0.55 : 0.3) ? 'edge' : 'stand';
       heading = turnTo(floorH, away, Math.min(1, e * 1.4));
     } else {
-      // facing the bed: hands on it, then a knee up
-      _q.y = top * e;
-      pose = e > 0.15 ? 'crawl' : 'stand';
-      heading = turnTo(floorH, away + Math.PI, Math.min(1, e * 3));
+      // a hop up onto the bed, facing it (down off it, facing out)
+      _q.y = top * e + Math.sin(Math.PI * e) * 0.7;
+      pose = 'stand';
+      heading = out ? turnTo(floorH, away, Math.min(1, e * 2)) : turnTo(floorH, away + Math.PI, Math.min(1, (k / k1) * 4));
     }
   } else if (k < k2) {
     const e = (k - k1) / (k2 - k1);
-    const h = crawlAt(e * e * (3 - 2 * e) * 0.3 + e * 0.7); // nearly even pace, eased at the ends
-    pose = 'crawl';
-    heading = out ? h + Math.PI : h;
-    crawl = true;
+    if (near) {
+      // legs up and round, then over on her bottom in little hops
+      const d = _edge.distanceTo(_hip);
+      const n = Math.max(1, Math.round(d / HOP));
+      const f = e * n - Math.floor(Math.min(e * n, n - 1e-6));
+      const i = Math.floor(Math.min(e * n, n - 1e-6));
+      _q.lerpVectors(_edge, _hip, (i + smooth(f)) / n);
+      _q.y = top + Math.sin(Math.PI * f) * 0.16;
+      const turnK = clamp((e * ta) / 0.6);
+      pose = out && turnK < 0.5 ? 'edge' : 'bed';
+      heading = turnTo(away, face, turnK);
+    } else {
+      const h = acrossAt(e);
+      pose = 'stand';
+      heading = out ? h + Math.PI : h;
+      step = true;
+    }
   } else if (k < k3) {
-    // at her place: up off her hands, sitting, turning round to put her head at the pillow
+    // walking: at her place she turns to put her head at the pillow and sits down
     const e = (k - k2) / (k3 - k2);
-    const h = crawlAt(1);
-    if (out) { pose = e > 0.35 ? 'bed' : 'crawl'; heading = turnTo(h + Math.PI, face, smooth(clamp(e / 0.7))); } else { pose = 'bed'; heading = turnTo(h, face, smooth(clamp((e - 0.3) / 0.7))); }
+    const h = acrossAt(1);
+    if (out) { pose = e > 0.5 ? 'bed' : 'stand'; heading = turnTo(h + Math.PI, face, smooth(clamp(e / 0.5))); } else { pose = e > 0.45 ? 'bed' : 'stand'; heading = turnTo(h, face, smooth(clamp(e / 0.5))); }
   } else {
     _q.copy(_hip);
     pose = out ? 'bed' : 'lie';
     heading = face;
   }
-  // feet from hips: behind her on hands and knees, ahead of her (toward the foot of the bed) on
-  // her back; and lying down she sinks from the top of the duvet to under it
-  pos.set(_q.x + Math.sin(heading) * HIP * lie, _q.y + (seat.y - top) * Math.max(0, lie) * (_q.y > 0.5 ? 1 : 0), _q.z + Math.cos(heading) * HIP * lie);
+  // lying back her feet go out ahead of her hips, and she sinks from the top of the duvet to under it
+  const l = Math.max(0, lie);
+  pos.set(_q.x + Math.sin(heading) * HIP * l, _q.y + (_q.y > 0.5 ? (seat.y - top) * l : 0), _q.z + Math.cos(heading) * HIP * l);
   if (!out && k >= 1) pos.copy(seat);
-  return { pose, heading, crawl };
+  return { pose, heading, step };
 }
 
 // change someone's clothes: rebuild the model inside the same group, keep the rig references fresh
@@ -417,9 +434,10 @@ export const NZ = 39;
 // Where someone can climb onto the big bed from, in the bed's own frame, nearest their place
 // first: their own side, the foot of the bed, then round the other side. (James 2026-12-05: the
 // one they can actually walk to, so nobody has to be put in bed by magic.)
-export const bedEntries = (seatX, atZ = 0.6) => {
+export const bedEntries = (seatX) => {
   const own = Math.sign(seatX) || 1;
-  return [[own * 6.2, atZ], [own * 6.2, 2.8], [seatX, 5.8], [-seatX, 5.8], [-own * 6.2, 2.8], [-own * 6.2, atZ]];
+  // (her own side: right beside where her hips will be, so it is only a short shuffle over)
+  return [[own * 6.2, -1.9], [own * 6.2, 2.8], [seatX, 5.8], [-seatX, 5.8], [-own * 6.2, 2.8]];
 };
 export function freeCell(blocked, x, z) {
   const i = Math.round((x - X0) / G);
@@ -527,7 +545,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   };
   P.lieOpen = { ...P.lie, blanket: false, eyes: 1 }; // lying there awake, the blanket thrown back
   const seatTmp = new THREE.Vector3();
-  const BED_POSE = { stand: P.stand, edge: P.sitEdge, crawl: CRAWL, bed: P.sitBed, lie: P.lieOpen };
+  const BED_POSE = { stand: P.stand, edge: P.sitEdge, bed: P.sitBed, lie: P.lieOpen };
   const cur = JSON.parse(JSON.stringify(P.stand));
   let target = P.stand;
 
@@ -606,7 +624,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     const onBed = pos.y > 0.5; // already on it: no walking to plan
     let s = null;
     let fallback = null;
-    for (const at of bedEntries(spot.seat[0], spot.at[1])) {
+    for (const at of bedEntries(spot.seat[0])) {
       const t = place(bed, { ...spot, at }, pose);
       fallback = fallback || t;
       if (!freeCell(grid, t.at[0], t.at[1])) continue;
@@ -1106,7 +1124,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
         const m = bedMove(pos, state.from, state.fromH, seatTmp, s.face, k, false, s.top ?? s.y, cur.lie);
         heading = m.heading;
         target = m.pose === 'lie' ? P[s.pose] : BED_POSE[m.pose];
-        state.crawl = m.crawl;
+        state.step = m.step;
       } else {
         const e = k * k * (3 - 2 * k);
         pos.lerpVectors(state.from, seatTmp.set(H + s.x, s.y, s.z), e);
@@ -1129,7 +1147,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
           const m = bedMove(pos, state.to, state.toH, state.from, state.fromH, 1 - k, true, state.top ?? state.from.y, cur.lie);
           heading = m.heading;
           target = BED_POSE[m.pose];
-          state.crawl = m.crawl;
+          state.step = m.step;
           if (k >= 1) { const next = state.next; state = { kind: 'do', act: 'wander', t: 0, dur: 0, spot: { pose: 'stand' } }; then(next); }
         }
       } else {
@@ -1169,22 +1187,21 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     const k = 1 - Math.exp(-dt * 6);
     for (const key of ['y', 'lie', 'skirt', 'legs', 'eyes']) cur[key] += (target[key] - cur[key]) * k;
     for (const key of ['armL', 'armR', 'head']) for (let i = 0; i < 2; i++) cur[key][i] += (target[key][i] - cur[key][i]) * k;
-    // (crawling across the bed moves the limbs too, James 2026-12-05)
-    const crawling = !!state.crawl && (state.kind === 'settle' || state.kind === 'getup');
-    if (crawling) walkPhase += dt * 9;
-    const walking = state.kind === 'walk' || crawling;
-    const sw = walking ? Math.sin(walkPhase) * (crawling ? 0.7 : 1) : 0;
+    // (walking across the bed moves the legs like any other walk, James 2026-12-05)
+    const stepping = !!state.step && (state.kind === 'settle' || state.kind === 'getup');
+    if (stepping) walkPhase += dt * 7;
+    const walking = state.kind === 'walk' || stepping;
+    const sw = walking ? Math.sin(walkPhase) : 0;
     // (a position that is not a number would leave them invisible for the rest of the session)
     if (!Number.isFinite(pos.x + pos.y + pos.z + heading)) { pos.set(H + 1, 0, 2); heading = 0; state = { kind: 'do', act: 'wander', t: 0, dur: 1, spot: { pose: 'stand' } }; }
     L.group.position.copy(pos);
     L.group.rotation.y = heading;
     // lying down: tip the whole model onto her back, head toward the pillow (-z)
     L.model.rotation.x = -cur.lie * Math.PI / 2;
-    const down = Math.max(0, -cur.lie); // on hands and knees
-    L.model.position.y = Math.max(0, cur.lie) * 0.5 + down * CRAWL_UP + (walking ? Math.abs(Math.sin(walkPhase)) * 0.06 : 0);
+    L.model.position.y = cur.lie * 0.5 + (walking ? Math.abs(Math.sin(walkPhase)) * 0.06 : 0);
     // sitting: the hips sit on the seat (the waist drops to seat height)
     const sitK = Math.min(1, Math.abs(cur.skirt) / 1.35);
-    L.model.position.y -= sitK * 1.3 * (1 - down);
+    L.model.position.y -= sitK * 1.3;
     L.waist.rotation.x = cur.skirt;
     L.skirt.scale.set(1, 1 - sitK * 0.25, 1 - sitK * 0.3);
     L.legs.rotation.x = cur.legs;
