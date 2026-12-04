@@ -7,6 +7,7 @@ import { iconOf } from './icons.js';
 import { img } from './thumbs.js';
 import { thumbOf } from './shop.js';
 import { CLOTHES, CAT_WEAR, SLOT_NAMES, STYLE_NAMES } from './wardrobe.js';
+import { SPOTS, STRAYS } from './explore.js';
 
 // 圖鑑與成就 (James 2026-12-04): a record of everything the cat has had in its paws, and the
 // milestones it has reached. Nothing else in the game has to report here: the album looks at the
@@ -48,7 +49,13 @@ function buildPages() {
     ...Object.entries(CAT_WEAR).map(([k, c]) => ({ id: k, name: c.name, worn: k, desc: c.desc, pic: () => thumbOf('catWear', k), hint: c.gift ? '小咪的配件。店裡買不到，只在信箱的禮物裡出現過。' : '小咪的配件。大遠百 2F「小咪的衣櫥」有賣。' })),
     ...Object.entries(CLOTHES).map(([k, c]) => ({ id: k, name: c.name, worn: k, desc: c.desc, pic: () => thumbOf('clothes', k), hint: `${SLOT_NAMES[c.slot]}。大遠百 2F 的${c.shop === 'shoes' ? '鞋店' : `${STYLE_NAMES[c.style]}服飾`}有賣。` })),
   ];
+  // 探索 (James 2026-12-05): the secret places found, and the street cats made friends with
+  const KIND = { garden: '藏在巷子裡的小地方', roof: '要爬上去才看得到', river: '在河邊' };
+  const spots = SPOTS.map((s) => ({ id: s.id, name: s.name, desc: s.desc, flag: (ex) => (ex.spots || []).includes(s.id), hint: `${KIND[s.kind]}。街貓朋友會帶路。` }));
+  const strays = STRAYS.map((c) => ({ id: c.id, name: `街貓・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, hint: '在街上遇到的貓，餵牠三天就會變成朋友。' }));
   return [
+    { key: 'spot', name: '祕密景點', list: spots },
+    { key: 'stray', name: '街貓朋友', list: strays },
     { key: 'crop', name: '作物', list: crops },
     { key: 'dish', name: '料理', list: dishes },
     { key: 'food', name: '小吃', list: foods },
@@ -131,6 +138,10 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     ['cookAll', '家常菜大師', '每一道菜都煮過', 0, () => [countSeen('dish'), total('dish')], [crop('pumpkin', 3), crop('corn', 4), crop('eggplant', 4), crop('strawberry', 3), crop('watermelon', 3)]],
     ['food8', '巷口美食家', '吃過 8 種小吃', 0, () => [countSeen('food'), 8], [crop('strawberry', 2), crop('watermelon', 1)]],
     ['foodAll', '什麼都吃過', '每一種小吃都買過', 20, () => [countSeen('food'), total('food')], [crop('strawberry', 4), crop('watermelon', 2), crop('corn', 4)]],
+    ['spot3', '小小探險家', '找到 3 個祕密景點', 15, () => [countSeen('spot'), 3]],
+    ['spotAll', '城市的祕密', '每一個祕密景點都找到了', 60, () => [countSeen('spot'), total('spot')]],
+    ['stray1', '第一個街貓朋友', '和一隻街貓變成朋友', 10, () => [countSeen('stray'), 1]],
+    ['strayAll', '街貓的老大', '每一區的街貓都是朋友', 40, () => [countSeen('stray'), total('stray')]],
     ['findAll', '撿寶達人', '路邊的每一種東西都撿過', 20, () => [countSeen('find'), total('find')], [item(FERTILIZER.name, 4)]],
     ['furn20', '布置控', '擁有過 20 種家具', 0, () => [countSeen('furniture'), 20], [mat('wood', 30), mat('glass', 6)]],
     ['trip1', '第一次全家旅行', '帶回第一個伴手禮', 20, () => [countSeen('souvenir'), 1]],
@@ -163,7 +174,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
       const seen = seenOf(page.key);
       for (const e of page.list) {
         if (seen.includes(e.id)) continue;
-        if ((e.bag && bag[e.bag] > 0) || (e.item && own.has(e.item)) || (e.worn && worn.has(e.worn))) { seen.push(e.id); fresh2.push(e.name); }
+        if ((e.bag && bag[e.bag] > 0) || (e.item && own.has(e.item)) || (e.worn && worn.has(e.worn)) || (e.flag && e.flag(save.data.explore || {}))) { seen.push(e.id); fresh2.push(e.name); }
       }
     }
     // individual sessions finished (the job only keeps today's count)

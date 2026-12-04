@@ -1,0 +1,812 @@
+import * as THREE from 'three';
+import { toon } from '../parts.js';
+import { mulberry } from './city.js';
+import { makePerson } from './npc.js';
+import { gridPlan } from './walkpilot.js';
+import { seedName } from './furniture.js';
+
+// 探索 (James 2026-12-05): three things to find on foot.
+//
+// 1. 祕密景點: ten hidden places (pocket gardens down the lanes, old low roofs to climb up crate by
+//    crate, quiet spots on the riverbanks). The first time the cat gets there: a thought, a small
+//    reward, and an entry in the 圖鑑. Found ones show on the map.
+// 2. 街貓: four street cats, one to an area. Feed one (乾乾、罐罐 or 肉泥 from the backpack, once a
+//    game day) three times and it is a friend: it trots after 小咪 round its patch, and it will lead
+//    the way to the secret places it knows that 小咪 has not found yet.
+// 3. 每日隨機事件: each game day a handful of things turn up in different places: a snack cart, a
+//    busker, something someone dropped (with them looking for it nearby).
+//
+// save.data.explore = { spots: [ids found], cats: { id: { fed, day, friend } },
+//                       events: { day, done: [ids] } }
+
+const SIDEWALK = 3.2;
+
+// ---- the secret places ----
+// lot: a lot city.js keeps free (purpose); river: a riverbank found near a place at runtime
+export const SPOTS = [
+  { id: 'gardenHome', lot: 'spotGardenHome', kind: 'garden', name: '金門街的祕密花園', line: '兩棟公寓中間藏著一個小花園……有人每天在澆花。', desc: '巷子底的小花園，有長椅和開不完的花。', fish: 8, seed: 'marigold' },
+  { id: 'roofHome', lot: 'spotRoofHome', kind: 'roof', name: '老公寓的鐵皮屋頂', line: '從屋頂看下去，金門街的屋頂連成一片。風好舒服。', desc: '踩著箱子和冷氣機爬上去的鐵皮屋頂，看得到整條街。', fish: 10 },
+  { id: 'riverHome', river: 'home', kind: 'river', name: '浮洲河堤的夕陽', line: '河堤上好安靜，大漢溪慢慢流。等一下太陽會掉進河裡吧。', desc: '大漢溪邊的小木平台，傍晚會有很漂亮的夕陽。', fish: 10 },
+  { id: 'gardenLin', lot: 'spotGardenLin', kind: 'garden', name: '林家花園後巷的小庭院', line: '林家花園後面還有一個小庭院！我們林家果然很大。', desc: '老房子後面的小庭院，石燈籠旁邊很涼。', fish: 8, seed: 'rose' },
+  { id: 'roofStation', lot: 'spotRoofStation', kind: 'roof', name: '車站旁的屋頂', line: '這裡看得到火車進站，一班接一班。', desc: '板橋車站附近的老屋頂，數火車的好地方。', fish: 12 },
+  { id: 'gardenTemple', lot: 'spotGardenTemple', kind: 'garden', name: '慈祐宮後的小廟埕', line: '廟後面的小埕，阿伯在這裡泡茶下棋。好香。', desc: '新莊老街廟後的小空地，下午有人泡茶。', fish: 8, seed: 'sunflower' },
+  { id: 'roofXinzhuang', lot: 'spotRoofXinzhuang', kind: 'roof', name: '新莊的老屋頂', line: '爬上來了！遠遠看得到新莊體育館。', desc: '新莊一棟老房子的屋頂，晚上看得到球場的燈。', fish: 12 },
+  { id: 'riverXinzhuang', river: 'xinzhuang', kind: 'river', name: '新莊河濱的蘆葦叢', line: '蘆葦比我還高，風一吹沙沙響。', desc: '大漢溪新莊這一側的河濱，蘆葦長得好高。', fish: 10 },
+  { id: 'gardenSCU', lot: 'spotGardenSCU', kind: 'garden', name: '外雙溪山腳的小平台', line: '山腳下的小平台，聽得到溪水聲。上班前可以來這裡發呆。', desc: '東吳附近山腳的小平台，有一棵老樹。', fish: 10, seed: 'sunflower' },
+  { id: 'riverSCU', river: 'scu', kind: 'river', name: '外雙溪的大石頭', line: '溪邊的大石頭曬得暖暖的，好適合躺。', desc: '外雙溪邊被太陽曬暖的大石頭。', fish: 10 },
+];
+
+// ---- the street cats ----
+export const STRAYS = [
+  { id: 'orange', name: '橘子', coat: '#e39a4b', belly: '#f6dcbc', area: 'home', spots: ['gardenHome', 'roofHome', 'riverHome'], desc: '金門街的橘貓，很胖，最愛罐罐。' },
+  { id: 'black', name: '黑糖', coat: '#2f2b2c', belly: '#3d3839', area: 'banqiao', spots: ['gardenLin', 'roofStation'], desc: '板橋車站一帶的黑貓，眼睛是金色的。' },
+  { id: 'white', name: '麻糬', coat: '#f4f1ea', belly: '#ffffff', area: 'xinzhuang', spots: ['gardenTemple', 'roofXinzhuang', 'riverXinzhuang'], desc: '新莊老街的白貓，廟公都叫牠麻糬。' },
+  { id: 'calico', name: '三花', coat: '#f4efe8', belly: '#ffffff', patches: ['#e08a3a', '#2f2b2c'], area: 'scu', spots: ['gardenSCU', 'riverSCU'], desc: '東吳校園附近的三花貓，學生都會餵牠。' },
+];
+const FEEDS_TO_FRIEND = 3;
+const CAT_FOOD = ['乾乾', '罐罐', '肉泥'];
+
+// ---- daily events ----
+const SNACKS = [
+  { name: '雞蛋糕', price: 1, food: 15, fun: 8 },
+  { name: '烤地瓜', price: 1, food: 25, fun: 4 },
+  { name: '豆花', price: 2, food: 20, fun: 10 },
+  { name: '車輪餅', price: 1, food: 18, fun: 6 },
+  { name: '糖葫蘆', price: 1, food: 10, fun: 12 },
+];
+const BUSKERS = [
+  { name: '吉他手', prop: 'guitar', line: '（彈著木吉他唱歌）' },
+  { name: '拉小提琴的人', prop: 'violin', line: '（拉著很溫柔的曲子）' },
+  { name: '吹薩克斯風的阿伯', prop: 'sax', line: '（吹著老歌）' },
+  { name: '吹泡泡的人', prop: 'bubbles', line: '（泡泡飄得滿街都是）' },
+];
+const LOST = [
+  { name: '錢包', color: '#7a4a2a', thanks: '我的錢包！裡面有我的學生證，謝謝你！' },
+  { name: '鑰匙圈', color: '#e0b030', thanks: '啊，我的鑰匙！不然今天進不了家門了。' },
+  { name: '悠遊卡', color: '#3f86d8', thanks: '我的悠遊卡！剛剛找了好久，謝謝小貓咪！' },
+  { name: '小熊吊飾', color: '#c98a5a', thanks: '這是我女兒送我的吊飾……真的太謝謝你了。' },
+  { name: '手套', color: '#c0504d', thanks: '我的手套！掉了一隻好冷。謝謝你～' },
+];
+
+// ---- a street cat: small and simple (no rig), a bit smaller than 小咪 ----
+function makeStray(def) {
+  const g = new THREE.Group();
+  const coat = toon(def.coat);
+  const belly = toon(def.belly);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 9), coat);
+  body.scale.set(0.85, 0.75, 1.35);
+  body.position.set(0, 0.75, 0);
+  body.castShadow = true;
+  g.add(body);
+  const tummy = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), belly);
+  tummy.scale.set(0.8, 0.6, 1.2);
+  tummy.position.set(0, 0.6, 0.05);
+  g.add(tummy);
+  const head = new THREE.Group();
+  head.position.set(0, 1.2, 0.62);
+  g.add(head);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 9), coat);
+  skull.scale.set(1.1, 0.95, 0.95);
+  skull.castShadow = true;
+  head.add(skull);
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), belly);
+  muzzle.scale.set(1.2, 0.8, 0.8);
+  muzzle.position.set(0, -0.1, 0.33);
+  head.add(muzzle);
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.32, 4), coat);
+    ear.position.set(0.24 * s, 0.38, 0);
+    ear.rotation.z = -0.25 * s;
+    head.add(ear);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), new THREE.MeshBasicMaterial({ color: def.id === 'black' ? '#e0b030' : '#2b2d33' }));
+    eye.position.set(0.15 * s, 0.05, 0.36);
+    head.add(eye);
+  }
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), new THREE.MeshBasicMaterial({ color: '#d98a8a' }));
+  nose.position.set(0, -0.04, 0.48);
+  head.add(nose);
+  if (def.patches) {
+    def.patches.forEach((c, k) => {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), toon(c));
+      p.scale.set(1, 0.6, 1.2);
+      p.position.set(k ? -0.28 : 0.25, 0.98, k ? -0.25 : 0.15);
+      g.add(p);
+    });
+    const hp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), toon(def.patches[0]));
+    hp.position.set(0.18, 0.2, -0.05);
+    head.add(hp);
+  }
+  const legs = [];
+  for (const [x, z] of [[-0.22, 0.38], [0.22, 0.38], [-0.22, -0.4], [0.22, -0.4]]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, 0.62, z);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.62, 6), coat);
+    leg.position.y = -0.31;
+    pivot.add(leg);
+    g.add(pivot);
+    legs.push(pivot);
+  }
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.95, -0.7);
+  const t1 = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.8, 6), coat);
+  t1.position.y = 0.4;
+  tail.add(t1);
+  tail.rotation.x = -0.5;
+  g.add(tail);
+  g.scale.setScalar(1.05);
+  return { group: g, head, legs, tail, body };
+}
+
+function makeTex(text, bg, fg = '#ffffff', w = 256, h = 64) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = fg;
+  g.font = `bold ${Math.round(h * 0.55)}px "Noto Sans TC", "PingFang TC", sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, w / 2, h / 2 + 2);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export function createExplore(scene, { city, world, save, clock, game, player, needs, bubbles, thoughts, home }) {
+  const root = new THREE.Group();
+  scene.add(root);
+  const E = () => {
+    const e = save.data.explore || (save.data.explore = {});
+    e.spots = e.spots || [];
+    e.cats = e.cats || {};
+    e.events = e.events || { day: 0, done: [] };
+    return e;
+  };
+  const persist = () => save.update({ explore: E() });
+  const pick = (r, a) => a[Math.floor(r() * a.length)];
+  const tmpQ = [];
+  // free ground: not road, not water, nothing solid standing there
+  const freeAt = (x, z, rad) => {
+    if (city.inWater(x, z) || city.roadAt(x, z, rad)) return false;
+    for (const s of city.solids.query(x - rad, z - rad, x + rad, z + rad, tmpQ)) if (s.enabled && s.max.y > 0.3 && x > s.min.x - rad && x < s.max.x + rad && z > s.min.z - rad && z < s.max.z + rad) return false;
+    return true;
+  };
+
+  // ---- where the riverbank spots go: beside a road, with water just beyond the kerb ----
+  const lmAt = (re) => { const z = city.zones.find((q) => re.test(q.name)); return z ? [(z.x0 + z.x1) / 2, (z.z0 + z.z1) / 2] : null; };
+  const homeXZ = [home.x, home.z];
+  const RIVER_AT = {
+    home: [homeXZ, 1100],
+    xinzhuang: [lmAt(/慈祐宮/) || lmAt(/新莊體育館/) || homeXZ, 1100],
+    scu: [lmAt(/東吳大學/) || [city.route.at(-1)[0], city.route.at(-1)[1]], 700],
+  };
+  const usedRiver = [];
+  function riverbank(key) {
+    const [[tx, tz], R] = RIVER_AT[key];
+    let best = null;
+    let bd = Infinity;
+    for (const r of city.roads) {
+      if (r.elevated || r.bridge) continue;
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const [ax, az] = r.pts[i];
+        const [bx, bz] = r.pts[i + 1];
+        if (Math.hypot(ax - tx, az - tz) > R + 300) continue;
+        const L = Math.hypot(bx - ax, bz - az);
+        if (L < 10) continue;
+        const ux = (bx - ax) / L;
+        const uz = (bz - az) / L;
+        for (let t = 4; t < L - 4; t += 10) {
+          const x = ax + ux * t;
+          const z = az + uz * t;
+          const d = Math.hypot(x - tx, z - tz);
+          if (d > R || d >= bd) continue;
+          for (const side of [-1, 1]) {
+            const nx = -uz * side;
+            const nz = ux * side;
+            const o = r.half + SIDEWALK;
+            const px = x + nx * (o + 4);
+            const pz = z + nz * (o + 4);
+            if (!city.inWater(x + nx * (o + 13), z + nz * (o + 13))) continue;
+            if (city.inWater(px, pz) || !freeAt(px, pz, 3)) continue;
+            if (usedRiver.some(([qx, qz]) => Math.hypot(qx - px, qz - pz) < 300)) continue;
+            bd = d;
+            best = { x: px, z: pz, nx, nz, ux, uz, kerb: [x + nx * (r.half + 1), z + nz * (r.half + 1)] };
+          }
+        }
+      }
+    }
+    if (best) usedRiver.push([best.x, best.z]);
+    return best;
+  }
+
+  // ---- build the secret places ----
+  const box = (g, w, h, d, x, y, z, color, cast = true) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof color === 'string' ? toon(color) : color);
+    m.position.set(x, y + h / 2, z);
+    m.castShadow = cast;
+    m.receiveShadow = true;
+    g.add(m);
+    return m;
+  };
+  // a solid box in world space, from a lot's local frame
+  const solid = (g, lx, lz, w, h, d, y0 = 0) => {
+    const p = new THREE.Vector3(lx, 0, lz).applyMatrix4(g.matrixWorld);
+    const c = Math.abs(Math.cos(g.rotation.y));
+    const s = Math.abs(Math.sin(g.rotation.y));
+    const ex = (c * w + s * d) / 2;
+    const ez = (s * w + c * d) / 2;
+    city.addColliders([{ min: new THREE.Vector3(p.x - ex, y0, p.z - ez), max: new THREE.Vector3(p.x + ex, y0 + h, p.z + ez), enabled: true }]);
+  };
+  const spots = [];
+  for (const def of SPOTS) {
+    let at = null;
+    if (def.lot) {
+      const lot = city.lots.find((l) => l.purpose === def.lot);
+      if (lot) at = { x: lot.x, z: lot.z, nx: lot.nx, nz: lot.nz, w: lot.w, d: lot.d, kerb: lot.kerb };
+    } else at = riverbank(def.river);
+    if (!at) continue;
+    const g = new THREE.Group();
+    g.position.set(at.x, 0, at.z);
+    g.rotation.y = Math.atan2(-at.nx, -at.nz); // local +z faces the road
+    root.add(g);
+    g.updateMatrixWorld(true);
+    const sp = { def, x: at.x, z: at.z, g, kerb: at.kerb, entry: null, found: () => E().spots.includes(def.id) };
+    if (def.kind === 'garden') {
+      // low hedges round three sides, an opening onto the lane; flower beds, a tree, a bench
+      const hedge = toon('#5f8f4a');
+      box(g, 14, 1.4, 0.8, 0, 0, -6.5, hedge);
+      box(g, 0.8, 1.4, 13, -6.8, 0, 0, hedge);
+      box(g, 0.8, 1.4, 13, 6.8, 0, 0, hedge);
+      box(g, 4.5, 1.4, 0.8, -4.6, 0, 6.2, hedge);
+      box(g, 4.5, 1.4, 0.8, 4.6, 0, 6.2, hedge);
+      for (const [lx, lz, w, h, d] of [[0, -6.5, 14, 1.4, 0.8], [-6.8, 0, 0.8, 1.4, 13], [6.8, 0, 0.8, 1.4, 13], [-4.6, 6.2, 4.5, 1.4, 0.8], [4.6, 6.2, 4.5, 1.4, 0.8]]) solid(g, lx, lz, w, h, d);
+      const grass = new THREE.Mesh(new THREE.PlaneGeometry(13, 12.5).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#8fbf6a' }));
+      grass.position.y = 0.04;
+      grass.receiveShadow = true;
+      g.add(grass);
+      const path = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 7).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#d8cdb8' }));
+      path.position.set(0, 0.06, 3);
+      g.add(path);
+      const flowers = ['#f0a020', '#d9304a', '#f6cf2a', '#c27ab0', '#ffffff'];
+      for (let k = 0; k < 18; k++) {
+        const f = new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 5), toon(flowers[k % flowers.length]));
+        const side = k % 2 ? 1 : -1;
+        f.position.set(side * (3.2 + (k % 3) * 0.9), 0.4, -5 + Math.floor(k / 2) * 0.9);
+        g.add(f);
+      }
+      const trunk = box(g, 0.6, 3, 0.6, 4.2, 0, -3.8, '#7a5a3e');
+      void trunk;
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(2.2, 10, 8), toon('#5f9a4a'));
+      crown.position.set(4.2, 4.4, -3.8);
+      crown.castShadow = true;
+      g.add(crown);
+      solid(g, 4.2, -3.8, 0.8, 3, 0.8);
+      box(g, 3.6, 0.9, 1.2, -2, 0, -4.6, '#a0764a');
+      box(g, 3.6, 1.0, 0.3, -2, 0.9, -5.2, '#a0764a');
+      solid(g, -2, -4.6, 3.6, 0.9, 1.2);
+      // a little lantern
+      box(g, 0.5, 1.8, 0.5, -4.8, 0, 2.5, '#9a9a92');
+      box(g, 0.8, 0.7, 0.8, -4.8, 1.8, 2.5, '#fff1c9');
+      sp.entry = { x: at.x, z: at.z, r: 5 };
+      sp.inside = (p) => Math.hypot(p.x - at.x, p.z - at.z) < 5 && p.y < 2;
+      world.interactables.push({ name: `spotBench_${def.id}`, y: 0, r: 2.6, label: '坐長椅', enabled: () => sp.found(), ...(() => { const p = new THREE.Vector3(-2, 0, -3.6).applyMatrix4(g.matrixWorld); return { x: p.x, z: p.z }; })(), run: () => { const p = new THREE.Vector3(-2, 0, -4.6).applyMatrix4(g.matrixWorld); game.rest({ x: p.x, y: 0.95, z: p.z, action: 'sit', mood: 'smile', line: '坐一下。這裡好安靜。', hop: true, kind: 'rest', face: g.rotation.y }); } });
+    } else if (def.kind === 'roof') {
+      // an old two-storey with a flat tin roof; crates and an AC unit at the front corner are the steps
+      const H = 7.2;
+      box(g, 12, H, 10, 0, 0, -1.5, '#d8cbb4');
+      box(g, 12.4, 0.4, 10.4, 0, H, -1.5, '#9aa3ab');
+      solid(g, 0, -1.5, 12, H + 0.4, 10);
+      for (const [x, y] of [[-3.5, 2.5], [3.5, 2.5], [-3.5, 5.3], [3.5, 5.3]]) {
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.6), new THREE.MeshBasicMaterial({ color: '#9fb8c4' }));
+        win.position.set(x, y, 3.52);
+        g.add(win);
+      }
+      box(g, 1.8, 2.6, 0.2, 0, 0, 3.55, '#7a5a3e');
+      // steps up: a crate (2.4), the AC unit on its bracket (4.8), then the roof (7.6)
+      box(g, 2.2, 2.4, 2.2, 7.4, 0, 2.6, '#b88a5a');
+      solid(g, 7.4, 2.6, 2.2, 2.4, 2.2);
+      box(g, 2.4, 0.3, 2.2, 7.4, 4.5, 0.2, '#6f6a64');
+      box(g, 2.2, 1.7, 1.8, 7.4, 3.1, 0.2, '#e8eaea');
+      solid(g, 7.4, 0.2, 2.4, 4.8, 2.2, 3.1);
+      // on the roof: a water tank, potted plants, a washing line
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.2, 14), toon('#e0e4e6'));
+      tank.position.set(-3.6, H + 0.4 + 1.1, -4.4);
+      tank.castShadow = true;
+      g.add(tank);
+      solid(g, -3.6, -4.4, 2.2, 2.2, 2.2, H + 0.4);
+      for (const k of [0, 1, 2]) {
+        box(g, 0.8, 0.7, 0.8, -1 + k * 1.3, H + 0.4, -5.6, '#b48c62');
+        const p = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), toon(['#6f9a55', '#7fa35a', '#5f8f4a'][k]));
+        p.position.set(-1 + k * 1.3, H + 1.5, -5.6);
+        g.add(p);
+      }
+      for (const x of [2, 5]) box(g, 0.15, 2.4, 0.15, x, H + 0.4, -4.5, '#8a8f96');
+      box(g, 3, 0.05, 0.05, 3.5, H + 2.7, -4.5, '#cfd2d4', false);
+      for (const [x, c] of [[2.8, '#e3a7b7'], [3.6, '#7d93b4'], [4.3, '#f2efe6']]) box(g, 0.6, 0.8, 0.05, x, H + 1.9, -4.5, c, false);
+      const roofY = H + 0.4;
+      const c = new THREE.Vector3(0, 0, -1.5).applyMatrix4(g.matrixWorld);
+      sp.entry = (() => { const p = new THREE.Vector3(7.4, 0, 5).applyMatrix4(g.matrixWorld); return { x: p.x, z: p.z, r: 3 }; })();
+      sp.inside = (p) => p.y > roofY - 0.5 && Math.hypot(p.x - c.x, p.z - c.z) < 8;
+      // a hint at the bottom: it looks climbable
+      sp.hintAt = sp.entry;
+    } else {
+      // the riverbank: a small timber deck with a rail on the water side, and tall grass
+      box(g, 8, 0.4, 6, 0, 0, -1, '#a0764a');
+      for (let k = -3; k <= 3; k++) box(g, 0.2, 1.4, 0.2, k * 1.3, 0.4, -3.9, '#7a5a3e');
+      box(g, 8, 0.15, 0.2, 0, 1.6, -3.9, '#7a5a3e');
+      solid(g, 0, -3.9, 8, 1.8, 0.3);
+      box(g, 3, 0.8, 1, 1.5, 0.4, -2.5, '#8a6a4a');
+      const reed = toon('#b8b070');
+      for (let k = 0; k < 14; k++) {
+        const r = new THREE.Mesh(new THREE.ConeGeometry(0.25, 2.6 + (k % 3) * 0.5, 4), reed);
+        r.position.set(-5.2 + (k % 2) * 10.4 + ((k * 0.37) % 1) * 0.6 - 0.3, 1.3, -3.5 + Math.floor(k / 2) * 0.9);
+        g.add(r);
+      }
+      sp.entry = { x: at.x, z: at.z, r: 4.5 };
+      sp.inside = (p) => Math.hypot(p.x - at.x, p.z - at.z) < 4.5;
+      world.interactables.push({ name: `spotSit_${def.id}`, y: 0.4, r: 2.6, label: '坐著看河', enabled: () => sp.found(), ...(() => { const p = new THREE.Vector3(1.5, 0, -1.6).applyMatrix4(g.matrixWorld); return { x: p.x, z: p.z }; })(), run: () => { const p = new THREE.Vector3(1.5, 0, -2.5).applyMatrix4(g.matrixWorld); game.rest({ x: p.x, y: 1.2, z: p.z, action: 'sit', mood: 'smile', line: '看河水慢慢流。', hop: true, kind: 'rest', face: g.rotation.y + Math.PI }); } });
+    }
+    spots.push(sp);
+  }
+  const spotById = (id) => spots.find((s) => s.def.id === id);
+
+  function discover(sp) {
+    const e = E();
+    if (e.spots.includes(sp.def.id)) return;
+    e.spots.push(sp.def.id);
+    persist();
+    save.addFish(sp.def.fish);
+    if (sp.def.seed) save.addItem(seedName(sp.def.seed), 2);
+    player.setMood('smile', 3);
+    needs?.bump('fun', 15);
+    thoughts.say(`發現祕密景點「${sp.def.name}」！${sp.def.line}`);
+    hooks.onFind?.(sp.def);
+  }
+
+  // ---- street cats ----
+  const AREA_AT = {
+    home: () => spotById('gardenHome')?.kerb || [home.x + 20, home.z + 20],
+    banqiao: () => spotById('gardenLin')?.kerb || spotById('roofStation')?.kerb,
+    xinzhuang: () => spotById('gardenTemple')?.kerb || spotById('roofXinzhuang')?.kerb,
+    scu: () => spotById('gardenSCU')?.kerb || spotById('riverSCU')?.kerb,
+  };
+  const cats = [];
+  for (const def of STRAYS) {
+    const at = AREA_AT[def.area]();
+    if (!at) continue;
+    const m = makeStray(def);
+    root.add(m.group);
+    const c = {
+      def, m, hx: at[0], hz: at[1], x: at[0], z: at[1], heading: 0, speed: 0,
+      state: 'idle', t: Math.random() * 4, tx: at[0], tz: at[1], path: null, pi: 0, lead: null, waitT: 0,
+      sp: { x: at[0], z: at[1] },
+    };
+    m.group.position.set(c.x, 0, c.z);
+    cats.push(c);
+  }
+  const catSave = (c) => { const e = E(); return e.cats[c.def.id] || (e.cats[c.def.id] = { fed: 0, day: 0, friend: false }); };
+  const foodInBag = () => CAT_FOOD.find((n) => (save.data.bag?.[n] || 0) > 0);
+  const undiscovered = (c) => c.def.spots.map(spotById).filter((s) => s && !s.found());
+  for (const c of cats) {
+    world.interactables.push({
+      name: `stray_${c.def.id}`, y: 0, r: 2.8,
+      get x() { return c.x; },
+      get z() { return c.z; },
+      enabled: () => c.state !== 'lead' && c.m.group.visible,
+      get label() {
+        const s = catSave(c);
+        if (s.friend) return undiscovered(c).length ? `跟著${c.def.name}走（牠知道祕密的地方）` : `摸摸${c.def.name}`;
+        if (s.day === clock.day) return `摸摸${c.def.name}`;
+        const f = foodInBag();
+        return f ? `餵${c.def.name}${f}` : `跟${c.def.name}打招呼`;
+      },
+      run: () => interactCat(c),
+    });
+  }
+  function interactCat(c) {
+    const s = catSave(c);
+    const n = c.def.name;
+    c.state = 'idle';
+    c.t = 3;
+    face(c, player.pos.x, player.pos.z);
+    if (s.friend) {
+      const todo = undiscovered(c);
+      if (todo.length) { startLead(c, todo[0]); return; }
+      bubbles.show(c.sp, '呼嚕呼嚕……', 1.9, 2);
+      player.setMood('smile', 2);
+      needs?.bump('fun', 4);
+      thoughts.say(`${n}知道的地方都去過了。現在只是單純的好朋友。`);
+      return;
+    }
+    if (s.day === clock.day) {
+      bubbles.show(c.sp, '喵。', 1.9, 1.6);
+      thoughts.say(`${n}今天吃過了，明天再來。`);
+      return;
+    }
+    const f = foodInBag();
+    if (!f) {
+      bubbles.show(c.sp, '喵？', 1.9, 1.6);
+      thoughts.say(`${n}一直盯著我的背包……身上沒有乾乾、罐罐或肉泥，下次帶來。`);
+      return;
+    }
+    save.addItem(f, -1);
+    if ((save.data.bag[f] || 0) <= 0) delete save.data.bag[f];
+    s.fed += 1;
+    s.day = clock.day;
+    c.state = 'eat';
+    c.t = 4;
+    player.setMood('smile', 2);
+    needs?.bump('fun', 6);
+    if (s.fed >= FEEDS_TO_FRIEND) {
+      s.friend = true;
+      bubbles.show(c.sp, '喵嗚～（蹭蹭）', 1.9, 2.5);
+      thoughts.say(`${n}吃完蹭了蹭我。我們是朋友了！牠好像想帶我去哪裡。`);
+      hooks.onFriend?.(c.def);
+    } else {
+      bubbles.show(c.sp, '（大口吃）', 1.9, 2);
+      thoughts.say(`${n}吃了${f}。${s.fed === 1 ? '還是有點怕我。' : '靠近一點了。'}（${s.fed}/${FEEDS_TO_FRIEND}）`);
+    }
+    persist();
+  }
+  function face(c, x, z) { c.heading = Math.atan2(x - c.x, z - c.z); }
+  function startLead(c, sp) {
+    const to = sp.entry;
+    const path = gridPlan(city, c.x, c.z, to.x, to.z, 260000, 60);
+    c.path = path && path.length > 1 ? path : [{ x: c.x, z: c.z }, { x: to.x, z: to.z }];
+    c.pi = 1;
+    c.lead = sp;
+    c.state = 'lead';
+    c.waitT = 0;
+    bubbles.show(c.sp, '喵！（跟我來）', 1.9, 2.5);
+    thoughts.say(`${c.def.name}往前走了幾步，回頭看我。跟上去！`);
+  }
+
+  // ---- daily events ----
+  const spotAt = (id) => { const s = spotById(id); return s ? [s.x, s.z] : null; };
+  const REGIONS = () => [
+    { key: 'home', at: [home.x, home.z], r0: 60, r1: 420, n: 3 },
+    { key: 'banqiao', at: spotAt('roofStation') || lmAt(/板橋車站/), r0: 20, r1: 300, n: 1 },
+    { key: 'xinzhuang', at: spotAt('gardenTemple') || lmAt(/慈祐宮/), r0: 20, r1: 300, n: 1 },
+    { key: 'scu', at: spotAt('gardenSCU') || [city.route.at(-1)[0], city.route.at(-1)[1]], r0: 20, r1: 320, n: 1 },
+  ];
+  // sidewalk points per region, gathered once
+  const walkPts = {};
+  for (const rg of REGIONS()) {
+    if (!rg.at) continue;
+    const list = [];
+    for (const r of city.roads) {
+      if (r.elevated || r.bridge) continue;
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const [ax, az] = r.pts[i];
+        const [bx, bz] = r.pts[i + 1];
+        const L = Math.hypot(bx - ax, bz - az);
+        if (L < 8) continue;
+        const mx = (ax + bx) / 2;
+        const mz = (az + bz) / 2;
+        const d = Math.hypot(mx - rg.at[0], mz - rg.at[1]);
+        if (d < rg.r0 || d > rg.r1) continue;
+        const ux = (bx - ax) / L;
+        const uz = (bz - az) / L;
+        for (const side of [-1, 1]) {
+          const nx = -uz * side;
+          const nz = ux * side;
+          const o = r.half + 1.9;
+          const x = mx + nx * o;
+          const z = mz + nz * o;
+          if (city.inWater(x, z) || !freeAt(x + nx * 1.2, z + nz * 1.2, 1.2)) continue;
+          list.push({ x, z, nx, nz, ux, uz });
+        }
+      }
+    }
+    walkPts[rg.key] = list;
+  }
+  let evDay = -1;
+  const events = [];
+  const evRoot = new THREE.Group();
+  root.add(evRoot);
+  function clearEvents() {
+    for (const ev of events) for (const it of ev.items) { const k = world.interactables.indexOf(it); if (k >= 0) world.interactables.splice(k, 1); }
+    events.length = 0;
+    evRoot.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    evRoot.clear();
+  }
+  const doneEv = (id) => E().events.done.includes(id);
+  const markEv = (id) => { const e = E(); if (!e.events.done.includes(id)) e.events.done.push(id); persist(); };
+  function makeEvents(day) {
+    clearEvents();
+    evDay = day;
+    const e = E();
+    if (e.events.day !== day) { e.events = { day, done: [] }; persist(); }
+    for (const rg of REGIONS()) {
+      const pts = walkPts[rg.key];
+      if (!pts?.length) continue;
+      const r = mulberry(day * 7919 + rg.key.length * 131 + Math.round(rg.r1));
+      const kinds = rg.key === 'home' ? ['cart', 'busker', 'lost'] : [pick(r, ['cart', 'busker', 'lost'])];
+      const taken = [];
+      kinds.forEach((kind, k) => {
+        let p = null;
+        for (let tries = 0; tries < 20 && !p; tries++) {
+          const q = pts[Math.floor(r() * pts.length)];
+          if (taken.some((t) => Math.hypot(t.x - q.x, t.z - q.z) < 40)) continue;
+          p = q;
+        }
+        if (!p) return;
+        taken.push(p);
+        const id = `${rg.key}${k}`;
+        if (kind === 'cart') events.push(makeCart(id, p, pick(r, SNACKS), r));
+        else if (kind === 'busker') events.push(makeBusker(id, p, pick(r, BUSKERS), r));
+        else events.push(makeLost(id, p, pick(r, LOST), r));
+      });
+    }
+    for (const ev of events) world.interactables.push(...ev.items);
+  }
+  const place = (g, p) => { g.position.set(p.x, 0, p.z); g.rotation.y = Math.atan2(-p.nx, -p.nz); evRoot.add(g); };
+  function makeCart(id, p, snack, r) {
+    const g = new THREE.Group();
+    place(g, p);
+    box(g, 3, 1.5, 1.6, 0, 0.5, 0, '#c0504d');
+    box(g, 3.2, 0.12, 1.8, 0, 2.0, 0, '#e9e2cf');
+    for (const x of [-1.1, 1.1]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.2, 12), toon('#2f3036')); w.rotation.z = Math.PI / 2; w.position.set(x, 0.45, 0.85); g.add(w); }
+    box(g, 0.1, 3.4, 0.1, 1.3, 2.1, -0.6, '#8a8f96');
+    const umb = new THREE.Mesh(new THREE.ConeGeometry(2.4, 0.9, 8), toon(['#f2c230', '#3f86d8', '#e08a2a'][Math.floor(r() * 3)]));
+    umb.position.set(1.3, 5.7, -0.6);
+    g.add(umb);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.6), new THREE.MeshBasicMaterial({ map: makeTex(snack.name, '#7a3a2a') }));
+    sign.position.set(0, 1.4, 0.81);
+    g.add(sign);
+    const v = makePerson(r, false);
+    v.group.position.set(0, 0, -1.6);
+    g.add(v.group);
+    g.updateMatrixWorld(true);
+    const front = new THREE.Vector3(0, 0, 2.2).applyMatrix4(g.matrixWorld);
+    const vsp = { x: p.x, z: p.z };
+    let bought = 0;
+    const item = {
+      name: `ev_${id}`, x: front.x, z: front.z, y: 0, r: 3.2,
+      get label() { return `買${snack.name}（${snack.price} 條）`; },
+      run: () => {
+        if ((save.data.fish || 0) < snack.price) { thoughts.say(`小魚乾不夠……${snack.name}好香。`); return; }
+        save.addFish(-snack.price);
+        needs?.bump('food', snack.food);
+        needs?.bump('fun', snack.fun);
+        player.setMood('smile', 2);
+        bought++;
+        bubbles.show(vsp, bought > 1 ? '再一份！小心燙喔。' : '來，小貓咪的份！', 5, 2);
+        thoughts.say(`${snack.name}！熱熱的，好好吃。`);
+        markEv(id);
+      },
+    };
+    return { id, kind: 'cart', name: snack.name, x: p.x, z: p.z, g, items: [item], intro: `那邊有${snack.name}的攤子！好香。`, said: false };
+  }
+  function makeBusker(id, p, b, r) {
+    const g = new THREE.Group();
+    place(g, p);
+    const v = makePerson(r, false);
+    v.group.position.set(0, 0, -0.4);
+    g.add(v.group);
+    if (b.prop === 'guitar') { box(g, 0.9, 1.6, 0.3, 0.3, 1.6, 0.5, '#b8733a'); box(g, 0.15, 1.2, 0.1, 0.3, 3.2, 0.5, '#5a3a2a'); }
+    if (b.prop === 'violin') { box(g, 0.5, 0.9, 0.2, 0.6, 3.1, 0.3, '#8a4a2a'); box(g, 0.05, 1.4, 0.05, 0.2, 3.4, 0.6, '#d8cdb8'); }
+    if (b.prop === 'sax') { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.35, 1.8, 10), toon('#e0b030')); s.position.set(0.3, 2.4, 0.6); s.rotation.x = 0.3; g.add(s); }
+    if (b.prop === 'bubbles') for (let k = 0; k < 7; k++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.25 + (k % 3) * 0.12, 10, 8), new THREE.MeshLambertMaterial({ color: '#cfe8f6', transparent: true, opacity: 0.45 })); s.position.set(-1.5 + k * 0.5, 3 + (k % 3) * 0.7, 1 + (k % 2)); s.userData.float = k; g.add(s); }
+    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.4, 0.3, 12), toon('#3b3e46'));
+    hat.position.set(-0.9, 0.15, 1.1);
+    g.add(hat);
+    const notes = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeTex('♪ ♫', 'rgba(0,0,0,0)', '#3f86d8', 128, 64), transparent: true, depthWrite: false }));
+    notes.scale.set(1.8, 0.9, 1);
+    notes.position.set(0.4, 5.2, 0);
+    g.add(notes);
+    g.updateMatrixWorld(true);
+    const front = new THREE.Vector3(0, 0, 2.4).applyMatrix4(g.matrixWorld);
+    const vsp = { x: p.x, z: p.z };
+    let listened = false;
+    let tipped = false;
+    const item = {
+      name: `ev_${id}`, x: front.x, z: front.z, y: 0, r: 3.4,
+      get label() { return !listened ? `聽${b.name}表演` : tipped ? `再聽一下` : '打賞 1 條小魚乾'; },
+      run: () => {
+        if (!listened) {
+          listened = true;
+          needs?.bump('fun', 12);
+          player.setMood('smile', 4);
+          bubbles.show(vsp, b.line, 5, 3);
+          thoughts.say(b.prop === 'bubbles' ? '泡泡！好想撲……忍住，我是大貓了。' : '好好聽。尾巴忍不住跟著打拍子。');
+          markEv(id);
+          return;
+        }
+        if (!tipped && (save.data.fish || 0) >= 1) {
+          tipped = true;
+          save.addFish(-1);
+          needs?.bump('fun', 4);
+          bubbles.show(vsp, '謝謝小貓咪！這首送你～', 5, 2.5);
+          thoughts.say('放了一條小魚乾在帽子裡。');
+          return;
+        }
+        needs?.bump('fun', 2);
+        player.setMood('smile', 2);
+        thoughts.say('再聽一首就走。');
+      },
+    };
+    return { id, kind: 'busker', name: b.name, x: p.x, z: p.z, g, notes, items: [item], intro: `好像有人在表演，是${b.name}。`, said: false };
+  }
+  function makeLost(id, p, l, r) {
+    const g = new THREE.Group();
+    // the thing on the pavement, a little way along from where its owner is looking
+    const thing = new THREE.Group();
+    thing.position.set(p.x + p.ux * 9, 0, p.z + p.uz * 9);
+    evRoot.add(thing);
+    box(thing, 0.7, 0.25, 0.5, 0, 0, 0, l.color);
+    const glow = new THREE.Mesh(new THREE.RingGeometry(0.7, 1.05, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff3b0', transparent: true, opacity: 0.8 }));
+    glow.position.y = 0.05;
+    thing.add(glow);
+    place(g, p);
+    const owner = makePerson(r, false);
+    g.add(owner.group);
+    const osp = { x: p.x, z: p.z };
+    let carrying = doneEv(id);
+    let returned = doneEv(id);
+    thing.visible = !carrying;
+    if (returned) g.visible = false;
+    const pickItem = {
+      name: `ev_${id}_pick`, x: thing.position.x, z: thing.position.z, y: 0, r: 2.6,
+      label: `撿起${l.name}`,
+      enabled: () => !carrying && !returned,
+      run: () => {
+        carrying = true;
+        thing.visible = false;
+        thoughts.say(`有人掉了${l.name}。旁邊那個人好像在找東西……`);
+      },
+    };
+    const giveItem = {
+      name: `ev_${id}_give`, x: p.x, z: p.z, y: 0, r: 3.2,
+      get label() { return carrying ? `把${l.name}還給他` : '（他好像在找東西）'; },
+      enabled: () => !returned,
+      run: () => {
+        if (!carrying) { bubbles.show(osp, `我的${l.name}掉在哪裡了……`, 5, 2.5); return; }
+        returned = true;
+        const fish = 3 + Math.floor(Math.random() * 6);
+        save.addFish(fish);
+        needs?.bump('fun', 10);
+        player.setMood('smile', 4);
+        bubbles.show(osp, l.thanks, 5, 3.5);
+        thoughts.say(`他一直說謝謝，還塞了 ${fish} 條小魚乾給我。做好事心情真好。`);
+        markEv(id);
+        setTimeout(() => { g.visible = false; }, 4000);
+      },
+    };
+    return { id, kind: 'lost', name: l.name, x: p.x, z: p.z, g, thing, glow, owner, items: [pickItem, giveItem], intro: `那個人在地上找來找去……掉了什麼嗎？`, said: returned };
+  }
+
+  // ---- every frame ----
+  let t = 0;
+  let checkT = 0;
+  const hooks = { onFind: null, onFriend: null };
+  function update(dt, { indoors }) {
+    t += dt;
+    if (clock.day !== evDay) makeEvents(clock.day);
+    root.visible = !indoors;
+    if (indoors) return;
+    const p = player.pos;
+    checkT -= dt;
+    if (checkT <= 0) {
+      checkT = 0.25;
+      for (const sp of spots) if (!sp.found() && sp.inside(p)) discover(sp);
+      for (const ev of events) {
+        if (ev.said) continue;
+        if (Math.hypot(ev.x - p.x, ev.z - p.z) < 28) { ev.said = true; if (!doneEv(ev.id)) thoughts.say(ev.intro); }
+      }
+    }
+    for (const ev of events) {
+      if (Math.abs(ev.x - p.x) > 120 || Math.abs(ev.z - p.z) > 120) continue;
+      if (ev.notes) { ev.notes.position.y = 5.2 + Math.sin(t * 2) * 0.25; ev.notes.material.opacity = 0.6 + Math.sin(t * 3) * 0.3; }
+      if (ev.glow) ev.glow.scale.setScalar(1 + Math.sin(t * 3) * 0.12);
+      if (ev.kind === 'lost' && ev.g.visible) ev.owner.group.rotation.y = Math.sin(t * 0.9) * 1.2;
+      if (ev.kind === 'busker') ev.g.children.forEach((o) => { if (o.userData.float != null) o.position.y = 3 + ((t * 0.6 + o.userData.float * 0.4) % 3); });
+    }
+    for (const c of cats) updateCat(c, dt, p);
+  }
+  function updateCat(c, dt, p) {
+    const far = Math.abs(c.x - p.x) > 200 || Math.abs(c.z - p.z) > 200;
+    c.m.group.visible = !far;
+    if (far && c.state !== 'lead') { c.x = c.hx; c.z = c.hz; c.state = 'idle'; return; }
+    const s = catSave(c);
+    const dP = Math.hypot(p.x - c.x, p.z - c.z);
+    let tx = c.x;
+    let tz = c.z;
+    let speed = 0;
+    c.t -= dt;
+    if (c.state === 'lead') {
+      const goal = c.path[c.pi];
+      if (dP > 16) {
+        // wait for 小咪, looking back
+        c.waitT += dt;
+        face(c, p.x, p.z);
+        if (c.waitT > 1.5 && c.waitT < 1.5 + dt * 1.5) bubbles.show(c.sp, '喵～（快點）', 1.9, 1.6);
+        if (dP > 70) { c.state = 'idle'; c.lead = null; thoughts.say(`${c.def.name}等不到我，自己走掉了。下次再找牠帶路。`); }
+      } else {
+        c.waitT = 0;
+        tx = goal.x;
+        tz = goal.z;
+        speed = dP < 6 ? 7.5 : 5.5;
+        if (Math.hypot(goal.x - c.x, goal.z - c.z) < 1.2) {
+          c.pi++;
+          if (c.pi >= c.path.length) {
+            const sp = c.lead;
+            c.state = 'arrived';
+            c.t = 25;
+            c.lead = null;
+            bubbles.show(c.sp, '喵！（就是這裡）', 1.9, 2.5);
+            thoughts.say(sp.def.kind === 'roof' ? `${c.def.name}跳上箱子，又跳上冷氣機……原來可以爬上屋頂！` : `${c.def.name}停下來了。這裡是……`);
+          }
+        }
+      }
+    } else if (c.state === 'eat') {
+      if (c.t <= 0) c.state = 'idle';
+    } else if (s.friend && dP < 22 && Math.hypot(c.x - c.hx, c.z - c.hz) < 120 && player.pos.y < 2) {
+      // a friend: trots after 小咪 round its patch, keeping a little way off
+      c.state = 'follow';
+      if (dP > 4) { tx = p.x; tz = p.z; speed = Math.min(9, dP * 1.4); }
+    } else {
+      // at home: sit, groom, wander a few steps
+      if (c.state === 'follow' || c.state === 'arrived' && c.t <= 0) { c.state = 'home'; }
+      if (c.state === 'home') {
+        tx = c.hx;
+        tz = c.hz;
+        speed = 4;
+        if (Math.hypot(c.x - c.hx, c.z - c.hz) < 1.5) c.state = 'idle';
+        if (Math.hypot(c.x - c.hx, c.z - c.hz) > 60 && dP > 40) { c.x = c.hx; c.z = c.hz; c.state = 'idle'; }
+      } else if (c.state === 'idle' || c.state === 'wander') {
+        if (c.t <= 0) {
+          c.t = 3 + Math.random() * 5;
+          if (Math.random() < 0.5) { c.state = 'wander'; c.tx = c.hx + (Math.random() - 0.5) * 8; c.tz = c.hz + (Math.random() - 0.5) * 8; } else c.state = 'idle';
+        }
+        if (c.state === 'wander') { tx = c.tx; tz = c.tz; speed = 2.2; if (Math.hypot(tx - c.x, tz - c.z) < 0.5) c.state = 'idle'; }
+        if (dP < 5 && c.state === 'idle') face(c, p.x, p.z);
+      }
+    }
+    if (speed > 0) {
+      const dx = tx - c.x;
+      const dz = tz - c.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.05) {
+        const step = Math.min(d, speed * dt);
+        c.x += (dx / d) * step;
+        c.z += (dz / d) * step;
+        const want = Math.atan2(dx, dz);
+        c.heading += Math.atan2(Math.sin(want - c.heading), Math.cos(want - c.heading)) * Math.min(1, dt * 10);
+      }
+    }
+    c.speed += ((speed > 0 ? speed : 0) - c.speed) * Math.min(1, dt * 8);
+    const g = c.m.group;
+    g.position.set(c.x, 0, c.z);
+    g.rotation.y = c.heading;
+    c.sp.x = c.x;
+    c.sp.z = c.z;
+    // legs, tail and head
+    const swing = c.speed > 0.3 ? Math.sin(t * (6 + c.speed)) * 0.6 : 0;
+    c.m.legs.forEach((l, k) => { l.rotation.x = k === 0 || k === 3 ? swing : -swing; });
+    c.m.tail.rotation.z = Math.sin(t * 2 + c.hx) * 0.4;
+    c.m.tail.rotation.x = c.state === 'follow' || c.state === 'lead' ? -0.15 : -0.5;
+    c.m.head.rotation.x = c.state === 'eat' ? 0.6 + Math.sin(t * 8) * 0.1 : 0;
+    c.m.body.position.y = c.state === 'idle' && c.speed < 0.2 ? 0.68 : 0.75;
+  }
+
+  return {
+    update, hooks, spots, cats,
+    // the map: found secret places and today's events
+    places: () => [
+      ...spots.filter((s) => s.found()).map((s) => ({ name: s.def.name, x: s.x, z: s.z, kind: 'park', major: false })),
+      ...events.filter((ev) => !doneEv(ev.id) || ev.kind !== 'lost').map((ev) => ({ name: ev.kind === 'cart' ? `今日小攤：${ev.name}` : ev.kind === 'busker' ? `街頭表演：${ev.name}` : `有人掉了${ev.name}`, x: ev.x, z: ev.z, kind: 'food', major: false })),
+    ],
+    get found() { return E().spots.length; },
+    get friends() { return Object.values(E().cats).filter((s) => s.friend).length; },
+    debug: {
+      tp: (id) => { const s = spotById(id); return s ? { ...s.entry, inside: s.def.kind } : null; },
+      feed: (id, n = 3) => { const c = cats.find((q) => q.def.id === id); const s = catSave(c); s.fed = n; s.friend = n >= FEEDS_TO_FRIEND; s.day = 0; persist(); return c; },
+      cat: (id) => cats.find((q) => q.def.id === id),
+      events: () => events.map((e) => ({ id: e.id, kind: e.kind, name: e.name, x: e.x, z: e.z })),
+      newDay: () => makeEvents(clock.day),
+    },
+  };
+}

@@ -33,6 +33,7 @@ import { createTrips, drawPhoto } from './trips.js';
 import { createFuel } from './fuel.js';
 import { createStalls } from './stalls.js';
 import { createParks } from './parks.js';
+import { createExplore } from './explore.js';
 import { createRealty } from './realty.js';
 import { createBasement } from './basement.js';
 import { createExpand } from './expand.js';
@@ -1907,6 +1908,8 @@ extraPlaces.push(...fuel.places());
 const stalls = createStalls(scene, { city, world });
 extraPlaces.push(...stalls.places());
 const parks = createParks(scene, { city, world, home: world.carSpot.pos });
+// 探索 (James 2026-12-05): secret places, street cats, each day's little happenings
+const explore = createExplore(scene, { city, world, save, clock, game, player, needs, bubbles, thoughts, home: world.carSpot.pos });
 
 // ---- real estate (James 2026-12-04) ----
 const realty = createRealty(scene, { city, world, save, game, home, build, player, thoughts });
@@ -1984,7 +1987,7 @@ $('btn-park').onclick = () => { const box = $('park-pick'); const on = !box.clas
   ].filter(([, p]) => p).map(([name, p, kind = 'shop', major = false]) => ({ name, x: p.x, z: p.z, kind, major }));
   for (const d of destinations) if (d.id === 'mall') fixed.push({ name: '大遠百', x: d.x, z: d.z, kind: 'shop', major: true });
   fixed.push({ name: '東吳大學 愛徒樓（上班）', x: city.campus.door.x, z: city.campus.door.z, kind: 'work', major: true });
-  minimap.setPlaces(() => [...fixed, ...farm.packetParks(), ...(extraPlaces || []), ...(realtyRef ? realtyRef.places() : [])]);
+  minimap.setPlaces(() => [...fixed, ...farm.packetParks(), ...(extraPlaces || []), ...(realtyRef ? realtyRef.places() : []), ...explore.places()]);
 }
 
 // ---- settings ------------------------------------------------------------------
@@ -2107,6 +2110,7 @@ function frame(now) {
   people.update(dt, catState);
   events.update(dt, { driving: player.isDriving(), focus, camera });
   if (!indoors) pickups.update(dt, catState);
+  explore.update(dt, { indoors });
   updateLights();
   autoBtn.classList.toggle('show', !!ride && !autopilot.active);
   autoStatus.classList.toggle('show', autopilot.active || walkPilot.active);
@@ -2376,4 +2380,4 @@ shop.setLandlord(landlord);
 moneyRef = { stocks, landlord };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { explore, stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

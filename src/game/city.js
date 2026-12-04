@@ -923,6 +923,22 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     [[0.3, 0], [0.55, 1], [0.8, 2]].forEach(([f, i]) => { const [x, z] = alongRoute(routeLen * f); findLot(x + (rr() - 0.5) * 100, z + (rr() - 0.5) * 100, 26, 22, { search: 300, purpose: `land${i}` }); });
     findLot(home.x - 400, home.z + 380, 26, 22, { search: 300, purpose: 'land3' });
   }
+  // 祕密景點 (James 2026-12-05): little hidden places to find on foot (explore.js): pocket gardens
+  // down the lanes and old low roofs to climb. Their lots are kept free here like the others.
+  {
+    const lmAt = (n) => { const l = MAP.landmarks.find((q) => q.n === n && (q.p || q.at)); if (!l) return null; if (!l.p) return [l.at[0] * GEO, l.at[1] * GEO]; const xs = l.p.map((q) => q[0] * GEO); const zs = l.p.map((q) => q[1] * GEO); return [xs.reduce((a, v) => a + v, 0) / xs.length, zs.reduce((a, v) => a + v, 0) / zs.length]; };
+    const near = (n, dx, dz) => { const c = lmAt(n); return c ? [c[0] + dx, c[1] + dz] : null; };
+    const SPOT_LOTS = [
+      ['spotGardenHome', [home.x + home.nx * 160 + home.ux * 140, home.z + home.nz * 160 + home.uz * 140], 16, 14],
+      ['spotRoofHome', [home.x - home.nx * 120 - home.ux * 300, home.z - home.nz * 120 - home.uz * 300], 16, 14],
+      ['spotGardenLin', near('林家花園', 90, -60), 16, 14],
+      ['spotRoofStation', near('板橋車站', -120, 140), 16, 14],
+      ['spotGardenTemple', near('慈祐宮', 60, 80), 16, 14],
+      ['spotRoofXinzhuang', near('新莊體育館', -110, -90), 16, 14],
+      ['spotGardenSCU', alongRoute(routeLen - 260), 16, 14],
+    ];
+    for (const [purpose, at, w, d] of SPOT_LOTS) if (at) findLot(at[0], at[1], w, d, { search: 320, purpose });
+  }
 
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);
