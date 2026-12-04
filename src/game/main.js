@@ -1914,7 +1914,7 @@ function onHouse() {
   const here = realty.active === realty.family;
   lala.setPresent(here);
   gao.setPresent(here);
-  if (elevator) elevator.label = realty.room ? (realty.base === 'home' ? '回客廳' : '回屋裡') : realty.active === 'home' ? '出門到埕' : `出門（${realty.nameOf(realty.active)}）`;
+  if (elevator) elevator.label = realty.room ? expandRef?.backLabel() || '回屋裡' : realty.active === 'home' ? '出門到埕' : `出門（${realty.nameOf(realty.active)}）`;
   basementRef?.drawStairs();
   expandRef?.redraw();
 }
@@ -1942,7 +1942,7 @@ realty.parkHooks.onPark = (id, spot) => {
 const basement = createBasement(scene, { world, city, save, game, thoughts, realty, home, build, player, clock, dom: { panel: $('basement-pick') } });
 basementRef = basement;
 // ---- rooms added to a house (James 2026-12-04): the 護龍 wings, paid for in 小魚乾 ----
-const expansion = createExpand(scene, { world, save, game, thoughts, realty, home, build, player, clock, dom: { panel: $('basement-pick') } });
+const expansion = createExpand(scene, { world, save, game, thoughts, realty, home, build, player, clock, dom: { panel: $('basement-pick') }, album: () => album });
 expandRef = expansion;
 if (elevator) { const out = elevator.run; elevator.run = (g) => (realty.room ? expansion.leave() : out(g)); }
 {

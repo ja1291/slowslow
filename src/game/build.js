@@ -712,7 +712,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     game.say(draft ? '拆掉了（預覽中，確認施工才算）。' : '拆掉了，收回一半的材料。');
   }
   function fitWindow(side) {
-    if (!windowSpec(S())[side]) { game.say(S().noWindows ? '地下室沒辦法開窗。' : '這面牆沒有窗洞。'); return; }
+    if (!windowSpec(S())[side]) { game.say(S().noWindows && !S().room ? '地下室沒辦法開窗。' : '這面牆沒有窗洞。'); return; }
     if (S().windows.includes(side)) { game.say('這扇窗已經裝好了。'); return; }
     const cost = BUILD_COST.window;
     if (!has(cost)) { notEnough(cost); return; }

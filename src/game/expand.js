@@ -18,7 +18,20 @@ export const EXPANSIONS = {
     kitchen: {
       name: '廚房', where: '右護龍', fish: 1600, days: 2,
       exit: { wall: 'e', at: 2 }, room: { x0: -6, x1: 6, z1: 4 }, floor: 't', windows: ['w', 'e'],
+      from: '客廳',
       desc: '把右邊的護龍整理成廚房，從客廳右邊的牆開一扇門進去。大約 10 坪，鋪好磁磚、刷好牆、裝好窗，瓦斯爐、流理台、冰箱要自己去廚具設備行買。',
+    },
+    // The left 護龍 (James 2026-12-04): a 儲藏室 and a 收藏室 with a partition between them, each
+    // its own job and its own doorway from the 大房間, so the player has one, the other or both.
+    storage: {
+      name: '儲藏室', where: '左護龍前段', from: '大房間', fish: 900, days: 1,
+      exit: { wall: 'w', at: 3 }, room: { x0: -4, x1: 4, z1: 0 }, floor: 'c', noWindows: true, decor: 'storage',
+      desc: '左邊護龍靠前的一半隔成儲藏室，從大房間左邊的牆開一扇門進去。大約 5 坪，沒有窗，牆上釘好三層置物架：收起來的家具越多，架上的紙箱越多。',
+    },
+    collection: {
+      name: '收藏室', where: '左護龍後段', from: '大房間', fish: 1400, days: 2,
+      exit: { wall: 'w', at: 7 }, room: { x0: -6, x1: 6, z1: 2 }, floor: 'w', noWindows: true, decor: 'collection',
+      desc: '左邊護龍靠後的一半隔成收藏室，和儲藏室中間隔一道牆。大約 8 坪，鋪木地板。一面牆是圖鑑展示板（每一類收集到多少、最近收到什麼），另一面是獎盃架，每達成一個成就多一座獎盃。',
     },
   },
 };
@@ -54,7 +67,7 @@ function stripeTex() {
   return t;
 }
 
-export function createExpand(scene, { world, save, game, thoughts, realty, home, build, player, clock, dom }) {
+export function createExpand(scene, { world, save, game, thoughts, realty, home, build, player, clock, dom, album = () => null }) {
   if (!save.data.expand) save.update({ expand: {} });
   const E = () => save.data.expand;
   const list = (base) => Object.entries(EXPANSIONS[base] || {});
@@ -87,6 +100,7 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
   scene.add(marks);
   const stripes = stripeTex();
   function redraw() {
+    drawDecor();
     for (const c of [...marks.children]) { marks.remove(c); c.traverse?.((o) => { o.geometry?.dispose(); o.material?.map?.dispose?.(); }); }
     const base = realty.active; // the main layout of a house only (a room's id has a ':' in it)
     if (!EXPANSIONS[base]) return;
@@ -122,6 +136,131 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
         sign(`可擴建：${x.name}`, '#5f7f9a', 3.0, 5.1);
       }
     }
+  }
+
+  // ---- what the crew fits in a room (and what fills it afterwards) ----
+  // 儲藏室: three shelves along one wall; a box on them for every few things put away.
+  // 收藏室: a board for each page of the 圖鑑 along one wall, a cup for every 成就 along the other.
+  const decor = new THREE.Group();
+  scene.add(decor);
+  let decorSig = '';
+  const woodM = toon('#8a5a3a');
+  const boxM = [toon('#c9a26b'), toon('#b88d57'), toon('#d6b47f')];
+  const goldM = toon('#e2b23a');
+  const greyM = toon('#b9b4aa');
+  const stored = () => Object.values(save.data.storage || {}).reduce((a, n) => a + (n || 0), 0);
+  const seenOf = (key) => save.data.album?.seen?.[key] || [];
+  const achDone = () => Object.keys(save.data.album?.ach || {}).length;
+  const decorKind = () => { const x = EXPANSIONS[realty.base]?.[realty.room]; return x?.decor || ''; };
+  const sigNow = () => { const k = decorKind(); return !k ? '' : k === 'storage' ? `s${Math.min(27, Math.ceil(stored() / 2))}` : `c${achDone()}|${(album()?.pages || []).map((p) => seenOf(p.key).length).join(',')}`; };
+  function boardTex(page) {
+    const c = document.createElement('canvas');
+    c.width = 192;
+    c.height = 256;
+    const g = c.getContext('2d');
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    const seen = seenOf(page.key);
+    const all = page.list.length;
+    g.fillStyle = '#f7f0dc';
+    g.fillRect(0, 0, 192, 256);
+    g.fillStyle = '#3a2a1e';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = 'bold 30px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+    g.fillText(page.name, 96, 26);
+    g.font = 'bold 20px "Noto Sans TC", sans-serif';
+    g.fillStyle = seen.length >= all ? '#b8860b' : '#6b5545';
+    g.fillText(`${seen.length} / ${all}`, 96, 56);
+    g.fillStyle = 'rgba(58,42,30,0.15)';
+    g.fillRect(24, 72, 144, 8);
+    g.fillStyle = '#e0a528';
+    g.fillRect(24, 72, 144 * (all ? seen.length / all : 0), 8);
+    // the nine newest, as pictures where the 圖鑑 has one
+    const got = page.list.filter((e) => seen.includes(e.id));
+    const show = seen.slice(-9).map((id) => got.find((e) => e.id === id)).filter(Boolean);
+    for (let i = 0; i < 9; i++) {
+      const x = 22 + (i % 3) * 52;
+      const y = 92 + Math.floor(i / 3) * 52;
+      g.fillStyle = 'rgba(58,42,30,0.07)';
+      g.fillRect(x, y, 46, 46);
+      const e = show[i];
+      if (!e) { if (i < Math.min(9, all)) { g.fillStyle = 'rgba(58,42,30,0.3)'; g.font = 'bold 24px sans-serif'; g.fillText('？', x + 23, y + 25); } continue; }
+      let url = '';
+      try { url = e.pic ? e.pic() : ''; } catch { url = ''; }
+      if (url) {
+        const im = new Image();
+        im.onload = () => { g.drawImage(im, x + 1, y + 1, 44, 44); t.needsUpdate = true; };
+        im.src = url;
+      } else {
+        g.fillStyle = '#3a2a1e';
+        g.font = 'bold 11px "Noto Sans TC", sans-serif';
+        g.fillText(e.name.slice(0, 4), x + 23, y + 17);
+        g.fillText(e.name.slice(4, 8), x + 23, y + 32);
+      }
+    }
+    return t;
+  }
+  function drawDecor() {
+    decorSig = sigNow();
+    for (const c of [...decor.children]) { decor.remove(c); c.traverse?.((o) => { o.geometry?.dispose(); o.material?.map?.dispose?.(); }); }
+    const kind = decorKind();
+    if (!kind) return;
+    const sh = shellOf(save.data.house);
+    const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(H + x, y, z); m.castShadow = true; decor.add(m); return m; };
+    const planks = (x, sd, z0, z1) => { // three shelves on a side wall; sd: which way they stand out (+1 = +x)
+      for (const y of [1.5, 2.6, 3.7]) {
+        add(new THREE.BoxGeometry(0.7, 0.1, z1 - z0), woodM, x + sd * 0.35, y, (z0 + z1) / 2);
+        for (let z = z0 + 0.3; z <= z1 - 0.2; z += 2.2) add(new THREE.BoxGeometry(0.5, 0.36, 0.08), woodM, x + sd * 0.25, y - 0.22, z);
+      }
+    };
+    if (kind === 'storage') {
+      const z0 = sh.z0 + 1.2;
+      const z1 = sh.z1 - 0.6;
+      planks(sh.x1, -1, z0, z1);
+      const n = Math.min(27, Math.ceil(stored() / 2));
+      const per = 9;
+      for (let i = 0; i < n; i++) {
+        const row = Math.floor(i / per);
+        const k = i % per;
+        const w = 0.5 + ((i * 7) % 3) * 0.08;
+        const hgt = 0.42 + ((i * 5) % 3) * 0.1;
+        const b = add(new THREE.BoxGeometry(0.5, hgt, w), boxM[i % 3], sh.x1 - 0.36, [1.5, 2.6, 3.7][row] + 0.05 + hgt / 2, z0 + 0.5 + (k * (z1 - z0 - 1)) / (per - 1));
+        b.rotation.y = (((i * 13) % 5) - 2) * 0.04;
+      }
+      return;
+    }
+    // 收藏室: the album boards on the west wall
+    const pages = album()?.pages || [];
+    const zA = sh.z0 + 1.3;
+    const stepZ = (sh.z1 - 0.5 - zA) / Math.max(1, pages.length - 1);
+    pages.forEach((p, i) => {
+      const z = zA + i * stepZ;
+      add(new THREE.BoxGeometry(0.08, 2.0, 1.5), woodM, sh.x0 + 0.05, 2.7, z);
+      const m = add(new THREE.PlaneGeometry(1.36, 1.82), new THREE.MeshBasicMaterial({ map: boardTex(p) }), sh.x0 + 0.1, 2.7, z);
+      m.rotation.y = Math.PI / 2;
+      m.castShadow = false;
+    });
+    // ...and the cups on the east wall: gold for each 成就 reached, an empty stand for the rest
+    const ach = album()?.achievements || [];
+    const done = achDone();
+    const z0 = sh.z0 + 1.2;
+    const z1 = sh.z1 - 0.6;
+    planks(sh.x1, -1, z0, z1);
+    const per = Math.max(1, Math.ceil(ach.length / 3));
+    for (let i = 0; i < ach.length; i++) {
+      const y = [3.7, 2.6, 1.5][Math.floor(i / per)] + 0.05;
+      const z = z0 + 0.4 + ((i % per) * (z1 - z0 - 0.8)) / Math.max(1, per - 1);
+      const x = sh.x1 - 0.36;
+      add(new THREE.CylinderGeometry(0.14, 0.16, 0.08, 10), i < done ? woodM : greyM, x, y + 0.04, z);
+      if (i >= done) continue;
+      add(new THREE.CylinderGeometry(0.035, 0.05, 0.16, 8), goldM, x, y + 0.16, z);
+      add(new THREE.CylinderGeometry(0.15, 0.06, 0.24, 12), goldM, x, y + 0.36, z);
+      for (const sd of [-1, 1]) { const h2 = add(new THREE.TorusGeometry(0.07, 0.018, 5, 10), goldM, x, y + 0.38, z + sd * 0.16); h2.rotation.y = Math.PI / 2; }
+    }
+    const tag = add(new THREE.PlaneGeometry(2.4, 0.75), new THREE.MeshBasicMaterial({ map: textTex(`成就 ${done} / ${ach.length}`, '#8a3a2a') }), sh.x1 - 0.06, 4.45, (z0 + z1) / 2);
+    tag.rotation.y = -Math.PI / 2;
+    tag.castShadow = false;
   }
 
   // ---- the crew's quote ----
@@ -204,7 +343,7 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     const x = EXPANSIONS[base][k];
     reserve(base, k);
     const h = freshHouse();
-    Object.assign(h, { noFixed: true, painted: true, room: { ...x.room }, windows: [...(x.windows || [])] });
+    Object.assign(h, { noFixed: true, painted: true, room: { ...x.room }, windows: [...(x.windows || [])], ...(x.noWindows ? { noWindows: true } : {}) });
     const f = h.floor.split('');
     for (let j = 0; j < (x.room.z1 - GRID.z0) / GRID.cell; j++) for (let i = (x.room.x0 - GRID.x0) / GRID.cell; i < (x.room.x1 - GRID.x0) / GRID.cell; i++) f[j * GRID.nx + i] = x.floor || 'r';
     h.floor = f.join('');
@@ -213,7 +352,7 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     save.update({ expand: E() });
     save.flush();
     redraw();
-    thoughts.say(`${x.where}的${x.name}蓋好了！${base === 'home' ? '從客廳牆上的新門進去' : '從屋裡的新門進去'}，裡面可以自己布置。`);
+    thoughts.say(`${x.where}的${x.name}蓋好了！從${x.from || '屋裡'}牆上的新門進去，裡面可以自己布置。`);
   }
 
   // ---- going in and out ----
@@ -231,7 +370,7 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     const sh = shellOf(save.data.house);
     const east = x?.exit.wall !== 'w';
     world.places.roomDoor = { pos: new THREE.Vector3(H + (east ? sh.x1 - 2.4 : sh.x0 + 2.4), 0, x ? x.exit.at : 0), heading: east ? -Math.PI / 2 : Math.PI / 2 };
-    game.travel2('roomDoor', base === 'home' ? '回到客廳。' : '回到屋裡。');
+    game.travel2('roomDoor', `回到${x?.from || '屋裡'}。`);
   }
 
   // the join: walking up to it brings the offer (or the way in)
@@ -256,10 +395,13 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     tick -= dt;
     if (tick > 0) return;
     tick = 2;
+    if (sigNow() !== decorSig) drawDecor();
     for (const [base, rooms] of Object.entries(E())) for (const [k, s] of Object.entries(rooms)) if (s.done != null && clock.total >= s.done) finish(base, k);
   }
   redraw();
+  const backLabel = () => `回${EXPANSIONS[realty.base]?.[realty.room]?.from || '屋裡'}`;
   return {
+    backLabel,
     update, redraw, openQuote, leave, stateOf, enter,
     // for tests
     debug: { start, rush, finish: (base, k) => { if (!E()[base]) E()[base] = {}; E()[base][k] = { done: 0 }; finish(base, k); } },
