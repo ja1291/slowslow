@@ -528,31 +528,116 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     { pic: '🐟🥫', caption: '櫃子裡的罐罐', text: '我幫你數過了，還有很多（不准偷開）' },
   ];
   const doingNow = () => (state.kind === 'do' ? state.act : 'walk');
+  // ---- her replies (James 2026-12-04: "too fixed"): big pools of lines picked by what was
+  // sent, what she's doing, the time of day, where the cat is and whether she's hungry. Lines
+  // she's used lately aren't picked again soon; sometimes she sends two bubbles, a photo, or asks
+  // something back with options.
+  const T = (text, extra = {}) => ({ text, ...extra });
+  const LINES_CHAT = {
+    out: {
+      any: ['路上小心！🛵', '去吧～記得回家吃飯', '出門要看路喔！', '帶鑰匙了沒？', '好～玩得開心！', '外面風大，耳朵不要吹到', '記得戴安全帽（貓的那種）', '不要亂撿路邊的東西吃喔', '幾點回來？', '出門順便丟垃圾了嗎🤭', '好喔，我顧家', '要乖乖的！', '去哪裡呀？', '慢慢騎，不趕時間'],
+      morning: ['一大早就出門，好認真', '早餐吃了沒？', '上班加油！今天也是可愛的一天'],
+      late: ['這麼晚還出門？早點回來喔🌙', '都幾點了！快去快回', '晚上騎車要開燈喔'],
+      rain: ['外面好像要下雨，帶傘！'],
+    },
+    home: {
+      any: ['好～我等你！', '快回來～我在家', '回來我幫你開罐罐（騙你的）', '門口拖鞋擺好了', '路上小心！', '我把被子曬過了，香香的', '回來抱一下', '耶～', '我煮了水，回來喝', '好，我去門口等你（其實沒有）', '快點快點', '記得從巷口那邊回來比較近'],
+      tv: ['好～我在看電視，留位子給你', '快回來，這集超好看'],
+      pc: ['好～我還在工作，回來陪我', '回來剛好我也差不多做完了'],
+      late: ['這麼晚了，回來小聲一點喔', '好，我等你等到睡著😪'],
+    },
+    what: {
+      tv: [T('在看電視～', { photo: 'tv' }), T('追劇中，這集好緊張', { more: ['主角到底在想什麼😤'] }), '在看綜藝，笑到肚子痛', '在看料理節目，越看越餓', '在看動物星球，有一集在講貓！', '電視在演貓咪紀錄片，跟你好像'],
+      pc: ['在工作，好煩😩', '在寫報告，快寫完了', '開會中……（偷回）', '在回客戶的信，回不完', '在做簡報，字太多了', T('在加班……', { more: ['今天的會議開了三小時🫠'] }), '在打字，鍵盤快被我敲壞'],
+      phone: ['在滑手機啊，不然怎麼回你😂', '在看別人家的貓（你最可愛）', '在網購，購物車滿了', '在看 IG，有人分享貓咪影片', '躺在床上滑手機，好廢'],
+      wander: ['在家裡晃來晃去', '在發呆', '在想晚餐要吃什麼', '在整理房間，你的玩具好多', '在澆花', '在找遙控器，你有看到嗎？', '在摺衣服，你的毛到處都是🤣', '在跟植物講話'],
+      walk: ['走來走去找東西', '在倒水喝', '在找手機（明明在手上）'],
+      hungry: ['在想你什麼時候帶吃的回來🥺', '餓到在冰箱前面站著發呆', '在等食物從天上掉下來'],
+    },
+    eat: {
+      full: ['吃飽了！你呢？', '吃很飽，現在想睡覺', '剛吃完，肚子圓滾滾', '吃飽了～謝謝小咪關心', '飽到不行，晚餐可能吃不下了'],
+      hungry: ['還沒……好餓🥺', '還沒吃，在等你😢', '肚子在叫了，咕嚕咕嚕', '沒有耶，你可以幫我買嗎🙏', '餓扁了……'],
+      mid: ['還好，有吃一點點心', '吃了一點餅乾，還撐得住', '等一下才要吃'],
+    },
+    miss: {
+      home: ['我就在旁邊啊😂 過來給我摸', '你轉頭就看到我了啦', '想我就過來蹭蹭', '我也想你，雖然你在旁邊🤭'],
+      away: ['我也想你😽 快回來', '想你想你～', '（拍了一張你的照片當桌布）', '家裡沒有你好安靜', '你不在，床好大', '早點回來，我幫你留位子', T('我也是❤️', { more: ['剛剛還在看你小時候的照片'] }), '想你想到在跟你的玩具講話'],
+    },
+    love: {
+      any: ['我也最喜歡小咪了❤️', '突然這麼甜，是不是想要罐罐？🤨', '你是全世界最可愛的貓', '嘿嘿，我也是', T('❤️❤️❤️', { more: ['（截圖存起來了）'] }), '要不要說一百次', '你今天好會撒嬌', '我也最愛你，可是不能多給零食喔'],
+    },
+    tired: {
+      work: ['辛苦了！下班我幫你按摩肉球🐾', '學生很多嗎？先喝口水', '今天學校很忙喔？抱抱', '撐住！快下班了', '辛苦了～輔導老師真的很累', '要不要跟主任請假一下😂'],
+      any: ['辛苦了～早點休息', '要不要來我被窩睡？', '我幫你泡熱牛奶（貓可以喝嗎？）', '回來我給你梳毛', '今天早點睡吧', '累就躺著，什麼都不要做', T('辛苦了🥺', { more: ['今天想吃什麼？我幫你準備'] })],
+    },
+    happy: {
+      any: ['發生什麼好事！快說！', '哇～我也跟著開心', '開心就好😆', '今天是好日子耶', T('真的嗎！', { more: ['回來要分享給我聽喔'] }), '看到你開心我就開心', '是不是有人給你零食？'],
+      work: ['學生很可愛對不對😆', '上班也可以這麼開心，好棒'],
+    },
+    pic: {
+      any: [T('好可愛！！！', { more: ['已經設成桌布了'] }), '這張角度太完美', '你是不是在拍照前有練過？', '哇～耳朵好挺', '可愛到犯規', '存起來了📥', '這張可以拿去參加比賽', '眼睛好圓！'],
+      work: ['上班還在自拍🤣 好可愛', '學校背景好漂亮'],
+      night: ['這麼晚還在自拍，快睡覺😂'],
+    },
+    sticker: { any: ['🥰', '😆👍', '（摸頭）', '好可愛的貼圖！', '😽😽😽', '🐟🐟🐟', '哈哈哈', '❓❓', '這是什麼意思😂', '👍', '🙈', '（回你一個愛心）❤️'] },
+  };
+  // sometimes she asks something back
+  const ASKS = [
+    { text: '晚餐想吃什麼？', quick: [{ text: '罐罐！', then: '好啦好啦，一個就好🤭' }, { text: '乾乾就好', then: '好乖，省錢的貓' }, { text: '妳決定', then: '那我們吃鍋貼😋' }] },
+    { text: '週末要不要一起去大遠百？', quick: [{ text: '要！', then: '好～那你騎車載我（開玩笑的）' }, { text: '想在家睡覺', then: '也好，那我們一起賴床' }] },
+    { text: '我新買的衣服好看嗎？', photo: { pic: '👗✨', caption: '新衣服' }, quick: [{ text: '超好看！', then: '嘿嘿，你最有眼光' }, { text: '顏色很適合妳', then: '真的嗎！那我明天穿' }] },
+    { text: '今天學校有發生什麼事嗎？', quick: [{ text: '學生很可愛', then: '真好～你一定是很棒的老師' }, { text: '有點累', then: '那今天早點休息，我陪你' }, { text: '主任請大家喝茶', then: '主任人好好！' }] },
+    { text: '家裡要不要再隔一間房間？', quick: [{ text: '好啊，我去買磚塊', then: '好耶！我要書房🙏' }, { text: '先存錢', then: '好，聽你的' }] },
+    { text: '你覺得我要不要剪瀏海？', quick: [{ text: '剪！', then: '好，明天就去剪✂️' }, { text: '現在就很好看', then: '那就不剪了，你說的' }] },
+  ];
+  const pickFresh = (st, key, pool) => {
+    st.chatRecent = st.chatRecent || {};
+    const recent = st.chatRecent[key] || [];
+    const fresh = pool.filter((x) => !recent.includes(typeof x === 'string' ? x : x.text));
+    const choice = pick(fresh.length ? fresh : pool);
+    const text = typeof choice === 'string' ? choice : choice.text;
+    st.chatRecent[key] = [...recent, text].slice(-Math.max(1, Math.floor(pool.length * 0.6)));
+    return typeof choice === 'string' ? T(choice) : { ...choice };
+  };
   function chatReply(kind) {
     const st = S();
     if (doingNow() === 'sleep') { st.unseen = true; save.update({ lala: st }); return null; }
     // chatting a little cheers the cat up (a few times a day)
     if (!st.chatGain || st.chatGain.day !== clock.day) st.chatGain = { day: clock.day, n: 0 };
     if (st.chatGain.n < 4) { st.chatGain.n++; needs.bump('fun', 3); if (st.chatGain.n % 2 === 0) needs.love(1); }
-    save.update({ lala: st });
     const want = st.want ? LALA_FOOD[st.want].name : null;
-    const late = clock.hour >= 21 || clock.hour < 6;
+    const h = clock.hour;
+    const late = h >= 21 || h < 6;
+    const morning = h >= 6 && h < 10;
     const doing = doingNow();
-    const busy = doing === 'pc' ? 2600 : 1200 + Math.random() * 1200; // slower when she's working
-    const R = (text, photo) => ({ text, photo, delay: busy });
-    switch (kind) {
-      case 'out': return R(late ? '這麼晚還出門？早點回來喔🌙' : pick(['路上小心！🛵', '去吧～記得回家吃飯', '出門要看路喔！']));
-      case 'home': return R(want ? `好～我等你！順便幫我帶${want}🙏` : pick(['好～我等你！', '快回來～我在沙發上', '回來我幫你開罐罐（騙你的）']));
-      case 'miss': return R(isHome() ? '我就在旁邊啊😂 過來給我摸' : pick(['我也想你😽 快回來', '想你想你～', '（拍了一張你的照片當桌布）']));
-      case 'tired': return R(atWork() ? '辛苦了！下班我幫你按摩肉球🐾' : pick(['辛苦了～早點休息', '要不要來我被窩睡？', '我幫你泡熱牛奶（貓可以喝嗎？）']));
-      case 'what': {
-        if (doing === 'tv') { const p = PHOTOS[0]; return R('在看電視～', { pic: p.pic, caption: p.caption }); }
-        if (doing === 'pc') return R(pick(['在工作，好煩😩', '在寫報告，快寫完了', '開會中……（偷回）']));
-        if (doing === 'phone') return R('在滑手機啊，不然怎麼回你😂');
-        return R(pick(['在家裡晃來晃去', '在發呆', '在想晚餐要吃什麼']));
-      }
-      default: return R(pick(['🥰', '😆👍', '（摸頭）', '好可愛的貼圖！', '😽😽😽']));
+    const where = isHome() ? 'home' : atWork() ? 'work' : 'out';
+    const hungry = !!want || S().hunger < 35;
+    const busy = doing === 'pc' ? 2600 + Math.random() * 1500 : 900 + Math.random() * 1600; // slower when she's working
+    const L = LINES_CHAT[kind] || LINES_CHAT.sticker;
+    // the pool: what fits now, plus the general lines
+    let pool = [];
+    const add = (k) => { if (L[k]) pool = pool.concat(L[k]); };
+    if (kind === 'what') { add(doing); if (hungry) add('hungry'); if (!pool.length) add('wander'); } else if (kind === 'eat') add(hungry ? 'hungry' : S().hunger < 70 ? 'mid' : 'full');
+    else if (kind === 'miss') add(where === 'home' ? 'home' : 'away');
+    else if (kind === 'tired' || kind === 'happy' || kind === 'pic') { if (where === 'work') add('work'); if (late) add('night'); add('any'); } else { add('any'); if (late) add('late'); if (morning) add('morning'); if (doing === 'tv' || doing === 'pc') add(doing); }
+    const r = pickFresh(st, `${kind}`, pool);
+    if (r.photo === 'tv') r.photo = { pic: PHOTOS[0].pic, caption: PHOTOS[0].caption };
+    // things she adds depending on the moment
+    const more = [...(r.more || [])];
+    if (kind === 'home' && want && Math.random() < 0.8) more.push(pick([`順便幫我帶${want}🙏`, `可以買${want}回來嗎？拜託～`, `啊對，我想吃${want}！`]));
+    if (kind === 'out' && hungry && want && Math.random() < 0.6) more.push(`出門的話……可以幫我買${want}嗎🥺`);
+    if (kind === 'what' && doing === 'tv' && Math.random() < 0.3) more.push(pick(['你要不要回來一起看？', '主角好帥喔（你比較可愛）']));
+    if (late && kind !== 'out' && Math.random() < 0.25) more.push(pick(['我要先睡了喔，晚安🌙', '好睏……', '不要太晚睡喔']));
+    r.more = more;
+    r.delay = busy;
+    // now and then, a question back (not too often, not when she's asking for food)
+    if (!want && !r.more.length && Math.random() < 0.18) {
+      const q = pickFresh(st, 'ask', ASKS);
+      r.more = [{ text: q.text, photo: q.photo }];
+      r.quick = q.quick;
     }
+    save.update({ lala: st });
+    return r;
   }
   phone.setChat(chatReply);
   function chatSchedule() {
@@ -564,12 +649,12 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     const doing = doingNow();
     if (doing === 'sleep') return;
     // woke up to unread messages
-    if (st.unseen) { st.unseen = false; phone.receive('lala', '抱歉昨天睡著了沒看到😅 早安！'); return; }
-    if (m >= 465 && m < 600 && !sent('morning')) { mark('morning'); phone.receive('lala', pick(['早安小咪☀️ 今天也要加油！', '早安～昨天睡得好嗎？', '起床了沒？太陽曬屁股囉']), null); return; }
+    if (st.unseen) { st.unseen = false; phone.receive('lala', pick(['抱歉昨天睡著了沒看到😅 早安！', '啊昨天太早睡了，現在才看到🙈', '昨天的訊息我早上才看到，抱歉～', '睡死了沒回你，對不起嘛🥺'])); return; }
+    if (m >= 465 && m < 600 && !sent('morning')) { mark('morning'); phone.receive('lala', pick(['早安小咪☀️ 今天也要加油！', '早安～昨天睡得好嗎？', '起床了沒？太陽曬屁股囉', '早安！今天天氣不錯', '早～我夢到你變成一隻大老虎🐯', '早安，桌上有麵包屑是你嗎🤨', '起床囉，今天要上班嗎？', '早安☕ 我先喝咖啡續命', '早安小咪，今天也是可愛的一天', '早！記得吃早餐']), null); return; }
     if (m >= 630 && m < 780 && !sent('work')) {
       mark('work');
-      if (atWork()) phone.receive('lala', '上班還順利嗎？', [{ text: '還不錯！', then: '太好了～加油💪' }, { text: '學生好多……', then: '辛苦了，回來我請你吃罐罐' }]);
-      else if (!isHome()) phone.receive('lala', '你今天跑去哪玩了？', [{ text: '出來逛逛～', then: '好好玩！記得回家喔' }]);
+      if (atWork()) phone.receive('lala', pick(['上班還順利嗎？', '今天學校忙嗎？', '中午有休息嗎？', '同事們還好嗎？主任有沒有又請喝茶😆']), [{ text: '還不錯！', then: pick(['太好了～加油💪', '那就好，下班見！', '好棒，我也要加油了']) }, { text: '學生好多……', then: pick(['辛苦了，回來我請你吃罐罐', '撐住！今天晚上早點睡', '抱抱🫂 你很棒的']) }, { text: '主任人很好', then: '有好主管真的很幸福🥹' }]);
+      else if (!isHome()) phone.receive('lala', pick(['你今天跑去哪玩了？', '在外面喔？好玩嗎？', '你是不是又去大遠百逛了🤭']), [{ text: '出來逛逛～', then: pick(['好好玩！記得回家喔', '幫我看看有沒有可愛的東西', '不要買太多喔😂']) }, { text: '去五金行', then: '要蓋房子了嗎！我想要一間書房🙏' }]);
       return;
     }
     if (m >= 900 && m < 1020 && !sent('photo') && Math.random() < 0.8) {
@@ -580,10 +665,10 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     }
     if (m >= 1230 && m < 1380 && !sent('evening')) {
       mark('evening');
-      phone.receive('lala', '今天過得怎樣？', [{ text: '很好！', then: '那就好😊' }, { text: '有點累', then: '早點睡～明天放輕鬆' }, { text: '學生很可愛', then: '跟你一樣可愛嗎？🤭' }]);
+      phone.receive('lala', pick(['今天過得怎樣？', '今天還好嗎？', '今天有什麼好玩的事嗎？', '晚上了，今天辛苦了', '今天有沒有想我？']), [{ text: '很好！', then: pick(['那就好😊', '太好了～我也是', '開心！']) }, { text: '有點累', then: pick(['早點睡～明天放輕鬆', '來我旁邊，我幫你按摩', '今天什麼都不要做了']) }, { text: '學生很可愛', then: pick(['跟你一樣可愛嗎？🤭', '你一定很受歡迎', '好想看看他們']) }, { text: '有想妳', then: '我也是❤️ 快來抱抱' }]);
       return;
     }
-    if (m >= 1390 && !sent('night')) { mark('night'); phone.receive('lala', pick(['我要睡了，晚安😴 你也早點睡', '晚安小咪～明天見', '睡覺囉，被窩幫你留一半']), null); }
+    if (m >= 1390 && !sent('night')) { mark('night'); phone.receive('lala', pick(['我要睡了，晚安😴 你也早點睡', '晚安小咪～明天見', '睡覺囉，被窩幫你留一半', '晚安🌙 做個好夢', '好睏，先睡囉，愛你', '我關燈了，你要進來就輕輕的', '晚安～明天也要一起加油', '今天也謝謝你照顧我，晚安', '睡前提醒：明天記得吃早餐']), null); }
   }
   // things that happen to the cat that she hears about
   function notice(what) {

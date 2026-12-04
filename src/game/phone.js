@@ -9,9 +9,13 @@ const MAX = 50;
 export const SENDS = [
   ['out', '我出門囉 🐾'],
   ['home', '我要回家了～'],
-  ['miss', '想你 💕'],
-  ['tired', '今天好累……'],
   ['what', '你在幹嘛？'],
+  ['eat', '吃飽了沒？'],
+  ['miss', '想你 💕'],
+  ['love', '最喜歡拉拉了'],
+  ['tired', '今天好累……'],
+  ['happy', '今天超開心！'],
+  ['pic', '（傳了一張自拍）📸'],
   ['sticker', '🐱👍'],
   ['sticker', '😽💤'],
   ['sticker', '🐟❓'],
@@ -34,7 +38,8 @@ export function createPhone({ save, dom, onOpen, clock }) {
   let chatFn = null; // who answers the cat's messages (拉拉): (kind, text) => { text, photo, delay } | null
   let typing = false;
 
-  // 拉拉 answers after a moment of "輸入中…"; what the cat sent before gets 已讀
+  // 拉拉 answers after a moment of "輸入中…"; what the cat sent before gets 已讀. A reply can
+  // come in several bubbles (`more`), and can ask something back (`quick`: the cat's options)
   function reply(r, delay = 1400) {
     if (!r) return;
     typing = true;
@@ -43,9 +48,15 @@ export function createPhone({ save, dom, onOpen, clock }) {
       typing = false;
       for (const m of P().msgs) if (m.from === 'me') m.read = true;
       push('lala', r.text, r.photo);
+      if (r.quick && !r.more?.length) replies = r.quick;
       if (panel.classList.contains('show')) { P().unread = 0; render(); } else notify('lala', r.text);
       save.update({ phone: P() });
       badge();
+      if (r.more?.length) {
+        const [next, ...rest] = r.more;
+        const n = typeof next === 'string' ? { text: next } : next;
+        reply({ ...n, more: rest, quick: r.quick, delay: n.delay ?? 900 + n.text.length * 60 });
+      }
     }, r.delay ?? delay);
   }
   const later = (text) => reply({ text });
@@ -88,7 +99,7 @@ export function createPhone({ save, dom, onOpen, clock }) {
         }
         push('me', r.text);
         render();
-        if (r.then) later(r.then);
+        if (r.then) reply(typeof r.then === 'string' ? { text: r.then } : r.then);
         else if (r.free) reply(chatFn(r.kind, r.text));
       };
     });
