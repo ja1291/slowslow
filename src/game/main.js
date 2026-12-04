@@ -1213,6 +1213,17 @@ renderer.setAnimationLoop((now) => {
   if (home.editing) for (const c of world.colliders) { if (c.occluder && c.mesh) c.mesh.visible = true; }
   else if (indoors) updateFlatOccluders();
   else city.updateOccluders(player.pos, camera.position);
+  // where the car and the scooter are (not the one the cat is on)
+  {
+    const vs = [];
+    for (const [v, kind, label] of [[car, 'car', '車子'], [moto, 'moto', '機車']]) {
+      if (v === ride) continue;
+      const q = v.object.position;
+      if (!Number.isFinite(q.x) || q.x < -5000) continue;
+      vs.push({ kind, label: summon?.v === v ? `${label}（開過來中）` : label, x: q.x, z: q.z, color: save.data.colors?.[kind === 'car' ? 'car' : 'scooter'] || '#ffffff' });
+    }
+    minimap.setVehicles(vs);
+  }
   minimap.update(player.pos, ride ? ride.heading : cat.object.rotation.y, indoors);
 
   head.copy(player.pos);

@@ -41,6 +41,42 @@ export function createMinimap(canvas, city, world) {
   for (const r of city.roads) if (r.elevated) lineOf(r.pts, 1.5, '#b9b4aa');
   lineOf(city.route, 2.5, '#3f86d8');
 
+  // the cat's own car and scooter (James 2026-12-04): a little badge where each is parked
+  let vehicles = [];
+  function badge(c, x, y, v, r) {
+    c.save();
+    c.translate(x, y);
+    c.fillStyle = '#ffffff';
+    c.strokeStyle = '#2b2d33';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.arc(0, 0, r, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    const u = r / 7;
+    c.fillStyle = v.color;
+    c.strokeStyle = '#2b2d33';
+    c.lineWidth = 1;
+    if (v.kind === 'car') {
+      // a little hatchback, side on
+      c.beginPath();
+      c.roundRect(-5 * u, -1.5 * u, 10 * u, 3.6 * u, 1.2 * u);
+      c.roundRect(-2.8 * u, -4 * u, 5.2 * u, 3 * u, 1.2 * u);
+      c.fill();
+      c.stroke();
+    } else {
+      // a scooter: deck, seat, the front column
+      c.beginPath();
+      c.roundRect(-4.5 * u, -0.5 * u, 8 * u, 2.2 * u, 1 * u);
+      c.roundRect(-4 * u, -2.6 * u, 3.6 * u, 1.6 * u, 0.8 * u);
+      c.roundRect(2.4 * u, -4.4 * u, 1.4 * u, 4.6 * u, 0.6 * u);
+      c.fill();
+      c.stroke();
+    }
+    c.fillStyle = '#2b2d33';
+    for (const wx of v.kind === 'car' ? [-3, 3] : [-3.2, 3.2]) { c.beginPath(); c.arc(wx * u, 2.4 * u, 1.3 * u, 0, Math.PI * 2); c.fill(); }
+    c.restore();
+  }
   const ctx = canvas.getContext('2d');
   const size = canvas.width;
   const home = world.carSpot.pos;
@@ -72,6 +108,13 @@ export function createMinimap(canvas, city, world) {
     ctx.beginPath();
     ctx.arc(clamp(hx), clamp(hz), 4, 0, Math.PI * 2);
     ctx.fill();
+    // the car and the scooter (pinned to the edge, pointing the way, when out of view)
+    for (const v of vehicles) {
+      const vx = size / 2 + (v.x - pos.x) * SCALE * s;
+      const vz = size / 2 + (v.z - pos.z) * SCALE * s;
+      const inView = vx > 9 && vx < size - 9 && vz > 9 && vz < size - 9;
+      badge(ctx, inView ? vx : Math.max(9, Math.min(size - 9, vx)), inView ? vz : Math.max(9, Math.min(size - 9, vz)), v, inView ? 8 : 6.5);
+    }
     // the cat, pointing where it faces
     ctx.save();
     ctx.translate(size / 2, size / 2);
@@ -158,11 +201,20 @@ export function createMinimap(canvas, city, world) {
       bx.fillStyle = '#4a3f33';
       bx.fillText(l.name, x, y);
     }
-    // home and me
+    // home, the car and the scooter, and me
     bx.fillStyle = '#f08a5d';
     bx.beginPath();
     bx.arc(sx(home.x), sz(home.z), 6, 0, Math.PI * 2);
     bx.fill();
+    bx.font = '600 11px "Noto Sans TC", "PingFang TC", sans-serif';
+    for (const v of vehicles) {
+      badge(bx, sx(v.x), sz(v.z), v, 12);
+      bx.lineWidth = 3;
+      bx.strokeStyle = 'rgba(255,253,248,0.9)';
+      bx.strokeText(v.label, sx(v.x), sz(v.z) + 25);
+      bx.fillStyle = '#2b2d33';
+      bx.fillText(v.label, sx(v.x), sz(v.z) + 25);
+    }
     bx.save();
     bx.translate(sx(me.x), sz(me.z));
     bx.rotate(-me.h + Math.PI);
@@ -185,6 +237,21 @@ export function createMinimap(canvas, city, world) {
   document.getElementById('bigmap-in').onclick = () => zoomBy(0.6);
   document.getElementById('bigmap-out').onclick = () => zoomBy(1 / 0.6);
   document.getElementById('bigmap-me').onclick = () => { view.x = me.x; view.z = me.z; draw(); };
+  // jump the big map to where the car / scooter is
+  const findBtn = (id, kind, label) => {
+    const b = document.getElementById(id);
+    if (!b) return;
+    b.onclick = () => {
+      const v = vehicles.find((q) => q.kind === kind);
+      if (!v) { b.textContent = `${label}（騎著）`; setTimeout(() => { b.textContent = label; }, 1500); return; }
+      view.x = v.x;
+      view.z = v.z;
+      view.span = Math.min(view.span, 900);
+      draw();
+    };
+  };
+  findBtn('bigmap-car', 'car', '找車');
+  findBtn('bigmap-moto', 'moto', '找機車');
   bc.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(e.deltaY > 0 ? 1.15 : 1 / 1.15); }, { passive: false });
   const pts = new Map();
   let pinch = 0;
@@ -220,5 +287,11 @@ export function createMinimap(canvas, city, world) {
     },
     isOpen: () => big.classList.contains('show'),
     setPath(p) { path = p; autoPath = p; },
+    // [{ kind: 'car' | 'moto', x, z, color, label }]: the ones not being ridden
+    setVehicles(list) {
+      const moved = list.length !== vehicles.length || list.some((v, i) => Math.hypot(v.x - vehicles[i].x, v.z - vehicles[i].z) > 2);
+      vehicles = list;
+      if (moved && big.classList.contains('show')) draw();
+    },
   };
 }
