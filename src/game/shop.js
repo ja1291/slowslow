@@ -1,5 +1,6 @@
 import { CATALOG, SHOPS, STYLES, FOOD, LALA_FOOD, MATERIALS, CROPS, seedName, FERTILIZER } from './furniture.js';
 import { MODELS } from './vehicles.js';
+import { GEO } from './city.js';
 import * as THREE from 'three';
 import { snap, img } from './thumbs.js';
 import { CLOTHES, CAT_WEAR, STYLE_NAMES, SLOT_NAMES, dressLook, catWear, MANNEQUIN } from './wardrobe.js';
@@ -27,6 +28,7 @@ export const styleTag = (o) => (o.style ? `${{ ...STYLE_NAMES, eu: '歐式' }[o.
 
 export function createShop({ panel, list, title, balance, close, save, home, say, garage = null }) {
   let current = null;
+  let realty = null; // set once the real estate is up (James 2026-12-04)
   const owned = (kind, key) => (kind === 'floor' ? save.data.styles.ownedFloor : save.data.styles.ownedWall).includes(key);
 
   function row(name, desc, price, can, label, onBuy, thumb = null) {
@@ -67,7 +69,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     const vk = SHOPS[current].vehicles;
     const farmShopFoot = (k) => (SHOPS[k].farm ? '種子和肥料放進背包；公園每天也撿得到幾包。菜圃在三合院右邊。' : '');
     const foot = document.getElementById('shop-foot');
-    if (foot) foot.textContent = (SHOPS[current].stall ? '家人肚子餓時會傳訊息點餐，買回家走到他們旁邊就能一起吃。' : '') || (SHOPS[current].clothes ? (SHOPS[current].clothes === 'cat' ? '在選單的「換衣服」幫小咪戴上。' : '回家走到拉拉或高市長旁邊，選「換衣服」幫他們換上。') : '') || farmShopFoot(current) || (vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。');
+    if (foot) foot.textContent = (SHOPS[current].realty ? '房子和地都在地圖上標「售」。買了以後可以請家人搬過去，也可以在選單設定停車的家。' : '') || (SHOPS[current].stall ? '家人肚子餓時會傳訊息點餐，買回家走到他們旁邊就能一起吃。' : '') || (SHOPS[current].clothes ? (SHOPS[current].clothes === 'cat' ? '在選單的「換衣服」幫小咪戴上。' : '回家走到拉拉或高市長旁邊，選「換衣服」幫他們換上。') : '') || farmShopFoot(current) || (vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。');
     if (vk && garage) {
       head(vk === 'car' ? '汽車（買了直接停在門口，舊的收進車庫，隨時可以換回來）' : '機車（買了直接停在門口，舊的收進車庫，隨時可以換回來）');
       const base = MODELS[vk][0];
@@ -87,6 +89,17 @@ export function createShop({ panel, list, title, balance, close, save, home, say
         }
         li.appendChild(b);
         list.appendChild(li);
+      }
+    }
+    if (SHOPS[current].realty && realty) {
+      const here = realty.homePos();
+      for (const type of ['house', 'land']) {
+        head(type === 'house' ? '透天厝（買了就能住：已隔間、粉刷、鋪木地板、裝好窗戶）' : '空地（便宜，但要請施工隊蓋外殼：400 條＋磚塊 120、水泥 80、木板 60、玻璃 12）');
+        for (const p of realty.props.filter((q) => q.type === type)) {
+          const mine = realty.owned(p.id);
+          const far = Math.round(Math.hypot(p.door.x - here.x, p.door.z - here.z) / GEO / 10) * 10; // map units → metres
+          row(p.name, `${type === 'house' ? '兩層樓透天' : '空地'}・離三合院約 ${far} 公尺${mine ? '・已經是你的了' : ''}`, p.price, !mine && fish >= p.price, mine ? '已購買' : `售價 ${p.price} 條`, () => { if (realty.buy(p.id)) { say(type === 'house' ? `買下${p.name}了！走到門口就能進去，選單裡可以設定停車的家。` : `買下${p.name}了！到現場請施工隊蓋房子。`); render(); } });
+        }
       }
     }
     const ck = SHOPS[current].clothes;
@@ -346,7 +359,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
   close.onclick = () => { panel.classList.remove('show'); current = null; };
   save.onChange(render);
 
-  return { open, inspect, isOpen: () => !!current };
+  return { open, inspect, isOpen: () => !!current, setRealty: (r) => { realty = r; } };
 }
 
 // The 布置 drawer: storage by category (put out / sell back), floors and wallpaper you own.

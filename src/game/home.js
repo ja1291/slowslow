@@ -17,7 +17,9 @@ const ROOM = { x0: -13.9, x1: 13.9, z0: -9.9, z1: 9.9 };
 // space by the door has to stay clear
 // the 正身's own wall between the 大房間 and the 客廳 (a doorway in it): x = -4
 const WALL_X = -4;
-const FIXED = [ENTRY, ...FIXED_WALLS.filter((k) => !FIXED_DOORS.includes(k)).map((k) => { const j = +k.split(',')[2]; return [WALL_X - 0.3, WALL_X + 0.3, -10 + j * 2 - 0.3, -10 + j * 2 + 2.3]; }), ...FIXED_DOORS.flatMap((k) => { const j = +k.split(',')[2]; return [[WALL_X - 0.3, WALL_X + 0.3, -10 + j * 2 - 0.3, -10 + j * 2 + 0.2], [WALL_X - 0.3, WALL_X + 0.3, -10 + j * 2 + 1.8, -10 + j * 2 + 2.3]]; })];
+const FIXED_3HY = [ENTRY, ...FIXED_WALLS.filter((k) => !FIXED_DOORS.includes(k)).map((k) => { const j = +k.split(',')[2]; return [WALL_X - 0.3, WALL_X + 0.3, -10 + j * 2 - 0.3, -10 + j * 2 + 2.3]; }), ...FIXED_DOORS.flatMap((k) => { const j = +k.split(',')[2]; return [[WALL_X - 0.3, WALL_X + 0.3, -10 + j * 2 - 0.3, -10 + j * 2 + 0.2], [WALL_X - 0.3, WALL_X + 0.3, -10 + j * 2 + 1.8, -10 + j * 2 + 2.3]]; })];
+// the 三合院's old wall only applies to the 三合院 (real estate: other houses have none)
+let FIXED = FIXED_3HY;
 const win = (k) => [[WINDOWS[k][0] - 0.4, WINDOWS[k][1] + 0.4]];
 // wall spans for hanging things: north (door and window cut out), west, east (windows cut out)
 const WALLS = {
@@ -250,6 +252,17 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     save.update({ homeItems: placed.map((p) => ({ ...p.rec })), storage: save.data.storage, styles: save.data.styles });
     save.flush();
     checkComfort();
+    hooks.onChange?.();
+  }
+  // a different house's layout is in the save now (real estate): rebuild the furniture
+  function reload() {
+    FIXED = save.data.house?.noFixed ? [ENTRY] : FIXED_3HY;
+    select(null);
+    for (const p of [...placed]) take(p);
+    undoStack.length = 0;
+    uidNext = 1 + Math.max(0, ...(save.data.homeItems || []).map((h) => h.uid || 0));
+    for (const rec of save.data.homeItems || []) if (CATALOG[rec.id]) put({ q: 0, y: 0, ...rec });
+    applyStyles();
     hooks.onChange?.();
   }
   function restore(snap) {
@@ -588,10 +601,12 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       setTimeout(() => game.say(`搬進三合院了！有 ${moved.size} 件家具擋到大房間和客廳中間的牆，先收進倉庫。`), 5000);
     }
   }
+  FIXED = save.data.house?.noFixed ? [ENTRY] : FIXED_3HY;
   applyStyles();
 
   return {
     // a cheap piece the family might bring back from a furniture fair
+    reload,
     randomCheap() { const ids = Object.keys(CATALOG).filter((id) => (CATALOG[id].sold || []).length && CATALOG[id].price <= 20); return ids[Math.floor(Math.random() * ids.length)] || null; },
     get editing() { return editing; },
     setEditing,

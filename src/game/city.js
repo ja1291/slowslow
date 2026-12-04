@@ -879,6 +879,16 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   for (const k of ['stallRoast', 'stallDrum', 'stallBuffet', 'stallTako', 'stallMisua', 'stallFried', 'stallDrink']) findLot(home.x + home.nx * 40 - home.ux * 10, home.z + home.nz * 40 - home.uz * 10, 12, 10, { search: 420, purpose: k });
   const sc = alongRoute(routeLen - 120);
   for (const k of ['stallBuffet2', 'stallDrum2', 'stallDrink2']) findLot(sc[0], sc[1], 12, 10, { search: 360, purpose: k });
+  // real estate (James 2026-12-04): the agency near home, and houses and empty land for sale
+  // dotted round the neighbourhood and along the commute
+  findLot(home.x - home.ux * 140 + home.nx * 30, home.z - home.uz * 140 + home.nz * 30, 16, 12, { search: 300, purpose: 'agency' });
+  {
+    const rr = mulberry(4242);
+    const spots = [[300, 0.2], [520, 1.4], [760, 2.6], [980, 3.9], [1300, 5.1], [650, 4.6]];
+    spots.forEach(([d, a], i) => findLot(home.x + Math.cos(a) * d, home.z + Math.sin(a) * d, 26, 22, { search: 260, purpose: `house${i}` }));
+    [[0.3, 0], [0.55, 1], [0.8, 2]].forEach(([f, i]) => { const [x, z] = alongRoute(routeLen * f); findLot(x + (rr() - 0.5) * 100, z + (rr() - 0.5) * 100, 26, 22, { search: 300, purpose: `land${i}` }); });
+    findLot(home.x - 400, home.z + 380, 26, 22, { search: 300, purpose: 'land3' });
+  }
 
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);

@@ -822,7 +822,7 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     lineCool -= dt;
     petCool -= dt;
     hungerUpdate(dt);
-    if (trip) { L.group.visible = false; solid.enabled = false; return; }
+    if (trip || !present) { L.group.visible = false; solid.enabled = false; if (!trip) behave(dt); return; }
     L.group.visible = true;
     // ---- behaviour ----
     if (state.kind === 'walk') {
@@ -975,6 +975,14 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
   // trips (James 2026-12-04): off with 高市長 somewhere; back in through the door
   let trip = null;
   let tripReply = null;
+  // at another of the cat's houses (real estate): she carries on there, unseen
+  let present = true;
+  function setPresent(on) {
+    if (on === present) return;
+    present = on;
+    if (on && !trip) go(choose(), true);
+  }
+  function behave() { /* her routine still ticks via hungerUpdate; nothing to animate */ }
   function setTrip(t) {
     if (t && !trip) { trip = t; screenOffAll(); state = { kind: 'do', act: 'wander', t: 0, dur: 1, spot: { pose: 'stand' } }; return; }
     if (!t && trip) {
@@ -1003,7 +1011,7 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
   };
   const item = {
     name: 'lala', label: '蹭蹭拉拉', x: 0, z: 0, y: 0, r: 3.4,
-    enabled: () => !trip && state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat',
+    enabled: () => !trip && present && state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat',
     run: () => {
       const asleep = state.kind === 'do' && state.act === 'sleep';
       const food = !asleep ? foodInBag() : null;
@@ -1027,7 +1035,7 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
   return {
     update, item, solid, group: L.group, options, petMe, goSleep, eatWith,
     dress: (wear) => restyle(L, dressLook({}, wear)),
-    setTrip, setTripReply: (f) => { tripReply = f; },
+    setTrip, setTripReply: (f) => { tripReply = f; }, setPresent,
     get away() { return !!trip; },
     get activity() { return state.kind === 'do' ? state.act : state.kind; },
     get asleep() { return state.kind === 'do' && state.act === 'sleep'; },

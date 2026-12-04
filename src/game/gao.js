@@ -123,6 +123,7 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
   const sleepTime = () => { const m = clock.dayMin; return m >= 23 * 60 || m < 7 * 60 || (S().sleepUntil && clock.total < S().sleepUntil); };
   // on a trip with 拉拉 (James 2026-12-04): away like at work, however long it takes
   let trip = null;
+  let present = true; // at another of the cat's houses: unseen
   let justBack = false;
   let tripReply = null;
   const atOffice = () => { if (trip) return true; const d = D(); const m = clock.dayMin; return isWorkday(clock.day) && m >= WORK_OUT && m < d.back; };
@@ -407,7 +408,7 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
       heading = turn(heading, Math.atan2(cdx, cdz), dt * 5);
       if (state.t > state.dur) go(choose());
     }
-    L.group.visible = state.kind !== 'away';
+    L.group.visible = state.kind !== 'away' && present;
     // pose blending (same rig as 拉拉)
     const k = 1 - Math.exp(-dt * 6);
     for (const key of ['lie', 'skirt', 'legs', 'eyes']) cur[key] += ((target[key] ?? 0) - cur[key]) * k;
@@ -441,13 +442,13 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
     // a line now and then when the cat is near
     speaker.x = pos.x;
     speaker.z = pos.z;
-    const near = state.kind !== 'away' && Math.hypot(player.pos.x - pos.x, player.pos.z - pos.z) < 7 && Math.abs(player.pos.x - H) < 40;
+    const near = present && state.kind !== 'away' && Math.hypot(player.pos.x - pos.x, player.pos.z - pos.z) < 7 && Math.abs(player.pos.x - H) < 40;
     if (near && lineCool < 0 && state.kind === 'do') {
       lineCool = 30 + Math.random() * 20;
       const L3 = { sleep: ['Zzz……公文……', '嗯……小咪……'], tv: ['這段好看，過來一起看。', '臥底身分快要曝光了……'], phone: ['你看這隻貓，跟你好像。', '新聞好多。'], wander: ['小咪，今天乖不乖？', '有沒有看到我的眼鏡布？'], stretch: ['腰……腰……'] }[state.act] || ['嗯。'];
       bubbles.show(speaker, S().want ? `${LALA_FOOD[S().want].name}呢？市長餓了。` : pick(L3), state.spot?.pose === 'lie' ? 4.6 : 5.2, 3);
     }
-    solid.enabled = state.kind === 'walk' || (state.kind === 'do' && state.act === 'wander') || state.kind === 'pet' || state.kind === 'eat';
+    solid.enabled = present && (state.kind === 'walk' || (state.kind === 'do' && state.act === 'wander') || state.kind === 'pet' || state.kind === 'eat');
     Object.assign(solid.min, { x: pos.x - 0.75, z: pos.z - 0.75 });
     Object.assign(solid.max, { x: pos.x + 0.75, z: pos.z + 0.75 });
     item.x = pos.x;
@@ -455,13 +456,14 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
     item.y = pos.y > 2 ? pos.y : 0;
   }
 
-  const item = { name: 'family', who: 'gao', label: '跟高市長互動', x: 0, z: 0, y: 0, r: 3.4, enabled: () => state.kind !== 'away' && state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat' && options().length > 0, run: null };
+  const item = { name: 'family', who: 'gao', label: '跟高市長互動', x: 0, z: 0, y: 0, r: 3.4, enabled: () => present && state.kind !== 'away' && state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat' && options().length > 0, run: null };
 
   return {
     update, item, solid, group: L.group, options, petMe, goSleep, eatWith,
     dress: (wear) => restyle(L, dressLook(LOOK, wear)),
     setTrip: (t) => { if (!t && trip) justBack = true; trip = t; },
     setTripReply: (f) => { tripReply = f; },
+    setPresent: (on) => { if (on && !present && state.kind !== 'away') go(choose(), true); present = on; },
     get activity() { return state.kind === 'do' ? state.act : state.kind; },
     get asleep() { return state.kind === 'do' && state.act === 'sleep'; },
     get away() { return state.kind === 'away'; },

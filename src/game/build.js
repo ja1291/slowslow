@@ -178,9 +178,17 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   if (!save.data.mats) save.update({ mats: {} });
   const S = () => save.data.house;
   const M = () => save.data.mats;
-  const fixed = new Set(FIXED_WALLS);
-  let walls = new Set([...S().walls, ...FIXED_WALLS]);
-  let doors = new Set([...S().doors.filter((k) => !fixed.has(k)), ...FIXED_DOORS]);
+  // the fixed walls belong to the 三合院 only; other houses (bought, or built on land) have none
+  const FW = () => (S().noFixed ? [] : FIXED_WALLS);
+  const FD = () => (S().noFixed ? [] : FIXED_DOORS);
+  let fixed = new Set(FW());
+  let walls = new Set([...S().walls, ...FW()]);
+  let doors = new Set([...S().doors.filter((k) => !fixed.has(k)), ...FD()]);
+  function loadSets() {
+    fixed = new Set(FW());
+    walls = new Set([...S().walls, ...FW()]);
+    doors = new Set([...S().doors.filter((k) => !fixed.has(k)), ...FD()]);
+  }
   let tool = 'look';
   let floorType = 'tile';
   const undoStack = [];
@@ -320,8 +328,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     const s = JSON.parse(undoStack.pop());
     save.data.house = s.house;
     save.data.mats = s.mats;
-    walls = new Set([...s.house.walls, ...FIXED_WALLS]);
-    doors = new Set([...s.house.doors, ...FIXED_DOORS]);
+    loadSets();
     render();
     persist();
   }
@@ -626,6 +633,8 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     setFloor(t) { floorType = t; },
     setActive(on) { lines.visible = on; if (!on) { clearGhosts(); drag = null; pan = null; } },
     paintWalls, undo, give,
+    // another house's layout was swapped into save.data.house (real estate): show it
+    reload() { loadSets(); undoStack.length = 0; clearGhosts(); drag = null; render(); hooks.onChange?.(); },
     canUndo: () => undoStack.length > 0,
     mats: () => M(),
     has, costText,

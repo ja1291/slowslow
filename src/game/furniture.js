@@ -827,6 +827,7 @@ export const SHOPS = {
   stallMisua: { name: '老街蚵仔麵線', greet: '老闆：大腸蚵仔都有，香菜要嗎？', stall: true },
   stallFried: { name: '快炒炒飯炒麵', greet: '老闆：炒飯炒麵現點現炒！', stall: true },
   stallDrink: { name: '慢慢茶飲', greet: '店員：甜度冰塊？貓咪也可以點喔。', stall: true },
+  realty: { name: '慢慢房屋', greet: '房仲：貓咪要買房？我們這邊有透天和空地，看您預算～', realty: true },
   hardware: { name: '巷口五金行', greet: '蓋房子要的東西這裡都有，老闆說貓咪也可以賒帳（騙你的）。' },
 };
 

@@ -23,6 +23,7 @@ import { createTrips, drawPhoto } from './trips.js';
 import { createFuel } from './fuel.js';
 import { createStalls } from './stalls.js';
 import { createParks } from './parks.js';
+import { createRealty } from './realty.js';
 import { CLOTHES, CAT_WEAR, PERSON_SLOTS, CAT_SLOTS, SLOT_NAMES, STYLE_NAMES, catWear } from './wardrobe.js';
 import { thumbOf } from './shop.js';
 import { LALA_FOOD, MATERIALS, STYLES } from './furniture.js';
@@ -114,6 +115,8 @@ const SIDEWALK = 3.2;
 let lala = null; // 拉拉 (created once the home is set up)
 let gaoRef = null; // 高市長
 let extraPlaces = []; // more named map places added by other systems (stalls, gas stations)
+let realtyRef = null;
+let atFamilyHome = () => true; // real estate: is the interior showing the house the family lives in?
 const env = {
   spawn: world.spawn,
   carSpot: world.carSpot,
@@ -355,15 +358,15 @@ home.setExtraComfort(() => { const st = build.stats(); return st.floorPts + st.d
 home.setReward((v) => { const got = { wood: Math.ceil(v / 5), cement: Math.ceil(v / 10), paint: Math.max(1, Math.floor(v / 30)) }; build.give(got); return build.costText(got); });
 home.recheck();
 // ---- 林慢慢's needs (tamagotchi) and 大遠百's inside -------------------------------------
-const needs = createNeeds({ save, player, cat, home, world, scene, game, isHome: () => world.isFlat(player.pos) });
+const needs = createNeeds({ save, player, cat, home, world, scene, game, isHome: () => world.isFlat(player.pos) && atFamilyHome() });
 // 拉拉, the cat's human, at home
 const clock = createClock({ save });
 const clockEl = $('clock');
 const phone = createPhone({ save, clock, dom: { btn: $('btn-phone'), panel: $('phone'), banner: $('phone-banner'), call: $('phone-call') } });
-lala = createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos), atWork: () => atWorkNow(), walls: () => build.blockRects(), gift: (c) => { build.give(c); hud(); } });
+lala = createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos) && atFamilyHome(), atWork: () => atWorkNow(), walls: () => build.blockRects(), gift: (c) => { build.give(c); hud(); } });
 world.interactables.push(lala.item);
 // 高市長, 拉拉's husband (James 2026-12-04)
-const gao = createGao(scene, { home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos), atWork: () => atWorkNow(), walls: () => build.blockRects() });
+const gao = createGao(scene, { home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos) && atFamilyHome(), atWork: () => atWorkNow(), walls: () => build.blockRects() });
 world.interactables.push(gao.item);
 gaoRef = gao;
 // talking to either of them: a little menu (討摸摸, 該睡覺了, 一起吃飯 …)
@@ -441,7 +444,7 @@ $('btn-dress').onclick = () => { $('menu').classList.remove('show'); openDress('
 $('dress-close').onclick = () => $('dress').classList.remove('show');
 // trips (James 2026-12-04): 拉拉 and 高市長 go away now and then, send photos, bring souvenirs
 phone.setPhotoRenderer(drawPhoto);
-const trips = createTrips({ save, clock, phone, lala, gao, home, bubbles, isHome: () => world.isFlat(player.pos), game });
+const trips = createTrips({ save, clock, phone, lala, gao, home, bubbles, isHome: () => world.isFlat(player.pos) && atFamilyHome(), game });
 lala.setTripReply(trips.reply);
 gao.setTripReply(trips.reply);
 lala.item.run = () => openFamily(lala);
@@ -1229,6 +1232,41 @@ extraPlaces.push(...fuel.places());
 const stalls = createStalls(scene, { city, world });
 extraPlaces.push(...stalls.places());
 const parks = createParks(scene, { city, world, home: world.carSpot.pos });
+
+// ---- real estate (James 2026-12-04) ----
+const realty = createRealty(scene, { city, world, save, game, home, build, player, thoughts });
+realtyRef = realty;
+shop.setRealty(realty);
+atFamilyHome = () => realty.active === realty.family;
+const elevator = world.interactables.find((i) => i.name === 'elevatorDown');
+function onHouse() {
+  const here = realty.active === realty.family;
+  lala.setPresent(here);
+  gao.setPresent(here);
+  if (elevator) elevator.label = realty.active === 'home' ? '出門到埕' : `出門（${realty.nameOf(realty.active)}）`;
+}
+realty.hooks.onSwitch = onHouse;
+onHouse();
+// in a home the family doesn't live in: ask them to move here
+world.interactables.push({
+  name: 'moveFamily', x: HOME.x + 4, z: -8.6, y: 0, r: 2.6,
+  get label() { return `請拉拉和高市長搬來${realty.nameOf(realty.active)}住`; },
+  enabled: () => world.isFlat(player.pos) && realty.active !== realty.family,
+  run: () => { realty.moveFamily(realty.active); thoughts.say('拉拉和高市長搬過來了！'); setTimeout(() => phone.receive('lala', pick2(['新家好漂亮！謝謝小咪❤️', '搬家完成～我們的新家！', '市長說他要睡靠窗那邊😂'])), 2500); },
+});
+const pick2 = (a) => a[Math.floor(Math.random() * a.length)];
+// where the vehicles park
+realty.parkHooks.onPark = (id, spot) => {
+  const d = destinations.find((x) => x.id === 'home');
+  if (d) { d.x = spot.car.pos.x; d.z = spot.car.pos.z; d.name = id === 'home' ? '家' : `家（${realty.nameOf(id)}）`; d.desc = '車停在家門口'; }
+};
+realty.applyPark();
+function renderParkPick() {
+  const box = $('park-pick');
+  box.innerHTML = '<p>車子和機車停在哪一個家門口？</p>' + realty.ownedList().filter((id) => realty.built(id)).map((id) => `<button class="chip ${realty.park === id ? 'buy' : ''}" data-id="${id}">${realty.nameOf(id)}${realty.family === id ? '（家人住這）' : ''}</button>`).join('');
+  box.querySelectorAll('button').forEach((b) => { b.onclick = () => { realty.setPark(b.dataset.id); renderParkPick(); thoughts.say(`之後車子都停在${realty.nameOf(b.dataset.id)}門口。`); }; });
+}
+$('btn-park').onclick = () => { const box = $('park-pick'); const on = !box.classList.contains('show'); box.classList.toggle('show', on); if (on) renderParkPick(); };
 // the map's names: only places with something to do
 {
   const at = (n) => world.interactables.find((i) => i.name === n);
@@ -1239,7 +1277,7 @@ const parks = createParks(scene, { city, world, home: world.carSpot.pos });
   ].filter(([, p]) => p).map(([name, p, kind = 'shop', major = false]) => ({ name, x: p.x, z: p.z, kind, major }));
   for (const d of destinations) if (d.id === 'mall') fixed.push({ name: '大遠百', x: d.x, z: d.z, kind: 'shop', major: true });
   fixed.push({ name: '東吳大學 愛徒樓（上班）', x: city.campus.door.x, z: city.campus.door.z, kind: 'work', major: true });
-  minimap.setPlaces(() => [...fixed, ...farm.packetParks(), ...(extraPlaces || [])]);
+  minimap.setPlaces(() => [...fixed, ...farm.packetParks(), ...(extraPlaces || []), ...(realtyRef ? realtyRef.places() : [])]);
 }
 
 // ---- settings ------------------------------------------------------------------
@@ -1446,4 +1484,4 @@ renderer.setAnimationLoop((now) => {
 });
 
 startUpdateCheck({ banner: $('update-banner'), button: $('update-go'), later: $('update-later'), beforeReload: async () => { persist(true); save.flush?.(); try { await cloud.upload?.(); } catch { /* local save is enough */ } } });
-window.__game = { parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
