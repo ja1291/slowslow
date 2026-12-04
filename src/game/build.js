@@ -527,7 +527,8 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
         // wooden frame round the opening
         const fr = e.t === 'v' ? [T + 0.1, 0.15, 1.7] : [1.7, 0.15, T + 0.1];
         box(fr[0], fr[1], fr[2], cx, 3.75, cz, frameMat);
-        chineseDoor(k, e, cx, cz, draft?.walls.has(k));
+        // the 正身's own doorway (大房間 ↔ 客廳) stays an open doorway (James 2026-12-04: 拆掉)
+        if (!fixed.has(k)) chineseDoor(k, e, cx, cz, draft?.walls.has(k));
         continue;
       }
       const m = box(along[0], WALL_H, along[1], cx, 0, cz, draft?.walls.has(k) ? draftMat : wallMat);
