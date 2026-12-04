@@ -22,6 +22,7 @@ import { startUpdateCheck } from './update-check.js';
 import { setupInstall } from './install.js';
 import { createWalkPilot } from './walkpilot.js';
 import { hingeDoor, through } from './doors.js';
+import { createMail } from './mail.js';
 import { createTrips, drawPhoto } from './trips.js';
 import { createFuel } from './fuel.js';
 import { createStalls } from './stalls.js';
@@ -655,6 +656,53 @@ function confirmCard(text, yes, no) {
   c.querySelector('[data-n]').onclick = () => { c.classList.remove('show'); no?.(); };
 }
 build.setConfirm(confirmCard);
+
+// ---- 信箱 (James 2026-12-04): letters and gifts to every player ----
+const mail = createMail({
+  save,
+  dom: { panel: $('mailbox'), list: $('mail-list'), close: $('mail-close') },
+  give: (g) => {
+    if (g.kind === 'mat') build.give({ [g.key]: g.n });
+    else if (g.kind === 'fish') save.addFish(g.n);
+    else if (g.kind === 'item') save.addItem(g.key, g.n || 1);
+    else if (g.kind === 'furniture') { save.data.storage[g.key] = (save.data.storage[g.key] || 0) + (g.n || 1); save.update({ storage: save.data.storage }); }
+    else if (g.kind === 'clothes') { const w = save.data.wardrobe || (save.data.wardrobe = { owned: [], wear: { lala: {}, gao: {}, cat: {} } }); w.owned = w.owned || []; if (!w.owned.includes(g.key)) w.owned.push(g.key); save.update({ wardrobe: w }); }
+    hud();
+    thoughts.say('收到禮物了！');
+  },
+  onChange: (n) => { $('mail-badge').textContent = n ? String(n) : ''; mailFlags.forEach((f) => { f.rotation.z = n ? 0 : -Math.PI / 2; }); },
+});
+$('btn-mail').onclick = () => { $('menu').classList.remove('show'); mail.show(); };
+// a mailbox by the front door of every home: the 三合院, and the houses the cat buys
+const mailFlags = [];
+function mailboxAt(x, z, ang) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = ang;
+  scene.add(g);
+  const m = (geo, c, px, py, pz) => { const o = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: c })); o.position.set(px, py, pz); o.castShadow = true; g.add(o); return o; };
+  m(new THREE.CylinderGeometry(0.12, 0.12, 2.4, 8), '#5b5e63', 0, 1.2, 0);
+  m(new THREE.BoxGeometry(1.0, 0.8, 1.3), '#2f8f5f', 0, 2.7, 0);
+  const top = m(new THREE.CylinderGeometry(0.5, 0.5, 1.3, 12, 1, false, 0, Math.PI), '#2f8f5f', 0, 3.1, 0);
+  top.rotation.x = Math.PI / 2;
+  top.rotation.z = Math.PI / 2;
+  const flag = new THREE.Group();
+  flag.position.set(0.55, 2.7, -0.3);
+  g.add(flag);
+  const f = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.9, 0.08), new THREE.MeshLambertMaterial({ color: '#e0533a' }));
+  f.position.y = 0.45;
+  flag.add(f);
+  const fh = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.3, 0.4), new THREE.MeshLambertMaterial({ color: '#e0533a' }));
+  fh.position.set(0, 0.8, 0.2);
+  flag.add(fh);
+  mailFlags.push(flag);
+  world.interactables.push({ name: 'mailbox', x, z, y: 0, r: 2.6, get label() { const n = mail.unread(); return n ? `看信箱（${n} 封新信）` : '看信箱'; }, run: () => mail.show() });
+  return g;
+}
+if (world.homeFrame) {
+  const [mx, mz] = world.homeFrame.at(-9.5, world.homeFrame.front - 1.5);
+  mailboxAt(mx, mz, Math.atan2(world.homeFrame.u[0], world.homeFrame.u[1]));
+}
 $('build-paint').onclick = () => build.paintWalls();
 decoBtn.onclick = () => setEditing(true);
 $('edit-done').onclick = () => setEditing(false);
@@ -1351,6 +1399,15 @@ const parks = createParks(scene, { city, world, home: world.carSpot.pos });
 // ---- real estate (James 2026-12-04) ----
 const realty = createRealty(scene, { city, world, save, game, home, build, player, thoughts });
 realtyRef = realty;
+// mailboxes at the doors of the houses the cat buys
+for (const p of realty.props) {
+  const box = mailboxAt(p.door.x + Math.cos(p.group.rotation.y) * 4, p.door.z - Math.sin(p.group.rotation.y) * 4, p.group.rotation.y);
+  const it = world.interactables.at(-1);
+  it.enabled = () => realty.owned(p.id);
+  box.visible = realty.owned(p.id);
+  const was = realty.buy;
+  realty.buy = (id) => { const ok = was(id); if (ok && id === p.id) box.visible = true; return ok; };
+}
 shop.setRealty(realty);
 atFamilyHome = () => realty.active === realty.family || (realty.active === 'basement' && realty.family === 'home');
 const elevator = world.interactables.find((i) => i.name === 'elevatorDown');

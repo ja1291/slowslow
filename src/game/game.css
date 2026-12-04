@@ -558,3 +558,15 @@ body.building #edit-drawer, body.building #edit-styles { display: none; }
 .confirm-card { z-index: 60; top: 38%; bottom: auto; transform: translate(-50%, -50%); }
 .confirm-card p { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
 .chip.danger { background: #e0533a; color: #fff; }
+
+/* 信箱 */
+.badge:not(:empty) { display: inline-block; margin-left: 4px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #e0533a; color: #fff; font-size: 11px; font-style: normal; line-height: 18px; }
+.mailbox .mail { padding: 10px 2px; border-bottom: 1px dashed rgba(43,45,51,0.15); }
+.mailbox .mail .head { cursor: pointer; }
+.mailbox .mail .head b { display: block; font-size: 14px; }
+.mailbox .mail.new .head b { color: #c0392b; }
+.mailbox .mail small { display: block; font-size: 11px; opacity: 0.65; }
+.mailbox .mail p { margin: 8px 0; font-size: 13px; line-height: 1.55; }
+.mailbox .mail .gifts { margin: 6px 0; font-size: 13px; font-weight: 700; }
+.mailbox .mail button { margin-top: 4px; }
+.mailbox .mail .buy { background: #f2c230; font-weight: 700; }

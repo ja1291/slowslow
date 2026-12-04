@@ -1,0 +1,77 @@
+import { MATERIALS, CATALOG } from './furniture.js';
+import { CLOTHES, CAT_WEAR } from './wardrobe.js';
+
+// The mailbox (James 2026-12-04): letters to every player at once, for news and gifts. The
+// letters are a file on the site (mail.json), so sending one to everybody is a deploy: add a
+// letter with a new id, push, and every game picks it up within a few minutes. Each player's own
+// save remembers which letters they've read and which gifts they've taken, so a gift is claimed
+// once per save. Read it at the mailbox by the front door of any of the cat's homes, or from the
+// menu.
+
+const GIFT_NAME = (g) => {
+  if (g.kind === 'mat') return `${MATERIALS[g.key]?.name || g.key} ×${g.n}`;
+  if (g.kind === 'fish') return `小魚乾 ×${g.n}`;
+  if (g.kind === 'item') return `${g.key} ×${g.n || 1}`;
+  if (g.kind === 'furniture') return `${CATALOG[g.key]?.name || g.key} ×${g.n || 1}`;
+  if (g.kind === 'clothes') return `${(CLOTHES[g.key] || CAT_WEAR[g.key])?.name || g.key}`;
+  return g.key;
+};
+
+export function createMail({ save, give, onChange, dom }) {
+  let mails = [];
+  const M = () => {
+    if (!save.data.mail) save.data.mail = { read: [], claimed: [] };
+    return save.data.mail;
+  };
+  const unread = () => mails.filter((m) => !M().read.includes(m.id) || (m.gifts?.length && !M().claimed.includes(m.id))).length;
+  async function fetchMail() {
+    if (!navigator.onLine) return;
+    try {
+      const r = await fetch(`${import.meta.env.BASE_URL}mail.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) return;
+      const j = await r.json();
+      const today = new Date().toISOString().slice(0, 10);
+      mails = (j.mails || []).filter((m) => m.id && (!m.until || m.until >= today) && (!m.since || m.since <= today)).sort((a, b) => (a.date < b.date ? 1 : -1));
+      onChange?.(unread());
+    } catch { /* offline: keep what we had */ }
+  }
+  function claim(m) {
+    if (!m.gifts?.length || M().claimed.includes(m.id)) return;
+    for (const g of m.gifts) give(g);
+    M().claimed.push(m.id);
+    if (!M().read.includes(m.id)) M().read.push(m.id);
+    save.update({ mail: M() });
+    save.flush();
+    onChange?.(unread());
+  }
+  let open = null;
+  function render() {
+    const list = dom.list;
+    if (!mails.length) { list.innerHTML = '<li class="empty">信箱是空的。</li>'; return; }
+    list.innerHTML = mails.map((m) => {
+      const isOpen = open === m.id;
+      const read = M().read.includes(m.id);
+      const claimed = M().claimed.includes(m.id);
+      const gifts = m.gifts?.length ? `<div class="gifts">🎁 ${m.gifts.map(GIFT_NAME).join('、')}</div>` : '';
+      return `<li class="mail ${read ? 'read' : 'new'}" data-id="${m.id}">
+        <div class="head"><b>${read ? '' : '● '}${m.title}</b><small>${m.from || ''}・${m.date || ''}</small></div>
+        ${isOpen ? `<p>${m.body || ''}</p>${gifts}${m.gifts?.length ? `<button class="chip ${claimed ? '' : 'buy'}" data-claim="${m.id}" ${claimed ? 'disabled' : ''}>${claimed ? '已領取' : '領取'}</button>` : ''}` : gifts ? '<small class="has-gift">🎁 有附件</small>' : ''}
+      </li>`;
+    }).join('');
+    list.querySelectorAll('li.mail').forEach((li) => {
+      li.querySelector('.head').onclick = () => {
+        const id = li.dataset.id;
+        open = open === id ? null : id;
+        if (!M().read.includes(id)) { M().read.push(id); save.update({ mail: M() }); onChange?.(unread()); }
+        render();
+      };
+    });
+    list.querySelectorAll('[data-claim]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); claim(mails.find((m) => m.id === b.dataset.claim)); render(); }; });
+  }
+  function show() { render(); dom.panel.classList.add('show'); fetchMail().then(render); }
+  dom.close.onclick = () => dom.panel.classList.remove('show');
+  fetchMail();
+  setInterval(fetchMail, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchMail(); });
+  return { show, unread, refresh: fetchMail, get mails() { return mails; } };
+}

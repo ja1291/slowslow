@@ -1,0 +1,13 @@
+{
+  "note": "全服信件：每封信有不重複的 id。gifts 的 kind 可以是 mat（材料：wood brick cement glass paint）、fish（小魚乾）、item（背包物品名稱）、furniture（家具 id）、clothes（衣服 id）。沒有 gifts 就是純廣播。",
+  "mails": [
+    {
+      "id": "2026-12-04-wood20",
+      "date": "2026-12-04",
+      "from": "林慢慢營運團隊",
+      "title": "信箱開張囉！送你 20 塊木板",
+      "body": "小咪的信箱開張了！之後的活動、更新消息和禮物都會寄到這裡。先送大家 20 塊木板，回家蓋房子用吧。",
+      "gifts": [{ "kind": "mat", "key": "wood", "n": 20 }]
+    }
+  ]
+}
