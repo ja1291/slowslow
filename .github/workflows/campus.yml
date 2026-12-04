@@ -1,0 +1,35 @@
+name: Build campus data from OpenStreetMap
+
+# Re-fetches src/data/campus.json (東吳外雙溪校區) whenever its fetch script changes (or by hand), and commits it.
+on:
+  push:
+    branches: [main]
+    paths: [tools/fetch-campus.mjs]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: campus
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/fetch-campus.mjs
+      - name: Commit map data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
+          git add src/data/campus.json
+          git diff --cached --quiet && exit 0
+          git commit -m "更新東吳校園資料（OpenStreetMap）"
+          git pull --rebase
+          git push
