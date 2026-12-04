@@ -831,6 +831,16 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     for (const [at, name] of [...MEALS, ...st.meals.extra].sort((a, b) => a[0] - b[0])) {
       if (dm >= at && dm < at + 240 && !st.meals.done.includes(name) && !st.want) {
         st.meal = name;
+        // still full from the cat's cooking (James 2026-12-04): the next 午餐／晚餐 is skipped, and
+        // so is any 下午茶／消夜 before it
+        if (st.fullFrom) {
+          st.meals.done.push(name);
+          if (MEALS.some(([, n]) => n === name)) {
+            phone.receive('lala', pick([`${st.fullFrom}吃太飽了，${name}不用買了～😌`, `小咪煮的${st.fullFrom}好撐，${name}我先跳過🤰`, `${name}時間到了，可是我還好飽（${st.fullFrom}太好吃）`]));
+            st.fullFrom = null;
+          }
+          break;
+        }
         ask();
         break;
       }
@@ -847,8 +857,15 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   }
   function eat(key, f) {
     const st = S();
-    st.hunger = Math.min(100, st.hunger + f.fill);
-    if (st.meal && st.meals && !st.meals.done.includes(st.meal)) st.meals.done.push(st.meal);
+    // a meal the cat cooked counts as two (James 2026-12-04): twice as filling, and she skips the
+    // next mealtime; bought or delivered food is one meal
+    st.hunger = Math.min(100, st.hunger + f.fill * (f.home ? 2 : 1));
+    if (f.home) st.fullFrom = f.name;
+    // the meal this one counts for: the one she asked for, or else whichever mealtime is open now
+    // (not yesterday's leftover name, which used to tick off today's meal of the same name)
+    const open = st.meals?.day === clock.day ? [...MEALS, ...(st.meals.extra || [])].find(([at, name]) => clock.dayMin >= at && clock.dayMin < at + 240 && !st.meals.done.includes(name)) : null;
+    const meal = st.want ? st.meal : open?.[1];
+    if (meal && st.meals && !st.meals.done.includes(meal)) st.meals.done.push(meal);
     st.want = null;
     st.asked = 0;
     st.called = false;
