@@ -1373,11 +1373,68 @@ function roomAlong(o, d, len, camY) {
   }
   return best;
 }
+// At home the view pulls back until the whole house fits (James 2026-12-04), as far as the 布置
+// view goes on this screen. The further back, the less it turns: all the way round up close,
+// down to a little either side of the front at the far end, and it tips up to look down over the
+// walls, so the house is always seen from where its front is open. The pivot slides from the cat
+// to the middle of the house on the way. Walls: the outside walls on the camera's side are taken
+// away (a doll's house); the rest stay solid, low enough from up there to hide very little.
+const FAR_FROM = 1.2;
+let farT = 0;
+const FAR_YAW = 0.2; // how far either side of the front the far view still turns
+const FAR_PITCH = 1.02;
+const fitCam = new THREE.PerspectiveCamera();
+const fitV = new THREE.Vector3();
+const flatFit = { key: '', z: 1.6 };
+// how far back the camera has to be for the whole house to fit this screen (worked out once per
+// screen size): every corner of the house inside the picture, clear of the bars at the top and
+// most of the buttons at the bottom, at both ends of the turn that is left
+function flatZoomMax() {
+  const key = `${innerWidth}x${innerHeight}x${camera.fov}`;
+  if (flatFit.key === key) return flatFit.z;
+  fitCam.fov = camera.fov;
+  fitCam.aspect = camera.aspect;
+  fitCam.near = 0.5;
+  fitCam.far = 500;
+  fitCam.updateProjectionMatrix();
+  const top = 1 - (2 * 100) / Math.max(300, innerHeight);
+  const fits = (d) => {
+    for (const yaw of [-FAR_YAW, 0, FAR_YAW]) {
+      fitCam.position.set(Math.sin(yaw) * Math.cos(FAR_PITCH) * d, Math.sin(FAR_PITCH) * d, 0.5 + Math.cos(yaw) * Math.cos(FAR_PITCH) * d);
+      fitCam.lookAt(0, LOOK_OFFSET.y, 0.5);
+      fitCam.updateMatrixWorld(true);
+      for (const x of [-15, 15]) for (const z of [-11, 11.2]) for (const y of [0, 5]) {
+        fitV.set(x, y, z).project(fitCam);
+        if (Math.abs(fitV.x) > 0.96 || fitV.y > top || fitV.y < -0.9) return false;
+      }
+    }
+    return true;
+  };
+  let lo = 30;
+  let hi = CAM_DIST * ZOOM_MAX;
+  for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+  flatFit.key = key;
+  flatFit.z = Math.max(1.6, hi / CAM_DIST);
+  return flatFit.z;
+}
+function farView() {
+  const lim = Math.PI - (Math.PI - FAR_YAW) * farT;
+  if (!view.easing) {
+    const y = Math.atan2(Math.sin(view.yawShown), Math.cos(view.yawShown));
+    const d = Math.max(-lim, Math.min(lim, y)) - y;
+    if (d) { view.yawShown += d; view.yaw = view.yawShown; }
+  }
+  const low = PITCH_MIN_IN + (FAR_PITCH - PITCH_MIN_IN) * Math.min(1, farT * 2.5);
+  // (only what is shown is held up: the tilt the player chose comes back on the way in)
+  if (!view.easing) view.pitchShown = Math.max(view.pitch, low);
+  else if (view.pitchShown < low) view.pitchShown = low;
+}
 function placeCamera(dt, snap = false) {
   // the camera pulls back while driving (and looks ahead of the car); indoors it stays close
   const indoors = world.isIndoors(player.pos);
   camIndoors = indoors && !home.editing;
-  const maxZ = world.isFlat(player.pos) ? 1.6 : indoors ? 2.6 : ZOOM_MAX;
+  const inFlat = world.isFlat(player.pos);
+  const maxZ = inFlat ? flatZoomMax() : indoors ? 2.6 : ZOOM_MAX;
   if (zoom > maxZ) zoom = maxZ;
   // back outside: the 2.5D limits again
   if (!indoors) {
@@ -1397,6 +1454,9 @@ function placeCamera(dt, snap = false) {
     view.pitchShown += (view.pitch - view.pitchShown) * kv;
     if (Math.abs(view.yaw - view.yawShown) < 1e-3 && Math.abs(view.pitch - view.pitchShown) < 1e-3) view.easing = false;
   }
+  // at home, pulled right back: the whole house in view (see farView)
+  farT = inFlat && !home.editing && focusT <= 0 ? Math.max(0, Math.min(1, (zoomShown - FAR_FROM) / (maxZ - FAR_FROM))) : 0;
+  if (farT > 0) farView();
   const dist = CAM_DIST * zoomShown;
   offset.set(
     Math.sin(view.yawShown) * Math.cos(view.pitchShown) * dist,
@@ -1417,6 +1477,7 @@ function placeCamera(dt, snap = false) {
   } else {
     // the pivot follows the cat smoothly; the camera sits on the orbit around it exactly
     camTarget.copy(player.pos).add(lead);
+    if (farT > 0) camTarget.lerp(seatTmp.set(HOME.x, 0, HOME.z + 0.5), farT * farT);
     if (snap || !pivotSet) { pivot.copy(camTarget); pivotSet = true; } else pivot.lerp(camTarget, k);
     if (indoors) {
       // stay on this side of the walls: shorten the arm to just before the first wall in the way
@@ -1453,7 +1514,7 @@ function placeCamera(dt, snap = false) {
     look.copy(pivot);
     look.y += LOOK_OFFSET.y;
     // (pulled in against a wall: look at the cat itself, or it slides off the bottom of the screen)
-    const ahead = indoors && wallRoom < 9 ? 3 * Math.max(0.1, wallRoom / 9) : 3;
+    const ahead = (indoors && wallRoom < 9 ? 3 * Math.max(0.1, wallRoom / 9) : 3) * (1 - farT);
     look.x -= Math.sin(view.yawShown) * ahead;
     look.z -= Math.cos(view.yawShown) * ahead;
     if (camFree < 1) editLook.lerp(look, k);
@@ -1511,7 +1572,10 @@ function ghostWalls(on) {
     if (!on) return;
   }
   if (!on) return;
-  const yaw = home.editCam.yaw;
+  openFront(home.editCam.yaw, true);
+}
+// the outside walls of the house on the side the camera looks from: out of the way
+function openFront(yaw, showRest = false) {
   const sx = Math.sin(yaw);
   const sz = Math.cos(yaw);
   for (const c of world.colliders) {
@@ -1520,7 +1584,8 @@ function ghostWalls(on) {
     const z = (c.min.z + c.max.z) / 2 - HOME.z;
     if (Math.abs(x) > 40 || Math.abs(z) > 40) continue;
     const outer = Math.abs(x) > 14 || Math.abs(z) > 10;
-    c.mesh.visible = !outer || x * sx + z * sz < 2;
+    if (outer && x * sx + z * sz >= 2) c.mesh.visible = false;
+    else if (showRest) c.mesh.visible = true;
   }
 }
 
@@ -1866,7 +1931,7 @@ function frame(now) {
   checkZones(dt);
   placeCamera(dt);
   ghostWalls(home.editing);
-  if (home.editing) { /* (the walls are see-through instead, see ghostWalls) */ } else if (indoors) updateFlatOccluders();
+  if (home.editing) { /* (the walls are see-through instead, see ghostWalls) */ } else if (indoors) { updateFlatOccluders(); if (farT > 0.3) openFront(view.yawShown); }
   else city.updateOccluders(player.pos, camera.position);
   // where the car and the scooter are (not the one the cat is on)
   {
