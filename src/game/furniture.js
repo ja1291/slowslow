@@ -303,13 +303,155 @@ export const CATALOG = {
     use: { label: '窩著睡覺', kind: 'deepsleep', y: 0.25, action: 'loaf', mood: 'asleep', line: '這個窩剛剛好，晚安。' },
   },
 
+
+  // ---- what used to be built into the flat (James 2026-12-04: the home starts as a bare shell
+  // and everything is placed by the player). Not sold: everyone has one of each. `lala` says
+  // where 拉拉 stands and sits to use it (item-local, before rotation); `bed` marks the bed she
+  // sleeps in (the cat then gets in with her instead).
+  bigBed: {
+    name: '雙人床', price: 0, sold: [], cat: 'furniture', points: 10, w: 10, d: 9, starter: true, desc: '拉拉和小咪的床。',
+    build(g) {
+      add(g, B(10, 2.6, 9), M('#b78f6a'), 0, 1.3, 0);
+      add(g, B(9.6, 0.7, 8.2), M('#f3efe6'), 0, 2.95, -0.2);
+      add(g, B(9.6, 1.2, 1.4), M('#f3efe6'), 0, 3.2, -4.0);
+      add(g, B(10, 1.6, 0.4), M('#9b7656'), 0, 3.4, -4.4);
+    },
+    solids: [[-5, 5, -4.5, 4.5, 0, 3.3]],
+    bed: true,
+    use: { label: '鑽進被子', kind: 'sleep', y: 3.3, action: 'loaf', mood: 'asleep', line: '被窩是世界上最安全的地方。', at: [0, 0.2] },
+    lala: { sleep: { at: [6.2, 0.6], seat: [-1.9, 3.3, -0.4], face: 0 }, phone: { at: [6.2, 1.6], seat: [-1.9, 3.3, -0.4], face: 0 }, cuddle: [-0.4, 3.3, -2.2, Math.PI] },
+  },
+  catBowl: {
+    name: '貓碗', price: 0, sold: [], cat: 'furniture', points: 1, w: 1.6, d: 1.6, starter: true, flat: true, desc: '吃飯的地方。',
+    build(g) {
+      add(g, B(1.6, 0.5, 1.6), M('#e8e2d6'), 0, 0.25, 0);
+      add(g, B(1.1, 0.55, 1.1), M('#a0764a'), 0, 0.28, 0);
+    },
+    solids: [],
+    use: { label: '吃飯', feed: true, near: 1.4 },
+  },
+  paperBag: {
+    name: '大紙袋', price: 0, sold: [], cat: 'furniture', points: 3, w: 2.4, d: 1.8, starter: true, desc: '剛剛好是貓的尺寸。',
+    build(g) {
+      const c = M('#c4a074');
+      add(g, B(2.4, 0.1, 1.8), c, 0, 0.05, 0);
+      add(g, B(2.4, 2.2, 0.1), c, 0, 1.1, -0.85);
+      add(g, B(0.1, 2.2, 1.8), c, -1.15, 1.1, 0);
+      add(g, B(0.1, 2.2, 1.8), c, 1.15, 1.1, 0);
+      add(g, B(2.4, 1.2, 0.1), c, 0, 0.6, 0.85);
+    },
+    solids: [],
+    use: { label: '坐進紙袋', kind: 'sleep', y: 0.6, action: 'sit', mood: 'smile', line: '這個袋子剛剛好是我的尺寸。', hop: true },
+  },
+  tallCab: {
+    name: '高櫃', price: 0, sold: [], cat: 'furniture', points: 5, w: 3, d: 2.2, starter: true, surface: { y: 3.1, w: 2.8, d: 2.0 }, desc: '高高的木櫃，上面可以放小東西，也可以放貓。',
+    build(g) {
+      add(g, B(3, 3.1, 2.2), M('#c79a68'), 0, 1.55, 0);
+      add(g, B(1.3, 2.6, 0.05), M('#b48c62'), -0.7, 1.5, 1.11);
+      add(g, B(1.3, 2.6, 0.05), M('#b48c62'), 0.7, 1.5, 1.11);
+    },
+    solids: [[-1.5, 1.5, -1.1, 1.1, 0, 3.1]],
+    use: { label: '跳上高櫃', kind: 'rest', y: 3.1, action: 'loaf', mood: 'smile', line: '高的地方都是我的。', hop: true },
+  },
+  hammock: {
+    name: '貓吊床', price: 0, sold: [], cat: 'furniture', points: 6, w: 4.8, d: 2.6, starter: true, desc: '放在窗邊，看得到巷子。',
+    build(g) {
+      const wood = M('#c79a68');
+      for (const x of [-2.2, 2.2]) {
+        add(g, B(0.25, 2.8, 0.25), wood, x, 1.4, -1.0);
+        add(g, B(0.25, 2.8, 0.25), wood, x, 1.4, 1.0);
+        add(g, B(0.25, 0.25, 2.2), wood, x, 2.7, 0);
+      }
+      add(g, B(4.0, 0.3, 2.1), M('#9b7b5f'), 0, 2.2, 0);
+    },
+    solids: [[-2.4, 2.4, -1.2, 1.2, 2.05, 2.35]],
+    use: { label: '跳上吊床', kind: 'play', y: 2.4, action: 'loaf', mood: 'smile', line: '搖啊搖，誰回家都知道。', hop: true },
+  },
+  lalaDesk: {
+    name: '拉拉的書桌', price: 0, sold: [], cat: 'furniture', points: 6, w: 5.2, d: 4.4, starter: true, desc: '書桌、椅子和電腦，拉拉上班用的。',
+    build(g) {
+      const wood = M('#c79a68');
+      const dark = M('#2f3036');
+      add(g, B(2.6, 0.2, 4.2), wood, 1.3, 2.3, 0);
+      for (const [x, z] of [[0.15, -1.9], [2.35, -1.9], [0.15, 1.9], [2.35, 1.9]]) add(g, B(0.2, 2.2, 0.2), wood, x, 1.1, z);
+      add(g, B(0.2, 0.7, 0.3), dark, 1.95, 2.75, 0);
+      add(g, B(0.16, 1.15, 1.9), dark, 1.9, 3.43, 0);
+      add(g, B(0.6, 0.06, 1.5), M('#e8e4da'), 0.65, 2.43, 0);
+      add(g, B(1.5, 0.25, 1.5), M('#8a6a4a'), -1.55, 1.38, 0);
+      add(g, B(0.2, 1.6, 1.5), M('#8a6a4a'), -2.35, 2.3, 0);
+      add(g, B(0.25, 1.25, 0.25), dark, -1.55, 0.63, 0);
+      g.userData.screen = screen(g, 1.75, 1.0, 1.81, 3.42, 0, -Math.PI / 2);
+    },
+    solids: [[-0.05, 2.6, -2.1, 2.1, 0, 2.4], [-2.3, -0.8, -0.75, 0.75, 1.25, 1.5]],
+    lala: { pc: { at: [-3.6, 0], seat: [-1.65, 1.5, 0], face: Math.PI / 2 } },
+  },
+  tvStand: {
+    name: '電視櫃', price: 0, sold: [], cat: 'furniture', points: 6, w: 1.6, d: 5.2, starter: true, desc: '電視和矮櫃，拉拉追劇用的。',
+    build(g) {
+      add(g, B(1.6, 1.2, 5.2), M('#c79a68'), 0, 0.6, 0);
+      add(g, B(0.25, 2.1, 3.6), M('#2f3036'), -0.2, 2.25, 0);
+      g.userData.screen = screen(g, 3.3, 1.8, -0.06, 2.25, 0, Math.PI / 2);
+    },
+    solids: [[-0.8, 0.8, -2.6, 2.6, 0, 1.2], [-0.33, -0.07, -1.8, 1.8, 1.2, 3.3]],
+    tv: true,
+  },
+  beanbag: {
+    name: '懶骨頭', price: 0, sold: [], cat: 'furniture', points: 5, w: 3, d: 3, starter: true, desc: '拉拉看電視的位子，也可以坐著滑手機。',
+    build(g) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(1.5, 20, 14), M('#e0a458'));
+      m.scale.set(1, 0.45, 1);
+      m.position.y = 0.6;
+      m.castShadow = true;
+      g.add(m);
+    },
+    solids: [[-1.4, 1.4, -1.4, 1.4, 0, 1.0]],
+    use: { label: '窩在懶骨頭', kind: 'sleep', y: 1.0, action: 'loaf', mood: 'smile', line: '懶骨頭會把貓吞進去。', hop: true },
+    lala: { tv: { at: [2.8, 0], seat: [0.2, 1.15, 0], face: -Math.PI / 2 }, phone: { at: [2.8, 0], seat: [0.2, 1.15, 0], face: -Math.PI / 2, pose: 'phoneSit' } },
+  },
+};
+
+// a little screen (TV, computer) drawn on a canvas while in use: { c, g, tex }
+function screen(group, w, h, x, y, z, ry) {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 40;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+  plane.position.set(x, y, z);
+  plane.rotation.y = ry;
+  group.add(plane);
+  const g = c.getContext('2d');
+  g.fillStyle = '#15171b';
+  g.fillRect(0, 0, 64, 40);
+  tex.needsUpdate = true;
+  return { c, g, tex };
+}
+export const STARTER = ['bigBed', 'catBowl', 'paperBag', 'tallCab', 'hammock', 'lalaDesk', 'tvStand', 'beanbag'];
+
+// building materials (James 2026-12-04): bought at the 五金行, or given out on payday and by 拉拉
+export const MATERIALS = {
+  wood: { name: '木板', price: 3, desc: '地板、門、窗框都用得到。' },
+  brick: { name: '磚塊', price: 2, desc: '砌隔間牆。' },
+  cement: { name: '水泥', price: 3, desc: '砌牆、鋪磁磚。' },
+  glass: { name: '玻璃', price: 5, desc: '裝窗戶。' },
+  paint: { name: '油漆', price: 6, desc: '粉刷牆面，刷完才能貼牆紙。' },
+};
+// what each piece of building work costs. Floors are by the 坪 (4 squares of the grid).
+export const BUILD_COST = {
+  wall: { brick: 2, cement: 1 },
+  door: { wood: 4 },
+  window: { glass: 3, wood: 2 },
+  paint: { paint: 8 },
+  floor: { tile: { cement: 1 }, wood: { wood: 1 }, tatami: { wood: 1 }, cement: { cement: 1 }, check: { cement: 1 } },
 };
 
 // floors and wallpaper: bought once, then switch any time in 布置
 export const STYLES = {
   floor: {
-    tile: { name: '白磁磚', price: 0, desc: '原本的地板' },
-    wood: { name: '木地板', price: 20, sold: ['floorwall'], desc: '溫暖的淺色木紋', points: 12 },
+    tile: { name: '白磁磚', price: 0, desc: '基本款', points: 8 },
+    wood: { name: '木地板', price: 0, desc: '溫暖的淺色木紋', points: 12 },
     tatami: { name: '榻榻米', price: 25, sold: ['floorwall'], desc: '貓咪最愛抓的那種', points: 14 },
     cement: { name: '水泥粉光', price: 15, sold: ['shop', 'floorwall'], desc: '冷冷的灰，夏天很涼', points: 10 },
     check: { name: '黑白格', price: 18, sold: ['shop', 'floorwall'], desc: '復古咖啡廳的地板', points: 11 },
@@ -336,6 +478,7 @@ export const SHOPS = {
   deco: { name: '大遠百・家飾雜貨', greet: '牆上掛一點東西，家裡就有個性了。' },
   pet: { name: '大遠百・寵物用品', greet: '貓咪本人親自來買？太專業了吧。' },
   floorwall: { name: '大遠百・地板牆紙', greet: '換地板和牆紙，整個家都變了。' },
+  hardware: { name: '巷口五金行', greet: '蓋房子要的東西這裡都有，老闆說貓咪也可以賒帳（騙你的）。' },
 };
 
 // food: bought into the backpack, eaten at the bowl at home

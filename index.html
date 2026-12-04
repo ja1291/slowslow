@@ -149,10 +149,18 @@
     <!-- 布置 (edit mode) -->
     <div id="edit-top" class="edit-top"><b>布置中</b><span id="edit-comfort">舒適度 0</span></div>
     <div id="edit-bar" class="edit-bar">
+      <button id="edit-build" class="chip">施工</button>
       <button id="edit-drawer" class="chip">倉庫</button>
-      <button id="edit-styles" class="chip">地板牆紙</button>
+      <button id="edit-styles" class="chip">牆紙</button>
       <button id="edit-undo" class="chip">復原</button>
       <button id="edit-done" class="chip buy">完成</button>
+    </div>
+    <div id="build-bar" class="build-bar">
+      <div id="build-mats" class="build-mats"></div>
+      <div id="build-tools" class="build-tools"></div>
+      <div id="build-floors" class="build-tools" hidden></div>
+      <p id="build-hint" class="build-hint"></p>
+      <button id="build-paint" class="chip">粉刷牆面</button>
     </div>
     <div id="sel-bar" class="sel-bar">
       <b id="sel-name"></b>

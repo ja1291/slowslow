@@ -1,4 +1,4 @@
-import { CATALOG, SHOPS, STYLES, FOOD, LALA_FOOD } from './furniture.js';
+import { CATALOG, SHOPS, STYLES, FOOD, LALA_FOOD, MATERIALS } from './furniture.js';
 
 // The shop panel: buy furniture, floors and wallpaper with 小魚乾. Furniture is delivered home
 // (into storage); floors and wallpaper are yours to switch to in 布置.
@@ -42,6 +42,28 @@ export function createShop({ panel, list, title, balance, close, save, home, say
         row(it.name, `${it.desc}${n ? `（家裡有 ${n}）` : ''}・舒適度 +${it.points || 0}`, it.price, fish >= it.price, `${it.price} 條`, () => buy(id));
       }
     }
+    if (current === 'hardware') {
+      head('蓋房子的材料（直接送到家，布置→施工用）');
+      for (const [key, m] of Object.entries(MATERIALS)) {
+        const n = save.data.mats?.[key] || 0;
+        const li = document.createElement('li');
+        li.className = 'shop-item';
+        li.innerHTML = `<div><b>${m.name}</b><small>${m.desc}・一份 ${m.price} 條・家裡有 ${n}</small></div>`;
+        const box = document.createElement('span');
+        box.className = 'btns';
+        for (const q of [1, 5, 10]) {
+          const price = m.price * q - (q >= 10 ? m.price : 0); // buy 10, one is free
+          const b = document.createElement('button');
+          b.className = 'chip buy';
+          b.textContent = `×${q}（${price}）`;
+          b.disabled = fish < price;
+          b.onclick = () => buyMat(key, q, price);
+          box.appendChild(b);
+        }
+        li.appendChild(box);
+        list.appendChild(li);
+      }
+    }
     const foods = Object.entries(FOOD).filter(([, f]) => f.sold.includes(current));
     if (foods.length) {
       head('吃的（放進背包，回家在碗那邊吃）');
@@ -69,6 +91,16 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     }
   }
 
+  function buyMat(key, q, price) {
+    if (save.data.fish < price) return;
+    save.addFish(-price);
+    const mats = save.data.mats || (save.data.mats = {});
+    mats[key] = (mats[key] || 0) + q;
+    save.update({ mats });
+    save.flush();
+    say(`買了 ${q} 份${MATERIALS[key].name}${q >= 10 ? '（多送一份）' : ''}，送到家了。`);
+    render();
+  }
   function buyLalaFood(key) {
     const f = LALA_FOOD[key];
     if (save.data.fish < f.price) return;
@@ -105,7 +137,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     (kind === 'floor' ? save.data.styles.ownedFloor : save.data.styles.ownedWall).push(key);
     save.update({ styles: save.data.styles });
     save.flush();
-    say(`買了${st.name}，回家按「布置」換上去。`);
+    say(kind === 'floor' ? `買了${st.name}，回家在「布置→施工→鋪地板」就能選。` : `買了${st.name}，回家按「布置」換上去。`);
     render();
   }
 
@@ -165,9 +197,10 @@ export function createShop({ panel, list, title, balance, close, save, home, say
 }
 
 // The 布置 drawer: storage by category (put out / sell back), floors and wallpaper you own.
-export function createDrawer({ panel, tabs, list, home }) {
+export function createDrawer({ panel, tabs, list, home, save }) {
   let tab = 'furniture';
-  const TABS = [['furniture', '家具'], ['small', '小東西'], ['wall', '牆上'], ['floor', '地板'], ['wallpaper', '牆紙']];
+  // (floors are laid square by square in 施工 now)
+  const TABS = [['furniture', '家具'], ['small', '小東西'], ['wall', '牆上'], ['wallpaper', '牆紙']];
   tabs.innerHTML = '';
   for (const [key, label] of TABS) {
     const b = document.createElement('button');
@@ -196,6 +229,10 @@ export function createDrawer({ panel, tabs, list, home }) {
       li.appendChild(box);
       list.appendChild(li);
     };
+    if (tab === 'wallpaper' && !save?.data.house?.painted) {
+      add('牆面還是水泥', '先在「施工」粉刷牆面（油漆 8），之後就能換牆紙。', []);
+      return;
+    }
     if (tab === 'floor' || tab === 'wallpaper') {
       const kind = tab === 'floor' ? 'floor' : 'wall';
       const st = home.styles();

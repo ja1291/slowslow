@@ -1,0 +1,595 @@
+import * as THREE from 'three';
+import { HOME } from './world.js';
+import { MATERIALS, BUILD_COST, STYLES } from './furniture.js';
+
+// Building the flat from a bare shell (James 2026-12-04: "從無到有", like the build mode of The
+// Sims). The flat starts as a 毛胚屋: concrete floor, bare walls, empty window openings. In
+// 布置 → 施工 you work on a 2-unit grid (14 × 10 squares; 4 squares make a 坪):
+//   牆  drag along the grid lines to put up a partition wall (Sims-style wall tool)
+//   門  tap a wall to turn it into a doorway
+//   窗  tap one of the three openings in the outside walls to fit a window
+//   地板 pick a floor, then tap a room to fill it, or drag a rectangle
+//   粉刷 paint all the walls once (after that, wallpaper can go on)
+//   拆除 tap a wall or doorway to take it down (half the materials come back)
+// Everything costs materials (木板 磚塊 水泥 玻璃 油漆) from the 五金行, payday and 拉拉.
+// Interior walls are lower than the outside ones (a dollhouse view) but a bit too high for the
+// cat to jump over from the floor; 拉拉 walks through the doorways.
+
+const H = HOME.x;
+export const GRID = { x0: -14, z0: -10, cell: 2, nx: 14, nz: 10 };
+const { x0: X0, z0: Z0, nx: NX, nz: NZ } = GRID;
+const CELL = GRID.cell;
+const WALL_H = 5;
+const T = 0.5;
+// the way in from the lift: nothing gets built there
+export const ENTRY = [-3.2, 3.2, -10, -6.4];
+// window openings in the outside walls: side, from, to (along the wall)
+export const WINDOWS = { n: [6, 12], w: [-7, -1], e: [-7, -1] };
+export const FLOOR_TYPES = ['tile', 'wood', 'tatami', 'cement', 'check'];
+export const MAT_KEYS = Object.keys(MATERIALS);
+
+export function freshHouse() {
+  return { v: 1, walls: [], doors: [], windows: [], floor: 'r'.repeat(NX * NZ), painted: false };
+}
+const FLOOR_CODE = { raw: 'r', tile: 't', wood: 'w', tatami: 'm', cement: 'c', check: 'k' };
+const CODE_FLOOR = Object.fromEntries(Object.entries(FLOOR_CODE).map(([k, v]) => [v, k]));
+
+// ---- floor patterns, drawn square by square into one canvas (32 px a square) ----
+const PX = 32;
+const DRAW = {
+  raw(g, x, y, i, j) {
+    g.fillStyle = '#a9a7a1';
+    g.fillRect(x, y, PX, PX);
+    for (let k = 0; k < 14; k++) {
+      g.fillStyle = (k + i + j) % 3 ? '#a2a09a' : '#b3b1ab';
+      g.fillRect(x + ((k * 11 + i * 7) % PX), y + ((k * 7 + j * 5) % PX), 2, 1);
+    }
+  },
+  tile(g, x, y) {
+    g.fillStyle = '#eeeae2';
+    g.fillRect(x, y, PX, PX);
+    g.fillStyle = '#d2ccc0';
+    g.fillRect(x, y, PX, 1);
+    g.fillRect(x, y, 1, PX);
+    g.fillRect(x, y + PX / 2, PX, 1);
+    g.fillRect(x + PX / 2, y, 1, PX);
+  },
+  wood(g, x, y, i, j) {
+    const tones = ['#d8b48a', '#cfa97d', '#ddbb92', '#c9a274'];
+    for (let r = 0; r < 4; r++) {
+      g.fillStyle = tones[(r + j * 4) % 4];
+      g.fillRect(x, y + r * 8, PX, 8);
+      g.fillStyle = '#b48c62';
+      g.fillRect(x, y + r * 8, PX, 1);
+      g.fillRect(x + ((r * 23 + i * 13) % PX), y + r * 8, 1, 8);
+    }
+  },
+  tatami(g, x, y, i, j) {
+    g.fillStyle = '#c9c98a';
+    g.fillRect(x, y, PX, PX);
+    g.fillStyle = '#b8b878';
+    for (let k = 0; k < PX; k += 3) g.fillRect(x, y + k, PX, 1);
+    g.fillStyle = '#4f6a4a';
+    if (j % 2 === 0) g.fillRect(x, y, PX, 2);
+    if (i % 2 === 0) g.fillRect(x, y, 2, PX);
+  },
+  cement(g, x, y, i, j) {
+    g.fillStyle = '#b9b8b4';
+    g.fillRect(x, y, PX, PX);
+    for (let k = 0; k < 20; k++) {
+      g.fillStyle = k % 2 ? '#b2b1ad' : '#c1c0bc';
+      g.fillRect(x + ((k * 13 + i * 5) % PX), y + ((k * 7 + j * 3) % PX), 2, 1);
+    }
+  },
+  check(g, x, y) {
+    g.fillStyle = '#f2f0ea';
+    g.fillRect(x, y, PX, PX);
+    g.fillStyle = '#2f3036';
+    g.fillRect(x, y, PX / 2, PX / 2);
+    g.fillRect(x + PX / 2, y + PX / 2, PX / 2, PX / 2);
+  },
+};
+
+// ---- grid geometry ----
+// edge keys: 'v,i,j' = the line x = X0 + i·2 between z = Z0 + j·2 and +2 (i 1..13)
+//            'h,i,j' = the line z = Z0 + j·2 between x = X0 + i·2 and +2 (j 1..9)
+function edgeEnds(k) {
+  const [t, a, b] = k.split(',');
+  const i = +a;
+  const j = +b;
+  if (t === 'v') return { t, x0: X0 + i * CELL, z0: Z0 + j * CELL, x1: X0 + i * CELL, z1: Z0 + (j + 1) * CELL };
+  return { t, x0: X0 + i * CELL, z0: Z0 + j * CELL, x1: X0 + (i + 1) * CELL, z1: Z0 + j * CELL };
+}
+function edgeRect(k, pad = T / 2) {
+  const e = edgeEnds(k);
+  return [Math.min(e.x0, e.x1) - pad, Math.max(e.x0, e.x1) + pad, Math.min(e.z0, e.z1) - pad, Math.max(e.z0, e.z1) + pad];
+}
+const validEdge = (k) => {
+  const [t, a, b] = k.split(',');
+  const i = +a;
+  const j = +b;
+  return t === 'v' ? i >= 1 && i <= NX - 1 && j >= 0 && j < NZ : j >= 1 && j <= NZ - 1 && i >= 0 && i < NX;
+};
+const overlap = (a, b) => a[0] < b[1] && a[1] > b[0] && a[2] < b[3] && a[3] > b[2];
+// doorway posts: the wall ends either side of a 1.7-wide gap
+function postRects(k) {
+  const e = edgeEnds(k);
+  if (e.t === 'v') return [[e.x0 - T / 2, e.x0 + T / 2, e.z0 - T / 2, e.z0 + 0.15], [e.x0 - T / 2, e.x0 + T / 2, e.z1 - 0.15, e.z1 + T / 2]];
+  return [[e.x0 - T / 2, e.x0 + 0.15, e.z0 - T / 2, e.z0 + T / 2], [e.x1 - 0.15, e.x1 + T / 2, e.z0 - T / 2, e.z0 + T / 2]];
+}
+const costText = (cost) => Object.entries(cost).filter(([, n]) => n > 0).map(([k, n]) => `${MATERIALS[k].name} ${n}`).join('、');
+const addCost = (a, b, n = 1) => { for (const [k, v] of Object.entries(b)) a[k] = (a[k] || 0) + v * n; return a; };
+
+export function createBuild(scene, { city, world, save, game, camera, dom, home, player, lalaPos = () => null }) {
+  if (!save.data.house) save.update({ house: freshHouse() });
+  if (!save.data.mats) save.update({ mats: {} });
+  const S = () => save.data.house;
+  const M = () => save.data.mats;
+  let walls = new Set(S().walls);
+  let doors = new Set(S().doors);
+  let tool = 'look';
+  let floorType = 'tile';
+  const undoStack = [];
+  const hooks = { onChange: null };
+
+  // ---------------------------------------------------------------- materials
+  const has = (cost) => Object.entries(cost).every(([k, n]) => (M()[k] || 0) >= n);
+  function missing(cost) {
+    const out = {};
+    for (const [k, n] of Object.entries(cost)) if ((M()[k] || 0) < n) out[k] = n - (M()[k] || 0);
+    return out;
+  }
+  function spend(cost, sign = -1) {
+    for (const [k, n] of Object.entries(cost)) M()[k] = Math.max(0, (M()[k] || 0) + sign * n);
+    save.update({ mats: M() });
+  }
+  function give(cost) { spend(cost, 1); save.flush(); hooks.onChange?.(); }
+  const refund = (cost) => { const out = {}; for (const [k, n] of Object.entries(cost)) out[k] = Math.floor(n / 2); return out; };
+  function notEnough(cost) {
+    game.say(`材料不夠，還差${costText(missing(cost))}。巷口五金行有賣。`);
+  }
+
+  // ---------------------------------------------------------------- the scene
+  const root = new THREE.Group();
+  root.position.set(H, 0, 0);
+  scene.add(root);
+  const wallMat = world.flat.wallMat;
+  const frameMat = new THREE.MeshLambertMaterial({ color: '#b48c62' });
+  const glassMat = new THREE.MeshLambertMaterial({ color: '#bfe0f2', transparent: true, opacity: 0.75 });
+  const sheetMat = new THREE.MeshLambertMaterial({ color: '#dfe2e3', transparent: true, opacity: 0.55 });
+  const holeMat = new THREE.MeshLambertMaterial({ color: '#6f6d68' });
+  let solids = [];
+  let occluders = [];
+  const box = (w, h, d, x, y, z, mat, parent = root) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y + h / 2, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+  function solidOf([x0, x1, z0, z1], y0, y1) {
+    return { min: new THREE.Vector3(H + x0, y0, z0), max: new THREE.Vector3(H + x1, y1, z1), enabled: true, wall: true };
+  }
+  function clear() {
+    for (const s of solids) city.solids.remove(s, s.min.x, s.min.z, s.max.x, s.max.z);
+    solids = [];
+    for (const o of occluders) { const i = world.colliders.indexOf(o); if (i >= 0) world.colliders.splice(i, 1); }
+    occluders = [];
+    for (const c of [...root.children]) { root.remove(c); c.traverse?.((o) => o.geometry?.dispose()); }
+  }
+  // the floor: one canvas over the whole flat
+  const floorCanvas = document.createElement('canvas');
+  floorCanvas.width = NX * PX;
+  floorCanvas.height = NZ * PX;
+  const fg = floorCanvas.getContext('2d');
+  const floorTex = new THREE.CanvasTexture(floorCanvas);
+  floorTex.colorSpace = THREE.SRGBColorSpace;
+  floorTex.magFilter = THREE.NearestFilter;
+  function drawFloor() {
+    const f = S().floor;
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) DRAW[CODE_FLOOR[f[j * NX + i]] || 'raw'](fg, i * PX, j * PX, i, j);
+    floorTex.needsUpdate = true;
+    const mat = world.flat.floor.material;
+    if (mat.map !== floorTex) { mat.map = floorTex; mat.color.set('#ffffff'); mat.needsUpdate = true; }
+  }
+  function render() {
+    clear();
+    // partition walls and doorways
+    for (const k of walls) {
+      const e = edgeEnds(k);
+      const cx = (e.x0 + e.x1) / 2;
+      const cz = (e.z0 + e.z1) / 2;
+      const along = e.t === 'v' ? [T, CELL + T] : [CELL + T, T];
+      if (doors.has(k)) {
+        for (const r of postRects(k)) {
+          const m = box(r[1] - r[0], WALL_H, r[3] - r[2], (r[0] + r[1]) / 2, 0, (r[2] + r[3]) / 2, wallMat);
+          solids.push(solidOf(r, 0, WALL_H));
+          occluders.push({ min: solids.at(-1).min, max: solids.at(-1).max, occluder: true, mesh: m, enabled: false });
+        }
+        const lintel = box(along[0], WALL_H - 3.9, along[1], cx, 3.9, cz, wallMat);
+        solids.push(solidOf(edgeRect(k), 3.9, WALL_H));
+        occluders.push({ min: solids.at(-1).min, max: solids.at(-1).max, occluder: true, mesh: lintel, enabled: false });
+        // wooden frame round the opening
+        const fr = e.t === 'v' ? [T + 0.1, 0.15, 1.7] : [1.7, 0.15, T + 0.1];
+        box(fr[0], fr[1], fr[2], cx, 3.75, cz, frameMat);
+        continue;
+      }
+      const m = box(along[0], WALL_H, along[1], cx, 0, cz, wallMat);
+      solids.push(solidOf(edgeRect(k), 0, WALL_H));
+      occluders.push({ min: solids.at(-1).min, max: solids.at(-1).max, occluder: true, mesh: m, enabled: false });
+      // a little cap so wall tops read from above
+      box(along[0] + 0.02, 0.08, along[1] + 0.02, cx, WALL_H, cz, frameMat);
+    }
+    // the window openings in the outside walls
+    for (const [side, [a, b]] of Object.entries(WINDOWS)) {
+      const done = S().windows.includes(side);
+      const len = b - a;
+      const mid = (a + b) / 2;
+      const g = new THREE.Group();
+      if (side === 'n') g.position.set(mid, 0, -10);
+      else if (side === 'w') { g.position.set(-14, 0, mid); g.rotation.y = Math.PI / 2; } else { g.position.set(14, 0, mid); g.rotation.y = -Math.PI / 2; }
+      root.add(g);
+      if (done) {
+        box(len, 3.6, 0.12, 0, 4.4, 0.06, glassMat, g);
+        box(len + 0.6, 0.3, 0.35, 0, 4.1, 0.15, frameMat, g);
+        box(len + 0.6, 0.3, 0.3, 0, 8.0, 0.12, frameMat, g);
+        box(0.3, 3.6, 0.3, -len / 2 - 0.15, 4.4, 0.12, frameMat, g);
+        box(0.3, 3.6, 0.3, len / 2 + 0.15, 4.4, 0.12, frameMat, g);
+        box(0.18, 3.6, 0.2, 0, 4.4, 0.12, frameMat, g);
+      } else {
+        box(len, 3.6, 0.08, 0, 4.4, 0.04, holeMat, g);
+        box(len - 0.3, 3.3, 0.06, 0, 4.55, 0.11, sheetMat, g);
+      }
+    }
+    for (const s of solids) city.addColliders([s]);
+    world.colliders.push(...occluders);
+    drawFloor();
+    home.applyStyles();
+  }
+
+  // ---------------------------------------------------------------- state, undo
+  function persist() {
+    S().walls = [...walls];
+    S().doors = [...doors];
+    save.update({ house: S(), mats: M() });
+    save.flush();
+    hooks.onChange?.();
+    home.recheck?.();
+  }
+  function pushUndo() {
+    undoStack.push(JSON.stringify({ house: S(), mats: M() }));
+    if (undoStack.length > 40) undoStack.shift();
+  }
+  function undo() {
+    if (!undoStack.length) { game.say('沒有可以復原的了。'); return; }
+    const s = JSON.parse(undoStack.pop());
+    save.data.house = s.house;
+    save.data.mats = s.mats;
+    walls = new Set(s.house.walls);
+    doors = new Set(s.house.doors);
+    render();
+    persist();
+  }
+
+  // ---------------------------------------------------------------- rules
+  // can a wall go on this edge? -> '' or why not
+  function wallProblem(k) {
+    if (!validEdge(k)) return '只能蓋在屋子裡';
+    if (walls.has(k)) return '';
+    const r = edgeRect(k);
+    if (overlap(r, ENTRY)) return '門口要留著進出';
+    for (const f of home.footprints()) if (overlap(r, f)) return '有家具擋著';
+    const l = lalaPos();
+    if (l && overlap(r, [l.x - 1, l.x + 1, l.z - 1, l.z + 1])) return '拉拉站在那裡';
+    // where it meets an outside wall: not through something hanging there
+    const e = edgeEnds(k);
+    const touch = e.t === 'v' ? (e.z0 === Z0 ? ['n', e.x0] : null) : e.x0 === X0 ? ['w', e.z0] : e.x1 === X0 + NX * CELL ? ['e', e.z0] : null;
+    if (touch) for (const [a, b] of home.wallSpans(touch[0])) if (touch[1] > a - 0.3 && touch[1] < b + 0.3) return '牆上掛著東西';
+    return '';
+  }
+  // floor cells: index -> [x0, x1, z0, z1]
+  const cellAt = (x, z) => {
+    const i = Math.floor((x - X0) / CELL);
+    const j = Math.floor((z - Z0) / CELL);
+    return i >= 0 && j >= 0 && i < NX && j < NZ ? [i, j] : null;
+  };
+  // the room a square is in: squares reachable without crossing a wall or doorway
+  function roomOf(i0, j0) {
+    const seen = new Set([j0 * NX + i0]);
+    const q = [[i0, j0]];
+    while (q.length) {
+      const [i, j] = q.pop();
+      const nb = [[i + 1, j, `v,${i + 1},${j}`], [i - 1, j, `v,${i},${j}`], [i, j + 1, `h,${i},${j + 1}`], [i, j - 1, `h,${i},${j}`]];
+      for (const [a, b, k] of nb) {
+        if (a < 0 || b < 0 || a >= NX || b >= NZ || walls.has(k)) continue;
+        const id = b * NX + a;
+        if (!seen.has(id)) { seen.add(id); q.push([a, b]); }
+      }
+    }
+    return [...seen];
+  }
+  function floorCost(type, cells) {
+    const f = S().floor;
+    const n = cells.filter((c) => f[c] !== FLOOR_CODE[type]).length;
+    if (type === 'raw') return { n, cost: {} };
+    return { n, cost: addCost({}, BUILD_COST.floor[type], Math.ceil(n / 4)) };
+  }
+
+  // ---------------------------------------------------------------- actions
+  function buildWalls(keys) {
+    const fresh = keys.filter((k) => !walls.has(k));
+    if (!fresh.length) return false;
+    for (const k of fresh) {
+      const why = wallProblem(k);
+      if (why) { game.say(`這裡不能蓋牆：${why}。`); return false; }
+    }
+    const cost = addCost({}, BUILD_COST.wall, fresh.length);
+    if (!has(cost)) { notEnough(cost); return false; }
+    pushUndo();
+    spend(cost);
+    for (const k of fresh) walls.add(k);
+    render();
+    clearCat();
+    persist();
+    game.say(`砌了 ${fresh.length} 段牆（${costText(cost)}）。`);
+    return true;
+  }
+  // the cat standing where a wall just went up: hop it to the nearer side
+  function clearCat() {
+    const p = player.pos;
+    if (Math.abs(p.x - H) > 40) return;
+    const cx = p.x - H;
+    for (const k of walls) {
+      if (doors.has(k)) continue;
+      const r = edgeRect(k, 0.8);
+      if (!(cx > r[0] && cx < r[1] && p.z > r[2] && p.z < r[3])) continue;
+      const e = edgeEnds(k);
+      const nx = e.t === 'v' ? (cx >= e.x0 ? 1 : -1) * 1.3 : 0;
+      const nz = e.t === 'h' ? (p.z >= e.z0 ? 1 : -1) * 1.3 : 0;
+      const at = e.t === 'v' ? [e.x0 + nx, p.z] : [cx, e.z0 + nz];
+      player.teleport(new THREE.Vector3(H + at[0], 0, at[1]));
+      return;
+    }
+  }
+  function makeDoor(k) {
+    if (!walls.has(k)) { game.say('門要開在牆上，先砌一段牆。'); return; }
+    if (doors.has(k)) { game.say('這裡已經是門了。'); return; }
+    const cost = BUILD_COST.door;
+    if (!has(cost)) { notEnough(cost); return; }
+    pushUndo();
+    spend(cost);
+    doors.add(k);
+    render();
+    persist();
+    game.say(`開了一扇門（${costText(cost)}）。`);
+  }
+  function demolish(k) {
+    if (!walls.has(k)) return;
+    pushUndo();
+    if (doors.has(k)) { doors.delete(k); spend(refund(BUILD_COST.door), 1); }
+    walls.delete(k);
+    spend(refund(BUILD_COST.wall), 1);
+    render();
+    persist();
+    game.say('拆掉了，收回一半的材料。');
+  }
+  function fitWindow(side) {
+    if (S().windows.includes(side)) { game.say('這扇窗已經裝好了。'); return; }
+    const cost = BUILD_COST.window;
+    if (!has(cost)) { notEnough(cost); return; }
+    pushUndo();
+    spend(cost);
+    S().windows.push(side);
+    render();
+    persist();
+    game.say(`窗戶裝好了，光線好多了（${costText(cost)}）。`);
+  }
+  function paintWalls() {
+    if (S().painted) { game.say('牆已經粉刷過了，可以在倉庫的「牆紙」換顏色。'); return; }
+    const cost = BUILD_COST.paint;
+    if (!has(cost)) { notEnough(cost); return; }
+    pushUndo();
+    spend(cost);
+    S().painted = true;
+    render();
+    persist();
+    game.say('整間都粉刷好了！現在可以貼牆紙了。');
+  }
+  function paintFloor(cells, type) {
+    const { n, cost } = floorCost(type, cells);
+    if (!n) return;
+    if (!has(cost)) { notEnough(cost); return; }
+    pushUndo();
+    spend(cost);
+    const f = S().floor.split('');
+    for (const c of cells) f[c] = FLOOR_CODE[type];
+    S().floor = f.join('');
+    drawFloor();
+    persist();
+    game.say(type === 'raw' ? `把 ${n} 格地板拆回水泥。` : `鋪好 ${n} 格${STYLES.floor[type].name}（${costText(cost) || '免費'}）。`);
+  }
+
+  // ---------------------------------------------------------------- pointer
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const hit = new THREE.Vector3();
+  function point(e) {
+    const r = dom.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    return ray.ray.intersectPlane(plane, hit) ? [hit.x - H, hit.z] : null;
+  }
+  // the grid line nearest a point, as an edge key
+  function nearestEdge(x, z) {
+    const gi = Math.round((x - X0) / CELL);
+    const gj = Math.round((z - Z0) / CELL);
+    const dv = Math.abs(x - (X0 + gi * CELL));
+    const dh = Math.abs(z - (Z0 + gj * CELL));
+    const k = dv < dh ? `v,${gi},${Math.floor((z - Z0) / CELL)}` : `h,${Math.floor((x - X0) / CELL)},${gj}`;
+    return validEdge(k) && Math.min(dv, dh) < 1.2 ? k : null;
+  }
+  // a straight run of edges between two grid points
+  function run(a, b) {
+    const out = [];
+    if (Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1])) {
+      const [s, t] = a[0] <= b[0] ? [a[0], b[0]] : [b[0], a[0]];
+      for (let i = s; i < t; i++) out.push(`h,${i},${a[1]}`);
+    } else {
+      const [s, t] = a[1] <= b[1] ? [a[1], b[1]] : [b[1], a[1]];
+      for (let j = s; j < t; j++) out.push(`v,${a[0]},${j}`);
+    }
+    return out.filter(validEdge);
+  }
+  const vertex = (x, z) => [Math.max(0, Math.min(NX, Math.round((x - X0) / CELL))), Math.max(0, Math.min(NZ, Math.round((z - Z0) / CELL)))];
+
+  // previews: ghost walls, highlighted squares
+  const ghostOk = new THREE.MeshBasicMaterial({ color: '#7fd38a', transparent: true, opacity: 0.55, depthWrite: false });
+  const ghostBad = new THREE.MeshBasicMaterial({ color: '#e5675b', transparent: true, opacity: 0.55, depthWrite: false });
+  const ghosts = new THREE.Group();
+  ghosts.position.set(H, 0, 0);
+  scene.add(ghosts);
+  function clearGhosts() { for (const c of [...ghosts.children]) { ghosts.remove(c); c.geometry.dispose(); } }
+  function ghostEdge(k, ok) {
+    const e = edgeEnds(k);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(e.t === 'v' ? 0.6 : CELL, 0.6, e.t === 'v' ? CELL : 0.6), ok ? ghostOk : ghostBad);
+    m.position.set((e.x0 + e.x1) / 2, 0.35, (e.z0 + e.z1) / 2);
+    m.renderOrder = 4;
+    ghosts.add(m);
+  }
+  function ghostCells(cells, ok) {
+    for (const c of cells) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(CELL - 0.15, CELL - 0.15).rotateX(-Math.PI / 2), ok ? ghostOk : ghostBad);
+      m.position.set(X0 + (c % NX) * CELL + 1, 0.05, Z0 + Math.floor(c / NX) * CELL + 1);
+      m.renderOrder = 4;
+      ghosts.add(m);
+    }
+  }
+  let drag = null;
+  let pan = null;
+  const active = () => home.editing && home.mode === 'build';
+  function rectCells(a, b) {
+    const out = [];
+    for (let j = Math.min(a[1], b[1]); j <= Math.max(a[1], b[1]); j++) for (let i = Math.min(a[0], b[0]); i <= Math.max(a[0], b[0]); i++) out.push(j * NX + i);
+    return out;
+  }
+  function hint(text) { hooks.onHint?.(text); }
+  function onDown(e) {
+    if (!active() || e.button > 0) return;
+    const p = point(e);
+    if (tool === 'look' || !p) { pan = { px: e.clientX, py: e.clientY, x: home.editCam.x, z: home.editCam.z }; return; }
+    if (tool === 'wall') { drag = { kind: 'wall', a: vertex(p[0], p[1]), b: vertex(p[0], p[1]) }; preview(); return; }
+    if (tool === 'floor') { const c = cellAt(p[0], p[1]); if (c) { drag = { kind: 'floor', a: c, b: c, moved: false, px: e.clientX, py: e.clientY }; preview(); } return; }
+    drag = { kind: 'tap', px: e.clientX, py: e.clientY };
+  }
+  function onMove(e) {
+    if (!active()) return;
+    if (pan) {
+      const k = home.editCam.dist / 650;
+      home.editCam.x = Math.min(14, Math.max(-14, pan.x - (e.clientX - pan.px) * k));
+      home.editCam.z = Math.min(10, Math.max(-10, pan.z - (e.clientY - pan.py) * k));
+      return;
+    }
+    if (!drag) {
+      // hovering (mouse): show what a tap would do
+      const p = e.pointerType === 'mouse' ? point(e) : null;
+      if (p && ['door', 'demolish'].includes(tool)) { clearGhosts(); const k = nearestEdge(p[0], p[1]); if (k && walls.has(k)) ghostEdge(k, tool === 'door' ? !doors.has(k) : true); }
+      return;
+    }
+    const p = point(e);
+    if (!p) return;
+    if (drag.kind === 'wall') drag.b = vertex(p[0], p[1]);
+    else if (drag.kind === 'floor') {
+      const c = cellAt(Math.max(X0, Math.min(X0 + NX * CELL - 0.01, p[0])), Math.max(Z0, Math.min(Z0 + NZ * CELL - 0.01, p[1])));
+      if (c) drag.b = c;
+      if (Math.hypot(e.clientX - drag.px, e.clientY - drag.py) > 8) drag.moved = true;
+    }
+    preview();
+  }
+  function preview() {
+    clearGhosts();
+    if (!drag) return;
+    if (drag.kind === 'wall') {
+      const keys = run(drag.a, drag.b);
+      const fresh = keys.filter((k) => !walls.has(k));
+      let ok = true;
+      for (const k of keys) { const bad = !!wallProblem(k); ok = ok && !bad; ghostEdge(k, !bad); }
+      const cost = addCost({}, BUILD_COST.wall, fresh.length);
+      hint(fresh.length ? `${fresh.length} 段牆・${costText(cost)}${has(cost) ? '' : '（材料不夠）'}` : '從一個格線交點拖到另一個');
+      drag.ok = ok;
+    } else if (drag.kind === 'floor') {
+      const cells = drag.moved ? rectCells(drag.a, drag.b) : roomOf(drag.a[0], drag.a[1]);
+      const { n, cost } = floorCost(floorType, cells);
+      ghostCells(cells, has(cost));
+      hint(`${drag.moved ? '這塊' : '整間'} ${n} 格・${floorType === 'raw' ? '拆回水泥' : costText(cost) || '免費'}`);
+    }
+  }
+  function onUp(e) {
+    if (!active()) return;
+    if (pan) { pan = null; return; }
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    clearGhosts();
+    if (d.kind === 'wall') { buildWalls(run(d.a, d.b)); return; }
+    if (d.kind === 'floor') { paintFloor(d.moved ? rectCells(d.a, d.b) : roomOf(d.a[0], d.a[1]), floorType); return; }
+    if (Math.hypot(e.clientX - d.px, e.clientY - d.py) > 10) return;
+    const p = point(e);
+    if (!p) return;
+    if (tool === 'window') {
+      const side = Math.abs(p[1] - -10) < 3 && p[0] > 4 && p[0] < 14 ? 'n' : p[0] < -11 && p[1] > -9 && p[1] < 1 ? 'w' : p[0] > 11 && p[1] > -9 && p[1] < 1 ? 'e' : null;
+      if (side) fitWindow(side); else game.say('點外牆上灰色的窗洞。');
+      return;
+    }
+    const k = nearestEdge(p[0], p[1]);
+    if (!k || !walls.has(k)) { game.say(tool === 'door' ? '點一段牆，把它變成門。' : '點要拆的牆或門。'); return; }
+    if (tool === 'door') makeDoor(k); else if (tool === 'demolish') demolish(k);
+  }
+  dom.addEventListener('pointerdown', onDown);
+  dom.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', () => { drag = null; pan = null; clearGhosts(); });
+
+  // the grid lines show while building
+  const lines = new THREE.GridHelper(28, 14, '#8f887a', '#8f887a');
+  lines.scale.set(1, 1, 20 / 28);
+  lines.position.set(H, 0.03, 0);
+  lines.material.transparent = true;
+  lines.material.opacity = 0.7;
+  lines.visible = false;
+  scene.add(lines);
+
+  render();
+
+  return {
+    hooks,
+    get tool() { return tool; },
+    setTool(t) { tool = t; clearGhosts(); drag = null; },
+    get floorType() { return floorType; },
+    setFloor(t) { floorType = t; },
+    setActive(on) { lines.visible = on; if (!on) { clearGhosts(); drag = null; pan = null; } },
+    paintWalls, undo, give,
+    canUndo: () => undoStack.length > 0,
+    mats: () => M(),
+    has, costText,
+    get painted() { return S().painted; },
+    // rects (flat-local) that block walking and furniture: walls, and the posts of doorways
+    blockRects() {
+      const out = [];
+      for (const k of walls) { if (doors.has(k)) out.push(...postRects(k)); else out.push(edgeRect(k)); }
+      return out;
+    },
+    // does a furniture footprint run into a wall?
+    blocks(r) { return this.blockRects().some((b) => overlap(r, b)); },
+    stats() {
+      const f = S().floor;
+      let pts = 0;
+      let done = 0;
+      for (const ch of f) { const t = CODE_FLOOR[ch]; if (t !== 'raw') { done++; pts += STYLES.floor[t]?.points || 8; } }
+      return { floorPts: Math.round(pts / f.length), floored: done, cells: f.length, walls: walls.size - doors.size, doors: doors.size, windows: S().windows.length, painted: S().painted };
+    },
+    // for tests
+    debug: { buildWalls, makeDoor, demolish, fitWindow, paintFloor, roomOf, run, wallProblem, render },
+  };
+}

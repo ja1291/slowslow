@@ -187,42 +187,15 @@ export function createWorld(scene, home) {
   wall(8.5, -10.5, 12, 1, 9);
   wall(0, -10.5, 5, 1, 3, { y: 6 });
   box(0, -10.4, 5, 0.6, 6, C.door, { occluder: true, name: 'flatDoor' });
-  // window looking down on the lane, with the hammock under it
-  box(9, -10.05, 6, 0.2, 4, '#bfe0f2', { y: 4.5, solid: false, shadow: false });
-  box(9, -10, 6.6, 0.3, 0.3, C.wallTrim, { y: 4.3, solid: false });
-  box(9, -8.9, 4.4, 2.2, 0.3, '#9b7b5f', { y: 5.8, name: 'hammock' });
-  box(9, -8.9, 4.6, 2.3, 0.15, C.wood, { y: 5.65, solid: false });
-  box(9.5, -5.5, 3, 2.2, 3.1, C.wood, { name: 'cabinet' });
-  box(-8.5, -5.2, 10, 9, 2.6, C.bed, { name: 'bed' });
-  box(-8.5, -5.4, 9.6, 8.2, 0.7, C.duvet, { y: 2.6, name: 'duvet' });
-  box(-8.5, -9.2, 9.6, 1.4, 1.2, C.duvet, { y: 2.6, solid: false });
-  floor(-4, 3.5, 7, 5, new THREE.MeshLambertMaterial({ color: C.rug }), 0.01);
-  box(4.5, 4, 2.4, 1.8, 2.2, C.bag, { solid: false, name: 'bag' });
-  box(11.5, 6.5, 1.6, 1.6, 0.5, '#e8e2d6', { solid: false });
-  box(11.5, 6.5, 1.1, 1.1, 0.55, '#a0764a', { solid: false });
+  // (a bare shell since James 2026-12-04: windows, rooms, floors and furniture are all the
+  // player's, see build.js and home.js)
   bound(-15, 15, 10.2, 11.5);
   bound(-15, 15, -11.5, -10.2);
 
-  zone('home', -14, 14, -10, 10, '家裡的磁磚，夏天躺起來涼涼的。');
+  zone('home', -14, 14, -10, 10, '我們家。現在還是毛胚屋，要一點一點蓋起來。');
   add({
     name: 'elevatorDown', x: 0, z: -9.2, r: 3, label: '搭電梯下樓',
     run: (g) => g.travel('lobbyOut', '電梯好安靜，按鈕好高。'),
-  });
-  add({
-    name: 'bed', x: -8.5, z: -5, y: 3.3, rect: [-13.3, -3.7, -9.5, -1.3], label: '鑽進被子',
-    run: (g) => g.rest({ x: H - 8.5, y: 3.3, z: -5, action: 'loaf', mood: 'asleep', line: '被窩是世界上最安全的地方。', kind: 'sleep' }),
-  });
-  add({
-    name: 'hammock', x: 9.5, z: -5.5, y: 3.1, r: 2.6, label: '跳上吊床曬太陽',
-    run: (g) => g.rest({ x: H + 9, y: 6.1, z: -8.9, action: 'loaf', mood: 'smile', line: '從窗戶看得到巷子，誰回家都知道。', hop: true, kind: 'play' }),
-  });
-  add({
-    name: 'bag', x: 4.5, z: 4, r: 2.6, label: '坐進紙袋',
-    run: (g) => g.rest({ x: H + 4.5, y: 0.6, z: 4, action: 'sit', mood: 'smile', line: '這個袋子剛剛好是我的尺寸。', hop: true, kind: 'sleep' }),
-  });
-  add({
-    name: 'bowl', x: 11.5, z: 6.5, r: 2.2, label: '吃飯',
-    run: (g) => g.feed(),
   });
   const flatSpawn = new THREE.Vector3(H + 1, 0, 3);
   const flatDoorInside = new THREE.Vector3(H, 0, -7.5);
@@ -313,11 +286,53 @@ export function createWorld(scene, home) {
     add({ name: 'shop', x: ix, z: iz, r: 4, label: '逛雜貨店', run: (g) => g.openShop('shop') });
   }
 
+  // 巷口五金行, two doors down: building materials (James 2026-12-04)
+  {
+    const sw = 12;
+    const sd = 12;
+    const sf = edge + 2;
+    const X = 52;
+    const [scx, scz] = at(X, sf + sd / 2);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sw, 8, sd), toon('#d9d2c3'));
+    m.position.set(scx, 4, scz);
+    m.rotation.y = angle;
+    m.castShadow = true;
+    root.add(m);
+    const aw = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.3, 2.6), toon('#d06a3a'));
+    const [awx, awz] = at(X, sf - 1.1);
+    aw.position.set(awx, 5.2, awz);
+    aw.rotation.y = angle;
+    root.add(aw);
+    // the shutter rolled up, shelves of tins and planks inside
+    const inside = new THREE.Mesh(new THREE.BoxGeometry(9, 3.8, 0.3), new THREE.MeshLambertMaterial({ color: '#7b6f60' }));
+    const [ix0, iz0] = at(X, sf - 0.1);
+    inside.position.set(ix0, 2.4, iz0);
+    inside.rotation.y = angle;
+    root.add(inside);
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.6), new THREE.MeshBasicMaterial({ map: signTexture('巷口五金行', '#d06a3a') }));
+    const [sgx, sgz] = at(X, sf - 0.2);
+    sg.position.set(sgx, 6.6, sgz);
+    sg.rotation.y = angle + Math.PI;
+    root.add(sg);
+    // a stack of bricks and planks out front
+    for (const [dx, col, w, h, d] of [[-3.5, '#b8614a', 1.8, 1.0, 1.2], [3.2, '#c79a68', 2.6, 0.6, 1.0]]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), toon(col));
+      const [bx, bz] = at(X + dx, sf - 1.8);
+      b.position.set(bx, h / 2, bz);
+      b.rotation.y = angle;
+      root.add(b);
+    }
+    const sp = [at(X - sw / 2, sf), at(X + sw / 2, sf), at(X + sw / 2, sf + sd), at(X - sw / 2, sf + sd)];
+    world2.hardwareSolid = { poly: sp, min: { x: Math.min(...sp.map((p) => p[0])), y: 0, z: Math.min(...sp.map((p) => p[1])) }, max: { x: Math.max(...sp.map((p) => p[0])), y: 8, z: Math.max(...sp.map((p) => p[1])) }, enabled: true, occluder: true, mesh: m };
+    const [hx, hz] = at(X, sf - 2.4);
+    add({ name: 'hardware', x: hx, z: hz, r: 4, label: '逛五金行', run: (g) => g.openShop('hardware') });
+  }
+
   const lobbyOut = at(-6, front - 3.5);
   const carAt = at(8, (edge + front) / 2);
   const motoAt = at(-1.5, edge + 4);
   return {
-    root, colliders, interactables, zones, homeSolid, shopSolid: world2.shopSolid,
+    root, colliders, interactables, zones, homeSolid, shopSolid: world2.shopSolid, hardwareSolid: world2.hardwareSolid,
     flat: { floor: flatFloor, wallMat: flatWallMat },
     flatOrigin: HOME.x,
     isFlat: (p) => Math.abs(p.x - HOME.x) < 200,

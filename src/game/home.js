@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CATALOG, STYLES, COMFORT_REWARDS, rotPoint, footprint } from './furniture.js';
+import { CATALOG, STYLES, COMFORT_REWARDS, STARTER, rotPoint, footprint } from './furniture.js';
 import { HOME } from './world.js';
-import { LALA_FIXED } from './lala.js';
+import { ENTRY, WINDOWS, freshHouse } from './build.js';
 
 // Decorating the flat, the way home-design games do it (Animal Crossing, The Sims build mode,
 // Unpacking): 布置 switches to an overhead room view with a grid; you tap a piece to pick it,
@@ -13,15 +13,18 @@ import { LALA_FIXED } from './lala.js';
 
 const H = HOME.x;
 const ROOM = { x0: -13.9, x1: 13.9, z0: -9.9, z1: 9.9 };
-// built-in things in the flat (local coords): bed, cabinet, paper bag, bowl, the space by the door
-const FIXED = [[-13.5, -3.5, -9.7, -0.7], [8, 11, -6.6, -4.4], [3.3, 5.7, 3.1, 4.9], [10.7, 12.3, 5.7, 7.3], [-3, 3, -10, -6.5], ...LALA_FIXED];
-// (拉拉's desk, TV and beanbag are built in too)
-// wall spans for hanging things: north (door and window cut out), west, east
+// nothing is built in any more (the flat starts as a bare shell, James 2026-12-04): only the
+// space by the door has to stay clear
+const FIXED = [ENTRY];
+const win = (k) => [[WINDOWS[k][0] - 0.4, WINDOWS[k][1] + 0.4]];
+// wall spans for hanging things: north (door and window cut out), west, east (windows cut out)
 const WALLS = {
-  n: { axis: 'x', at: -10, min: -13.8, max: 13.8, q: 0, blocked: [[-2.8, 2.8], [5.6, 12.4]] },
-  w: { axis: 'z', at: -14, min: -9.8, max: 9.8, q: 1, blocked: [] },
-  e: { axis: 'z', at: 14, min: -9.8, max: 9.8, q: 3, blocked: [] },
+  n: { axis: 'x', at: -10, min: -13.8, max: 13.8, q: 0, blocked: [[-2.8, 2.8], ...win('n')] },
+  w: { axis: 'z', at: -14, min: -9.8, max: 9.8, q: 1, blocked: win('w') },
+  e: { axis: 'z', at: 14, min: -9.8, max: 9.8, q: 3, blocked: win('e') },
 };
+// the bare concrete of a shell's walls, before they're painted
+const RAW_WALL = () => canvasTex(32, 32, (g) => { g.fillStyle = '#b4b2ac'; g.fillRect(0, 0, 32, 32); for (let i = 0; i < 30; i++) { g.fillStyle = i % 2 ? '#aaa8a2' : '#bdbbb5'; g.fillRect((i * 13) % 32, (i * 7) % 32, 2, 1); } }, 3, 2);
 const SNAP = 0.5;
 const snap = (v) => Math.round(v / SNAP) * SNAP;
 const lightOn = (id) => (id === 'deskLamp' ? 25 : 60);
@@ -65,6 +68,10 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   let selected = null;
   const undoStack = [];
   const hooks = { onChange: null, onSelect: null };
+  let mode = 'furniture'; // or 'build' (施工)
+  let blockers = null; // walls built in the flat (from the build module)
+  let extraComfort = () => 0;
+  let bedBusy = () => false; // 拉拉 asleep in the bed: the cat gets in with her instead
   save.data.styles = { floor: 'tile', wall: 'plain', ownedFloor: ['tile'], ownedWall: ['plain'], ...(save.data.styles || {}) };
   save.data.comfortPaid = save.data.comfortPaid || [];
 
@@ -140,6 +147,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     let ok = !(r[0] < ROOM.x0 || r[1] > ROOM.x1 || r[2] < ROOM.z0 || r[3] > ROOM.z1);
     if (ok && !it.flat) {
       if (FIXED.some((f) => overlap(r, f))) ok = false;
+      if (blockers && blockers(r)) ok = false;
       for (const p of placed) {
         if (skip(p) || p.rec.wall || p.rec.parent || CATALOG[p.rec.id].flat) continue;
         if (overlap(r, rectOf(p.rec.id, p.rec.x, p.rec.z, p.rec.q))) { ok = false; break; }
@@ -167,9 +175,10 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     p.items.push({
       name: 'use', label: u.label, x: H + p.rec.x, z: p.rec.z, y: u.from ?? (u.wallUse ? 0 : p.rec.y || 0),
       rect: [H + x0 - pad, H + x1 + pad, z0 - pad, z1 + pad],
-      enabled: () => !editing,
+      enabled: () => !editing && !(it.bed && bedBusy()),
       run: (g) => {
         if (u.litter) { g.cleanLitter?.(); return; }
+        if (u.feed) { g.feed?.(); return; }
         if (u.toggle) {
           p.rec.on = !p.rec.on;
           p.group.userData.light.intensity = p.rec.on ? lightOn(p.rec.id) : 0;
@@ -252,8 +261,8 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       kinds.add(p.rec.id);
     }
     pts += kinds.size * 2; // variety counts too
-    pts += STYLES.floor[save.data.styles.floor]?.points || 0;
-    pts += STYLES.wall[save.data.styles.wall]?.points || 0;
+    pts += extraComfort();
+    if (save.data.house?.painted) pts += STYLES.wall[save.data.styles.wall]?.points || 0;
     return pts;
   }
   function checkComfort() {
@@ -272,10 +281,17 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   // ---------------------------------------------------------------- floors & walls
   const floorMat = world.flat.floor.material;
   const wallMat = world.flat.wallMat;
+  let rawWall = null;
   function applyStyles() {
     const st = save.data.styles;
-    floorMat.map = (FLOOR_TEX[st.floor] || FLOOR_TEX.tile)();
-    floorMat.needsUpdate = true;
+    // the floor is drawn square by square by the build module
+    void floorMat;
+    if (!save.data.house?.painted) {
+      wallMat.color.set('#ffffff');
+      wallMat.map = rawWall || (rawWall = RAW_WALL());
+      wallMat.needsUpdate = true;
+      return;
+    }
     const w = WALL_STYLE[st.wall] || WALL_STYLE.plain;
     wallMat.color.set(w.color);
     wallMat.map = w.tex ? w.tex() : null;
@@ -361,7 +377,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     return hits.length ? hits[0].object.userData.owner : null;
   }
   function onDown(e) {
-    if (!editing || e.button > 0) return;
+    if (!editing || mode !== 'furniture' || e.button > 0) return;
     const p = pick(e);
     if (p) {
       const fp = floorPoint(e, 0) || [p.rec.x, p.rec.z];
@@ -375,7 +391,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     }
   }
   function onMove(e) {
-    if (!editing) return;
+    if (!editing || mode !== 'furniture') return;
     if (drag) {
       if (!drag.moved && Math.hypot(e.clientX - drag.px, e.clientY - drag.py) < 6) return;
       if (!drag.moved) pushUndo();
@@ -394,7 +410,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     }
   }
   function onUp() {
-    if (!editing) return;
+    if (!editing || mode !== 'furniture') return;
     if (drag) {
       const { p, start, kids, moved, ok } = drag;
       drag = null;
@@ -518,29 +534,61 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   }
 
   // ---------------------------------------------------------------- restore
-  {
-    // pieces saved before 拉拉's furniture existed that now stand on it go back into storage
-    const recs = (save.data.homeItems || []).filter((r) => CATALOG[r.id]);
-    const moved = new Set();
-    for (const r of recs) {
-      if (r.wall || r.parent || CATALOG[r.id].flat) continue;
-      if (LALA_FIXED.some((f) => overlap(rectOf(r.id, r.x, r.z, r.q || 0), f))) moved.add(r.uid);
+  if (!save.data.house) {
+    // the flat becomes a bare shell (James 2026-12-04): whatever was out goes into storage, the
+    // pieces that used to be built in are added to it, and the bed and the cat's bowl are put
+    // out so the cat can still sleep and eat straight away
+    let n = 0;
+    for (const r of save.data.homeItems || []) {
+      if (!CATALOG[r.id]) continue;
+      save.data.storage[r.id] = (save.data.storage[r.id] || 0) + 1;
+      n++;
     }
-    for (const r of recs) if (r.parent && moved.has(r.parent)) moved.add(r.uid);
-    for (const r of recs) {
-      if (moved.has(r.uid)) save.data.storage[r.id] = (save.data.storage[r.id] || 0) + 1;
-      else put({ q: 0, y: 0, ...r });
+    for (const id of STARTER) save.data.storage[id] = (save.data.storage[id] || 0) + 1;
+    const out = [['bigBed', -8.5, -5.2, 0], ['catBowl', 11.5, 6.5, 0]];
+    const recs = [];
+    for (const [id, x, z, q] of out) {
+      save.data.storage[id] -= 1;
+      if (!save.data.storage[id]) delete save.data.storage[id];
+      recs.push({ uid: uidNext++, id, x, z, q, y: 0, on: false });
     }
-    if (moved.size) {
-      save.update({ homeItems: placed.map((p) => ({ ...p.rec })), storage: save.data.storage });
-      setTimeout(() => game.say(`拉拉搬了書桌和電視進來，有 ${moved.size} 件東西先收進倉庫了。`), 1500);
-    }
+    save.data.styles.ownedFloor = [...new Set([...save.data.styles.ownedFloor, 'tile', 'wood'])];
+    save.update({ house: freshHouse(), homeItems: recs, storage: save.data.storage, styles: save.data.styles });
+    setTimeout(() => game.say(n ? `家變成毛胚屋了！原本的 ${n} 件家具收進倉庫，床和貓碗先幫你擺好。按「布置」→「施工」開始蓋。` : '這是毛胚屋，什麼都要自己來。床和貓碗先擺好了，按「布置」→「施工」開始蓋房子。'), 4500);
   }
+  for (const r of (save.data.homeItems || []).filter((x) => CATALOG[x.id])) put({ q: 0, y: 0, ...r });
   applyStyles();
 
   return {
     get editing() { return editing; },
     setEditing,
+    get mode() { return mode; },
+    setMode(m) {
+      mode = m;
+      select(null);
+      drag = null;
+      pan = null;
+      grid.visible = editing && m === 'furniture';
+      if (m === 'build') {
+        // the whole flat in view, sitting above the 施工 toolbar
+        const aspect = dom.clientWidth / Math.max(1, dom.clientHeight);
+        editCam.x = 0;
+        editCam.z = aspect < 1 ? 6 : 3;
+        editCam.dist = Math.min(84, Math.max(40, 36 / Math.max(0.35, aspect)));
+      }
+      hooks.onChange?.();
+    },
+    setBlockers(f) { blockers = f; },
+    setExtraComfort(f) { extraComfort = f; },
+    setBedBusy(f) { bedBusy = f; },
+    applyStyles,
+    recheck() { checkComfort(); hooks.onChange?.(); },
+    // footprints (flat-local) of everything standing on the floor, rugs included
+    footprints: () => placed.filter((p) => !p.rec.wall && !p.rec.parent).map((p) => rectOf(p.rec.id, p.rec.x, p.rec.z, p.rec.q)),
+    // spans taken along an outside wall by things hanging there
+    wallSpans: (side) => placed.filter((p) => p.rec.wall === side).map((p) => { const a = WALLS[side].axis === 'x' ? p.rec.x : p.rec.z; const w = CATALOG[p.rec.id].w; return [a - w / 2, a + w / 2]; }),
+    // placed pieces, for 拉拉 (her bed, desk, TV, beanbag)
+    placedOf: (id) => placed.filter((p) => p.rec.id === id),
     get selected() { return selected; },
     rotateSelected, stowSelected, fromStorage, sell, setStyle,
     undo() { if (undoStack.length) restore(undoStack.pop()); else game.say('沒有可以復原的了。'); },

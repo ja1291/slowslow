@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { toon, withOutline } from '../parts.js';
 import { HOME } from './world.js';
-import { LALA_FOOD } from './furniture.js';
+import { LALA_FOOD, CATALOG, MATERIALS, rotPoint } from './furniture.js';
 
 // 拉拉: 林慢慢's human (James 2026-12-04). She lives in the flat and keeps to her own day:
 // asleep in bed at night, otherwise watching TV from the beanbag, scrolling her phone, working at
@@ -9,12 +9,12 @@ import { LALA_FOOD } from './furniture.js';
 // her height, dot eyes, rosy cheeks), dressed like the reference: long dark hair with a full
 // fringe, dark green sweatshirt, long black pleated skirt, white trainers.
 //
-// Her furniture is built in (desk + chair + computer, TV + beanbag); LALA_FIXED keeps the
-// decorating mode from putting things on it. She walks round the player's furniture (grid path).
+// Her things (bed, desk with the computer, TV, beanbag) are ordinary furniture the player places
+// (James 2026-12-04: the flat starts as a bare shell): she uses whatever is out, wherever it is.
+// No bed yet: she sleeps on the floor with her blanket. She walks round furniture and walls,
+// through the doorways (grid path).
 
 const H = HOME.x;
-// flat-local rects [x0, x1, z0, z1]: desk + chair, TV stand, beanbag
-export const LALA_FIXED = [[8.8, 13.9, 0.3, 4.7], [-13.9, -12.2, 2.3, 7.7], [-9.1, -5.9, 3.4, 6.6]];
 
 const C = {
   skin: '#f7dcc8', hair: '#2b211e', top: '#30483a', skirt: '#25252a', sock: '#f4f2ec', shoe: '#f1ece2', shoeAccent: '#a8552e',
@@ -142,101 +142,35 @@ function buildLala() {
 }
 
 // ------------------------------------------------------------------ her furniture
-function buildFurniture(scene, city) {
-  const root = new THREE.Group();
-  root.position.set(H, 0, 0);
-  scene.add(root);
-  const solids = [];
-  const box = (w, h, d, x, y, z, color, solid = true) => {
-    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), toon(color));
-    o.position.set(x, y + h / 2, z);
-    o.castShadow = true;
-    o.receiveShadow = true;
-    root.add(o);
-    if (solid) solids.push({ min: new THREE.Vector3(H + x - w / 2, y, z - d / 2), max: new THREE.Vector3(H + x + w / 2, y + h, z + d / 2), enabled: true, furniture: true });
-    return o;
-  };
-  // screens are little canvases redrawn while in use
-  function screenCanvas(w, h) {
-    const c = document.createElement('canvas');
-    c.width = 64;
-    c.height = 40;
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.magFilter = THREE.NearestFilter;
-    const mat = new THREE.MeshBasicMaterial({ map: tex });
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-    return { c, g: c.getContext('2d'), tex, plane };
-  }
-
-  // desk with a computer, against the east wall; chair in front of it
-  box(2.6, 0.2, 4.2, 12.6, 2.2, 2.5, C.wood);
-  for (const [x, z] of [[11.5, 0.6], [13.7, 0.6], [11.5, 4.4], [13.7, 4.4]]) box(0.2, 2.2, 0.2, x, 0, z, C.wood, false);
-  solids.push({ min: new THREE.Vector3(H + 11.3, 0, 0.4), max: new THREE.Vector3(H + 13.9, 2.4, 4.6), enabled: true, furniture: true });
-  box(0.2, 0.7, 0.3, 13.3, 2.4, 2.5, C.dark, false); // monitor stand
-  const monitor = box(0.16, 1.15, 1.9, 13.25, 2.85, 2.5, C.dark, false);
-  monitor.castShadow = true;
-  const pc = screenCanvas(1.75, 1.0);
-  pc.plane.position.set(H + 13.16, 3.42, 2.5);
-  pc.plane.rotation.y = -Math.PI / 2;
-  scene.add(pc.plane);
-  box(0.6, 0.06, 1.5, 12.0, 2.4, 2.5, '#e8e4da', false); // keyboard
-  box(0.35, 0.08, 0.25, 12.0, 2.4, 3.7, '#e8e4da', false); // mouse
-  box(1.5, 0.25, 1.5, 9.8, 1.25, 2.5, '#8a6a4a'); // chair seat
-  box(0.2, 1.6, 1.5, 9.0, 1.5, 2.5, '#8a6a4a', false);
-  box(0.25, 1.25, 0.25, 9.8, 0, 2.5, C.dark, false);
-  // TV on a low stand against the west wall, the beanbag facing it
-  box(1.6, 1.2, 5.2, -13.1, 0, 5, C.wood);
-  box(0.25, 2.1, 3.6, -13.3, 1.2, 5, C.dark);
-  const tv = screenCanvas(3.3, 1.8);
-  tv.plane.position.set(H - 13.16, 2.25, 5);
-  tv.plane.rotation.y = Math.PI / 2;
-  scene.add(tv.plane);
-  const bean = new THREE.Mesh(new THREE.SphereGeometry(1.5, 20, 14), toon(C.bean));
-  bean.scale.set(1, 0.45, 1);
-  bean.position.set(H - 7.5, 0.6, 5);
-  bean.castShadow = true;
-  withOutline(bean, 0.04);
-  scene.add(bean);
-  solids.push({ min: new THREE.Vector3(H - 8.9, 0, 3.6), max: new THREE.Vector3(H - 6.1, 1.0, 6.4), enabled: true, furniture: true });
-  city.addColliders(solids);
-
-  const off = (s) => { s.g.fillStyle = '#15171b'; s.g.fillRect(0, 0, 64, 40); s.tex.needsUpdate = true; };
-  off(pc);
-  off(tv);
-  return {
-    // TV: slow colour scenes; computer: a desktop with windows and a blinking caret
-    tv(on, t) {
-      if (!on) return off(tv);
-      const k = Math.floor(t * 0.4);
-      const hues = [200, 30, 120, 330, 50];
-      const g = tv.g;
-      g.fillStyle = `hsl(${hues[k % hues.length]},45%,55%)`;
-      g.fillRect(0, 0, 64, 40);
-      g.fillStyle = `hsl(${hues[(k + 2) % hues.length]},50%,35%)`;
-      g.fillRect(0, 26, 64, 14);
-      g.fillStyle = '#fff6d6';
-      g.beginPath();
-      g.arc(20 + ((t * 9) % 30), 20 + Math.sin(t * 3) * 3, 5, 0, Math.PI * 2);
-      g.fill();
-      tv.tex.needsUpdate = true;
-    },
-    pc(on, t) {
-      if (!on) return off(pc);
-      const g = pc.g;
-      g.fillStyle = '#9fc4d9';
-      g.fillRect(0, 0, 64, 40);
-      g.fillStyle = '#f4f2ec';
-      g.fillRect(6, 5, 38, 28);
-      g.fillStyle = '#6b7f8c';
-      const lines = 3 + (Math.floor(t * 1.5) % 5);
-      for (let i = 0; i < lines; i++) g.fillRect(9, 9 + i * 4, 10 + ((i * 13) % 22), 2);
-      if (Math.floor(t * 2) % 2) g.fillRect(9 + ((lines * 7) % 20), 9 + lines * 4, 2, 3);
-      g.fillStyle = '#e0a458';
-      g.fillRect(48, 8, 10, 8);
-      pc.tex.needsUpdate = true;
-    },
-  };
+// the TV and the computer screens (canvases on the placed furniture), drawn while in use
+const screenOff = (s) => { s.g.fillStyle = '#15171b'; s.g.fillRect(0, 0, 64, 40); s.tex.needsUpdate = true; };
+function drawTv(s, t) {
+  const k = Math.floor(t * 0.4);
+  const hues = [200, 30, 120, 330, 50];
+  const g = s.g;
+  g.fillStyle = `hsl(${hues[k % hues.length]},45%,55%)`;
+  g.fillRect(0, 0, 64, 40);
+  g.fillStyle = `hsl(${hues[(k + 2) % hues.length]},50%,35%)`;
+  g.fillRect(0, 26, 64, 14);
+  g.fillStyle = '#fff6d6';
+  g.beginPath();
+  g.arc(20 + ((t * 9) % 30), 20 + Math.sin(t * 3) * 3, 5, 0, Math.PI * 2);
+  g.fill();
+  s.tex.needsUpdate = true;
+}
+function drawPc(s, t) {
+  const g = s.g;
+  g.fillStyle = '#9fc4d9';
+  g.fillRect(0, 0, 64, 40);
+  g.fillStyle = '#f4f2ec';
+  g.fillRect(6, 5, 38, 28);
+  g.fillStyle = '#6b7f8c';
+  const lines = 3 + (Math.floor(t * 1.5) % 5);
+  for (let i = 0; i < lines; i++) g.fillRect(9, 9 + i * 4, 10 + ((i * 13) % 22), 2);
+  if (Math.floor(t * 2) % 2) g.fillRect(9 + ((lines * 7) % 20), 9 + lines * 4, 2, 3);
+  g.fillStyle = '#e0a458';
+  g.fillRect(48, 8, 10, 8);
+  s.tex.needsUpdate = true;
 }
 
 // ------------------------------------------------------------------ walking about
@@ -247,10 +181,24 @@ const NX = 55;
 const NZ = 39;
 function findPath(blocked, sx, sz, tx, tz) {
   const ci = (x, z) => [Math.round((x - X0) / G), Math.round((z - Z0) / G)];
-  const [ax, az] = ci(sx, sz);
+  let [ax, az] = ci(sx, sz);
   const [bx, bz] = ci(tx, tz);
   const ok = (i, j) => i >= 0 && j >= 0 && i < NX && j < NZ && !blocked[j * NX + i];
   if (!ok(bx, bz)) return null;
+  // starting inside furniture (getting off the bed, a chair, something put down on her):
+  // step out to the nearest free square first
+  if (!ok(ax, az)) {
+    let found = null;
+    for (let r = 1; r < 14 && !found; r++) {
+      for (let dj = -r; dj <= r && !found; dj++) for (let di = -r; di <= r; di++) {
+        if (Math.max(Math.abs(di), Math.abs(dj)) !== r || !ok(ax + di, az + dj)) continue;
+        found = [ax + di, az + dj];
+        break;
+      }
+    }
+    if (!found) return null;
+    [ax, az] = found;
+  }
   const key = (i, j) => j * NX + i;
   const gS = new Float32Array(NX * NZ).fill(Infinity);
   const from = new Int32Array(NX * NZ).fill(-1);
@@ -289,13 +237,6 @@ function findPath(blocked, sx, sz, tx, tz) {
   return out;
 }
 
-// where each activity happens (flat-local): stand here first, then settle into the pose
-const SPOTS = {
-  sleep: { at: [-2.3, -4.6], pose: 'lie', x: -10.4, z: -5.6, y: 3.3, face: 0 },
-  phone: { at: [-2.3, -3.6], pose: 'phoneLie', x: -10.4, z: -5.6, y: 3.3, face: 0 },
-  tv: { at: [-4.7, 5], pose: 'sitTv', x: -7.3, z: 5, y: 1.15, face: -Math.PI / 2 },
-  pc: { at: [7.9, 2.5], pose: 'sitPc', x: 9.7, z: 2.5, y: 1.5, face: Math.PI / 2 },
-};
 const LINES = {
   tv: ['小咪要一起看嗎？', '這集好好笑。', '小咪不要擋電視啦～'],
   pc: ['我在工作，等一下陪你玩～', '小咪不要踩鍵盤喔。', '再一下下就好。'],
@@ -306,10 +247,10 @@ const LINES = {
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-export function createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome, atWork = () => false }) {
+export function createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome, atWork = () => false, walls = () => [], gift = null }) {
+  void city;
   const L = buildLala();
   scene.add(L.group);
-  const furn = buildFurniture(scene, city);
   const pos = new THREE.Vector3(H + 1, 0, 2);
   let heading = 0;
   let state = null; // { kind: 'walk'|'settle'|'do'|'getup', ... }
@@ -335,9 +276,9 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
 
   function blockedGrid() {
     const b = new Uint8Array(NX * NZ);
-    const rects = [...home.floorRects(), ...home.fixedRects().filter((r, i) => i !== 4)];
-    const pad = 0.7;
-    for (const [x0, x1, z0, z1] of rects) {
+    // furniture with room to pass, and the walls (closer: doorways are narrow)
+    const rects = [...home.floorRects().map((r) => [...r, 0.7]), ...walls().map((r) => [...r, 0.3])];
+    for (const [x0, x1, z0, z1, pad] of rects) {
       for (let j = 0; j < NZ; j++) {
         const z = Z0 + j * G;
         if (z < z0 - pad || z > z1 + pad) continue;
@@ -359,12 +300,77 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     if (sleepTime()) return 'sleep';
     const h = clock.hour;
     const w = { tv: 3, pc: h >= 9 && h < 18 ? 4 : 2, phone: h >= 22 ? 4 : 2, wander: 1.2 };
-    if (last && last !== 'wander') w[last] *= 0.25;
+    // only what her furniture allows (no TV out yet: no TV)
+    if (!first('tvStand') || !first('beanbag')) delete w.tv;
+    if (!first('lalaDesk')) delete w.pc;
+    if (!first('bigBed') && !first('beanbag')) w.wander += w.phone, delete w.phone;
+    if (last && last !== 'wander' && w[last]) w[last] *= 0.25;
     let r = Math.random() * Object.values(w).reduce((a, b) => a + b, 0);
     for (const [k, v] of Object.entries(w)) { r -= v; if (r <= 0) return k; }
     return 'tv';
   }
   const lx = () => pos.x - H; // flat-local position
+
+  // ---- where each activity happens: from the furniture that's out ----
+  // -> { at: [x, z] to walk to, x, y, z, face, pose, screen?, cuddle? } in flat-local coords
+  function place(p, spot, pose) {
+    const r = p.rec;
+    const [ax, az] = rotPoint(spot.at[0], spot.at[1], r.q);
+    const [sx, sz] = rotPoint(spot.seat[0], spot.seat[2], r.q);
+    return { at: [r.x + ax, r.z + az], x: r.x + sx, y: spot.seat[1] + (r.y || 0), z: r.z + sz, face: spot.face + (r.q * Math.PI) / 2, pose: spot.pose || pose };
+  }
+  const first = (id) => home.placedOf(id)[0] || null;
+  let floorBed = null; // where she rolled out her blanket
+  function freeFloorSpot() {
+    const grid = blockedGrid();
+    const free = (x, z) => {
+      for (let zz = z - 2.5; zz <= z + 2.5; zz += G) for (let xx = x - 1; xx <= x + 1; xx += G) {
+        const i = Math.round((xx - X0) / G);
+        const j = Math.round((zz - Z0) / G);
+        if (i < 0 || j < 0 || i >= NX || j >= NZ || grid[j * NX + i]) return false;
+      }
+      return true;
+    };
+    let best = null;
+    for (let z = -6; z <= 7; z += 1) for (let x = -12; x <= 10; x += 1) {
+      if (!free(x, z) || !findPath(grid, lx(), pos.z, x + 1.8, z)) continue;
+      const d = Math.hypot(x - lx(), z - pos.z);
+      if (!best || d < best.d) best = { x, z, d };
+    }
+    return best;
+  }
+  function spotFor(act) {
+    const bed = first('bigBed');
+    const bean = first('beanbag');
+    if (act === 'sleep') {
+      if (bed) { const s = place(bed, CATALOG.bigBed.lala.sleep, 'lie'); const c = CATALOG.bigBed.lala.cuddle; const [cx, cz] = rotPoint(c[0], c[2], bed.rec.q); s.cuddle = [bed.rec.x + cx, c[1], bed.rec.z + cz, c[3] + (bed.rec.q * Math.PI) / 2]; return s; }
+      if (!floorBed) floorBed = freeFloorSpot();
+      if (!floorBed) return null;
+      const { x, z } = floorBed;
+      return { at: [x + 1.8, z], x, y: 0.25, z, face: 0, pose: 'lie', cuddle: [x + 0.4, 0.4, z - 1.8, Math.PI] };
+    }
+    if (act === 'phone') {
+      if (bed) return place(bed, CATALOG.bigBed.lala.phone, 'phoneLie');
+      if (bean) return place(bean, CATALOG.beanbag.lala.phone, 'phoneSit');
+      return null;
+    }
+    if (act === 'tv') {
+      const tv = first('tvStand');
+      if (!tv || !bean) return null;
+      const s = place(bean, CATALOG.beanbag.lala.tv, 'sitTv');
+      s.face = Math.atan2(tv.rec.x - s.x, tv.rec.z - s.z);
+      s.screen = tv.group.userData.screen;
+      return s;
+    }
+    if (act === 'pc') {
+      const desk = first('lalaDesk');
+      if (!desk) return null;
+      const s = place(desk, CATALOG.lalaDesk.lala.pc, 'sitPc');
+      s.screen = desk.group.userData.screen;
+      return s;
+    }
+    return null;
+  }
 
   function go(act, instant = false) {
     last = act;
@@ -379,20 +385,23 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
       state = { kind: 'do', act, t: 0, dur: 5 };
       return;
     }
-    const s = SPOTS[act];
-    const settle = { kind: 'settle', act, t: 0, from: pos.clone(), fromH: heading };
+    if (act !== 'sleep') floorBed = null;
+    const s = spotFor(act);
+    if (!s) { if (act !== 'wander') return go('wander', instant); state = { kind: 'do', act: 'wander', t: 0, dur: 6 }; return; }
+    const settle = { kind: 'settle', act, spot: s, t: 0, from: pos.clone(), fromH: heading };
     if (instant) {
       pos.set(H + s.x, s.y, s.z);
       heading = s.face;
       target = P[s.pose];
       Object.assign(cur, JSON.parse(JSON.stringify(target)));
-      state = { kind: 'do', act, t: 0, dur: durFor(act) };
+      state = { kind: 'do', act, spot: s, t: 0, dur: durFor(act) };
       return;
     }
     const path = findPath(blockedGrid(), lx(), pos.z, s.at[0], s.at[1]);
     if (!path) {
-      // her way there is blocked by furniture: pick something else, else just appear there
-      const other = ['tv', 'pc', 'phone'].find((a) => a !== act && findPath(blockedGrid(), lx(), pos.z, SPOTS[a].at[0], SPOTS[a].at[1]));
+      // her way there is blocked (furniture, a wall with no door): pick something else, else
+      // just appear there
+      const other = ['tv', 'pc', 'phone'].find((a) => { if (a === act) return false; const o = spotFor(a); return o && findPath(blockedGrid(), lx(), pos.z, o.at[0], o.at[1]); });
       if (other && act !== 'sleep') return go(other);
       return go(act, true);
     }
@@ -401,7 +410,7 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
   const durFor = (act) => (act === 'sleep' ? 30 : 50 + Math.random() * 70);
 
   function getUp(next) {
-    const s = SPOTS[state.act];
+    const s = state.spot || { at: [lx(), pos.z] };
     state = { kind: 'getup', t: 0, from: pos.clone(), to: new THREE.Vector3(H + s.at[0], 0, s.at[1]), next };
     target = P.stand;
   }
@@ -605,6 +614,14 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     bubbles.show(speaker, wanted ? pick([`${f.name}！謝謝小咪！`, '你最好了！最愛你了！', '開動～好好吃😋']) : pick([`哇，${f.name}，也好！`, '雖然不是我說的那個，但是好吃！']), headY() + 1.6, 3);
     needs.love(wanted ? 3 : 2);
     needs.bump('fun', 10);
+    // now and then she hands over building materials she bought online (James 2026-12-04)
+    if (gift && Math.random() < 0.4) {
+      const keys = Object.keys(MATERIALS);
+      const k = keys[Math.floor(Math.random() * keys.length)];
+      const n = 2 + Math.floor(Math.random() * 3);
+      gift({ [k]: n });
+      setTimeout(() => phone.receive('lala', pick([`對了，我網購多買了 ${n} 份${MATERIALS[k].name}，放倉庫給你蓋房子用📦`, `謝謝你的${f.name}！送你 ${n} 份${MATERIALS[k].name}，要把家蓋漂亮喔🏠`])), 1500);
+    }
     player.setMood('smile', 3);
     game.say(wanted ? '拉拉吃得好開心。照顧人類也是我的工作。' : '拉拉好像比較想吃別的……下次記得。');
   }
@@ -652,14 +669,14 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
       stepWalk(dt);
     } else if (state.kind === 'settle') {
       // climb onto the bed / sit down
-      const s = SPOTS[state.act];
+      const s = state.spot;
       state.t += dt / 0.9;
       const k = Math.min(1, state.t);
       const e = k * k * (3 - 2 * k);
       pos.lerpVectors(state.from, new THREE.Vector3(H + s.x, s.y, s.z), e);
       heading = turn(state.fromH, s.face, e);
       target = P[s.pose];
-      if (k >= 1) state = { kind: 'do', act: state.act, t: 0, dur: durFor(state.act) };
+      if (k >= 1) state = { kind: 'do', act: state.act, spot: s, t: 0, dur: durFor(state.act) };
     } else if (state.kind === 'getup') {
       state.t += dt / 0.8;
       const k = Math.min(1, state.t);
@@ -716,8 +733,10 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
 
     // ---- screens ----
     const doing = state.kind === 'do' ? state.act : null;
-    furn.tv(doing === 'tv', t);
-    furn.pc(doing === 'pc', t);
+    const scr = doing === 'tv' || doing === 'pc' ? state.spot?.screen : null;
+    if (scr) (doing === 'tv' ? drawTv : drawPc)(scr, t);
+    if (lastScreen && lastScreen !== scr) screenOff(lastScreen);
+    lastScreen = scr;
 
     // ---- chatting at the cat ----
     speaker.x = pos.x;
@@ -735,10 +754,11 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     Object.assign(solid.max, { x: pos.x + 0.75, z: pos.z + 0.75 });
     item.x = pos.x;
     item.z = pos.z;
-    item.y = pos.y > 2 ? 3.3 : 0;
+    item.y = pos.y > 2 ? pos.y : 0;
     const food = doing !== 'sleep' ? foodInBag() : null;
     item.label = food ? `把${LALA_FOOD[food].name}拿給拉拉` : doing === 'sleep' ? '鑽進拉拉的被窩' : '蹭蹭拉拉';
   }
+  let lastScreen = null;
   const headY = () => pos.y + (cur.lie > 0.5 ? 1.2 : 3.8 - (Math.abs(cur.skirt) > 0.6 ? 1.3 : 0));
 
   // the cat can go and rub against her
@@ -752,7 +772,8 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
       if (asleep) {
         // curl up against her under the blanket: the cat's best sleep
         bubbles.show(speaker, pick(LINES.sleepy), headY() + 1.6, 3);
-        game.rest({ x: H - 8.9, y: 3.3, z: -7.4, action: 'loaf', mood: 'asleep', line: '拉拉的被窩暖暖的。睡這裡精神回得最快。', kind: 'cuddle', face: Math.PI });
+        const c = state.spot?.cuddle || [lx() + 0.4, pos.y, pos.z - 1.8, Math.PI];
+        game.rest({ x: H + c[0], y: c[1], z: c[2], action: 'loaf', mood: 'asleep', line: '拉拉的被窩暖暖的。睡這裡精神回得最快。', kind: 'cuddle', face: c[3] });
         return;
       }
       petCool = 12;

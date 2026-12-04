@@ -17,7 +17,9 @@ import { createEvents } from './events.js';
 import { createHome } from './home.js';
 import { createNeeds } from './needs.js';
 import { createLala } from './lala.js';
-import { LALA_FOOD } from './furniture.js';
+import { LALA_FOOD, MATERIALS, STYLES } from './furniture.js';
+import { createBuild, MAT_KEYS, FLOOR_TYPES } from './build.js';
+import { HOME } from './world.js';
 import { createPhone } from './phone.js';
 import { createClock } from './clock.js';
 import { createMall } from './mall.js';
@@ -88,7 +90,7 @@ function cloudUi() {
 const city = createCity(scene);
 const world = createWorld(scene, city.home);
 city.addColliders(world.colliders);
-city.addColliders([world.homeSolid, world.shopSolid]);
+city.addColliders([world.homeSolid, world.shopSolid, world.hardwareSolid].filter(Boolean));
 const zones = [...world.zones, ...city.zones];
 for (const z of zones) if (save.data.seen.includes(z.name)) z.seen = true;
 const cat = createCat();
@@ -274,20 +276,22 @@ const shop = createShop({
   panel: $('shop'), list: $('shop-list'), title: $('shop-title'), balance: $('shop-fish'), close: $('shop-close'),
   save, home, say: (l) => thoughts.say(l),
 });
-const drawer = createDrawer({ panel: $('drawer'), tabs: $('drawer-tabs'), list: $('drawer-list'), home });
+const drawer = createDrawer({ panel: $('drawer'), tabs: $('drawer-tabs'), list: $('drawer-list'), home, save });
+// 施工: building the flat up from a bare shell (walls, doors, windows, floors, paint)
+const build = createBuild(scene, { city, world, save, game, camera, dom: renderer.domElement, home, player, lalaPos: () => (lala ? { x: lala.group.position.x - HOME.x, z: lala.group.position.z } : null) });
+home.setBlockers((r) => build.blocks(r));
+home.setExtraComfort(() => { const st = build.stats(); return st.floorPts + st.doors * 2 + st.windows * 3 + (st.painted ? 5 : 0); });
+home.recheck();
 // ---- 林慢慢's needs (tamagotchi) and 大遠百's inside -------------------------------------
 const needs = createNeeds({ save, player, cat, home, world, scene, game, isHome: () => world.isFlat(player.pos) });
 // 拉拉, the cat's human, at home
 const clock = createClock({ save });
 const clockEl = $('clock');
 const phone = createPhone({ save, clock, dom: { btn: $('btn-phone'), panel: $('phone'), banner: $('phone-banner'), call: $('phone-call') } });
-lala = createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos), atWork: () => classroom.inside(player.pos) || inCampus(player.pos.x, player.pos.z, 40) });
+lala = createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos), atWork: () => classroom.inside(player.pos) || inCampus(player.pos.x, player.pos.z, 40), walls: () => build.blockRects(), gift: (c) => { build.give(c); hud(); } });
 world.interactables.push(lala.item);
-{
-  // while 拉拉 sleeps in the bed, the bed is hers: the cat gets in with her (her item)
-  const bed = world.interactables.find((i) => i.name === 'bed');
-  if (bed) { const was = bed.enabled; bed.enabled = () => !lala.asleep && (!was || was()); }
-}
+// while 拉拉 sleeps in the bed, the bed is hers: the cat gets in with her (her item)
+home.setBedBusy(() => lala.asleep);
 game.feed = () => needs.feed();
 game.cleanLitter = () => needs.cleanLitter();
 const mallInside = createMall(scene, { world, bubbles, game });
@@ -295,7 +299,7 @@ city.addColliders(mallInside.colliders);
 world.places.mallIn = mallInside.entrance;
 world.places.mallOut = { pos: world.carSpot.pos.clone(), heading: 0 };
 // 東吳: the cat's workplace (classroom + 晤談室), entered through 愛徒樓
-const classroom = createClassroom(scene, { save, bubbles, game, player, needs, clock, phone, atWork: () => classroom.inside(player.pos) || inCampus(player.pos.x, player.pos.z, 40), onEvent: (e) => { lala.notice(e); if (e === 'paid') setTimeout(() => { persist('quiet'); cloud.pushSnap(save.snapshot('mark', '領薪水後')); }, 500); }, dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
+const classroom = createClassroom(scene, { save, bubbles, game, player, needs, clock, phone, atWork: () => classroom.inside(player.pos) || inCampus(player.pos.x, player.pos.z, 40), onEvent: (e) => { lala.notice(e); if (e === 'paid') payMaterials(); if (e === 'paid') setTimeout(() => { persist('quiet'); cloud.pushSnap(save.snapshot('mark', '領薪水後')); }, 500); }, dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
 city.addColliders(classroom.colliders);
 world.colliders.push(...classroom.colliders);
 world.interactables.push(...classroom.items);
@@ -326,6 +330,15 @@ world.places.classIn = classroom.entrance;
   world.interactables.push({ name: 'classDoor', label: '進愛徒樓上班', x: d.x, z: d.z, y: 0, r: 6, test: nearWall, run: enterWork });
   // pulled up outside: get off and go straight in
   workExit = { name: 'workExit', label: '下車・進愛徒樓上班', test: (p) => nearWall({ x: p.x, y: 0, z: p.z }), run: () => { getOut(); enterWork(); } };
+}
+// payday: the school's leftover building materials come home with the cat (James 2026-12-04)
+function payMaterials() {
+  const keys = [...MAT_KEYS].sort(() => Math.random() - 0.5).slice(0, 2);
+  const got = {};
+  for (const k of keys) got[k] = 3 + Math.floor(Math.random() * 3);
+  build.give(got);
+  hud();
+  setTimeout(() => thoughts.say(`總務處說學校修繕剩的材料可以帶回家：${build.costText(got)}。`), 3500);
 }
 const NEED_KEYS = ['food', 'energy', 'fun', 'clean'];
 const NEED_NAMES = { food: '飽足', energy: '精神', fun: '心情', clean: '乾淨' };
@@ -366,14 +379,59 @@ const selBar = $('sel-bar');
 function setEditing(on) {
   home.setEditing(on);
   document.body.classList.toggle('editing', on);
-  if (!on) { drawer.close(); selBar.classList.remove('show'); }
+  if (!on) { drawer.close(); selBar.classList.remove('show'); setBuildMode(false); }
   if (on) thoughts.say('來布置一下。');
 }
+// ---- 施工 (build mode) toolbar ----
+const buildBar = $('build-bar');
+const TOOLS = [['look', '移動'], ['wall', '砌牆'], ['door', '開門'], ['window', '裝窗'], ['floor', '鋪地板'], ['demolish', '拆除']];
+const TOOL_HINT = {
+  look: '拖曳移動畫面。選一個工具開始蓋。',
+  wall: '在格線上拖曳，從一個交點拉到另一個。一段牆：磚塊 2、水泥 1',
+  door: '點一段牆，變成門口。一扇門：木板 4',
+  window: '點外牆上灰色的窗洞。一扇窗：玻璃 3、木板 2',
+  floor: '點一個房間整間鋪，或拖曳選一塊。每坪（4 格）1 份材料',
+  demolish: '點牆或門拆掉，收回一半材料',
+};
+function setBuildMode(on) {
+  home.setMode(on ? 'build' : 'furniture');
+  build.setActive(on);
+  document.body.classList.toggle('building', on);
+  $('edit-build').textContent = on ? '回到家具' : '施工';
+  if (on) { selBar.classList.remove('show'); drawer.close(); setTool('look'); }
+  buildHud();
+}
+function setTool(t) {
+  build.setTool(t);
+  $('build-tools').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+  $('build-floors').hidden = t !== 'floor';
+  $('build-hint').textContent = TOOL_HINT[t];
+}
+$('build-tools').innerHTML = TOOLS.map(([t, n]) => `<button class="chip" data-t="${t}">${n}</button>`).join('');
+$('build-tools').querySelectorAll('button').forEach((b) => { b.onclick = () => setTool(b.dataset.t); });
+function floorChips() {
+  const owned = save.data.styles.ownedFloor;
+  const types = [...FLOOR_TYPES.filter((t) => owned.includes(t)), 'raw'];
+  if (!types.includes(build.floorType)) build.setFloor(types[0]);
+  $('build-floors').innerHTML = types.map((t) => `<button class="chip${t === build.floorType ? ' on' : ''}" data-f="${t}">${t === 'raw' ? '拆回水泥' : STYLES.floor[t].name}</button>`).join('');
+  $('build-floors').querySelectorAll('button').forEach((b) => { b.onclick = () => { build.setFloor(b.dataset.f); floorChips(); }; });
+}
+function buildHud() {
+  const m = build.mats();
+  $('build-mats').innerHTML = MAT_KEYS.map((k) => `<span>${MATERIALS[k].name} <b>${m[k] || 0}</b></span>`).join('');
+  $('build-paint').textContent = build.painted ? '已粉刷' : '粉刷牆面（油漆 8）';
+  $('build-paint').disabled = build.painted;
+  floorChips();
+}
+build.hooks.onChange = () => { buildHud(); hud(); };
+build.hooks.onHint = (t) => { $('build-hint').textContent = t; };
+$('edit-build').onclick = () => setBuildMode(home.mode !== 'build');
+$('build-paint').onclick = () => build.paintWalls();
 decoBtn.onclick = () => setEditing(true);
 $('edit-done').onclick = () => setEditing(false);
 $('edit-drawer').onclick = () => drawer.open();
-$('edit-styles').onclick = () => { drawer.open(); $('drawer-tabs').querySelector('[data-tab="floor"]').click(); };
-$('edit-undo').onclick = () => home.undo();
+$('edit-styles').onclick = () => { drawer.open(); $('drawer-tabs').querySelector('[data-tab="wallpaper"]').click(); };
+$('edit-undo').onclick = () => (home.mode === 'build' ? build.undo() : home.undo());
 $('drawer-close').onclick = () => drawer.close();
 $('sel-rotate').onclick = () => home.rotateSelected();
 $('sel-stow').onclick = () => home.stowSelected();
@@ -663,11 +721,13 @@ function hud() {
   fishEl.textContent = `小魚乾 ${save.data.fish}`;
   const items = Object.entries(save.data.bag);
   bagBtn.textContent = `背包 ${items.reduce((a, [, n]) => a + n, 0)}`;
-  bagList.innerHTML = items.length
+  const mats = MAT_KEYS.map((k) => [MATERIALS[k].name, save.data.mats?.[k] || 0]);
+  bagList.innerHTML = (items.length
     ? items.map(([name, n]) => `<li><span>${name}</span><b>×${n}</b></li>`).join('')
-    : '<li class="empty">還是空的。出門逛逛，路邊常常有東西可以撿。</li>';
+    : '<li class="empty">還是空的。出門逛逛，路邊常常有東西可以撿。</li>')
+    + `<li class="mats-head">蓋房子的材料（放在家裡）</li><li class="mats">${mats.map(([n, c]) => `<span>${n} <b>${c}</b></span>`).join('')}</li>`;
 }
-bagBtn.onclick = () => bagPanel.classList.toggle('show');
+bagBtn.onclick = () => { hud(); bagPanel.classList.toggle('show'); };
 $('bag-close').onclick = () => bagPanel.classList.remove('show');
 $('btn-menu').onclick = () => $('menu').classList.toggle('show');
 $('cloud-login').onclick = () => cloud.login();
@@ -1160,4 +1220,4 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
-window.__game = { clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
