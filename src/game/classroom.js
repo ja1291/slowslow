@@ -130,7 +130,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
   box(4, 2.6, 2.2, 0, 0, -D / 2 + 6, '#8a6a4a');
   // the door at the back
   box(5, 7, 0.3, -W / 2 + 7, 0, D / 2 - 0.1, '#9c7b58', false);
-  const exitSign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex('出口', '#3f7d55', '#ffffff', 160, 64).t }));
+  const exitSign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex('辦公室', '#3f7d55', '#ffffff', 160, 64).t }));
   exitSign.scale.set(3.2, 1.3, 1);
   exitSign.position.set(X - W / 2 + 7, 7.8, Z + D / 2 - 0.6);
   root.add(exitSign);
@@ -399,7 +399,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     enabled: () => !cls && !talking && (!!crisis || sessionDue()),
     run: () => startTalk(),
   });
-  items.push({ name: 'classExit', x: X - W / 2 + 7, z: Z + D / 2 - 3, y: 0, r: 3.5, label: '離開教室', enabled: () => !cls, run: () => game.travel('classOut', '下課了，出去走走。') });
+  items.push({ name: 'classExit', x: X - W / 2 + 7, z: Z + D / 2 - 3, y: 0, r: 3.5, label: '回辦公室', enabled: () => !cls, run: () => game.travel('officeIn', '回辦公室。') });
 
   function update(dt, t) {
     // the 晤談室: someone waiting?

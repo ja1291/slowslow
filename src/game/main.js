@@ -24,6 +24,7 @@ import { createPhone } from './phone.js';
 import { createClock } from './clock.js';
 import { createMall } from './mall.js';
 import { createClassroom } from './classroom.js';
+import { createOffice } from './office.js';
 import { inCampus } from './campus.js';
 import { CATALOG } from './furniture.js';
 const CATALOG_NAME = (id) => CATALOG[id].name;
@@ -288,7 +289,7 @@ const needs = createNeeds({ save, player, cat, home, world, scene, game, isHome:
 const clock = createClock({ save });
 const clockEl = $('clock');
 const phone = createPhone({ save, clock, dom: { btn: $('btn-phone'), panel: $('phone'), banner: $('phone-banner'), call: $('phone-call') } });
-lala = createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos), atWork: () => classroom.inside(player.pos) || inCampus(player.pos.x, player.pos.z, 40), walls: () => build.blockRects(), gift: (c) => { build.give(c); hud(); } });
+lala = createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos), atWork: () => atWorkNow(), walls: () => build.blockRects(), gift: (c) => { build.give(c); hud(); } });
 world.interactables.push(lala.item);
 // while 拉拉 sleeps in the bed, the bed is hers: the cat gets in with her (her item)
 home.setBedBusy(() => lala.asleep);
@@ -299,11 +300,18 @@ city.addColliders(mallInside.colliders);
 world.places.mallIn = mallInside.entrance;
 world.places.mallOut = { pos: world.carSpot.pos.clone(), heading: 0 };
 // 東吳: the cat's workplace (classroom + 晤談室), entered through 愛徒樓
-const classroom = createClassroom(scene, { save, bubbles, game, player, needs, clock, phone, atWork: () => classroom.inside(player.pos) || inCampus(player.pos.x, player.pos.z, 40), onEvent: (e) => { lala.notice(e); if (e === 'paid') payMaterials(); if (e === 'paid') setTimeout(() => { persist('quiet'); cloud.pushSnap(save.snapshot('mark', '領薪水後')); }, 500); }, dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
+const classroom = createClassroom(scene, { save, bubbles, game, player, needs, clock, phone, atWork: () => atWorkNow(), onEvent: (e) => { lala.notice(e); if (e === 'paid') payMaterials(); if (e === 'paid') setTimeout(() => { persist('quiet'); cloud.pushSnap(save.snapshot('mark', '領薪水後')); }, 500); }, dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
 city.addColliders(classroom.colliders);
 world.colliders.push(...classroom.colliders);
 world.interactables.push(...classroom.items);
 world.places.classIn = classroom.entrance;
+// 健諮中心辦公室: through 愛徒樓's door you're here first; the classroom and 晤談室 are next door
+const office = createOffice(scene, { save, bubbles, game, player, clock, needs });
+city.addColliders(office.colliders);
+world.colliders.push(...office.colliders);
+world.interactables.push(...office.items);
+world.places.officeIn = office.entrance;
+const atWorkNow = () => classroom.inside(player.pos) || office.inside(player.pos) || inCampus(player.pos.x, player.pos.z, 40);
 {
   const d = city.campus.door;
   world.places.classOut = { pos: new THREE.Vector3(d.x, 0, d.z), heading: Math.atan2(d.x - d.wx, d.z - d.wz) };
@@ -326,7 +334,7 @@ world.places.classIn = classroom.entrance;
     }
     return false;
   };
-  const enterWork = () => game.travel('classIn', '進愛徒樓。今天也要好好上班。');
+  const enterWork = () => game.travel('officeIn', '進愛徒樓。健諮中心今天也很熱鬧。');
   world.interactables.push({ name: 'classDoor', label: '進愛徒樓上班', x: d.x, z: d.z, y: 0, r: 6, test: nearWall, run: enterWork });
   // pulled up outside: get off and go straight in
   workExit = { name: 'workExit', label: '下車・進愛徒樓上班', test: (p) => nearWall({ x: p.x, y: 0, z: p.z }), run: () => { getOut(); enterWork(); } };
@@ -570,7 +578,7 @@ summonBtn.onclick = () => summonPanel.classList.toggle('show');
 function goToWork(v) {
   $('menu').classList.remove('show');
   $('work-pick').classList.remove('show');
-  if (classroom.inside(player.pos)) { thoughts.say('已經在教室了。'); return; }
+  if (classroom.inside(player.pos) || office.inside(player.pos)) { thoughts.say('已經在上班的地方了。'); return; }
   const work = destinations.find((d) => d.id === 'scu');
   const startDrive = () => {
     if (ride && ride !== v) getOut();
@@ -688,7 +696,7 @@ let saveT = 0;
 const savedEl = $('saved');
 function persist(now = false) {
   const indoors = world.isIndoors(player.pos);
-  const inClass = classroom.inside(player.pos);
+  const inClass = classroom.inside(player.pos) || office.inside(player.pos);
   const inMall = mallInside.inside(player.pos) || inClass;
   const out = (inClass ? world.places.classOut : world.places.mallOut).pos;
   save.update({
@@ -1173,6 +1181,7 @@ renderer.setAnimationLoop((now) => {
   decoBtn.classList.toggle('show', world.isFlat(player.pos));
   mallInside.update(dt, catState);
   classroom.update(dt, t);
+  office.update(dt, t);
   needs.update(dt, { running: inp.run && Math.hypot(inp.x, inp.y) > 0.3 && !ride, driving: !!ride, outside: !indoors });
   needsT += dt;
   if (needsT > 0.5) { needsT = 0; needsHud(); }
@@ -1220,4 +1229,4 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
-window.__game = { build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
