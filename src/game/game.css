@@ -447,3 +447,13 @@ body.editing .hud, body.editing .top, body.editing .minimap, body.editing .deco-
 .phone .replies { max-height: 132px; overflow-y: auto; }
 .phone .replies .free { background: #fff; font-size: 12px; padding: 6px 10px; }
 .phone .replies .sticker { font-size: 16px; padding: 4px 8px; }
+
+/* 從頭開始 / 復原備份 */
+.reset-card { z-index: 70; }
+.reset-card .warn { color: #c0453a; font-size: 13px; }
+.reset-card .warn:empty { display: none; }
+.reset-card .row { display: flex; gap: 8px; }
+.reset-card .row .chip { flex: 1; text-align: center; }
+.reset-card .chip.danger { background: #d9584d; color: #fff; font-weight: 700; }
+.reset-card .chip.danger:disabled { background: #e6c9c5; color: #fff; }
+.reset-type { font: inherit; font-size: 16px; padding: 10px; border-radius: 10px; border: 2px solid #e2d6bf; background: #fff; }

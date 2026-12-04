@@ -18,8 +18,10 @@ export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }
     KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
     ShiftLeft: 'run', ShiftRight: 'run',
   };
+  // typing in a text box (從頭開始 confirmation): the keys are for the box, not the cat
+  const typing = (e) => e.isComposing || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '');
   window.addEventListener('keydown', (e) => {
-    if (e.repeat) return;
+    if (e.repeat || typing(e)) return;
     if (KEYMAP[e.code]) { keys.add(KEYMAP[e.code]); e.preventDefault(); }
     if (e.code === 'Space') { jumpEdge = true; e.preventDefault(); }
     if (e.code === 'KeyE' || e.code === 'Enter') actEdge = true;

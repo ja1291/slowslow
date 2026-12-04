@@ -10,7 +10,7 @@ import { SCOOTER } from './scooter.js';
 import { createTraffic } from './traffic.js';
 import { createPeople, createBubbles } from './npc.js';
 import { createPickups } from './pickups.js';
-import { createSave } from './save.js';
+import { createSave, fresh, describe } from './save.js';
 import { createCloud } from './cloud.js';
 import { createMinimap } from './minimap.js';
 import { createEvents } from './events.js';
@@ -673,9 +673,74 @@ $('cloud-logout').onclick = () => cloud.logout();
 cloudUi();
 $('btn-view-reset').onclick = () => { input.resetView(); $('menu').classList.remove('show'); };
 $('menu-close').onclick = () => $('menu').classList.remove('show');
+// ---- 從頭開始, with a safety net (James 2026-12-04: with a Google account linked, starting over
+// wiped the account's save too). Type the words to confirm; the old save is backed up on this
+// device and in the account first, and 復原備份 brings it back.
+const resetCard = $('reset-card');
+const resetType = $('reset-type');
+const resetGo = $('reset-go');
+const WORDS = '從頭開始';
 $('btn-reset').onclick = () => {
-  if (!confirm('要從頭開始嗎？目前的存檔會被清掉。')) return;
-  save.reset();
+  $('menu').classList.remove('show');
+  $('reset-now').textContent = describe(save.data);
+  $('reset-cloud').textContent = cloud.user ? `你已登入 Google 帳號${cloud.email ? `（${cloud.email}）` : ''}，帳號裡的雲端存檔也會一起變成新的開始。` : '';
+  $('reset-msg').textContent = '';
+  resetType.value = '';
+  resetGo.disabled = true;
+  resetCard.classList.add('show');
+};
+resetType.oninput = () => { resetGo.disabled = resetType.value.trim() !== WORDS; };
+$('reset-cancel').onclick = () => resetCard.classList.remove('show');
+resetGo.onclick = async () => {
+  if (resetType.value.trim() !== WORDS) return;
+  resetGo.disabled = true;
+  $('reset-msg').textContent = '備份中……';
+  persist('quiet');
+  const old = JSON.parse(JSON.stringify(save.data));
+  save.backup(old);
+  const next = { ...fresh(), savedAt: Date.now() };
+  if (cloud.user && !(await cloud.replaceSave(next))) {
+    $('reset-msg').textContent = '雲端備份沒成功（網路？），這次先不重新開始，進度都還在。';
+    resetGo.disabled = false;
+    return;
+  }
+  save.replace(next);
+  location.href = location.pathname;
+};
+// 復原備份: whichever copy (this device's or the account's) has more progress than now
+const restoreCard = $('restore-card');
+let restoreFrom = null;
+async function pickBackup() {
+  const local = save.backupCopy;
+  const remote = cloud.user ? await cloud.cloudCopy() : null;
+  const best = [local, remote].filter(Boolean).sort((a, b) => (b.data.playtime || 0) - (a.data.playtime || 0))[0];
+  return best && (best.data.playtime || 0) > (save.data.playtime || 0) + 60 ? best : null;
+}
+async function refreshRestore() { restoreFrom = await pickBackup(); $('btn-restore').hidden = !restoreFrom; }
+$('btn-menu').addEventListener('click', refreshRestore);
+$('btn-restore').onclick = () => {
+  if (!restoreFrom) return;
+  $('menu').classList.remove('show');
+  const when = new Date(restoreFrom.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  $('restore-what').textContent = `${describe(restoreFrom.data)}（${when} 備份）`;
+  $('restore-now').textContent = describe(save.data);
+  $('restore-msg').textContent = '';
+  restoreCard.classList.add('show');
+};
+$('restore-cancel').onclick = () => restoreCard.classList.remove('show');
+$('restore-go').onclick = async () => {
+  if (!restoreFrom) return;
+  $('restore-go').disabled = true;
+  persist('quiet');
+  const now = JSON.parse(JSON.stringify(save.data));
+  const next = { ...restoreFrom.data, savedAt: Date.now() };
+  save.backup(now);
+  if (cloud.user && !(await cloud.replaceSave(next))) {
+    $('restore-msg').textContent = '雲端寫入沒成功（網路？），先不復原。';
+    $('restore-go').disabled = false;
+    return;
+  }
+  save.replace(next);
   location.href = location.pathname;
 };
 save.onChange(hud);

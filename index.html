@@ -26,6 +26,27 @@
       <button id="btn-menu" class="chip">選單</button>
     </header>
 
+    <section id="reset-card" class="class-sum reset-card">
+      <h3>從頭開始？</h3>
+      <p class="muted">目前進度</p>
+      <p id="reset-now" class="pay"></p>
+      <p id="reset-cloud" class="warn"></p>
+      <p>開始前會先備份一份，之後在選單的「復原備份」可以找回來（只保留最近一份）。</p>
+      <label class="muted" for="reset-type">請輸入「從頭開始」四個字確認</label>
+      <input id="reset-type" class="reset-type" autocomplete="off" placeholder="在這裡輸入">
+      <p id="reset-msg" class="warn"></p>
+      <div class="row"><button id="reset-cancel" class="chip">取消</button><button id="reset-go" class="chip danger" disabled>確定從頭開始</button></div>
+    </section>
+    <section id="restore-card" class="class-sum reset-card">
+      <h3>復原備份</h3>
+      <p class="muted">備份的進度</p>
+      <p id="restore-what" class="pay"></p>
+      <p class="muted">現在的進度</p>
+      <p id="restore-now"></p>
+      <p>復原後，現在這份會變成新的備份，想反悔還能換回來。</p>
+      <p id="restore-msg" class="warn"></p>
+      <div class="row"><button id="restore-cancel" class="chip">取消</button><button id="restore-go" class="chip buy">復原這份</button></div>
+    </section>
     <section id="menu" class="panel menu">
       <header><b>選單</b><button id="menu-close" class="chip">關閉</button></header>
       <div class="rows">
@@ -34,6 +55,7 @@
         <button id="btn-pixel" class="chip">像素 2</button>
         <button id="btn-view-reset" class="chip">視角回正</button>
         <a class="chip" href="./viewer.html">角色檢視</a>
+        <button id="btn-restore" class="chip" hidden>復原備份</button>
         <button id="btn-reset" class="chip">從頭開始</button>
       </div>
       <div class="cloud">

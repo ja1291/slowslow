@@ -1,4 +1,5 @@
 import { CLOUD } from './cloud-config.js';
+import { describe, worthKeeping } from './save.js';
 
 // Cloud saves: sign in with Google, and the save follows you between phone and computer.
 // The local save (this browser) stays the working copy; the cloud copy is uploaded every so often
@@ -47,13 +48,14 @@ export function createCloud({ save, onStatus = () => {} }) {
 
   const ref = () => api.F.doc(api.db, 'saves', user.uid);
   async function upload(force) {
-    if (!user || busy) return false;
+    if (!user || busy || save.locked) return false;
     save.flush();
     const d = save.data;
     if (!force && d.savedAt <= lastUploaded) return false;
     busy = true;
     try {
-      await api.F.setDoc(ref(), { json: JSON.stringify(d), savedAt: d.savedAt || Date.now(), updated: api.F.serverTimestamp(), device: navigator.userAgent.slice(0, 120) });
+      // merge: the backup kept next to the save survives ordinary syncs
+      await api.F.setDoc(ref(), { json: JSON.stringify(d), savedAt: d.savedAt || Date.now(), updated: api.F.serverTimestamp(), device: navigator.userAgent.slice(0, 120) }, { merge: true });
       lastUploaded = d.savedAt;
       set(`已同步到雲端（${new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}）`);
       return true;
@@ -65,19 +67,84 @@ export function createCloud({ save, onStatus = () => {} }) {
     }
   }
 
+  // put a copy of a save beside the account's save (one slot: the latest copy wins)
+  async function keepCloudCopy(d, why) {
+    if (!user) return false;
+    try {
+      const snap = await api.F.getDoc(ref());
+      const b = snap.exists() && snap.data().backup;
+      if (b && worthKeeping({ at: b.at, data: JSON.parse(b.json) }, d)) return true;
+      await api.F.setDoc(ref(), { backup: { json: JSON.stringify(d), savedAt: d.savedAt || 0, at: Date.now(), why } }, { merge: true });
+      return true;
+    } catch (e) {
+      set(`雲端備份失敗：${e.code || e}`);
+      return false;
+    }
+  }
+  async function cloudCopy() {
+    if (!user) return null;
+    try {
+      const snap = await api.F.getDoc(ref());
+      const b = snap.exists() && snap.data().backup;
+      return b ? { at: b.at, why: b.why, data: JSON.parse(b.json) } : null;
+    } catch { return null; }
+  }
+  // 從頭開始 (or 復原備份) with an account: the account's save goes into the backup slot first, then
+  // `next` replaces it. If the backup can't be written, nothing is touched.
+  async function replaceSave(next) {
+    if (!user) return true;
+    busy = true;
+    try {
+      const snap = await api.F.getDoc(ref());
+      const doc = snap.exists() ? snap.data() : {};
+      const cur = doc.json ? JSON.parse(doc.json) : null;
+      const mine = save.data;
+      // whichever of the two has more progress is the one worth keeping, and an earlier backup
+      // with even more progress (from the last month) is not pushed out by a smaller one
+      let keep = !cur || (mine.playtime || 0) >= (cur.playtime || 0) ? mine : cur;
+      const old = doc.backup ? { at: doc.backup.at, data: JSON.parse(doc.backup.json) } : null;
+      const backup = worthKeeping(old, keep)
+        ? doc.backup
+        : { json: JSON.stringify(keep), savedAt: keep.savedAt || 0, at: Date.now(), why: 'reset' };
+      // one write: the backup and the new save land together or not at all
+      await api.F.setDoc(ref(), { json: JSON.stringify(next), savedAt: next.savedAt, updated: api.F.serverTimestamp(), device: navigator.userAgent.slice(0, 120), backup }, { merge: true });
+      lastUploaded = next.savedAt;
+      return true;
+    } catch (e) {
+      set(`雲端寫入失敗：${e.code || e}`);
+      return false;
+    } finally {
+      busy = false;
+    }
+  }
+
   async function syncOnLogin() {
     try {
       const snap = await api.F.getDoc(ref());
       if (!snap.exists()) { await upload(true); return; }
       const cloud = snap.data();
-      const mine = save.data.savedAt || 0;
-      if (cloud.savedAt > mine + 2000) {
+      const theirs = JSON.parse(cloud.json);
+      const mine = save.data;
+      const cloudNewer = cloud.savedAt > (mine.savedAt || 0) + 2000;
+      // this device has barely been played (a new phone, or just started over here before signing
+      // in) and the account has real progress: take the account's save, no question to get wrong
+      const fresh = (mine.playtime || 0) < 180;
+      if (fresh && (theirs.playtime || 0) > (mine.playtime || 0)) {
+        save.backup(mine);
+        save.replace(theirs);
+        location.reload();
+        return;
+      }
+      if (cloudNewer) {
         const when = new Date(cloud.savedAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-        if (confirm(`雲端有比較新的存檔（${when}）。要讀取雲端存檔嗎？\n\n按「取消」會用這台裝置的進度蓋掉雲端。`)) {
-          save.replace(JSON.parse(cloud.json));
+        if (confirm(`雲端有比較新的存檔（${when}）\n${describe(theirs)}\n\n這台裝置：\n${describe(mine)}\n\n按「確定」讀取雲端存檔。\n按「取消」用這台裝置的進度，雲端那份會留一份備份，選單裡可以復原。`)) {
+          save.backup(mine);
+          save.replace(theirs);
           location.reload();
           return;
         }
+        // overwriting the account's save from this device: keep the account's copy first
+        if (!(await keepCloudCopy(theirs, 'overwrite'))) return;
       }
       await upload(true);
     } catch (e) {
@@ -90,8 +157,9 @@ export function createCloud({ save, onStatus = () => {} }) {
   init();
 
   return {
-    login, logout, upload: () => upload(true),
+    login, logout, upload: () => upload(true), replaceSave, cloudCopy, keepCloudCopy,
     get user() { return user; },
+    get email() { return user?.email || ''; },
     get status() { return status; },
     enabled: !!CLOUD,
   };
