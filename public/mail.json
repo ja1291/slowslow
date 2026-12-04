@@ -2,6 +2,20 @@
   "note": "全服信件：每封信有不重複的 id。gifts 的 kind 可以是 mat（材料：wood brick cement glass paint）、fish（小魚乾）、item（背包物品名稱）、furniture（家具 id）、clothes（衣服 id）。沒有 gifts 就是純廣播。",
   "mails": [
     {
+      "id": "2026-12-04-wood20-c",
+      "date": "2026-12-04",
+      "from": "林慢慢營運團隊",
+      "title": "補償：送你 20 塊木板",
+      "body": "有玩家回報「取消預覽」時木板還是被扣掉了，我們正在修。先補每個人 20 塊木板，打開信按「領取」就會送到家裡。",
+      "gifts": [
+        {
+          "kind": "mat",
+          "key": "wood",
+          "n": 20
+        }
+      ]
+    },
+    {
       "id": "2026-12-04-fish40",
       "date": "2026-12-04",
       "from": "林慢慢營運團隊",
