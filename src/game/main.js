@@ -280,7 +280,7 @@ const needs = createNeeds({ save, player, cat, home, world, scene, game, isHome:
 const clock = createClock({ save });
 const clockEl = $('clock');
 const phone = createPhone({ save, clock, dom: { btn: $('btn-phone'), panel: $('phone'), banner: $('phone-banner'), call: $('phone-call') } });
-lala = createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos) });
+lala = createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos), atWork: () => classroom.inside(player.pos) || inCampus(player.pos.x, player.pos.z, 40) });
 world.interactables.push(lala.item);
 {
   // while 拉拉 sleeps in the bed, the bed is hers: the cat gets in with her (her item)
@@ -294,7 +294,7 @@ city.addColliders(mallInside.colliders);
 world.places.mallIn = mallInside.entrance;
 world.places.mallOut = { pos: world.carSpot.pos.clone(), heading: 0 };
 // 東吳: the cat's workplace (classroom + 晤談室), entered through 愛徒樓
-const classroom = createClassroom(scene, { save, bubbles, game, player, needs, clock, phone, atWork: () => classroom.inside(player.pos) || inCampus(player.pos.x, player.pos.z, 40), dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
+const classroom = createClassroom(scene, { save, bubbles, game, player, needs, clock, phone, atWork: () => classroom.inside(player.pos) || inCampus(player.pos.x, player.pos.z, 40), onEvent: (e) => lala.notice(e), dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
 city.addColliders(classroom.colliders);
 world.colliders.push(...classroom.colliders);
 world.interactables.push(...classroom.items);
@@ -548,7 +548,7 @@ function openDest() {
 autoBtn.onclick = openDest;
 $('dest-close').onclick = () => destPanel.classList.remove('show');
 $('auto-cancel').onclick = () => { autopilot.stop(); thoughts.say('好，我自己開。'); };
-autopilot.hooks.onArrive = (d) => { thoughts.say(d.id === 'scu' ? '到學校了！下車就是教室門口。' : `到了，${d.name}！`); player.setMood('smile', 3); };
+autopilot.hooks.onArrive = (d) => { thoughts.say(d.id === 'scu' ? '到學校了！下車就是愛徒樓。' : `到了，${d.name}！`); player.setMood('smile', 3); if (d.id === 'scu') lala.notice('arrive'); };
 autopilot.hooks.onFail = () => thoughts.say('咦，找不到路過去……');
 
 // things that happen on the road while driving

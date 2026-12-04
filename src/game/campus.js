@@ -28,7 +28,7 @@ const LINES = {
   第一教學研究大樓: '第一教研大樓，普仁堂在一樓。',
   第二教研大樓: '第二教研大樓。',
   安素堂: '安素堂，紅磚的老教堂。',
-  愛徒樓: '愛徒樓，我上班的地方。諮商中心在這裡。',
+  愛徒樓: '愛徒樓，我上班的地方，健諮中心在這裡。',
   錢穆故居: '錢穆故居，院子裡好安靜。',
   戴蓀堂: '戴蓀堂，語言教學中心在一樓。',
   哲生樓: '哲生樓。',
@@ -229,7 +229,7 @@ export function buildCampus({ root, addSolid, label, flatPoly, ribbon, roadAt, z
     }
     if (!door) door = { x: teach.cx, z: teach.cz + 30, wx: teach.cx, wz: teach.cz };
     // a little entrance: canopy and a sign
-    const sign = label('愛徒樓・諮商中心', door.x, 7, door.z, 14);
+    const sign = label('愛徒樓・健諮中心', door.x, 7, door.z, 14);
     void sign;
   }
   return { buildings, door, teach, trees: trees.length };

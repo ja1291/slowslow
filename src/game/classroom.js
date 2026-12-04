@@ -67,7 +67,7 @@ const today = () => {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 };
 
-export function createClassroom(scene, { save, bubbles, game, player, needs, dom, clock, phone, atWork }) {
+export function createClassroom(scene, { save, bubbles, game, player, needs, dom, clock, phone, atWork, onEvent = () => {} }) {
   const root = new THREE.Group();
   scene.add(root);
   const X = CLASS.x;
@@ -251,6 +251,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     const total = DAY_WAGE + bonus;
     save.addFish(total);
     save.update({ job: { ...j, paid: true, days: (j.days || 0) + 1 } });
+    onEvent('paid');
     return `<p class="pay">今日薪資 <b>${DAY_WAGE}</b> ＋ 獎金 <b>${bonus}</b> ＝ <b>${total}</b> 條小魚乾</p>`;
   }
   function showSummary(html) {
@@ -280,6 +281,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
           <p>${good ? '你穩穩地接住了這位學生，心理師也到了。之後會持續追蹤關懷。' : ok ? '學生安全了，心理師接手後續。有幾句話可以說得更好。' : '校安和心理師趕到接手，學生安全了。下次記得：先陪伴、直接問、不保密、找人一起幫忙。'}</p>
           ${reward ? `<p class="pay">危機處理加給 <b>${reward}</b> 條小魚乾</p>` : ''}<p class="muted">${c.script.note}</p>`);
         game.say(good ? '……呼。還好有趕到。' : '心跳好快。學生沒事就好。');
+        onEvent('crisis');
       });
       return;
     }

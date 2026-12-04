@@ -306,7 +306,7 @@ const LINES = {
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-export function createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome }) {
+export function createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome, atWork = () => false }) {
   const L = buildLala();
   scene.add(L.group);
   const furn = buildFurniture(scene, city);
@@ -463,6 +463,7 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     hungerTick -= dt;
     if (hungerTick > 0) return;
     hungerTick = 2;
+    chatSchedule();
     // a delivery arriving
     if (st.delivery && now >= st.delivery.at) {
       const key = st.delivery.key;
@@ -504,6 +505,88 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     st.called = false;
     save.update({ lala: st });
   }
+  // ---- chatting on the phone (James 2026-12-04: more phone between the two of them) ----
+  // She answers what the cat sends (depending on what she's doing; asleep she doesn't see it until
+  // morning), and messages on her own through the day: good morning, how's work, a photo in the
+  // afternoon, how was today, good night; plus when the cat gets paid or has had a hard day.
+  const PHOTOS = [
+    { pic: '📺🐈', caption: '電視在演貓咪紀錄片', text: '這隻好像你！' },
+    { pic: '🍰☕', caption: '下午茶', text: '可惜你不能吃蛋糕🤭' },
+    { pic: '🌧️🪟', caption: '窗外下雨了', text: '騎車要小心喔' },
+    { pic: '🛋️🧶', caption: '你的毛線球卡在沙發底下', text: '我幫你撿出來了' },
+    { pic: '🌇🏙️', caption: '陽台的夕陽', text: '今天的天空好漂亮' },
+    { pic: '💻😵', caption: '寫不完的報告', text: '救命……' },
+    { pic: '🐟🥫', caption: '櫃子裡的罐罐', text: '我幫你數過了，還有很多（不准偷開）' },
+  ];
+  const doingNow = () => (state.kind === 'do' ? state.act : 'walk');
+  function chatReply(kind) {
+    const st = S();
+    if (doingNow() === 'sleep') { st.unseen = true; save.update({ lala: st }); return null; }
+    // chatting a little cheers the cat up (a few times a day)
+    if (!st.chatGain || st.chatGain.day !== clock.day) st.chatGain = { day: clock.day, n: 0 };
+    if (st.chatGain.n < 4) { st.chatGain.n++; needs.bump('fun', 3); if (st.chatGain.n % 2 === 0) needs.love(1); }
+    save.update({ lala: st });
+    const want = st.want ? LALA_FOOD[st.want].name : null;
+    const late = clock.hour >= 21 || clock.hour < 6;
+    const doing = doingNow();
+    const busy = doing === 'pc' ? 2600 : 1200 + Math.random() * 1200; // slower when she's working
+    const R = (text, photo) => ({ text, photo, delay: busy });
+    switch (kind) {
+      case 'out': return R(late ? '這麼晚還出門？早點回來喔🌙' : pick(['路上小心！🛵', '去吧～記得回家吃飯', '出門要看路喔！']));
+      case 'home': return R(want ? `好～我等你！順便幫我帶${want}🙏` : pick(['好～我等你！', '快回來～我在沙發上', '回來我幫你開罐罐（騙你的）']));
+      case 'miss': return R(isHome() ? '我就在旁邊啊😂 過來給我摸' : pick(['我也想你😽 快回來', '想你想你～', '（拍了一張你的照片當桌布）']));
+      case 'tired': return R(atWork() ? '辛苦了！下班我幫你按摩肉球🐾' : pick(['辛苦了～早點休息', '要不要來我被窩睡？', '我幫你泡熱牛奶（貓可以喝嗎？）']));
+      case 'what': {
+        if (doing === 'tv') { const p = PHOTOS[0]; return R('在看電視～', { pic: p.pic, caption: p.caption }); }
+        if (doing === 'pc') return R(pick(['在工作，好煩😩', '在寫報告，快寫完了', '開會中……（偷回）']));
+        if (doing === 'phone') return R('在滑手機啊，不然怎麼回你😂');
+        return R(pick(['在家裡晃來晃去', '在發呆', '在想晚餐要吃什麼']));
+      }
+      default: return R(pick(['🥰', '😆👍', '（摸頭）', '好可愛的貼圖！', '😽😽😽']));
+    }
+  }
+  phone.setChat(chatReply);
+  function chatSchedule() {
+    const st = S();
+    if (!st.chat || st.chat.day !== clock.day) st.chat = { day: clock.day, sent: [] };
+    const sent = (k) => st.chat.sent.includes(k);
+    const mark = (k) => st.chat.sent.push(k);
+    const m = clock.dayMin;
+    const doing = doingNow();
+    if (doing === 'sleep') return;
+    // woke up to unread messages
+    if (st.unseen) { st.unseen = false; phone.receive('lala', '抱歉昨天睡著了沒看到😅 早安！'); return; }
+    if (m >= 465 && m < 600 && !sent('morning')) { mark('morning'); phone.receive('lala', pick(['早安小咪☀️ 今天也要加油！', '早安～昨天睡得好嗎？', '起床了沒？太陽曬屁股囉']), null); return; }
+    if (m >= 630 && m < 780 && !sent('work')) {
+      mark('work');
+      if (atWork()) phone.receive('lala', '上班還順利嗎？', [{ text: '還不錯！', then: '太好了～加油💪' }, { text: '學生好多……', then: '辛苦了，回來我請你吃罐罐' }]);
+      else if (!isHome()) phone.receive('lala', '你今天跑去哪玩了？', [{ text: '出來逛逛～', then: '好好玩！記得回家喔' }]);
+      return;
+    }
+    if (m >= 900 && m < 1020 && !sent('photo') && Math.random() < 0.8) {
+      mark('photo');
+      const p = PHOTOS[1 + Math.floor(Math.random() * (PHOTOS.length - 1))];
+      phone.receive('lala', p.text, [{ text: '哈哈😂', then: '😆' }, { text: '好看！', then: '對吧～' }], { pic: p.pic, caption: p.caption });
+      return;
+    }
+    if (m >= 1230 && m < 1380 && !sent('evening')) {
+      mark('evening');
+      phone.receive('lala', '今天過得怎樣？', [{ text: '很好！', then: '那就好😊' }, { text: '有點累', then: '早點睡～明天放輕鬆' }, { text: '學生很可愛', then: '跟你一樣可愛嗎？🤭' }]);
+      return;
+    }
+    if (m >= 1390 && !sent('night')) { mark('night'); phone.receive('lala', pick(['我要睡了，晚安😴 你也早點睡', '晚安小咪～明天見', '睡覺囉，被窩幫你留一半']), null); }
+  }
+  // things that happen to the cat that she hears about
+  function notice(what) {
+    if (doingNow() === 'sleep') return;
+    const L = {
+      paid: ['薪水入帳了嗎？好厲害🎉 今晚吃好一點！', '領薪水了！我的貓好會賺💰'],
+      arrive: ['到學校了嗎？上班加油💪', '平安到了就好～'],
+      crisis: ['聽說今天學校有學生出事……你還好嗎？要不要早點回家', '今天辛苦了，抱一個🫂'],
+    }[what];
+    if (L) setTimeout(() => phone.receive('lala', pick(L)), 2500);
+  }
+
   // something for her in the backpack? (what she asked for first)
   function foodInBag() {
     const bag = save.data.bag || {};
@@ -689,6 +772,7 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     get wants() { return S().want; },
     setHunger: (h) => { S().hunger = h; hungerTick = 0; },
     askNow: () => { S().meal = '點心'; ask(); },
+    notice,
     // for testing: jump straight to something
     debugGo: (a, instant, keep) => { hold = keep ? a : null; go(a, instant); },
   };

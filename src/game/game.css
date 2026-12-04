@@ -437,3 +437,13 @@ body.editing .hud, body.editing .top, body.editing .minimap, body.editing .deco-
 .quiz .react.g { color: #3f7d55; }
 .quiz .react.b { color: #b5473c; }
 .quiz .buy { background: #f2c230; text-align: center; font-weight: 700; }
+
+/* phone: photos, typing, stickers, the send row */
+.phone .photo { background: #fff; border-radius: 14px; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 4px; }
+.phone .photo span { font-size: 40px; line-height: 1.1; background: #eef3f6; border-radius: 10px; width: 140px; height: 90px; display: grid; place-items: center; }
+.phone .photo em { font-style: normal; font-size: 11px; color: #7a7f8a; }
+.phone .typing p { color: #8a8a8a; font-style: italic; }
+.phone .typing b { display: inline-block; animation: buzz 1s infinite; }
+.phone .replies { max-height: 132px; overflow-y: auto; }
+.phone .replies .free { background: #fff; font-size: 12px; padding: 6px 10px; }
+.phone .replies .sticker { font-size: 16px; padding: 4px 8px; }

@@ -1,8 +1,21 @@
-// 林慢慢's phone (James 2026-12-04): messages from 拉拉 (and later others). A 📱 button in the
-// top bar with an unread badge; tapping it opens the chat. Incoming messages also pop up as a
-// banner; a phone call shows a full ringing card you pick up. Kept in the save.
+// 林慢慢's phone (James 2026-12-04): the chat with 拉拉 (and 校安中心 at work). A 📱 button in the
+// top bar with an unread badge; new messages slide down as a banner; a call shows a ringing card.
+// In the chat: 拉拉's messages and photos, "輸入中…" while she types, 已讀 under the cat's
+// messages once she's seen them, quick replies to whatever she just asked, and a row of things
+// the cat can send any time (messages and stickers). Kept in the save.
 
-const MAX = 40;
+const MAX = 50;
+// what the cat can send any time: [kind, what it says]
+export const SENDS = [
+  ['out', '我出門囉 🐾'],
+  ['home', '我要回家了～'],
+  ['miss', '想你 💕'],
+  ['tired', '今天好累……'],
+  ['what', '你在幹嘛？'],
+  ['sticker', '🐱👍'],
+  ['sticker', '😽💤'],
+  ['sticker', '🐟❓'],
+];
 
 export function createPhone({ save, dom, onOpen, clock }) {
   const { btn, panel, banner, call } = dom;
@@ -18,29 +31,53 @@ export function createPhone({ save, dom, onOpen, clock }) {
   const NAMES = { lala: '拉拉', me: '我', safety: '校安中心' };
   let replies = null; // quick replies offered for the latest message
   let actionFn = null; // a standing action shown in the chat while it applies
-  const later = (text) => setTimeout(() => { push('lala', text); if (panel.classList.contains('show')) { P().unread = 0; render(); } badge(); }, 1400);
+  let chatFn = null; // who answers the cat's messages (拉拉): (kind, text) => { text, photo, delay } | null
+  let typing = false;
+
+  // 拉拉 answers after a moment of "輸入中…"; what the cat sent before gets 已讀
+  function reply(r, delay = 1400) {
+    if (!r) return;
+    typing = true;
+    if (panel.classList.contains('show')) render();
+    setTimeout(() => {
+      typing = false;
+      for (const m of P().msgs) if (m.from === 'me') m.read = true;
+      push('lala', r.text, r.photo);
+      if (panel.classList.contains('show')) { P().unread = 0; render(); } else notify('lala', r.text);
+      save.update({ phone: P() });
+      badge();
+    }, r.delay ?? delay);
+  }
+  const later = (text) => reply({ text });
 
   function badge() {
     const n = P().unread;
     btn.innerHTML = `📱${n ? `<i>${n}</i>` : ''}`;
     btn.classList.toggle('ring', n > 0);
   }
+  const bubble = (m) => {
+    const photo = m.photo ? `<div class="photo"><span>${m.photo.pic}</span><em>${m.photo.caption}</em></div>` : '';
+    const read = m.from === 'me' && m.read ? '已讀・' : '';
+    return `<div class="msg ${m.from === 'me' ? 'me' : 'them'}">${photo}${m.text ? `<p>${m.text}</p>` : ''}<small>${read}${time(m)}</small></div>`;
+  };
   function render() {
     const msgs = P().msgs;
-    panel.querySelector('.msgs').innerHTML = msgs.length
-      ? msgs.map((m) => `<div class="msg ${m.from === 'me' ? 'me' : 'them'}"><p>${m.text}</p><small>${time(m)}</small></div>`).join('')
-      : '<p class="empty">還沒有訊息。</p>';
+    panel.querySelector('.msgs').innerHTML = (msgs.length ? msgs.map(bubble).join('') : '<p class="empty">還沒有訊息。</p>')
+      + (typing ? '<div class="msg them typing"><p>拉拉輸入中<b>…</b></p></div>' : '');
     const box = panel.querySelector('.msgs');
     box.scrollTop = box.scrollHeight;
     const rp = panel.querySelector('.replies');
-    // a standing action (e.g. order 拉拉's food delivered) plus the quick replies to the last message
+    // a standing action (e.g. order 拉拉's food delivered), the quick replies to the last message,
+    // then the things the cat can send any time
     const act = actionFn?.();
-    const list = [...(act ? [{ text: act.label, act: act.run, standing: true }] : []), ...(replies || []).filter((r) => !(act && r.act))];
-    rp.innerHTML = list.map((r, i) => `<button class="chip ${r.act ? 'buy' : ''}" data-i="${i}">${r.text}</button>`).join('');
+    const special = [...(act ? [{ text: act.label, act: act.run }] : []), ...(replies || []).filter((r) => !(act && r.act))];
+    const free = chatFn ? SENDS.map(([kind, text]) => ({ text, kind, free: true })) : [];
+    const list = [...special, ...free];
+    rp.innerHTML = list.map((r, i) => `<button class="chip ${r.act ? 'buy' : ''} ${r.free ? 'free' : 'quick'} ${r.kind === 'sticker' ? 'sticker' : ''}" data-i="${i}">${r.text}</button>`).join('');
     rp.querySelectorAll('button').forEach((b) => {
       b.onclick = () => {
         const r = list[Number(b.dataset.i)];
-        replies = null;
+        if (!r.free) replies = null;
         if (r.act) {
           const res = r.act();
           const me = typeof res === 'string' ? res : res?.me;
@@ -52,27 +89,31 @@ export function createPhone({ save, dom, onOpen, clock }) {
         push('me', r.text);
         render();
         if (r.then) later(r.then);
+        else if (r.free) reply(chatFn(r.kind, r.text));
       };
     });
   }
-  function push(from, text) {
+  function push(from, text, photo) {
     const p = P();
-    p.msgs.push({ from, text, t: Date.now(), g: clock ? clock.total : undefined });
+    p.msgs.push({ from, text, photo, t: Date.now(), g: clock ? clock.total : undefined });
     if (p.msgs.length > MAX) p.msgs.splice(0, p.msgs.length - MAX);
     save.update({ phone: p });
   }
   let bannerT = null;
-  function receive(from, text, quick = null) {
-    push(from, text);
+  function notify(from, text) {
+    P().unread += 1;
+    banner.innerHTML = `<b>${NAMES[from] || from}</b> ${text}`;
+    banner.classList.add('show');
+    clearTimeout(bannerT);
+    bannerT = setTimeout(() => banner.classList.remove('show'), 5000);
+  }
+  // a message (optionally a photo { pic, caption }) arriving
+  function receive(from, text, quick = null, photo = null) {
+    push(from, text, photo);
     replies = quick;
+    if (from === 'lala') for (const m of P().msgs) if (m.from === 'me') m.read = true;
     if (panel.classList.contains('show')) render();
-    else {
-      P().unread += 1;
-      banner.innerHTML = `<b>${NAMES[from] || from}</b> ${text}`;
-      banner.classList.add('show');
-      clearTimeout(bannerT);
-      bannerT = setTimeout(() => banner.classList.remove('show'), 5000);
-    }
+    else notify(from, photo ? `📷 ${text || '傳了一張照片'}` : text);
     save.update({ phone: P() });
     badge();
   }
@@ -105,5 +146,10 @@ export function createPhone({ save, dom, onOpen, clock }) {
     };
   }
   badge();
-  return { receive, open, ring, setAction: (f) => { actionFn = f; }, get unread() { return P().unread; } };
+  return {
+    receive, open, ring,
+    setAction: (f) => { actionFn = f; },
+    setChat: (f) => { chatFn = f; },
+    get unread() { return P().unread; },
+  };
 }
