@@ -200,79 +200,203 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
       lanes: total, half: (total * LANE) / 2, pts: r.p.map(g), ends: r.e,
     });
   }
-  // Dual carriageways: OSM draws a divided road as two one-way lines a few metres apart. Shrunk to
-  // map scale but with toy-size lanes, the two directions would sit on top of each other, so
-  // each one-way carriageway that has an opposite partner beside it is moved off to its own
-  // right-hand side (tapering back to the original line at its ends, where it meets the
-  // junctions). Traffic then never shares tarmac with oncoming cars.
+  // One width per street: OSM tags lanes per piece, so a street would bulge and pinch every block.
+  {
+    const votes = new Map();
+    for (const r of roads) {
+      if (!r.name) continue;
+      const k = `${r.name}|${r.kind}|${r.oneway}`;
+      if (!votes.has(k)) votes.set(k, new Map());
+      const m = votes.get(k);
+      m.set(r.lanes, (m.get(r.lanes) || 0) + r.pts.length);
+    }
+    for (const r of roads) {
+      if (!r.name) continue;
+      const m = votes.get(`${r.name}|${r.kind}|${r.oneway}`);
+      r.lanes = [...m.entries()].sort((x, y) => y[1] - x[1])[0][0];
+      r.half = (r.lanes * LANE) / 2;
+    }
+  }
+  // Dual carriageways: OSM draws a divided road as two one-way lines some metres apart. Shrunk to
+  // map scale but with toy-size lanes, the two directions would overlap or float apart. Both lines
+  // of a pair are moved onto their shared centre line and then laid side by side, each on its own
+  // right-hand half, like one wide boulevard with a median. No tapering at the ends (that made
+  // the 8 and B shapes); instead every street that met a moved line is re-attached to where that
+  // point went.
   {
     const grid = new Grid(40);
-    const segs = [];
+    const tmpG = [];
+    const splitRoads = [];
     for (const r of roads) {
       if (!r.oneway || r.elevated) continue;
       for (let i = 0; i < r.pts.length - 1; i++) {
         const [ax, az] = r.pts[i];
         const [bx, bz] = r.pts[i + 1];
         const L = Math.hypot(bx - ax, bz - az);
-        if (L < 1) continue;
+        if (L < 0.5) continue;
         const sg = { r, ax, az, bx, bz, ux: (bx - ax) / L, uz: (bz - az) / L };
-        segs.push(sg);
-        grid.add(sg, Math.min(ax, bx) - 30, Math.min(az, bz) - 30, Math.max(ax, bx) + 30, Math.max(az, bz) + 30);
+        grid.add(sg, Math.min(ax, bx) - 40, Math.min(az, bz) - 40, Math.max(ax, bx) + 40, Math.max(az, bz) + 40);
       }
     }
-    const tmpG = [];
+    // the opposite carriageway: anti-parallel, on this line's left (traffic keeps right), close by
+    function partner(r, x, z, ux, uz) {
+      const reach = r.half * 2 + 12;
+      let best = null;
+      let bd = reach;
+      for (const o of grid.query(x - 1, z - 1, x + 1, z + 1, tmpG)) {
+        if (o.r === r || o.ux * ux + o.uz * uz > -0.8) continue;
+        const [qx, qz] = closestOnSeg(x, z, o.ax, o.az, o.bx, o.bz);
+        const dx = qx - x;
+        const dz = qz - z;
+        const d = Math.hypot(dx, dz);
+        if (d > bd || d < 0.5) continue;
+        // left of travel is (uz, -ux); the partner has to be over there and roughly square to us
+        const side = (dx * uz - dz * ux) / d;
+        if (side < 0.7) continue;
+        bd = d;
+        best = [dx, dz];
+      }
+      return best;
+    }
+    const moved = new Map(); // original vertex -> where it went
+    const vkey = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
+    const plans = [];
     for (const r of roads) {
       if (!r.oneway || r.elevated) continue;
-      // look for an opposite, parallel one-way line close by, at a few points along this road
-      let votes = 0;
-      let checks = 0;
+      // densify, remembering where the original vertices are
+      const dense = [];
+      const orig = [];
       for (let i = 0; i < r.pts.length - 1; i++) {
         const [ax, az] = r.pts[i];
         const [bx, bz] = r.pts[i + 1];
-        const L = Math.hypot(bx - ax, bz - az);
-        if (L < 4) continue;
-        const ux = (bx - ax) / L;
-        const uz = (bz - az) / L;
-        const mx = (ax + bx) / 2;
-        const mz = (az + bz) / 2;
-        checks++;
-        for (const o of grid.query(mx - 1, mz - 1, mx + 1, mz + 1, tmpG)) {
-          if (o.r === r || o.ux * ux + o.uz * uz > -0.85) continue;
-          const [qx, qz] = closestOnSeg(mx, mz, o.ax, o.az, o.bx, o.bz);
-          const d = Math.hypot(qx - mx, qz - mz);
-          if (d < r.half + o.r.half + 3) { votes++; break; }
-        }
+        const m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 5));
+        orig.push(dense.length);
+        for (let k = 0; k < m; k++) dense.push([ax + ((bx - ax) * k) / m, az + ((bz - az) * k) / m]);
       }
-      if (!checks || votes / checks < 0.4) continue;
-      // densify so the shift and its taper follow the line smoothly
-      const dense = [r.pts[0]];
-      for (let i = 0; i < r.pts.length - 1; i++) {
-        const [ax, az] = r.pts[i];
-        const [bx, bz] = r.pts[i + 1];
-        const m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 7));
-        for (let k = 1; k <= m; k++) dense.push([ax + ((bx - ax) * k) / m, az + ((bz - az) * k) / m]);
-      }
-      r.pts = dense;
-      // shift right by half the carriageway (+ a small median), tapered at both ends
-      const cum = [0];
-      for (let i = 1; i < r.pts.length; i++) cum.push(cum[i - 1] + Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]));
-      const total = cum[cum.length - 1];
-      const taper = Math.min(14, total / 3);
-      const sm = (t) => t * t * (3 - 2 * t);
-      const shift = r.half + 0.5;
-      const n = r.pts.length;
-      r.pts = r.pts.map(([x, z], i) => {
-        const a = r.pts[Math.max(0, i - 1)];
-        const b = r.pts[Math.min(n - 1, i + 1)];
-        let dx = b[0] - a[0];
-        let dz = b[1] - a[1];
-        const L = Math.hypot(dx, dz) || 1;
-        dx /= L;
-        dz /= L;
-        const k = sm(Math.min(1, cum[i] / taper)) * sm(Math.min(1, (total - cum[i]) / taper));
-        return [x - dz * shift * k, z + dx * shift * k];
+      orig.push(dense.length);
+      dense.push(r.pts[r.pts.length - 1]);
+      const n = dense.length;
+      const dir = (i) => {
+        const a = dense[Math.max(0, i - 1)];
+        const b = dense[Math.min(n - 1, i + 1)];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        return [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+      };
+      const off = dense.map(([x, z], i) => {
+        const [ux, uz] = dir(i);
+        const q = partner(r, x, z, ux, uz);
+        return q ? [q[0] / 2, q[1] / 2] : null;
       });
+      const found = off.filter(Boolean).length;
+      if (found < Math.max(2, n * 0.3)) continue;
+      // fill the gaps (hold the nearest value at the ends, interpolate in between)
+      let last = -1;
+      for (let i = 0; i < n; i++) {
+        if (!off[i]) continue;
+        if (last < 0) for (let k = 0; k < i; k++) off[k] = off[i];
+        else for (let k = last + 1; k < i; k++) {
+          const t = (k - last) / (i - last);
+          off[k] = [off[last][0] + (off[i][0] - off[last][0]) * t, off[last][1] + (off[i][1] - off[last][1]) * t];
+        }
+        last = i;
+      }
+      for (let k = last + 1; k < n; k++) off[k] = off[last];
+      // smooth out the jitter of the pairing
+      for (let pass = 0; pass < 4; pass++) {
+        const c = off.map((o) => o.slice());
+        for (let i = 1; i < n - 1; i++) for (let j = 0; j < 2; j++) off[i][j] = c[i - 1][j] * 0.25 + c[i][j] * 0.5 + c[i + 1][j] * 0.25;
+      }
+      plans.push({ r, dense, orig, off });
+    }
+    for (const { r, dense, orig, off } of plans) {
+      const n = dense.length;
+      const mid = dense.map(([x, z], i) => [x + off[i][0], z + off[i][1]]);
+      const shift = r.half + 0.4;
+      const out = mid.map(([x, z], i) => {
+        const a = mid[Math.max(0, i - 1)];
+        const b = mid[Math.min(n - 1, i + 1)];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        return [x - ((b[1] - a[1]) / L) * shift, z + ((b[0] - a[0]) / L) * shift];
+      });
+      for (const i of orig) {
+        const k = vkey(dense[i][0], dense[i][1]);
+        if (!moved.has(k)) moved.set(k, []);
+        moved.get(k).push(out[i]);
+      }
+      r.pts = out;
+      r.orig0 = dense[0];
+      r.orig1 = dense[n - 1];
       r.split = true;
+      splitRoads.push(r);
+    }
+    // re-attach: every road end that sat on a moved vertex goes where it went (all of them to the
+    // same averaged point, so consecutive pieces and crossing streets still meet)
+    const target = new Map();
+    for (const [k, list] of moved) {
+      let x = 0;
+      let z = 0;
+      for (const p of list) { x += p[0]; z += p[1]; }
+      target.set(k, [x / list.length, z / list.length]);
+    }
+    const BLEND = 16;
+    function attach(r, end, to) {
+      const pts = r.pts;
+      const n = pts.length;
+      const e = end ? n - 1 : 0;
+      const dx = to[0] - pts[e][0];
+      const dz = to[1] - pts[e][1];
+      if (dx * dx + dz * dz < 1e-4) return;
+      if (r.split) { pts[e] = to.slice(); return; }
+      // ease the street over to the new end
+      let s = 0;
+      for (let k = 0; k < n; k++) {
+        const i = end ? n - 1 - k : k;
+        if (k > 0) {
+          const j = end ? i + 1 : i - 1;
+          s += Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]);
+        }
+        if (s >= BLEND && k > 0) break;
+        const w = k === 0 ? 1 : 1 - s / BLEND;
+        pts[i] = [pts[i][0] + dx * w, pts[i][1] + dz * w];
+      }
+    }
+    for (const r of roads) {
+      if (r.elevated) continue;
+      const a = r.split ? r.orig0 : r.pts[0];
+      const b = r.split ? r.orig1 : r.pts[r.pts.length - 1];
+      const ta = target.get(vkey(a[0], a[1]));
+      const tb = target.get(vkey(b[0], b[1]));
+      if (ta) attach(r, 0, ta);
+      if (tb) attach(r, 1, tb);
+    }
+  }
+
+  // scraps: very short street pieces that lead nowhere (the rest of them is a lane OSM's main
+  // road network doesn't include) only show up as odd stubs and blobs
+  {
+    const g2 = new Grid(40);
+    const tmp = [];
+    for (const r of roads) {
+      if (r.elevated) continue;
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const [ax, az] = r.pts[i];
+        const [bx, bz] = r.pts[i + 1];
+        g2.add({ r, ax, az, bx, bz }, Math.min(ax, bx) - 20, Math.min(az, bz) - 20, Math.max(ax, bx) + 20, Math.max(az, bz) + 20);
+      }
+    }
+    const touches = (r, [x, z]) => {
+      for (const s of g2.query(x, z, x, z, tmp)) {
+        if (s.r === r) continue;
+        const [qx, qz] = closestOnSeg(x, z, s.ax, s.az, s.bx, s.bz);
+        if (Math.hypot(qx - x, qz - z) <= s.r.half + 1) return true;
+      }
+      return false;
+    };
+    const len = (r) => r.pts.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - r.pts[i - 1][0], p[1] - r.pts[i - 1][1]) : 0), 0);
+    for (let i = roads.length - 1; i >= 0; i--) {
+      const r = roads[i];
+      if (r.elevated || len(r) > 40) continue;
+      if (!touches(r, r.pts[0]) || !touches(r, r.pts[r.pts.length - 1])) roads.splice(i, 1);
     }
   }
 

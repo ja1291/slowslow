@@ -384,7 +384,7 @@ const km = (u) => (u / 0.4 / 1000).toFixed(1); // game units -> real kilometres
 function openDest() {
   const list = $('dest-list');
   list.innerHTML = '';
-  const p = car.object.position;
+  const p = (ride || car).object.position;
   for (const d of destinations) {
     const li = document.createElement('li');
     li.className = 'shop-item dest-item';
@@ -396,7 +396,7 @@ function openDest() {
     b.onclick = () => {
       destPanel.classList.remove('show');
       if (straight < 25) { thoughts.say('已經在這裡了啦。'); return; }
-      if (autopilot.start(d)) thoughts.say(`自動駕駛，目的地：${d.name}。我負責看風景。`);
+      if (ride && autopilot.start(d, ride)) thoughts.say(ride === moto ? `自動騎乘，目的地：${d.name}。風好舒服。` : `自動駕駛，目的地：${d.name}。我負責看風景。`);
     };
     li.appendChild(b);
     list.appendChild(li);
@@ -518,12 +518,18 @@ const LOOK_OFFSET = new THREE.Vector3(0, 1.2, -3);
 // the view can be turned (yaw) and tilted (pitch); default is the original fixed angle
 const CAM_DIST = CAM_OFFSET.length();
 const PITCH0 = Math.atan2(CAM_OFFSET.y, CAM_OFFSET.z);
-const view = { yaw: 0, pitch: PITCH0, yawShown: 0, pitchShown: PITCH0 };
+// Turning is direct: the view moves exactly as far as the finger or mouse, no easing, no swing.
+// Only "回正" eases back. Following the cat is smoothed separately (the pivot), so a turn never
+// makes the camera cut across the circle and catch up.
+const view = { yaw: 0, pitch: PITCH0, yawShown: 0, pitchShown: PITCH0, easing: false };
 function turnView(dx, dy) {
-  view.yaw -= dx;
-  view.pitch = Math.min(1.35, Math.max(0.32, view.pitch + dy));
+  view.easing = false;
+  view.yaw = view.yawShown - dx;
+  view.pitch = Math.min(1.35, Math.max(0.32, view.pitchShown + dy));
+  view.yawShown = view.yaw;
+  view.pitchShown = view.pitch;
 }
-function resetView() { view.yaw = Math.round(view.yawShown / (Math.PI * 2)) * Math.PI * 2; view.pitch = PITCH0; }
+function resetView() { view.yaw = Math.round(view.yawShown / (Math.PI * 2)) * Math.PI * 2; view.pitch = PITCH0; view.easing = true; }
 // stick input is relative to the screen: turn it into world directions for the current view
 function toWorld(inp) {
   const c = Math.cos(view.yawShown);
@@ -543,6 +549,9 @@ const look = new THREE.Vector3();
 const offset = new THREE.Vector3();
 const lead = new THREE.Vector3();
 const editLook = new THREE.Vector3();
+const pivot = new THREE.Vector3();
+let pivotSet = false;
+let camFree = 1;
 const editLookTarget = new THREE.Vector3();
 let driveMul = 1;
 function placeCamera(dt, snap = false) {
@@ -555,9 +564,12 @@ function placeCamera(dt, snap = false) {
   driveMul += (speedPull - driveMul) * (snap ? 1 : 1 - Math.exp(-dt * 1.5));
   const want = Math.min(zoom * driveMul, 5.5);
   zoomShown += (want - zoomShown) * (snap ? 1 : 1 - Math.exp(-dt * 8));
-  const kv = snap ? 1 : 1 - Math.exp(-dt * 10);
-  view.yawShown += (view.yaw - view.yawShown) * kv;
-  view.pitchShown += (view.pitch - view.pitchShown) * kv;
+  if (view.easing || snap) {
+    const kv = snap ? 1 : 1 - Math.exp(-dt * 8);
+    view.yawShown += (view.yaw - view.yawShown) * kv;
+    view.pitchShown += (view.pitch - view.pitchShown) * kv;
+    if (Math.abs(view.yaw - view.yawShown) < 1e-3 && Math.abs(view.pitch - view.pitchShown) < 1e-3) view.easing = false;
+  }
   const dist = CAM_DIST * zoomShown;
   offset.set(
     Math.sin(view.yawShown) * Math.cos(view.pitchShown) * dist,
@@ -572,18 +584,26 @@ function placeCamera(dt, snap = false) {
     // 布置: overhead view of the room
     home.cameraFor(camTarget, editLookTarget);
     camera.position.lerp(camTarget, k);
+    camFree = 0;
     editLook.lerp(editLookTarget, k);
     camera.lookAt(editLook);
   } else {
-    camTarget.copy(player.pos).add(lead).add(offset);
-    camera.position.lerp(camTarget, k);
+    // the pivot follows the cat smoothly; the camera sits on the orbit around it exactly
+    camTarget.copy(player.pos).add(lead);
+    if (snap || !pivotSet) { pivot.copy(camTarget); pivotSet = true; } else pivot.lerp(camTarget, k);
+    camTarget.copy(pivot).add(offset);
+    // coming back from the 布置 overhead view: glide down once, then stay locked to the orbit
+    camFree = snap ? 1 : Math.min(1, camFree + dt * 1.2);
+    if (camFree < 1) camera.position.lerp(camTarget, k);
+    else camera.position.copy(camTarget);
     // look a little ahead of the cat, in the direction the camera faces
-    look.copy(camera.position).sub(offset);
+    look.copy(pivot);
     look.y += LOOK_OFFSET.y;
     look.x -= Math.sin(view.yawShown) * 3;
     look.z -= Math.cos(view.yawShown) * 3;
-    editLook.copy(look);
-    camera.lookAt(look);
+    if (camFree < 1) editLook.lerp(look, k);
+    else editLook.copy(look);
+    camera.lookAt(editLook);
   }
   const sc = sun.shadow.camera;
   const ext = Math.min(24 * zoomShown, 90);
@@ -745,7 +765,7 @@ renderer.setAnimationLoop((now) => {
   if (ride) {
     if (inp.jump) { thoughts.say(ride === moto ? '嗶嗶！' : '叭叭！'); player.setMood('meow', 0.8); }
     let drive = inp;
-    if (ride === car && autopilot.active) {
+    if (autopilot.active && ride === autopilot.vehicle) {
       // pushing the stick takes the wheel back
       if (Math.hypot(inp.x, inp.y) > 0.35) { autopilot.stop(); thoughts.say('好，換我開。'); }
       else drive = autopilot.update(dt) || inp;
@@ -783,9 +803,9 @@ renderer.setAnimationLoop((now) => {
   events.update(dt, { driving: player.isDriving(), focus, camera });
   if (!indoors) pickups.update(dt, catState);
   updateLights();
-  autoBtn.classList.toggle('show', ride === car && !autopilot.active);
+  autoBtn.classList.toggle('show', !!ride && !autopilot.active);
   autoStatus.classList.toggle('show', autopilot.active);
-  if (autopilot.active) autoText.textContent = `自動駕駛：往${autopilot.dest.name}・剩 ${km(autopilot.remaining())} 公里`;
+  if (autopilot.active) autoText.textContent = `${autopilot.vehicle === moto ? '自動騎乘' : '自動駕駛'}：往${autopilot.dest.name}・剩 ${km(autopilot.remaining())} 公里`;
   minimap.setPath(autopilot.active ? autopilot.route.pts : null);
   home.animate(t);
   if (home.editing && home.selected) {

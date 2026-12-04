@@ -1,6 +1,6 @@
 import { closestOnSeg } from './collide.js';
 
-// Self-driving for the cat's car. Pick a destination; it plans a way along the real street
+// Self-driving for the cat's car and scooter. Pick a destination; it plans a way along the real street
 // network (Dijkstra over every street, one-way rules respected), then drives it as fast as the
 // curves allow. It does not queue behind anyone: when something is in its lane it swings out
 // (into the oncoming lane if need be) and goes round, and it ignores red lights. While it drives,
@@ -45,7 +45,8 @@ class Heap {
   get size() { return this.a.length; }
 }
 
-export function createAutopilot({ city, car, traffic }) {
+export function createAutopilot({ city, car: firstCar, traffic }) {
+  let car = firstCar; // whichever vehicle is being driven (car or scooter)
   // ---------------------------------------------------------------- the street graph
   const roads = city.roads.filter((r) => !r.elevated && r.pts.length > 1);
   for (const r of roads) {
@@ -226,7 +227,9 @@ export function createAutopilot({ city, car, traffic }) {
   let slowNear = 0;
   const hooks = { onArrive: null, onFail: null };
 
-  function start(d) {
+  function start(d, vehicle = car) {
+    if (route && vehicle !== car) car.ghostTraffic = false;
+    car = vehicle;
     const p = car.object.position;
     const r = plan(p.x, p.z, car.heading, d.x, d.z, !!d.park);
     if (!r) { hooks.onFail?.(d); return false; }
@@ -293,7 +296,7 @@ export function createAutopilot({ city, car, traffic }) {
         if (ahead < -3 || ahead > 18 + speed * 0.9) continue;
         // lateral position of the vehicle relative to the street centre line
         const lat = (v.x - here.x) * nx + (v.z - here.z) * nz;
-        if (Math.abs(lat - off) < (v.wid + 4.6) / 2 + 0.3) return true;
+        if (Math.abs(lat - off) < (v.wid + (car.halfW || 2.3) * 2) / 2 + 0.3) return true;
       }
       return false;
     };
@@ -344,6 +347,7 @@ export function createAutopilot({ city, car, traffic }) {
   return {
     start, stop, update, plan, hooks,
     get active() { return !!route; },
+    get vehicle() { return car; },
     get dest() { return dest; },
     get route() { return route; },
     remaining() {
