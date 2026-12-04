@@ -140,7 +140,7 @@ export function buildHatch(body, group, color = '#a9cbb8') {
   body.add(cushion, back, dash);
   const wheelMount = new THREE.Group(); // tilted to face the driver
   wheelMount.position.set(SX, 2.6, 0.25);
-  wheelMount.rotation.x = -0.45;
+  wheelMount.rotation.x = 0.45; // (its face up toward the driver's eyes, the column down into the dash)
   body.add(wheelMount);
   const column = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.5, 8), dark);
   column.rotation.x = Math.PI / 2;

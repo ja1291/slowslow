@@ -1351,8 +1351,20 @@ const PITCH_MIN_IN = 0.04;
 const PITCH_MAX = 1.35;
 const PITCH_MAX_IN = 1.5;
 let camIndoors = false;
+// ---- FPP (James 2026-12-05): first person outdoors, see placeCamera ----
+let fppOn = false;      // the box in 視野 is ticked
+let fppT = 0;           // 0 third person .. 1 through the cat's eyes (eased both ways)
+let fppPitch = 0;       // looking up (+) / down (-)
+let fppYawOff = 0;      // on a vehicle: looking round, away from straight ahead
+let fppLookT = 0;       // ...which swings back to the road a moment after the finger lifts
+const fppActive = () => fppOn && fppT > 0.5;
 function turnView(dx, dy) {
   view.easing = false;
+  if (fppActive()) {
+    fppPitch = Math.max(-0.9, Math.min(0.9, fppPitch - dy));
+    if (ride) { fppYawOff = Math.max(-2.2, Math.min(2.2, fppYawOff - dx)); fppLookT = 1.4; } else { view.yaw = view.yawShown - dx; view.yawShown = view.yaw; }
+    return;
+  }
   view.yaw = view.yawShown - dx;
   // Pulled back at home, the tilt belongs to the zoom (see farView): a drag there must not carry
   // the raised angle into the tilt the player chose, or the view stays top-down, flat, after
@@ -1492,6 +1504,7 @@ function placeCamera(dt, snap = false) {
   camIndoors = indoors && !home.editing;
   const inFlat = world.isFlat(player.pos);
   const maxZ = inFlat ? flatZoomMax() : indoors ? 2.6 : ZOOM_MAX;
+  zoomMaxNow = maxZ;
   if (zoom > maxZ) zoom = maxZ;
   // back outside: the 2.5D limits again
   if (!indoors) {
@@ -1499,6 +1512,24 @@ function placeCamera(dt, snap = false) {
     if (view.pitch < PITCH_MIN) { view.pitch = PITCH_MIN; view.easing = true; }
   }
   const R = ride;
+  // FPP: outdoors only, never while something else has the camera (布置, 討摸摸). Going in and
+  // out is a move of the camera, not a cut: fppT eases over about 0.7 s (a door fades anyway).
+  const fppWant = fppOn && !indoors && !home.editing && focusT <= 0 ? 1 : 0;
+  const fppStep = Math.max(0, dt) / 0.7; // (a first frame can come with a negative dt)
+  fppT = snap ? fppWant : Math.min(1, Math.max(0, fppT + Math.max(-fppStep, Math.min(fppStep, fppWant - fppT))));
+  if (fppWant) {
+    // driving and riding: the view is fixed to the vehicle, so "stick up" is always straight
+    // ahead and left/right steer; on foot it follows the cat only when something else is walking it
+    const follow = R ? R.heading + Math.PI : walkPilot.active ? cat.object.rotation.y + Math.PI : null;
+    if (follow != null) {
+      const d = Math.atan2(Math.sin(follow - view.yawShown), Math.cos(follow - view.yawShown));
+      view.yawShown += d * (snap ? 1 : 1 - Math.exp(-dt * (R ? 9 : 4)));
+      view.yaw = view.yawShown;
+      view.easing = false;
+    }
+    if (fppLookT > 0) fppLookT -= dt; else fppYawOff *= Math.exp(-dt * 4);
+    if (!R) fppYawOff = 0;
+  }
   const speedPull = R ? (R === moto ? 1.3 : 1.5) + Math.min(1, Math.abs(R.speed) / 40) * 0.6 : 1;
   driveMul += (speedPull - driveMul) * (snap ? 1 : 1 - Math.exp(-dt * 1.5));
   // 討摸摸: the camera comes in close for a while
@@ -1577,7 +1608,14 @@ function placeCamera(dt, snap = false) {
     if (camFree < 1) editLook.lerp(look, k);
     else editLook.copy(look);
     camera.lookAt(editLook);
+    if (fppT > 0) fppBlend();
+    // the steering wheel sits below the window line (the cat is small); through the driver's eyes it
+    // comes up into view, so there is a wheel to look over and to watch turning
+    if (fppWheel) { const k = ride === car ? fppEase() : 0; fppWheel.position.y = 2.6 + 0.28 * k; fppWheel.position.z = 0.25 + 0.15 * k; }
   }
+  if (fppHid !== (fppT > 0.82)) { fppHid = fppT > 0.82; cat.object.visible = !fppHid; } // (inside its own head otherwise)
+  const fov = 40 + 30 * fppEase();
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.near = fppT > 0 ? 0.2 : 0.5; camera.updateProjectionMatrix(); }
   const sc = sun.shadow.camera;
   const ext = Math.min(24 * zoomShown, 90);
   scene.fog.near = 110 + 40 * zoomShown;
@@ -1589,9 +1627,95 @@ function placeCamera(dt, snap = false) {
   sun.position.copy(player.pos).add(lead).add(new THREE.Vector3(-8, 20, 10).multiplyScalar(Math.max(1.5, zoomShown)));
   sun.target.position.copy(player.pos).add(lead);
 }
+// ---- FPP: where the eyes are, and the move between the two views ----
+// 走路: the cat's own eyes, a little ahead of its face; the view turns with a drag, the stick
+//   walks forward / back and turns (left / right), so one thumb is enough.
+// 騎車: the rider's eyes above the seat, the handlebars and mirrors in view below, leaning with
+//   the scooter into the turns.
+// 開車: the driver's eyes on the driver's side, the dash, the wheel and the pillars in view.
+// On both vehicles the view stays pointing down the road; a drag looks round and it swings back.
+const fppEye = new THREE.Vector3();
+const fppDir = new THREE.Vector3();
+const fppP3 = new THREE.Vector3();
+const fppQ3 = new THREE.Quaternion();
+const fppQ1 = new THREE.Quaternion();
+let fppHid = false;
+const fppEase = () => fppT * fppT * (3 - 2 * fppT);
+const fppWheel = car.object.userData.steeringWheel?.parent;
+const FPP_EYE = { walk: [1.55, 0.3], car: [1.6, -0.25], moto: [1.45, 0.15] }; // [up, forward] from the feet / the seat
+function fppBlend() {
+  const R = ride;
+  let h; // the way the eyes face (a heading, like the cat's)
+  let roll = 0;
+  if (R) {
+    const [up, fw] = R === moto ? FPP_EYE.moto : FPP_EYE.car;
+    R.seat(fppEye);
+    h = R.heading;
+    fppEye.x += Math.sin(h) * fw;
+    fppEye.z += Math.cos(h) * fw;
+    fppEye.y += up;
+    roll = -(R.tilt?.()[1] || 0) * 0.8;
+    h += fppYawOff;
+  } else {
+    h = view.yawShown + Math.PI;
+    fppEye.copy(player.pos);
+    fppEye.x += Math.sin(h) * FPP_EYE.walk[1];
+    fppEye.z += Math.cos(h) * FPP_EYE.walk[1];
+    fppEye.y += FPP_EYE.walk[0];
+  }
+  fppDir.set(Math.sin(h) * Math.cos(fppPitch), Math.sin(fppPitch), Math.cos(h) * Math.cos(fppPitch));
+  const e = fppEase();
+  fppP3.copy(camera.position);
+  fppQ3.copy(camera.quaternion);
+  camera.position.copy(fppEye);
+  camera.lookAt(fppDir.add(fppEye));
+  if (roll) camera.rotateZ(roll);
+  fppQ1.copy(camera.quaternion);
+  camera.position.lerpVectors(fppP3, fppEye, e);
+  camera.quaternion.slerpQuaternions(fppQ3, fppQ1, e);
+}
 function setZoom(z) { zoom = Math.min(Math.max(ZOOM_MAX, flatFit.z), Math.max(camIndoors ? ZOOM_MIN_IN : ZOOM_MIN, z)); }
-$('btn-zoom-in').onclick = () => setZoom(zoom - 0.75);
-$('btn-zoom-out').onclick = () => setZoom(zoom + 0.75);
+// ---- 視野 (James 2026-12-05): one button; the zoom on a slider, and the FPP box ----
+const viewPop = $('view-pop');
+const viewZoom = $('view-zoom');
+const viewFpp = $('view-fpp');
+let zoomMaxNow = ZOOM_MAX;
+const zoomMinNow = () => (camIndoors ? ZOOM_MIN_IN : ZOOM_MIN);
+let sliding = false;
+// (even steps of the slider are even steps of "how much bigger", so the near end is not cramped)
+const zoomToSlider = (z) => { const a = zoomMinNow(); const b = Math.max(a * 1.01, zoomMaxNow); return Math.round((Math.log(Math.max(a, Math.min(b, z)) / a) / Math.log(b / a)) * 100); };
+const sliderToZoom = (v) => { const a = zoomMinNow(); const b = Math.max(a * 1.01, zoomMaxNow); return a * (b / a) ** (v / 100); };
+function syncViewPop() {
+  if (!viewPop.classList.contains('show')) return;
+  if (!sliding) viewZoom.value = zoomToSlider(zoom);
+  const fp = fppOn && fppT > 0;
+  viewZoom.disabled = fp;
+  viewZoom.parentElement.classList.toggle('off', fp);
+}
+function openViewPop(on) {
+  viewPop._pop?.cancel();
+  if (on) {
+    viewPop.classList.add('show');
+    syncViewPop();
+    viewPop._pop = viewPop.animate([{ opacity: 0, transform: 'translateY(-6px) scale(0.94)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+  } else if (viewPop.classList.contains('show')) {
+    viewPop._pop = viewPop.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-6px) scale(0.95)' }], { duration: 200, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+    viewPop._pop.onfinish = () => viewPop.classList.remove('show');
+  }
+}
+$('btn-view').onclick = () => openViewPop(!viewPop.classList.contains('show'));
+document.addEventListener('pointerdown', (e) => { if (viewPop.classList.contains('show') && !viewPop.contains(e.target) && e.target !== $('btn-view')) openViewPop(false); }, true);
+viewZoom.addEventListener('pointerdown', () => { sliding = true; });
+addEventListener('pointerup', () => { sliding = false; });
+viewZoom.oninput = () => setZoom(sliderToZoom(Number(viewZoom.value)));
+fppOn = !!save.data.settings?.fpp;
+viewFpp.checked = fppOn;
+viewFpp.onchange = () => {
+  fppOn = viewFpp.checked;
+  save.update({ settings: { ...(save.data.settings || {}), fpp: fppOn } });
+  if (fppOn && world.isIndoors(player.pos)) thoughts.say('到室外就會換成我的眼睛看出去。');
+  syncViewPop();
+};
 
 // walls of the flat that stand between the camera and the cat
 // walls (flat, mall) that stand between the camera and the cat, from any direction
@@ -1851,6 +1975,8 @@ function frame(now) {
   if (inp.resetView) resetView();
   // 布置/施工: the stick or the arrow keys slide the overhead view (screen directions), the cat stays put
   if (home.editing) { home.nudgeEdit(inp.x, inp.y, dt); inp.x = 0; inp.y = 0; inp.jump = false; inp.act = false; }
+  // FPP on foot: left / right on the stick turn the view (and the cat with it), up / down walk
+  if (fppActive() && !ride && !home.editing && inp.x) { view.yawShown -= inp.x * 2.0 * dt; view.yaw = view.yawShown; view.easing = false; inp.x = 0; }
   toWorld(inp);
   if (fading) { inp.x = 0; inp.y = 0; inp.jump = false; inp.act = false; }
 
@@ -2026,7 +2152,10 @@ function frame(now) {
   head.copy(player.pos);
   head.y += 2.6;
   head.project(camera);
-  thoughts.update(dt, { x: (head.x * 0.5 + 0.5) * app.clientWidth, y: (-head.y * 0.5 + 0.5) * app.clientHeight + app.offsetTop });
+  // (FPP: the cat's head is where the camera is, so its thoughts sit low in the middle of the screen)
+  if (fppT > 0.5) thoughts.update(dt, { x: app.clientWidth / 2, y: app.clientHeight * 0.72 + app.offsetTop });
+  else thoughts.update(dt, { x: (head.x * 0.5 + 0.5) * app.clientWidth, y: (-head.y * 0.5 + 0.5) * app.clientHeight + app.offsetTop });
+  syncViewPop();
   bubbles.update(dt);
 
   saveT += dt;
@@ -2137,4 +2266,4 @@ $('btn-luck').onclick = () => {
 };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { gains, sideJobs, luck, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { fppEyes: FPP_EYE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

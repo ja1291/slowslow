@@ -819,3 +819,12 @@ button, input, select, textarea { font-family: inherit; }
 .lotto-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
 .lotto-n { padding: 9px 0; font-size: 15px; text-align: center; border-radius: 50%; aspect-ratio: 1; }
 .luck-lotto .side-foot { flex-wrap: wrap; }
+/* 視野 (James 2026-12-05): the popover under the 視野 button */
+.view-pop { position: fixed; top: calc(48px + env(safe-area-inset-top)); right: 12px; width: min(250px, 78vw); display: none; flex-direction: column; gap: 10px; background: rgba(255, 250, 240, 0.97); color: #2f3440; border-radius: 16px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(43, 45, 51, 0.22), 0 2px 6px rgba(43, 45, 51, 0.1); z-index: 30; transform-origin: top right; }
+.view-pop.show { display: flex; }
+.view-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.view-row input[type="range"] { flex: 1; min-width: 0; height: 28px; accent-color: #e0a528; touch-action: none; }
+.view-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: #e0a528; margin: 0; }
+.view-row small { opacity: 0.65; font-size: 11px; }
+.view-row.off { opacity: 0.45; }
+body.editing .view-pop, body.building .view-pop { display: none; }
