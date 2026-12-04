@@ -11,7 +11,8 @@ export function hingeDoor(mesh, { axis = 'x', width, side = -1, swing = 1 } = {}
   pivot.position.copy(mesh.position).add(edge);
   parent.add(pivot);
   parent.remove(mesh);
-  mesh.position.copy(edge).negate().setY(mesh.position.y);
+  const y = mesh.position.y; // (read it first: the copy below would have zeroed it, and half the door sank into the floor)
+  mesh.position.copy(edge).negate().setY(y);
   pivot.add(mesh);
   pivot.position.y = 0;
   let k = 0; // 0 shut .. 1 open
@@ -27,6 +28,16 @@ export function hingeDoor(mesh, { axis = 'x', width, side = -1, swing = 1 } = {}
       k += (want - k) * (1 - Math.exp(-dt * 9));
       pivot.rotation.y = swing * side * k * 1.4;
     },
+  };
+}
+
+// two leaves that open together (the 三合院's main door): the same handle as one hinged door
+export function pairDoor(leaves, { axis = 'x', width, swing = 1 } = {}) {
+  const hs = leaves.map((l) => hingeDoor(l.mesh, { axis, width, side: l.side, swing }));
+  return {
+    open(stay) { for (const h of hs) h.open(stay); },
+    get isOpen() { return hs[0].isOpen; },
+    update(dt) { for (const h of hs) h.update(dt); },
   };
 }
 

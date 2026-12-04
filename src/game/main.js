@@ -26,7 +26,7 @@ import { createGao } from './gao.js';
 import { startUpdateCheck } from './update-check.js';
 import { setupInstall } from './install.js';
 import { createWalkPilot } from './walkpilot.js';
-import { hingeDoor, through } from './doors.js';
+import { hingeDoor, through, pairDoor } from './doors.js';
 import { createMail } from './mail.js';
 import { createSfx } from './sfx.js';
 import { createTrips, drawPhoto } from './trips.js';
@@ -228,7 +228,7 @@ cookingRef = createCooking({ save, game, player, panel: $('cook'), sfx });
 // ---- doors on hinges (James 2026-12-04): the flat's front door, the 三合院's main door ----
 const doors = {
   flat: world.doorMeshes?.flat ? hingeDoor(world.doorMeshes.flat.mesh, { axis: 'x', width: world.doorMeshes.flat.width, side: -1, swing: -1 }) : null,
-  main: world.doorMeshes?.main ? hingeDoor(world.doorMeshes.main.mesh, { axis: world.doorMeshes.main.axis, width: world.doorMeshes.main.width, side: -1, swing: 1 }) : null,
+  main: world.doorMeshes?.main ? pairDoor(world.doorMeshes.main.leaves, { axis: world.doorMeshes.main.axis, width: world.doorMeshes.main.width, swing: 1 }) : null,
 };
 for (const d of Object.values(doors)) if (d) { const o = d.open; d.open = (...a) => { if (!d.isOpen) sfx.door(); o(...a); }; }
 function doorFor(place) {
