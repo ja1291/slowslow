@@ -537,6 +537,7 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
   function hungerUpdate(dt) {
     const st = S();
     const now = clock.total;
+    if (trip) { lastMin = now; return; } // away on a trip: no meals, no schedule messages
     const gm = Math.max(0, now - lastMin); // game minutes since last frame
     lastMin = now;
     const asleep = state.kind === 'do' && state.act === 'sleep';
@@ -672,6 +673,7 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     return typeof choice === 'string' ? T(choice) : { ...choice };
   };
   function chatReply(kind) {
+    if (trip) return tripReply?.('lala', kind) || null;
     const st = S();
     if (doingNow() === 'sleep') { st.unseen = true; save.update({ lala: st }); return null; }
     // chatting a little cheers the cat up (a few times a day)
@@ -820,6 +822,8 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     lineCool -= dt;
     petCool -= dt;
     hungerUpdate(dt);
+    if (trip) { L.group.visible = false; solid.enabled = false; return; }
+    L.group.visible = true;
     // ---- behaviour ----
     if (state.kind === 'walk') {
       target = P.stand;
@@ -968,8 +972,24 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     const c = state.spot?.cuddle || [lx() + 0.4, pos.y, pos.z - 1.8, Math.PI];
     game.rest({ x: H + c[0], y: c[1], z: c[2], action: 'loaf', mood: 'asleep', line: '拉拉的被窩暖暖的。睡這裡精神回得最快。', kind: 'cuddle', face: c[3] });
   }
+  // trips (James 2026-12-04): off with 高市長 somewhere; back in through the door
+  let trip = null;
+  let tripReply = null;
+  function setTrip(t) {
+    if (t && !trip) { trip = t; screenOffAll(); state = { kind: 'do', act: 'wander', t: 0, dur: 1, spot: { pose: 'stand' } }; return; }
+    if (!t && trip) {
+      trip = null;
+      pos.set(H + 1.2, 0, -8.2);
+      heading = 0;
+      state = { kind: 'do', act: 'wander', t: 0, dur: 6, spot: { pose: 'stand' } };
+      target = P.stand;
+      if (isHome()) bubbles.show(speaker, pick(['我們回來了！小咪～想不想我？', '到家了！有帶禮物喔🎁', '呼，還是家裡最好。']), headY() + 1.6, 3);
+    }
+  }
+  function screenOffAll() { for (const id of ['tvStand', 'lalaDesk']) for (const p of home.placedOf(id)) if (p.group.userData.screen) screenOff(p.group.userData.screen); }
   const options = () => {
     const out = [];
+    if (trip) return out;
     const asleep = state.kind === 'do' && state.act === 'sleep';
     if (asleep) return [{ label: '鑽進拉拉的被窩', run: cuddle }];
     const food = foodInBag();
@@ -983,7 +1003,7 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
   };
   const item = {
     name: 'lala', label: '蹭蹭拉拉', x: 0, z: 0, y: 0, r: 3.4,
-    enabled: () => state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat',
+    enabled: () => !trip && state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat',
     run: () => {
       const asleep = state.kind === 'do' && state.act === 'sleep';
       const food = !asleep ? foodInBag() : null;
@@ -1007,6 +1027,8 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
   return {
     update, item, solid, group: L.group, options, petMe, goSleep, eatWith,
     dress: (wear) => restyle(L, dressLook({}, wear)),
+    setTrip, setTripReply: (f) => { tripReply = f; },
+    get away() { return !!trip; },
     get activity() { return state.kind === 'do' ? state.act : state.kind; },
     get asleep() { return state.kind === 'do' && state.act === 'sleep'; },
     get hunger() { return S().hunger; },

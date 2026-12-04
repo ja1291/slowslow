@@ -121,7 +121,11 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
     return g.day;
   };
   const sleepTime = () => { const m = clock.dayMin; return m >= 23 * 60 || m < 7 * 60 || (S().sleepUntil && clock.total < S().sleepUntil); };
-  const atOffice = () => { const d = D(); const m = clock.dayMin; return isWorkday(clock.day) && m >= WORK_OUT && m < d.back; };
+  // on a trip with 拉拉 (James 2026-12-04): away like at work, however long it takes
+  let trip = null;
+  let justBack = false;
+  let tripReply = null;
+  const atOffice = () => { if (trip) return true; const d = D(); const m = clock.dayMin; return isWorkday(clock.day) && m >= WORK_OUT && m < d.back; };
 
   function choose() {
     if (sleepTime()) return 'sleep';
@@ -177,6 +181,7 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
     pos.set(H, 0, -8.2);
     heading = 0;
     state = { kind: 'do', act: 'wander', t: 0, dur: 4, spot: { pose: 'stand' } };
+    if (justBack) { justBack = false; return; }
     if (isHome()) bubbles.show(speaker, pick(['我回來了～', '市長下班了！', '回家囉，今天好累。']), 5.2, 3);
     else phone.receive('gao', pick(['到家了。你在哪？', '下班回家了，家裡沒人？', '我到家了，冰箱有布丁不准吃（是給拉拉的）。']));
   }
@@ -219,6 +224,7 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
   // ---- his phone ----
   let picked = {};
   function chat(kind) {
+    if (trip) return tripReply?.('gao', kind) || null;
     if (state.kind === 'do' && state.act === 'sleep') { S().unseen = true; return null; }
     const g = S();
     if (!g.chatGain || g.chatGain.day !== clock.day) g.chatGain = { day: clock.day, n: 0 };
@@ -240,6 +246,7 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
   }
   phone.setChat(chat, 'gao');
   function schedule() {
+    if (trip) return;
     const g = S();
     if (!g.chat || g.chat.day !== clock.day) g.chat = { day: clock.day, sent: [] };
     const sent = (k) => g.chat.sent.includes(k);
@@ -364,8 +371,8 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
     // work: out in the morning on weekdays, back in the evening
     const d = D();
     if (atOffice() && state.kind !== 'away' && !(state.kind === 'walk' && state.then?.kind === 'away')) {
-      if (!d.out) { d.out = true; if (isHome()) bubbles.show(speaker, pick(['出門上班囉。', '市長出巡了。', '上班去，家裡交給你。']), 5.2, 3); }
-      leave();
+      if (!d.out && !trip) { d.out = true; if (isHome()) bubbles.show(speaker, pick(['出門上班囉。', '市長出巡了。', '上班去，家裡交給你。']), 5.2, 3); }
+      if (trip) { state = { kind: 'away' }; } else leave();
     }
     if (state.kind === 'away' && !atOffice()) { arrive(); }
     if (state.kind === 'walk') { target = P.stand; stepWalk(dt); } else if (state.kind === 'settle') {
@@ -453,6 +460,8 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
   return {
     update, item, solid, group: L.group, options, petMe, goSleep, eatWith,
     dress: (wear) => restyle(L, dressLook(LOOK, wear)),
+    setTrip: (t) => { if (!t && trip) justBack = true; trip = t; },
+    setTripReply: (f) => { tripReply = f; },
     get activity() { return state.kind === 'do' ? state.act : state.kind; },
     get asleep() { return state.kind === 'do' && state.act === 'sleep'; },
     get away() { return state.kind === 'away'; },

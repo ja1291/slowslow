@@ -591,6 +591,8 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   applyStyles();
 
   return {
+    // a cheap piece the family might bring back from a furniture fair
+    randomCheap() { const ids = Object.keys(CATALOG).filter((id) => (CATALOG[id].sold || []).length && CATALOG[id].price <= 20); return ids[Math.floor(Math.random() * ids.length)] || null; },
     get editing() { return editing; },
     setEditing,
     get mode() { return mode; },

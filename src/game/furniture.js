@@ -20,6 +20,54 @@ function add(g, geo, mat, x, y, z, ry = 0) {
 }
 const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
+// souvenirs from the family's trips: small models of each place, one per destination
+function souvenirs() {
+  const S = {};
+  const mk = (id, name, desc, kind, build, extra = {}) => {
+    S[id] = { name, price: 30, sold: [], souvenir: true, cat: kind === 'wall' ? 'wall' : kind === 'big' ? 'furniture' : 'small', small: kind === 'small', wall: kind === 'wall', wallY: 4.4, points: 10, w: kind === 'big' ? 1.8 : 1.0, d: kind === 'big' ? 1.8 : kind === 'wall' ? 0.2 : 1.0, desc: `旅行紀念品・${desc}`, build, solids: kind === 'big' ? [[-0.8, 0.8, -0.8, 0.8, 0, 1.0]] : [], use: null, ...extra };
+  };
+  const base = (g, col = '#3b3e46') => add(g, new THREE.CylinderGeometry(0.38, 0.42, 0.1, 14), M(col), 0, 0.05, 0);
+  const tower = (col, h, w) => (g) => { base(g); for (let k = 0; k < 4; k++) { const t = 1 - k / 4; add(g, B(w * t, h / 4, w * t), M(col), 0, 0.1 + h / 8 + (k * h) / 4, 0); } add(g, new THREE.ConeGeometry(0.04, 0.3, 6), M(col), 0, 0.1 + h + 0.15, 0); };
+  const plate = (bg, fg) => (g) => { const d = add(g, new THREE.CylinderGeometry(0.75, 0.75, 0.06, 24), M(bg), 0, 0, 0); d.rotation.x = Math.PI / 2; const c = add(g, new THREE.CircleGeometry(0.45, 18), M(fg), 0, 0, 0.04); void c; };
+  const globe = (inner) => (g) => { base(g, '#8a5a36'); add(g, new THREE.SphereGeometry(0.22, 8, 6), M(inner), 0, 0.3, 0); const gl = add(g, new THREE.SphereGeometry(0.36, 16, 12), new THREE.MeshLambertMaterial({ color: '#dff0fa', transparent: true, opacity: 0.35 }), 0, 0.42, 0); gl.castShadow = false; };
+  mk('sv_tainan', '赤崁樓模型', '台南帶回來的小樓閣。', 'small', (g) => { base(g); add(g, B(0.6, 0.35, 0.45), M('#b8473a'), 0, 0.28, 0); add(g, new THREE.ConeGeometry(0.5, 0.25, 4), M('#5a3a30'), 0, 0.57, 0).rotation.y = Math.PI / 4; });
+  mk('sv_hualien', '大理石小貓', '花蓮的大理石刻的，冰冰的。', 'small', (g) => { add(g, new THREE.SphereGeometry(0.28, 12, 8), M('#ece9e4'), 0, 0.25, 0).scale.set(1, 0.8, 1.2); add(g, new THREE.SphereGeometry(0.2, 12, 8), M('#ece9e4'), 0, 0.5, 0.2); for (const sx of [-0.1, 0.1]) add(g, new THREE.ConeGeometry(0.06, 0.12, 4), M('#ece9e4'), sx, 0.66, 0.2); });
+  mk('sv_jiufen', '紅燈籠', '九份老街的燈籠，掛起來很有氣氛。', 'wall', (g) => { add(g, new THREE.SphereGeometry(0.45, 14, 10), M('#d8402a'), 0, 0, 0.3).scale.set(1, 1.15, 1); for (const y of [0.5, -0.5]) add(g, new THREE.CylinderGeometry(0.22, 0.22, 0.08, 12), M('#e6b422'), 0, y, 0.3); add(g, new THREE.CylinderGeometry(0.02, 0.02, 0.4, 4), M('#e6b422'), 0, -0.75, 0.3); }, { wallY: 5 });
+  mk('sv_kenting', '貝殼風鈴', '墾丁海邊撿的貝殼做的。', 'small', (g) => { base(g, '#e8dcc6'); for (let k = 0; k < 5; k++) add(g, new THREE.ConeGeometry(0.09, 0.2, 8), M(['#f3d6c8', '#f2e2b8', '#e9c0b0'][k % 3]), Math.cos(k) * 0.2, 0.25, Math.sin(k) * 0.2).rotation.x = Math.PI; });
+  mk('sv_sunmoon', '紅茶禮盒', '日月潭的紅茶，盒子好看到捨不得丟。', 'small', (g) => { add(g, B(0.7, 0.35, 0.5), M('#7a2f2a'), 0, 0.18, 0); add(g, B(0.72, 0.08, 0.52), M('#e6b422'), 0, 0.3, 0); });
+  mk('sv_alishan', '檜木小火車', '阿里山小火車的木頭模型。', 'small', (g) => { add(g, B(0.8, 0.3, 0.32), M('#c0442a'), 0, 0.22, 0); add(g, B(0.3, 0.2, 0.3), M('#c0442a'), 0.25, 0.45, 0); for (const x of [-0.25, 0.25]) for (const z of [-0.17, 0.17]) add(g, new THREE.CylinderGeometry(0.08, 0.08, 0.04, 10), M('#2f3036'), x, 0.08, z).rotation.x = Math.PI / 2; });
+  mk('sv_tokyo', '東京鐵塔模型', '紅白相間的小鐵塔。', 'small', tower('#e2462e', 1.0, 0.36));
+  mk('sv_kyoto', '招福貓', '舉著右手招福的白色陶瓷貓。', 'small', (g) => { add(g, new THREE.SphereGeometry(0.3, 14, 10), M('#f6f3ee'), 0, 0.3, 0).scale.set(1, 1.1, 0.9); add(g, new THREE.SphereGeometry(0.24, 14, 10), M('#f6f3ee'), 0, 0.72, 0.02); for (const sx of [-0.13, 0.13]) add(g, new THREE.ConeGeometry(0.07, 0.14, 4), M('#f6f3ee'), sx, 0.95, 0); const paw = add(g, new THREE.SphereGeometry(0.08, 8, 6), M('#f6f3ee'), 0.27, 0.78, 0.08); void paw; add(g, new THREE.TorusGeometry(0.2, 0.03, 6, 14), M('#c0392b'), 0, 0.5, 0.02).rotation.x = Math.PI / 2 - 0.2; add(g, new THREE.SphereGeometry(0.05, 8, 6), M('#e6b422'), 0, 0.45, 0.22); });
+  mk('sv_fuji', '富士山雪花球', '搖一搖會下雪的富士山。', 'small', globe('#5b74a8'));
+  mk('sv_seoul', '韓國傳統面具', '笑得很開心的木雕面具。', 'wall', (g) => { const f = add(g, new THREE.SphereGeometry(0.5, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), M('#e9c79a'), 0, 0, 0); f.rotation.x = Math.PI / 2; f.scale.set(1, 0.4, 1.25); for (const sx of [-0.18, 0.18]) add(g, B(0.14, 0.04, 0.04), M('#2f3036'), sx, 0.15, 0.22); add(g, new THREE.TorusGeometry(0.16, 0.03, 6, 12, Math.PI), M('#7a3b33'), 0, -0.15, 0.22).rotation.z = Math.PI; });
+  mk('sv_hongkong', '叮叮車模型', '雙層的綠色電車。', 'small', (g) => { add(g, B(0.4, 0.6, 0.8), M('#3f7a4a'), 0, 0.35, 0); add(g, B(0.42, 0.06, 0.82), M('#f2ece0'), 0, 0.38, 0); for (const y of [0.25, 0.52]) add(g, B(0.42, 0.1, 0.6), M('#dff0fa'), 0, y, 0); });
+  mk('sv_bangkok', '金色大象', '鼻子往上翹，帶來好運。', 'small', (g) => { add(g, new THREE.SphereGeometry(0.3, 12, 8), M('#e6b422'), 0, 0.35, 0).scale.set(1.2, 0.9, 0.9); add(g, new THREE.SphereGeometry(0.18, 10, 8), M('#e6b422'), 0.35, 0.5, 0); add(g, new THREE.CylinderGeometry(0.04, 0.06, 0.3, 6), M('#e6b422'), 0.5, 0.55, 0).rotation.z = -0.7; for (const [x, z] of [[-0.2, -0.12], [-0.2, 0.12], [0.18, -0.12], [0.18, 0.12]]) add(g, new THREE.CylinderGeometry(0.07, 0.07, 0.2, 8), M('#e6b422'), x, 0.1, z); });
+  mk('sv_halong', '斗笠小船', '木頭雕的下龍灣帆船。', 'small', (g) => { add(g, B(0.8, 0.15, 0.25), M('#8a5a3a'), 0, 0.1, 0); const sail = add(g, new THREE.ConeGeometry(0.3, 0.6, 3), M('#e0c48a'), 0, 0.5, 0); sail.scale.z = 0.15; });
+  mk('sv_singapore', '鳥籠吊飾', '藤編的小鳥籠。', 'small', (g) => { base(g, '#a87e52'); add(g, new THREE.CylinderGeometry(0.28, 0.28, 0.55, 12, 1, true), new THREE.MeshLambertMaterial({ color: '#c7a26a', wireframe: true }), 0, 0.38, 0); add(g, new THREE.ConeGeometry(0.3, 0.2, 12), M('#a87e52'), 0, 0.75, 0); });
+  mk('sv_bali', '木雕貓頭鷹', '峇里島手刻的，眼睛大大的。', 'small', (g) => { add(g, new THREE.CylinderGeometry(0.22, 0.28, 0.7, 10), M('#8a5a36'), 0, 0.35, 0); for (const sx of [-0.1, 0.1]) { add(g, new THREE.CircleGeometry(0.08, 12), M('#f2c230'), sx, 0.55, 0.23); } });
+  mk('sv_india', '印度織毯', '花紋好細的小地毯。', 'big', (g) => { add(g, B(1.8, 0.04, 1.2), M('#9a2f2a'), 0, 0.02, 0); add(g, B(1.5, 0.05, 0.9), M('#2f4a7a'), 0, 0.025, 0); add(g, B(0.6, 0.06, 0.4), M('#e6b422'), 0, 0.03, 0); }, { solids: [], flat: true, points: 12 });
+  mk('sv_egypt', '金字塔模型', '三座金字塔，沙子是真的。', 'small', (g) => { base(g, '#d6a85a'); add(g, new THREE.ConeGeometry(0.35, 0.45, 4), M('#d6a85a'), -0.12, 0.32, 0).rotation.y = Math.PI / 4; add(g, new THREE.ConeGeometry(0.22, 0.3, 4), M('#c99a4a'), 0.28, 0.25, 0.1).rotation.y = Math.PI / 4; });
+  mk('sv_turkey', '藍眼睛護身符', '土耳其的藍色玻璃眼睛，掛著保平安。', 'wall', (g) => { for (const [r, c] of [[0.5, '#1f4fa8'], [0.36, '#f6f4ee'], [0.24, '#5fb2ea'], [0.12, '#1c1c1e']]) { const d = add(g, new THREE.CylinderGeometry(r, r, 0.04, 20), M(c), 0, 0, 0.05 + (0.5 - r) * 0.1); d.rotation.x = Math.PI / 2; } });
+  mk('sv_greece', '藍白小屋', '聖托里尼的藍頂小屋。', 'small', (g) => { add(g, B(0.5, 0.4, 0.45), M('#fafafa'), 0, 0.2, 0); add(g, new THREE.SphereGeometry(0.2, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), M('#2a6ac8'), 0, 0.4, 0); });
+  mk('sv_italy', '比薩斜塔模型', '真的是斜的，不是放歪了。', 'small', (g) => { base(g); const t = add(g, new THREE.CylinderGeometry(0.16, 0.16, 0.9, 14), M('#f2ece0'), 0.05, 0.55, 0); t.rotation.z = -0.1; });
+  mk('sv_rome', '羅馬競技場模型', '一圈一圈的拱門。', 'small', (g) => { base(g, '#c9b48a'); add(g, new THREE.CylinderGeometry(0.4, 0.42, 0.35, 18, 1, true), M('#d8b48a'), 0, 0.28, 0).material.side = THREE.DoubleSide; });
+  mk('sv_paris', '艾菲爾鐵塔模型', '巴黎的鐵塔，晚上想像它會亮。', 'small', tower('#8a6a4a', 1.1, 0.4));
+  mk('sv_london', '紅色電話亭', '小小的紅色電話亭存錢筒。', 'small', (g) => { add(g, B(0.36, 0.8, 0.36), M('#c0392b'), 0, 0.4, 0); add(g, B(0.3, 0.5, 0.02), M('#dff0fa'), 0, 0.45, 0.18); });
+  mk('sv_holland', '風車模型', '葉片真的會轉。', 'small', (g) => { add(g, new THREE.CylinderGeometry(0.15, 0.22, 0.6, 8), M('#8a5a3a'), 0, 0.3, 0); for (let k = 0; k < 4; k++) { const b2 = add(g, B(0.06, 0.4, 0.02), M('#f2ece0'), 0, 0.6, 0.18); b2.geometry.translate(0, 0.2, 0); b2.rotation.z = (k * Math.PI) / 2 + 0.3; } });
+  mk('sv_germany', '城堡音樂盒', '新天鵝堡造型，轉發條會唱歌。', 'small', (g) => { add(g, B(0.6, 0.2, 0.4), M('#8a5a36'), 0, 0.1, 0); add(g, B(0.4, 0.35, 0.3), M('#f2ece0'), 0, 0.37, 0); for (const x of [-0.18, 0.18]) { add(g, new THREE.CylinderGeometry(0.06, 0.06, 0.5, 8), M('#f2ece0'), x, 0.45, 0); add(g, new THREE.ConeGeometry(0.08, 0.18, 8), M('#4a6a9a'), x, 0.78, 0); } });
+  mk('sv_spain', '彩色磁磚蜥蜴', '巴塞隆納的馬賽克小蜥蜴。', 'small', (g) => { const b2 = add(g, new THREE.CapsuleGeometry(0.1, 0.5, 4, 8), M('#3fa0c8'), 0, 0.12, 0); b2.rotation.x = Math.PI / 2; add(g, new THREE.SphereGeometry(0.11, 8, 6), M('#f2c230'), 0, 0.12, 0.36); add(g, new THREE.ConeGeometry(0.05, 0.3, 6), M('#e0502e'), 0, 0.1, -0.42).rotation.x = -Math.PI / 2; });
+  mk('sv_swiss', '牛鈴', '瑞士的牛鈴，搖起來噹噹響。', 'wall', (g) => { add(g, new THREE.CylinderGeometry(0.22, 0.35, 0.5, 12), M('#c9a24a'), 0, 0, 0.2); add(g, B(0.9, 0.12, 0.04), M('#b8473a'), 0, 0.35, 0.05); });
+  mk('sv_iceland', '極光燈', '一開就有綠綠的光。', 'small', (g) => { base(g); const l = add(g, new THREE.SphereGeometry(0.3, 14, 10), new THREE.MeshLambertMaterial({ color: '#7af0b8', emissive: '#1a6a48' }), 0, 0.38, 0); void l; });
+  mk('sv_nyc', '自由女神像模型', '舉著火炬的綠色小雕像。', 'small', (g) => { base(g, '#8a8a7a'); add(g, new THREE.CylinderGeometry(0.12, 0.18, 0.7, 10), M('#6fa89a'), 0, 0.45, 0); add(g, new THREE.SphereGeometry(0.1, 10, 8), M('#6fa89a'), 0, 0.88, 0); add(g, new THREE.CylinderGeometry(0.03, 0.03, 0.35, 6), M('#6fa89a'), 0.12, 0.95, 0); add(g, new THREE.ConeGeometry(0.05, 0.1, 6), M('#f2c230'), 0.12, 1.15, 0); });
+  mk('sv_sf', '金門大橋相框', '框邊是紅色的橋。', 'small', (g) => { const f = add(g, B(0.8, 0.6, 0.06), M('#c0442a'), 0, 0.35, 0); f.rotation.x = -0.2; const pic = add(g, B(0.62, 0.42, 0.02), M('#cfe0e8'), 0, 0.36, 0.04); pic.rotation.x = -0.2; });
+  mk('sv_canada', '楓糖漿罐', '楓葉形狀的玻璃瓶。', 'small', (g) => { add(g, new THREE.CylinderGeometry(0.15, 0.2, 0.45, 10), new THREE.MeshLambertMaterial({ color: '#c8782a', transparent: true, opacity: 0.85 }), 0, 0.23, 0); add(g, new THREE.CylinderGeometry(0.06, 0.06, 0.12, 8), M('#b8473a'), 0, 0.52, 0); });
+  mk('sv_peru', '羊駝玩偶', '毛茸茸的羊駝，脖子長長的。', 'small', (g) => { add(g, new THREE.SphereGeometry(0.25, 12, 8), M('#f2ece0'), 0, 0.3, 0).scale.set(1.3, 0.9, 0.9); add(g, new THREE.CylinderGeometry(0.08, 0.1, 0.4, 8), M('#f2ece0'), 0.22, 0.55, 0); add(g, new THREE.SphereGeometry(0.12, 10, 8), M('#f2ece0'), 0.26, 0.8, 0); });
+  mk('sv_sydney', '無尾熊玩偶', '抱著樹枝的無尾熊。', 'small', (g) => { add(g, new THREE.SphereGeometry(0.25, 12, 8), M('#9a9ea6'), 0, 0.3, 0); add(g, new THREE.SphereGeometry(0.2, 12, 8), M('#9a9ea6'), 0, 0.62, 0.03); for (const sx of [-0.18, 0.18]) add(g, new THREE.SphereGeometry(0.1, 8, 6), M('#c9ccd2'), sx, 0.76, 0); add(g, new THREE.SphereGeometry(0.06, 8, 6), M('#2f3036'), 0, 0.6, 0.22); });
+  mk('sv_nz', '奇異鳥玩偶', '圓滾滾的奇異鳥，嘴巴好長。', 'small', (g) => { add(g, new THREE.SphereGeometry(0.28, 12, 8), M('#8a6a4a'), 0, 0.28, 0); add(g, new THREE.CylinderGeometry(0.015, 0.03, 0.4, 6), M('#e6c47a'), 0, 0.3, 0.42).rotation.x = Math.PI / 2 - 0.4; });
+  mk('sv_rio', '巴西彩色鸚鵡', '紅黃藍的木雕鸚鵡。', 'small', (g) => { base(g, '#4f7a4a'); add(g, new THREE.SphereGeometry(0.18, 10, 8), M('#e0383e'), 0, 0.4, 0).scale.y = 1.4; add(g, new THREE.SphereGeometry(0.1, 10, 8), M('#e0383e'), 0, 0.68, 0.04); add(g, new THREE.ConeGeometry(0.05, 0.1, 6), M('#f2c230'), 0, 0.67, 0.14).rotation.x = Math.PI / 2; add(g, B(0.04, 0.3, 0.15), M('#2a6ac8'), 0.16, 0.4, 0); });
+  return S;
+}
+
 export const CATALOG = {
   box: {
     name: '紙箱窩', price: 5, sold: ['shop', 'pet'], cat: 'furniture', points: 3, w: 2.6, d: 2.2, desc: '貓的第一個家，永遠的最愛。',
@@ -508,6 +556,9 @@ export const CATALOG = {
     solids: [[-0.7, 0.7, -0.7, 0.7, 0, 1.6]],
     use: { label: '跳上石雕底座', kind: 'rest', y: 1.6, action: 'sit', mood: 'curious', line: '我也是藝術品。', hop: true },
   },
+
+  // ---- 旅行紀念品 (James 2026-12-04): only from 拉拉 and 高市長's trips, never sold ----
+  ...souvenirs(),
 
   // ---- what used to be built into the flat (James 2026-12-04: the home starts as a bare shell
   // and everything is placed by the player). Not sold: everyone has one of each. `lala` says
