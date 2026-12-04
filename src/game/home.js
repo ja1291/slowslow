@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CATALOG, STYLES, COMFORT_REWARDS, rotPoint, footprint } from './furniture.js';
 import { HOME } from './world.js';
+import { LALA_FIXED } from './lala.js';
 
 // Decorating the flat, the way home-design games do it (Animal Crossing, The Sims build mode,
 // Unpacking): 布置 switches to an overhead room view with a grid; you tap a piece to pick it,
@@ -13,7 +14,8 @@ import { HOME } from './world.js';
 const H = HOME.x;
 const ROOM = { x0: -13.9, x1: 13.9, z0: -9.9, z1: 9.9 };
 // built-in things in the flat (local coords): bed, cabinet, paper bag, bowl, the space by the door
-const FIXED = [[-13.5, -3.5, -9.7, -0.7], [8, 11, -6.6, -4.4], [3.3, 5.7, 3.1, 4.9], [10.7, 12.3, 5.7, 7.3], [-3, 3, -10, -6.5]];
+const FIXED = [[-13.5, -3.5, -9.7, -0.7], [8, 11, -6.6, -4.4], [3.3, 5.7, 3.1, 4.9], [10.7, 12.3, 5.7, 7.3], [-3, 3, -10, -6.5], ...LALA_FIXED];
+// (拉拉's desk, TV and beanbag are built in too)
 // wall spans for hanging things: north (door and window cut out), west, east
 const WALLS = {
   n: { axis: 'x', at: -10, min: -13.8, max: 13.8, q: 0, blocked: [[-2.8, 2.8], [5.6, 12.4]] },
@@ -516,7 +518,24 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   }
 
   // ---------------------------------------------------------------- restore
-  for (const rec of save.data.homeItems || []) if (CATALOG[rec.id]) put({ q: 0, y: 0, ...rec });
+  {
+    // pieces saved before 拉拉's furniture existed that now stand on it go back into storage
+    const recs = (save.data.homeItems || []).filter((r) => CATALOG[r.id]);
+    const moved = new Set();
+    for (const r of recs) {
+      if (r.wall || r.parent || CATALOG[r.id].flat) continue;
+      if (LALA_FIXED.some((f) => overlap(rectOf(r.id, r.x, r.z, r.q || 0), f))) moved.add(r.uid);
+    }
+    for (const r of recs) if (r.parent && moved.has(r.parent)) moved.add(r.uid);
+    for (const r of recs) {
+      if (moved.has(r.uid)) save.data.storage[r.id] = (save.data.storage[r.id] || 0) + 1;
+      else put({ q: 0, y: 0, ...r });
+    }
+    if (moved.size) {
+      save.update({ homeItems: placed.map((p) => ({ ...p.rec })), storage: save.data.storage });
+      setTimeout(() => game.say(`拉拉搬了書桌和電視進來，有 ${moved.size} 件東西先收進倉庫了。`), 1500);
+    }
+  }
   applyStyles();
 
   return {
@@ -534,6 +553,9 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     hooks,
     count: (id) => (save.data.storage[id] || 0) + placed.filter((p) => p.rec.id === id).length,
     has: (id) => placed.some((p) => p.rec.id === id),
+    // floor footprints (flat-local) of placed furniture, and the built-in pieces, for 拉拉's walking
+    floorRects: () => placed.filter((p) => !p.rec.wall && !p.rec.parent && !CATALOG[p.rec.id].flat).map((p) => rectOf(p.rec.id, p.rec.x, p.rec.z, p.rec.q)),
+    fixedRects: () => FIXED,
     // show how dirty the litter box is
     setLitter(n) {
       for (const p of placed) {

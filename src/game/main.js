@@ -16,6 +16,7 @@ import { createMinimap } from './minimap.js';
 import { createEvents } from './events.js';
 import { createHome } from './home.js';
 import { createNeeds } from './needs.js';
+import { createLala } from './lala.js';
 import { createMall } from './mall.js';
 import { CATALOG } from './furniture.js';
 const CATALOG_NAME = (id) => CATALOG[id].name;
@@ -92,6 +93,7 @@ scene.add(cat.object);
 let traffic = null;
 let people = null;
 const SIDEWALK = 3.2;
+let lala = null; // 拉拉 (created once the home is set up)
 const env = {
   spawn: world.spawn,
   carSpot: world.carSpot,
@@ -99,6 +101,7 @@ const env = {
   near(x, z, r) {
     const out = city.solids.query(x - r, z - r, x + r, z + r).slice();
     if (traffic) for (const v of traffic.near(x, z, r)) out.push(v);
+    if (lala?.solid.enabled && Math.abs(lala.solid.min.x - x) < r + 3 && Math.abs(lala.solid.min.z - z) < r + 3) out.push(lala.solid);
     // someone walking across the street is solid too
     if (people) {
       for (const p of people.people) {
@@ -268,6 +271,9 @@ const shop = createShop({
 const drawer = createDrawer({ panel: $('drawer'), tabs: $('drawer-tabs'), list: $('drawer-list'), home });
 // ---- 林慢慢's needs (tamagotchi) and 大遠百's inside -------------------------------------
 const needs = createNeeds({ save, player, cat, home, world, scene, game, isHome: () => world.isFlat(player.pos) });
+// 拉拉, the cat's human, at home
+lala = createLala(scene, { city, home, bubbles, needs, player, game });
+world.interactables.push(lala.item);
 game.feed = () => needs.feed();
 game.cleanLitter = () => needs.cleanLitter();
 const mallInside = createMall(scene, { world, bubbles, game });
@@ -810,6 +816,7 @@ renderer.setAnimationLoop((now) => {
   if (autopilot.active) autoText.textContent = `${autopilot.vehicle === moto ? '自動騎乘' : '自動駕駛'}：往${autopilot.dest.name}・剩 ${km(autopilot.remaining())} 公里`;
   minimap.setPath(autopilot.active ? autopilot.route.pts : null);
   home.animate(t);
+  lala.update(dt, t);
   if (home.editing && home.selected) {
     const v = home.selectedScreen(head);
     selBar.style.transform = `translate(-50%, -100%) translate(${(v.x * 0.5 + 0.5) * app.clientWidth}px, ${(-v.y * 0.5 + 0.5) * app.clientHeight + app.offsetTop - 8}px)`;
@@ -862,4 +869,4 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
-window.__game = { player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

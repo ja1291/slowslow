@@ -1,0 +1,559 @@
+import * as THREE from 'three';
+import { toon, withOutline } from '../parts.js';
+import { HOME } from './world.js';
+
+// 拉拉: 林慢慢's human (James 2026-12-04). She lives in the flat and keeps to her own day:
+// asleep in bed at night, otherwise watching TV from the beanbag, scrolling her phone, working at
+// the computer, or pottering about. Drawn in a chunky, big-head toy style (round head about half
+// her height, dot eyes, rosy cheeks), dressed like the reference: long dark hair with a full
+// fringe, dark green sweatshirt, long black pleated skirt, white trainers.
+//
+// Her furniture is built in (desk + chair + computer, TV + beanbag); LALA_FIXED keeps the
+// decorating mode from putting things on it. She walks round the player's furniture (grid path).
+
+const H = HOME.x;
+// flat-local rects [x0, x1, z0, z1]: desk + chair, TV stand, beanbag
+export const LALA_FIXED = [[8.8, 13.9, 0.3, 4.7], [-13.9, -12.2, 2.3, 7.7], [-9.1, -5.9, 3.4, 6.6]];
+
+const C = {
+  skin: '#f7dcc8', hair: '#2b211e', top: '#30483a', skirt: '#25252a', sock: '#f4f2ec', shoe: '#f1ece2', shoeAccent: '#a8552e',
+  blush: '#f2a3a0', eye: '#1d1b1b', mouth: '#7a3b33', wood: '#c79a68', dark: '#2f3036', bean: '#e0a458', duvet: '#f3efe6',
+};
+
+// ------------------------------------------------------------------ the character
+function buildLala() {
+  const m = (c) => toon(c);
+  const mats = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, m(v)]));
+  const mesh = (geo, mat, x, y, z, parent, outline = 0.03) => {
+    const o = new THREE.Mesh(geo, mat);
+    o.position.set(x, y, z);
+    o.castShadow = true;
+    if (outline) withOutline(o, outline);
+    parent.add(o);
+    return o;
+  };
+  const group = new THREE.Group(); // placed in the world
+  const model = new THREE.Group(); // tipped over when lying down
+  group.add(model);
+
+  // ---- lower body: skirt from the waist, legs from the hem ----
+  const waist = new THREE.Group();
+  waist.position.y = 1.5;
+  model.add(waist);
+  const skirt = mesh(new THREE.CylinderGeometry(0.44, 0.8, 1.0, 14), mats.skirt, 0, -0.5, 0, waist);
+  const legs = new THREE.Group();
+  legs.position.y = -0.95;
+  waist.add(legs);
+  const legL = new THREE.Group();
+  const legR = new THREE.Group();
+  for (const [lg, sx] of [[legL, -0.2], [legR, 0.2]]) {
+    lg.position.x = sx;
+    legs.add(lg);
+    mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.36, 8), mats.sock, 0, -0.18, 0, lg, 0.02);
+    const shoe = mesh(new THREE.CapsuleGeometry(0.15, 0.3, 4, 8), mats.shoe, 0, -0.42, 0.08, lg, 0.025);
+    shoe.rotation.x = Math.PI / 2;
+    shoe.scale.set(1.05, 1, 0.75);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.06, 0.2), mats.shoeAccent);
+    stripe.position.set(0, -0.4, 0.02);
+    lg.add(stripe);
+  }
+
+  // ---- sweatshirt, arms ----
+  const torso = mesh(new THREE.CapsuleGeometry(0.5, 0.35, 6, 14), mats.top, 0, 1.85, 0, model);
+  torso.scale.set(1.08, 1, 0.78);
+  const patch = new THREE.Mesh(new THREE.CircleGeometry(0.07, 10), m('#f4f2ec'));
+  patch.position.set(0.18, 1.98, 0.4);
+  model.add(patch);
+  const arms = [-1, 1].map((sd) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(sd * 0.56, 2.2, 0);
+    model.add(pivot);
+    const sleeve = mesh(new THREE.CapsuleGeometry(0.16, 0.5, 4, 10), mats.top, 0, -0.36, 0, pivot);
+    sleeve.rotation.z = sd * 0.04;
+    mesh(new THREE.SphereGeometry(0.15, 12, 10), mats.skin, 0, -0.78, 0.02, pivot, 0.025);
+    return pivot;
+  });
+
+  // ---- head ----
+  const head = new THREE.Group();
+  head.position.y = 2.95;
+  model.add(head);
+  const skull = mesh(new THREE.SphereGeometry(0.82, 28, 20), mats.skin, 0, 0, 0, head, 0.035);
+  skull.scale.set(1.08, 0.98, 1);
+  // hair: crown + full fringe, the back falling below the shoulders, two locks in front
+  const crown = mesh(new THREE.SphereGeometry(0.87, 28, 16, 0, Math.PI * 2, 0, 1.22), mats.hair, 0, 0.02, 0.01, head, 0.035);
+  crown.scale.set(1.08, 0.99, 1.01);
+  const back = mesh(new THREE.SphereGeometry(0.9, 24, 16, Math.PI - 0.45, Math.PI + 0.9, 0, 2.15), mats.hair, 0, 0, -0.02, head, 0.035);
+  back.scale.set(1.08, 1, 1);
+  const fall = mesh(new THREE.CapsuleGeometry(0.62, 1.0, 6, 12), mats.hair, 0, -0.95, -0.42, head, 0.03);
+  fall.scale.set(1.15, 1, 0.38);
+  for (const sd of [-1, 1]) {
+    const lock = mesh(new THREE.CapsuleGeometry(0.17, 0.9, 4, 8), mats.hair, sd * 0.78, -0.62, 0.12, head, 0.025);
+    lock.rotation.z = -sd * 0.08;
+  }
+  // face: dot eyes with a shine, rosy cheeks, a small smile
+  const eyes = [-1, 1].map((sd) => {
+    const e = new THREE.Group();
+    e.position.set(sd * 0.27, -0.04, 0.775);
+    e.rotation.y = sd * 0.33;
+    head.add(e);
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), mats.eye);
+    dot.scale.set(0.085, 0.125, 0.04);
+    const shine = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+    shine.position.set(0.03, 0.05, 0.035);
+    e.add(dot, shine);
+    return e;
+  });
+  for (const sd of [-1, 1]) {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), mats.blush);
+    cheek.scale.set(0.12, 0.065, 0.03);
+    cheek.position.set(sd * 0.46, -0.2, 0.66);
+    cheek.rotation.y = sd * 0.6;
+    head.add(cheek);
+  }
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.016, 4, 10, Math.PI), mats.mouth);
+  mouth.rotation.z = Math.PI;
+  mouth.position.set(0, -0.27, 0.79);
+  head.add(mouth);
+
+  // phone (in her right hand when she's on it)
+  const phone = new THREE.Group();
+  const ph = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.46, 0.04), mats.dark);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.4), new THREE.MeshBasicMaterial({ color: '#bfe3ff' }));
+  screen.position.z = -0.025;
+  screen.rotation.y = Math.PI;
+  phone.add(ph, screen);
+  phone.position.set(0, -0.9, 0.12);
+  phone.rotation.x = -Math.PI / 2;
+  arms[1].add(phone);
+  phone.visible = false;
+
+  // a blanket for sleeping
+  const blanket = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), mats.duvet);
+  blanket.scale.set(1.2, 1.28, 0.62);
+  blanket.position.set(0, 1.15, 0.28);
+  blanket.castShadow = true;
+  withOutline(blanket, 0.03);
+  model.add(blanket);
+  blanket.visible = false;
+
+  return { group, model, waist, skirt, legs, legL, legR, torso, arms, head, eyes, mouth, phone, blanket };
+}
+
+// ------------------------------------------------------------------ her furniture
+function buildFurniture(scene, city) {
+  const root = new THREE.Group();
+  root.position.set(H, 0, 0);
+  scene.add(root);
+  const solids = [];
+  const box = (w, h, d, x, y, z, color, solid = true) => {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), toon(color));
+    o.position.set(x, y + h / 2, z);
+    o.castShadow = true;
+    o.receiveShadow = true;
+    root.add(o);
+    if (solid) solids.push({ min: new THREE.Vector3(H + x - w / 2, y, z - d / 2), max: new THREE.Vector3(H + x + w / 2, y + h, z + d / 2), enabled: true, furniture: true });
+    return o;
+  };
+  // screens are little canvases redrawn while in use
+  function screenCanvas(w, h) {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 40;
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.NearestFilter;
+    const mat = new THREE.MeshBasicMaterial({ map: tex });
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    return { c, g: c.getContext('2d'), tex, plane };
+  }
+
+  // desk with a computer, against the east wall; chair in front of it
+  box(2.6, 0.2, 4.2, 12.6, 2.2, 2.5, C.wood);
+  for (const [x, z] of [[11.5, 0.6], [13.7, 0.6], [11.5, 4.4], [13.7, 4.4]]) box(0.2, 2.2, 0.2, x, 0, z, C.wood, false);
+  solids.push({ min: new THREE.Vector3(H + 11.3, 0, 0.4), max: new THREE.Vector3(H + 13.9, 2.4, 4.6), enabled: true, furniture: true });
+  box(0.2, 0.7, 0.3, 13.3, 2.4, 2.5, C.dark, false); // monitor stand
+  const monitor = box(0.16, 1.15, 1.9, 13.25, 2.85, 2.5, C.dark, false);
+  monitor.castShadow = true;
+  const pc = screenCanvas(1.75, 1.0);
+  pc.plane.position.set(H + 13.16, 3.42, 2.5);
+  pc.plane.rotation.y = -Math.PI / 2;
+  scene.add(pc.plane);
+  box(0.6, 0.06, 1.5, 12.0, 2.4, 2.5, '#e8e4da', false); // keyboard
+  box(0.35, 0.08, 0.25, 12.0, 2.4, 3.7, '#e8e4da', false); // mouse
+  box(1.5, 0.25, 1.5, 9.8, 1.25, 2.5, '#8a6a4a'); // chair seat
+  box(0.2, 1.6, 1.5, 9.0, 1.5, 2.5, '#8a6a4a', false);
+  box(0.25, 1.25, 0.25, 9.8, 0, 2.5, C.dark, false);
+  // TV on a low stand against the west wall, the beanbag facing it
+  box(1.6, 1.2, 5.2, -13.1, 0, 5, C.wood);
+  box(0.25, 2.1, 3.6, -13.3, 1.2, 5, C.dark);
+  const tv = screenCanvas(3.3, 1.8);
+  tv.plane.position.set(H - 13.16, 2.25, 5);
+  tv.plane.rotation.y = Math.PI / 2;
+  scene.add(tv.plane);
+  const bean = new THREE.Mesh(new THREE.SphereGeometry(1.5, 20, 14), toon(C.bean));
+  bean.scale.set(1, 0.45, 1);
+  bean.position.set(H - 7.5, 0.6, 5);
+  bean.castShadow = true;
+  withOutline(bean, 0.04);
+  scene.add(bean);
+  solids.push({ min: new THREE.Vector3(H - 8.9, 0, 3.6), max: new THREE.Vector3(H - 6.1, 1.0, 6.4), enabled: true, furniture: true });
+  city.addColliders(solids);
+
+  const off = (s) => { s.g.fillStyle = '#15171b'; s.g.fillRect(0, 0, 64, 40); s.tex.needsUpdate = true; };
+  off(pc);
+  off(tv);
+  return {
+    // TV: slow colour scenes; computer: a desktop with windows and a blinking caret
+    tv(on, t) {
+      if (!on) return off(tv);
+      const k = Math.floor(t * 0.4);
+      const hues = [200, 30, 120, 330, 50];
+      const g = tv.g;
+      g.fillStyle = `hsl(${hues[k % hues.length]},45%,55%)`;
+      g.fillRect(0, 0, 64, 40);
+      g.fillStyle = `hsl(${hues[(k + 2) % hues.length]},50%,35%)`;
+      g.fillRect(0, 26, 64, 14);
+      g.fillStyle = '#fff6d6';
+      g.beginPath();
+      g.arc(20 + ((t * 9) % 30), 20 + Math.sin(t * 3) * 3, 5, 0, Math.PI * 2);
+      g.fill();
+      tv.tex.needsUpdate = true;
+    },
+    pc(on, t) {
+      if (!on) return off(pc);
+      const g = pc.g;
+      g.fillStyle = '#9fc4d9';
+      g.fillRect(0, 0, 64, 40);
+      g.fillStyle = '#f4f2ec';
+      g.fillRect(6, 5, 38, 28);
+      g.fillStyle = '#6b7f8c';
+      const lines = 3 + (Math.floor(t * 1.5) % 5);
+      for (let i = 0; i < lines; i++) g.fillRect(9, 9 + i * 4, 10 + ((i * 13) % 22), 2);
+      if (Math.floor(t * 2) % 2) g.fillRect(9 + ((lines * 7) % 20), 9 + lines * 4, 2, 3);
+      g.fillStyle = '#e0a458';
+      g.fillRect(48, 8, 10, 8);
+      pc.tex.needsUpdate = true;
+    },
+  };
+}
+
+// ------------------------------------------------------------------ walking about
+const G = 0.5; // path grid
+const X0 = -13.5;
+const Z0 = -9.5;
+const NX = 55;
+const NZ = 39;
+function findPath(blocked, sx, sz, tx, tz) {
+  const ci = (x, z) => [Math.round((x - X0) / G), Math.round((z - Z0) / G)];
+  const [ax, az] = ci(sx, sz);
+  const [bx, bz] = ci(tx, tz);
+  const ok = (i, j) => i >= 0 && j >= 0 && i < NX && j < NZ && !blocked[j * NX + i];
+  if (!ok(bx, bz)) return null;
+  const key = (i, j) => j * NX + i;
+  const gS = new Float32Array(NX * NZ).fill(Infinity);
+  const from = new Int32Array(NX * NZ).fill(-1);
+  const open = [[0, ax, az]];
+  gS[key(ax, az)] = 0;
+  const dirs = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+  while (open.length) {
+    let bi = 0;
+    for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i;
+    const [, i, j] = open.splice(bi, 1)[0];
+    if (i === bx && j === bz) break;
+    for (const [di, dj, c] of dirs) {
+      const ni = i + di;
+      const nj = j + dj;
+      if (!ok(ni, nj) || (di && dj && (!ok(i + di, j) || !ok(i, j + dj)))) continue;
+      const g = gS[key(i, j)] + c;
+      if (g < gS[key(ni, nj)]) {
+        gS[key(ni, nj)] = g;
+        from[key(ni, nj)] = key(i, j);
+        open.push([g + Math.hypot(bx - ni, bz - nj), ni, nj]);
+      }
+    }
+  }
+  if (gS[key(bx, bz)] === Infinity) return null;
+  const pts = [];
+  for (let k = key(bx, bz); k !== -1; k = from[k]) pts.push([X0 + (k % NX) * G, Z0 + Math.floor(k / NX) * G]);
+  pts.reverse();
+  // keep only the turns
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [a, b, c] = [out[out.length - 1], pts[i], pts[i + 1]];
+    if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) !== 0) out.push(b);
+  }
+  out.push(pts[pts.length - 1]);
+  out.push([tx, tz]);
+  return out;
+}
+
+// where each activity happens (flat-local): stand here first, then settle into the pose
+const SPOTS = {
+  sleep: { at: [-2.3, -4.6], pose: 'lie', x: -10.4, z: -5.6, y: 3.3, face: 0 },
+  phone: { at: [-2.3, -3.6], pose: 'phoneLie', x: -10.4, z: -5.6, y: 3.3, face: 0 },
+  tv: { at: [-4.7, 5], pose: 'sitTv', x: -7.3, z: 5, y: 1.15, face: -Math.PI / 2 },
+  pc: { at: [7.9, 2.5], pose: 'sitPc', x: 9.7, z: 2.5, y: 1.5, face: Math.PI / 2 },
+};
+const LINES = {
+  tv: ['小咪要一起看嗎？', '這集好好笑。', '小咪不要擋電視啦～'],
+  pc: ['我在工作，等一下陪你玩～', '小咪不要踩鍵盤喔。', '再一下下就好。'],
+  phone: ['小咪你看，這隻貓好像你！', '要不要拍一張？', '嘿嘿。'],
+  wander: ['小咪～', '今天吃飽了嗎？', '你又跑去哪裡玩了？'],
+  pet: ['好乖好乖～', '小咪最可愛了。', '呼嚕嚕～是在撒嬌嗎？', '要摸肚肚嗎？不要咬我喔。'],
+  sleepy: ['嗯……小咪……', 'Zzz……'],
+};
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+export function createLala(scene, { city, home, bubbles, needs, player, game }) {
+  const L = buildLala();
+  scene.add(L.group);
+  const furn = buildFurniture(scene, city);
+  const pos = new THREE.Vector3(H + 1, 0, 2);
+  let heading = 0;
+  let state = null; // { kind: 'walk'|'settle'|'do'|'getup', ... }
+  let last = null;
+  let walkPhase = 0;
+  let lineCool = 4;
+  let petCool = 0;
+  let hold = null; // testing: stay on this activity
+  const speaker = { x: 0, z: 0 };
+  const solid = { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 3.8, z: 0 }, enabled: true, person: true };
+
+  // ---- poses (all angles in radians) ----
+  const P = {
+    stand: { y: 0, lie: 0, skirt: 0, legs: 0, armL: [0, 0.1], armR: [0, -0.1], head: [0, 0], eyes: 1, phone: false, blanket: false },
+    sitTv: { y: 0, lie: 0, skirt: -1.35, legs: 1.35, armL: [-0.55, 0.45], armR: [-0.55, -0.45], head: [0.05, 0], eyes: 1 },
+    sitPc: { y: 0, lie: 0, skirt: -1.35, legs: 1.35, armL: [-1.15, 0.18], armR: [-1.15, -0.18], head: [0.12, 0], eyes: 1 },
+    phoneSit: { y: 0, lie: 0, skirt: -1.35, legs: 1.35, armL: [-0.6, 0.3], armR: [-1.45, -0.2], head: [0.3, 0], eyes: 1, phone: true },
+    lie: { y: 0, lie: 1, skirt: 0, legs: 0, armL: [0, 0.15], armR: [0, -0.15], head: [0, 0], eyes: 0, blanket: true },
+    phoneLie: { y: 0, lie: 1, skirt: 0, legs: 0, armL: [-0.5, 0.3], armR: [-1.6, -0.15], head: [-0.15, 0], eyes: 1, phone: true },
+  };
+  const cur = JSON.parse(JSON.stringify(P.stand));
+  let target = P.stand;
+
+  function blockedGrid() {
+    const b = new Uint8Array(NX * NZ);
+    const rects = [...home.floorRects(), ...home.fixedRects().filter((r, i) => i !== 4)];
+    const pad = 0.7;
+    for (const [x0, x1, z0, z1] of rects) {
+      for (let j = 0; j < NZ; j++) {
+        const z = Z0 + j * G;
+        if (z < z0 - pad || z > z1 + pad) continue;
+        for (let i = 0; i < NX; i++) {
+          const x = X0 + i * G;
+          if (x >= x0 - pad && x <= x1 + pad) b[j * NX + i] = 1;
+        }
+      }
+    }
+    return b;
+  }
+
+  function sleepTime() {
+    const d = new Date();
+    const h = d.getHours() + d.getMinutes() / 60;
+    return h >= 0.5 && h < 8;
+  }
+  function choose() {
+    if (sleepTime()) return 'sleep';
+    const h = new Date().getHours();
+    const w = { tv: 3, pc: h >= 9 && h < 18 ? 4 : 2, phone: h >= 22 ? 4 : 2, wander: 1.2 };
+    if (last && last !== 'wander') w[last] *= 0.25;
+    let r = Math.random() * Object.values(w).reduce((a, b) => a + b, 0);
+    for (const [k, v] of Object.entries(w)) { r -= v; if (r <= 0) return k; }
+    return 'tv';
+  }
+  const lx = () => pos.x - H; // flat-local position
+
+  function go(act, instant = false) {
+    last = act;
+    if (act === 'wander') {
+      const grid = blockedGrid();
+      for (let tries = 0; tries < 30; tries++) {
+        const tx = -10 + Math.random() * 20;
+        const tz = -1 + Math.random() * 9;
+        const path = findPath(grid, lx(), pos.z, tx, tz);
+        if (path) { state = { kind: 'walk', path, i: 1, act, then: { kind: 'do', act, t: 0, dur: 6 + Math.random() * 6 } }; return; }
+      }
+      state = { kind: 'do', act, t: 0, dur: 5 };
+      return;
+    }
+    const s = SPOTS[act];
+    const settle = { kind: 'settle', act, t: 0, from: pos.clone(), fromH: heading };
+    if (instant) {
+      pos.set(H + s.x, s.y, s.z);
+      heading = s.face;
+      target = P[s.pose];
+      Object.assign(cur, JSON.parse(JSON.stringify(target)));
+      state = { kind: 'do', act, t: 0, dur: durFor(act) };
+      return;
+    }
+    const path = findPath(blockedGrid(), lx(), pos.z, s.at[0], s.at[1]);
+    if (!path) {
+      // her way there is blocked by furniture: pick something else, else just appear there
+      const other = ['tv', 'pc', 'phone'].find((a) => a !== act && findPath(blockedGrid(), lx(), pos.z, SPOTS[a].at[0], SPOTS[a].at[1]));
+      if (other && act !== 'sleep') return go(other);
+      return go(act, true);
+    }
+    state = { kind: 'walk', path, i: 1, act, then: settle };
+  }
+  const durFor = (act) => (act === 'sleep' ? 30 : 50 + Math.random() * 70);
+
+  function getUp(next) {
+    const s = SPOTS[state.act];
+    state = { kind: 'getup', t: 0, from: pos.clone(), to: new THREE.Vector3(H + s.at[0], 0, s.at[1]), next };
+    target = P.stand;
+  }
+
+  // start: already busy with something, in place
+  go(choose(), true);
+
+  function stepWalk(dt) {
+    const p = state.path[state.i];
+    const tx = H + p[0];
+    const tz = p[1];
+    const dx = tx - pos.x;
+    const dz = tz - pos.z;
+    const d = Math.hypot(dx, dz);
+    const sp = 3.0;
+    if (d < sp * dt + 0.02) {
+      pos.x = tx;
+      pos.z = tz;
+      state.i++;
+      if (state.i >= state.path.length) {
+        state = state.then;
+        if (state.kind === 'settle') { state.from = pos.clone(); state.fromH = heading; }
+        return;
+      }
+    } else {
+      pos.x += (dx / d) * sp * dt;
+      pos.z += (dz / d) * sp * dt;
+      heading = turn(heading, Math.atan2(dx, dz), dt * 8);
+    }
+    walkPhase += dt * 7;
+  }
+  const turn = (a, b, k) => {
+    let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return a + d * Math.min(1, k);
+  };
+
+  function update(dt, t) {
+    lineCool -= dt;
+    petCool -= dt;
+    // ---- behaviour ----
+    if (state.kind === 'walk') {
+      target = P.stand;
+      stepWalk(dt);
+    } else if (state.kind === 'settle') {
+      // climb onto the bed / sit down
+      const s = SPOTS[state.act];
+      state.t += dt / 0.9;
+      const k = Math.min(1, state.t);
+      const e = k * k * (3 - 2 * k);
+      pos.lerpVectors(state.from, new THREE.Vector3(H + s.x, s.y, s.z), e);
+      heading = turn(state.fromH, s.face, e);
+      target = P[s.pose];
+      if (k >= 1) state = { kind: 'do', act: state.act, t: 0, dur: durFor(state.act) };
+    } else if (state.kind === 'getup') {
+      state.t += dt / 0.8;
+      const k = Math.min(1, state.t);
+      const e = k * k * (3 - 2 * k);
+      pos.lerpVectors(state.from, state.to, e);
+      if (k >= 1) go(state.next);
+    } else if (state.kind === 'do') {
+      state.t += dt;
+      const act = state.act;
+      if (act === 'wander') {
+        target = P.stand;
+        // look at the cat if it's close
+        const cdx = player.pos.x - pos.x;
+        const cdz = player.pos.z - pos.z;
+        if (Math.hypot(cdx, cdz) < 10) heading = turn(heading, Math.atan2(cdx, cdz), dt * 3);
+      }
+      const asleep = act === 'sleep';
+      if (hold === act) { /* testing */ } else if (asleep ? !sleepTime() : state.t > state.dur) {
+        const next = choose();
+        if (act === 'wander') go(next);
+        else if (next === act) state.t = 0;
+        else getUp(next);
+      } else if (asleep && state.t > state.dur) state.t = 0;
+    }
+
+    // ---- pose blending ----
+    const k = 1 - Math.exp(-dt * 6);
+    for (const key of ['y', 'lie', 'skirt', 'legs', 'eyes']) cur[key] += (target[key] - cur[key]) * k;
+    for (const key of ['armL', 'armR', 'head']) for (let i = 0; i < 2; i++) cur[key][i] += (target[key][i] - cur[key][i]) * k;
+    const walking = state.kind === 'walk';
+    const sw = walking ? Math.sin(walkPhase) : 0;
+    L.group.position.copy(pos);
+    L.group.rotation.y = heading;
+    // lying down: tip the whole model onto her back, head toward the pillow (-z)
+    L.model.rotation.x = -cur.lie * Math.PI / 2;
+    L.model.position.y = cur.lie * 0.5 + (walking ? Math.abs(Math.sin(walkPhase)) * 0.06 : 0);
+    // sitting: the hips sit on the seat (the waist drops to seat height)
+    const sitK = Math.min(1, Math.abs(cur.skirt) / 1.35);
+    L.model.position.y -= sitK * 1.3;
+    L.waist.rotation.x = cur.skirt;
+    L.skirt.scale.set(1, 1 - sitK * 0.25, 1 - sitK * 0.3);
+    L.legs.rotation.x = cur.legs;
+    L.legL.rotation.x = sw * 0.45;
+    L.legR.rotation.x = -sw * 0.45;
+    const typing = state.kind === 'do' && state.act === 'pc';
+    L.arms[0].rotation.set(cur.armL[0] + sw * 0.5 + (typing ? Math.sin(t * 13) * 0.06 : 0), 0, cur.armL[1]);
+    L.arms[1].rotation.set(cur.armR[0] - sw * 0.5 + (typing ? Math.sin(t * 11 + 1) * 0.06 : 0), 0, cur.armR[1]);
+    L.head.rotation.x = cur.head[0] + (state.kind === 'do' && state.act === 'tv' ? Math.sin(t * 0.5) * 0.04 : 0);
+    L.head.rotation.y = cur.head[1];
+    const blink = cur.eyes > 0.5 && (t % 4.2) < 0.12 ? 0.1 : 1;
+    for (const e of L.eyes) e.scale.y = Math.max(0.12, cur.eyes * blink);
+    L.phone.visible = !!target.phone && cur.lie > -1;
+    L.blanket.visible = !!target.blanket && cur.lie > 0.8;
+
+    // ---- screens ----
+    const doing = state.kind === 'do' ? state.act : null;
+    furn.tv(doing === 'tv', t);
+    furn.pc(doing === 'pc', t);
+
+    // ---- chatting at the cat ----
+    speaker.x = pos.x;
+    speaker.z = pos.z;
+    const near = Math.hypot(player.pos.x - pos.x, player.pos.z - pos.z) < 7 && Math.abs(player.pos.x - H) < 40;
+    if (near && lineCool < 0 && doing) {
+      lineCool = 25 + Math.random() * 20;
+      const pool = doing === 'sleep' ? LINES.sleepy : LINES[doing];
+      bubbles.show(speaker, pick(pool), headY() + 1.6, 3);
+    }
+    // solid while on her feet
+    const up = state.kind === 'walk' || (state.kind === 'do' && state.act === 'wander');
+    solid.enabled = up;
+    Object.assign(solid.min, { x: pos.x - 0.75, z: pos.z - 0.75 });
+    Object.assign(solid.max, { x: pos.x + 0.75, z: pos.z + 0.75 });
+    item.x = pos.x;
+    item.z = pos.z;
+    item.y = pos.y > 2 ? 3.3 : 0;
+    item.label = doing === 'sleep' ? '輕輕蹭睡著的拉拉' : '蹭蹭拉拉';
+  }
+  const headY = () => pos.y + (cur.lie > 0.5 ? 1.2 : 3.8 - (Math.abs(cur.skirt) > 0.6 ? 1.3 : 0));
+
+  // the cat can go and rub against her
+  const item = {
+    name: 'lala', label: '蹭蹭拉拉', x: 0, z: 0, y: 0, r: 3.4,
+    enabled: () => petCool <= 0 && state.kind !== 'walk',
+    run: () => {
+      petCool = 12;
+      const asleep = state.kind === 'do' && state.act === 'sleep';
+      bubbles.show(speaker, pick(asleep ? LINES.sleepy : LINES.pet), headY() + 1.6, 3);
+      needs.bump('fun', asleep ? 4 : 10);
+      needs.love(asleep ? 1 : 2);
+      player.setMood('smile', 2.5);
+      game.say(asleep ? '拉拉睡得好熟。我也在旁邊睡一下好了。' : '蹭蹭。拉拉的手好溫暖。');
+    },
+  };
+
+  return {
+    update, item, solid, group: L.group,
+    get activity() { return state.kind === 'do' ? state.act : state.kind; },
+    // for testing: jump straight to something
+    debugGo: (a, instant, keep) => { hold = keep ? a : null; go(a, instant); },
+  };
+}
