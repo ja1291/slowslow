@@ -5,7 +5,7 @@ import { mulberry } from './city.js';
 import { SESSIONS, CRISES, runTalk } from './counsel.js';
 
 // 林慢慢's job (James 2026-12-04): a contract lecturer at 東吳大學, paid by the day.
-// Walk into 第二教研大樓 and you're in the classroom (a set of its own, like the flat and the
+// Walk into 愛徒樓 and you're in the classroom (a set of its own, like the flat and the
 // mall). At the lectern, start the day's class. A class is a short, busy round (45 s) in the
 // spirit of the busy-room mini games (Overcooked, Diner Dash, WarioWare): students doze off,
 // sneak a look at their phones, chat, put a hand up with a question, and every so often the

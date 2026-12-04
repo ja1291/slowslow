@@ -469,6 +469,7 @@ export function createCar(world, scene, opts = {}) {
     name: opts.name ?? 'car',
     setColor(c) { group.userData.paint?.color.set(c); },
     pose: opts.pose ?? 'loaf',
+    maxSpeed: MAX_SPEED,
     halfL: L / 2,
     halfW: W / 2,
     get driving() { return driving; },

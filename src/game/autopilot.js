@@ -451,7 +451,8 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     // an empty road ahead: put your foot down (up to twice the usual top speed)
     const clear = mag >= 1 && gap === Infinity && Math.abs(lane - want) < 1 && blockedAt(want, 35 + speed * 0.7, lane) === Infinity && turn < 0.35 && remaining > 120;
     boostK += ((clear ? 1 : 0) - boostK) * (1 - Math.exp(-dt * (clear ? 1.6 : 5)));
-    car.boost = 1 + boostK;
+    // flat out on an empty road: twice the top speed, but never past 80 (the car's boosted speed)
+    car.boost = 1 + boostK * Math.max(0, Math.min(1, 80 / (car.maxSpeed || 40) - 1));
     out.x = dx * mag;
     out.y = -dz * mag;
     dbg.mag = mag; dbg.gap = gap; dbg.want = want; dbg.keep = keep; dbg.lane = lane; dbg.diff = diff; dbg.turn = turn; dbg.road = r.name;

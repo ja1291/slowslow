@@ -105,7 +105,8 @@ export function buildScooter(body, group) {
 
 // handling for the scooter: nippier and narrower than the car, a bit slower at the top
 export const SCOOTER = {
-  name: 'scooter', L: 5.6 * S, W: 1.6 * S, maxSpeed: 27, reverse: 3, accel: 22, brake: 30, drag: 3.5, steer: 3.6,
+  name: 'scooter', L: 5.6 * S, W: 1.6 * S, maxSpeed: 54, reverse: 3, accel: 44, brake: 60, // top speed doubled (James 2026-12-04)
+  drag: 3.5, steer: 3.6,
   circleR: 1.0 * S, circleOff: 1.4 * S, hood: 2.2 * S, seat: new THREE.Vector3(0, 2.24 * S, 0), lean: 0.32, leanMul: -4, pose: 'ride',
   build: buildScooter,
 };

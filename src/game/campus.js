@@ -26,9 +26,9 @@ const LINES = {
   寵惠堂: '寵惠堂。開會的時候都在這裡打瞌睡。',
   綜合大樓: '綜合大樓，三樓是體育館，五樓可以走到圖書館。',
   第一教學研究大樓: '第一教研大樓，普仁堂在一樓。',
-  第二教研大樓: '第二教研大樓，我的教室在這裡。',
+  第二教研大樓: '第二教研大樓。',
   安素堂: '安素堂，紅磚的老教堂。',
-  愛徒樓: '愛徒樓，名字好可愛。',
+  愛徒樓: '愛徒樓，我上班的地方。諮商中心在這裡。',
   錢穆故居: '錢穆故居，院子裡好安靜。',
   戴蓀堂: '戴蓀堂，語言教學中心在一樓。',
   哲生樓: '哲生樓。',
@@ -214,8 +214,8 @@ export function buildCampus({ root, addSolid, label, flatPoly, ribbon, roadAt, z
     group.add(hill);
   }
 
-  // the classroom building: 第二教研大樓 (D), door on its side nearest the campus road
-  const teach = buildings.find((b) => b.name === '第二教研大樓') || buildings.find((b) => b.name) || buildings[0];
+  // where the cat works: 愛徒樓 (James 2026-12-04), door on its side nearest the campus road
+  const teach = buildings.find((b) => b.name === '愛徒樓') || buildings.find((b) => b.name) || buildings[0];
   let door = null;
   if (teach) {
     // the outline point closest to a road, a couple of units out from the wall
@@ -229,7 +229,7 @@ export function buildCampus({ root, addSolid, label, flatPoly, ribbon, roadAt, z
     }
     if (!door) door = { x: teach.cx, z: teach.cz + 30, wx: teach.cx, wz: teach.cz };
     // a little entrance: canopy and a sign
-    const sign = label('第二教研大樓・教室', door.x, 7, door.z, 16);
+    const sign = label('愛徒樓・諮商中心', door.x, 7, door.z, 14);
     void sign;
   }
   return { buildings, door, teach, trees: trees.length };

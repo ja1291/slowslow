@@ -293,7 +293,7 @@ const mallInside = createMall(scene, { world, bubbles, game });
 city.addColliders(mallInside.colliders);
 world.places.mallIn = mallInside.entrance;
 world.places.mallOut = { pos: world.carSpot.pos.clone(), heading: 0 };
-// 東吳: the classroom (the cat's job), entered through 第二教研大樓
+// 東吳: the cat's workplace (classroom + 晤談室), entered through 愛徒樓
 const classroom = createClassroom(scene, { save, bubbles, game, player, needs, clock, phone, atWork: () => classroom.inside(player.pos) || inCampus(player.pos.x, player.pos.z, 40), dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
 city.addColliders(classroom.colliders);
 world.colliders.push(...classroom.colliders);
@@ -302,7 +302,7 @@ world.places.classIn = classroom.entrance;
 {
   const d = city.campus.door;
   world.places.classOut = { pos: new THREE.Vector3(d.x, 0, d.z), heading: Math.atan2(d.x - d.wx, d.z - d.wz) };
-  world.interactables.push({ name: 'classDoor', label: '進教室（第二教研大樓）', x: d.x, z: d.z, y: 0, r: 4.5, run: () => game.travel('classIn', '進教室。今天也要好好上課。') });
+  world.interactables.push({ name: 'classDoor', label: '進愛徒樓上班', x: d.x, z: d.z, y: 0, r: 4.5, run: () => game.travel('classIn', '進愛徒樓。今天也要好好上班。') });
 }
 const NEED_KEYS = ['food', 'energy', 'fun', 'clean'];
 const NEED_NAMES = { food: '飽足', energy: '精神', fun: '心情', clean: '乾淨' };
@@ -406,9 +406,9 @@ if (mall) {
   addDestination({ id: 'mall', name: '大遠百', desc: '生活家居樓層：沙發、貓跳台、魚缸', x: cx, z: cz });
 }
 {
-  // to the classroom door (第二教研大樓), parked right by it
+  // to the door of 愛徒樓 (where the cat works), parked right by it
   const d = city.campus.door;
-  addDestination({ id: 'scu', name: '東吳大學（外雙溪）', desc: '上班：停在第二教研大樓門口', x: d.x, z: d.z, park: true });
+  addDestination({ id: 'scu', name: '東吳大學（外雙溪）', desc: '上班：停在愛徒樓門口', x: d.x, z: d.z, park: true });
 }
 
 // ---- self-driving ---------------------------------------------------------------------
