@@ -2,7 +2,7 @@
 // Chrome / Edge / Android: the browser's own install prompt. iPhone / iPad (Safari has no
 // prompt): how to do it from the share menu. Already running as an app: say so.
 
-export function setupInstall({ button, help }) {
+export function setupInstall({ button, help, fold = (on) => help.classList.toggle('show', on) }) {
   let deferred = null;
   const standalone = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -11,10 +11,11 @@ export function setupInstall({ button, help }) {
   window.addEventListener('appinstalled', () => { deferred = null; show('裝好了！主畫面上有小咪的臉，點它就能玩。'); });
   function show(html) {
     help.innerHTML = `<p>${html}</p><button class="chip" data-x>好</button>`;
-    help.classList.add('show');
-    help.querySelector('[data-x]').onclick = () => help.classList.remove('show');
+    fold(true);
+    help.querySelector('[data-x]').onclick = () => fold(false);
   }
   button.onclick = async () => {
+    if (help.classList.contains('show') && !help._folding) { fold(false); return; } // a second tap folds it (James 2026-12-04)
     if (standalone()) { show('現在就是 App 模式了。'); return; }
     if (deferred) {
       deferred.prompt();

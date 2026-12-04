@@ -54,6 +54,9 @@ import { createAutopilot } from './autopilot.js';
 import { createShop, createDrawer } from './shop.js';
 import { pointInPoly, overFootprint } from './collide.js';
 import './game.css';
+import { expand, accordion, popIn, popOut, confirmBox } from './ui.js';
+import { createGains } from './gains.js';
+import { createSideJobs } from './sidejob.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -281,24 +284,25 @@ const PAINTS = [
   ['薄荷綠', '#a9cbb8'], ['奶油黃', '#efd9a7'], ['天空藍', '#9cc3de'], ['磚紅', '#c0645a'], ['珍珠白', '#f4f3ee'],
   ['石墨灰', '#5b5f66'], ['櫻花粉', '#ebb3bf'], ['橄欖綠', '#8f9a62'], ['海軍藍', '#36507a'], ['橘子', '#e8945a'],
 ];
+// a drop-down per vehicle (James 2026-12-04: saves room in the menu), with a dot of the colour
 function paintRow(el, key, vehicle) {
-  el.innerHTML = '';
-  for (const [name, hex] of PAINTS) {
-    const b = document.createElement('button');
-    b.className = 'swatch' + (save.data.colors[key] === hex ? ' on' : '');
-    b.style.background = hex;
-    b.title = name;
-    b.setAttribute('aria-label', name);
-    b.onclick = () => {
-      save.data.colors[key] = hex;
-      save.update({ colors: save.data.colors });
-      save.flush();
-      vehicle.setColor(hex);
-      paintRow(el, key, vehicle);
-      thoughts.say(`${key === 'car' ? '車子' : '機車'}換成${name}了。`);
-    };
-    el.appendChild(b);
-  }
+  const dot = $(`dot-${key}`);
+  const cur = save.data.colors[key];
+  el.innerHTML = (PAINTS.some(([, h]) => h === cur) ? '' : '<option value="" selected>原廠色</option>')
+    + PAINTS.map(([name, hex]) => `<option value="${hex}" ${cur === hex ? 'selected' : ''}>${name}</option>`).join('');
+  if (dot) dot.style.background = cur || '#ccc';
+  el.onchange = () => {
+    const hex = el.value;
+    const name = PAINTS.find(([, h]) => h === hex)?.[0];
+    if (!name) return;
+    save.data.colors[key] = hex;
+    save.update({ colors: save.data.colors });
+    save.flush();
+    vehicle.setColor(hex);
+    paintRow(el, key, vehicle);
+    dot?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 380, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+    thoughts.say(`${key === 'car' ? '車子' : '機車'}換成${name}了。`);
+  };
 }
 car.setColor(save.data.colors.car);
 moto.setColor(save.data.colors.scooter);
@@ -969,9 +973,10 @@ function goToWork(v) {
   } else startDrive();
 }
 $('btn-work').onclick = () => {
+  if ($('work-pick').classList.contains('show') && !$('work-pick')._folding) { menuFold($('work-pick'), false); return; }
   const done = classroom.today.paid;
   $('work-pick').innerHTML = `<p>${done ? '今天的工作做完了，還是要去學校？' : `上班時間 08:00～18:00（現在 ${String(clock.hour).padStart(2, '0')}:${String(clock.minute).padStart(2, '0')}），怎麼去？`}</p><button class="chip" data-v="car">🚗 開車</button><button class="chip" data-v="moto">🛵 騎機車</button>`;
-  $('work-pick').classList.add('show');
+  menuFold($('work-pick'), true);
   $('work-pick').querySelectorAll('button').forEach((b) => { b.onclick = () => goToWork(b.dataset.v === 'moto' ? moto : car); });
 };
 const autoBtn = $('btn-auto');
@@ -1123,7 +1128,7 @@ function hud() {
   fishEl.textContent = `🐟 ×${save.data.fish}`;
   fishEl.setAttribute('aria-label', `小魚乾 ${save.data.fish} 條`);
   const items = Object.entries(save.data.bag);
-  bagBtn.textContent = `背包 ${items.reduce((a, [, n]) => a + n, 0)}`;
+  // (James 2026-12-04) just the backpack icon, no count; what comes in flies into it (gains.js)
   const mats = MAT_KEYS.map((k) => [MATERIALS[k].name, save.data.mats?.[k] || 0]);
   bagList.innerHTML = (items.length
     ? items.map(([name, n]) => `<li>${iconByName(name) ? `<img class="thumb mini" src="${iconByName(name)}" alt="">` : ''}<span>${name}${RECYCLE[name] ? '<small class="use">回收物：回家交給高市長抽獎換小魚乾</small>' : ''}</span><b>×${n}</b></li>`).join('')
@@ -1157,13 +1162,38 @@ function recycleDraw() {
 const hasRecyclables = () => Object.keys(RECYCLE).some((k) => (save.data.bag[k] || 0) > 0);
 bagBtn.onclick = () => { hud(); bagPanel.classList.toggle('show'); };
 $('bag-close').onclick = () => bagPanel.classList.remove('show');
-$('btn-menu').onclick = () => $('menu').classList.toggle('show');
+// ---- the menu (James 2026-12-04): opens and closes with a soft pop; a tap anywhere outside it
+// closes it (the tap is swallowed so it doesn't also do something in the game); its expanding
+// rows are an accordion, a second tap folds the open one back
+const menuEl = $('menu');
+const menuScrim = $('menu-scrim');
+const menuBoxes = ['work-pick', 'side-pick', 'park-pick', 'install-help'].map($);
+const menuFold = accordion(menuBoxes);
+const closeMenu = () => popOut(menuEl);
+$('btn-menu').onclick = () => { if (menuEl.classList.contains('show')) closeMenu(); else popIn(menuEl); };
+// every other place that hides the menu just drops .show: the scrim follows, open rows reset
+let scrimHold = false; // keep the scrim up until the closing tap's finger lifts, so its click lands nowhere
+const syncScrim = () => menuScrim.classList.toggle('show', scrimHold || menuEl.classList.contains('show'));
+new MutationObserver(() => {
+  syncScrim();
+  if (!menuEl.classList.contains('show')) for (const b of menuBoxes) { b._anim?.cancel(); b._folding = false; b.classList.remove('show'); }
+}).observe(menuEl, { attributes: true, attributeFilter: ['class'] });
+const swallow = (e) => { e.stopPropagation(); e.preventDefault(); };
+menuScrim.addEventListener('pointerdown', (e) => {
+  swallow(e);
+  scrimHold = true;
+  const free = () => setTimeout(() => { scrimHold = false; syncScrim(); }, 80);
+  window.addEventListener('pointerup', free, { once: true, capture: true });
+  window.addEventListener('pointercancel', free, { once: true, capture: true });
+  closeMenu();
+});
+for (const t of ['pointerup', 'click', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'wheel', 'contextmenu']) menuScrim.addEventListener(t, swallow, { passive: false });
 $('cloud-login').onclick = () => cloud.login();
 $('cloud-sync').onclick = () => cloud.upload();
 $('cloud-logout').onclick = () => cloud.logout();
 cloudUi();
 $('btn-view-reset').onclick = () => { input.resetView(); $('menu').classList.remove('show'); };
-$('menu-close').onclick = () => $('menu').classList.remove('show');
+$('menu-close').onclick = closeMenu;
 // ---- 從頭開始, with a safety net (James 2026-12-04: with a Google account linked, starting over
 // wiped the account's save too). Type the words to confirm; the old save is backed up on this
 // device and in the account first, and 復原備份 brings it back.
@@ -1246,6 +1276,14 @@ $('restore-back').onclick = () => showRestoreStep(null);
 $('restore-cancel').onclick = () => restoreCard.classList.remove('show');
 $('restore-go').onclick = async () => {
   if (!restoreFrom) return;
+  // one more "are you sure" (James 2026-12-04)
+  const sure = await confirmBox({
+    title: '確定要回到這份存檔？',
+    text: `${when(restoreFrom.at)}・${describe(restoreFrom.data)}\n\n現在的進度會先存成「復原前」，之後還能選回來。`,
+    ok: '確定回到',
+    cancel: '再想想',
+  });
+  if (!sure || !restoreFrom) return;
   $('restore-go').disabled = true;
   persist('quiet');
   save.snapshot('mark', '復原前');
@@ -1728,7 +1766,7 @@ function renderParkPick() {
   box.innerHTML = '<p>車子和機車停在哪一個家門口？</p>' + [...realty.ownedList(), ...(basement.state.garage ? ['garage'] : [])].filter((id) => realty.built(id)).map((id) => `<button class="chip ${realty.park === id ? 'buy' : ''}" data-id="${id}">${realty.nameOf(id)}${realty.family === id ? '（家人住這）' : ''}</button>`).join('');
   box.querySelectorAll('button').forEach((b) => { b.onclick = () => { realty.setPark(b.dataset.id); renderParkPick(); thoughts.say(`之後車子都停在${realty.nameOf(b.dataset.id)}門口。`); }; });
 }
-$('btn-park').onclick = () => { const box = $('park-pick'); const on = !box.classList.contains('show'); box.classList.toggle('show', on); if (on) renderParkPick(); };
+$('btn-park').onclick = () => { const box = $('park-pick'); const on = !box.classList.contains('show') || box._folding; if (on) renderParkPick(); menuFold(box, on); };
 // the map's names: only places with something to do
 {
   const at = (n) => world.interactables.find((i) => i.name === n);
@@ -1745,7 +1783,7 @@ $('btn-park').onclick = () => { const box = $('park-pick'); const on = !box.clas
 // ---- settings ------------------------------------------------------------------
 const pixelBtn = $('btn-pixel');
 if (!q.has('pixel') && typeof save.data.settings?.pixel === 'boolean') settings.pixel = save.data.settings.pixel;
-function syncPixel() { pixelBtn.textContent = settings.pixel ? '像素：有' : '像素：無'; }
+function syncPixel() { pixelBtn.querySelector('.lb').textContent = settings.pixel ? '像素開' : '像素關'; pixelBtn.classList.toggle('off', !settings.pixel); }
 pixelBtn.onclick = () => {
   settings.pixel = !settings.pixel;
   save.update({ settings: { ...(save.data.settings || {}), pixel: settings.pixel } });
@@ -2029,7 +2067,7 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
-setupInstall({ button: $('btn-install'), help: $('install-help') });
+setupInstall({ button: $('btn-install'), help: $('install-help'), fold: (on) => menuFold($('install-help'), on) });
 // buttons sink when pressed, on phones too (iOS only honours :active with a touch listener)
 document.addEventListener('touchstart', () => {}, { passive: true });
 document.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('button'); if (b && !b.disabled) { b.classList.add('pressed'); sfx.click(); } }, true);
@@ -2050,7 +2088,22 @@ startUpdateCheck({ banner: $('update-banner'), button: $('update-go'), later: $(
 let lastUnread = 0;
 const stepState = { x: null, z: null, t: 0, crisis: false };
 setInterval(() => { const n = mail.unread(); if (n > lastUnread) sfx.mail(); lastUnread = n; }, 3000);
-function soundUi() { $('btn-sound').textContent = sfx.on ? '🔊 音效：開' : '🔇 音效：關'; }
+function soundUi() { const b = $('btn-sound'); b.querySelector('.ic').textContent = sfx.on ? '🔊' : '🔇'; b.querySelector('.lb').textContent = sfx.on ? '音效開' : '音效關'; b.classList.toggle('off', !sfx.on); }
 $('btn-sound').onclick = () => { sfx.setOn(!sfx.on); save.update({ settings: { ...(save.data.settings || {}), sound: sfx.on } }); soundUi(); };
 soundUi();
-window.__game = { THREE, scene, renderer, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+// ---- 打工兼差 (James 2026-12-04): the menu's side-job row, 假日兼差 on weekends ----
+const sideJobs = createSideJobs({
+  save, clock, needs, thoughts,
+  canGo: () => (ride ? '先把車停好再去兼差。' : classroom.inside(player.pos) || office.inside(player.pos) ? '正在上班，下班再說。' : ''),
+  onStart: () => closeMenu(),
+  onEnd: () => hud(),
+});
+$('btn-side').onclick = () => {
+  const box = $('side-pick');
+  const on = !box.classList.contains('show') || box._folding;
+  if (on) sideJobs.render(box);
+  menuFold(box, on);
+};
+// ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
+const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
+window.__game = { gains, sideJobs, THREE, scene, renderer, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

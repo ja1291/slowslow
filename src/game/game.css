@@ -680,3 +680,97 @@ body.previewing .deco-btn, body.previewing .edit-bar, body.previewing .edit-top,
 .shop-item.with-thumb.wrap .btns { flex: 1 1 100%; display: flex; justify-content: flex-end; gap: 6px; }
 .shop-item.with-thumb.wrap .btns { flex-wrap: wrap; }
 .shop-item.with-thumb.wrap .btns .chip { font-size: 12px; padding: 6px 9px; white-space: nowrap; }
+
+/* ---- menu & HUD polish (James 2026-12-04) ------------------------------------------------- */
+/* the menu: a bit wider, scrolls if the screen is short */
+#menu.menu { width: min(360px, 92vw); max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; border-radius: 20px; padding: 14px; }
+/* a see-through layer behind it: a tap outside closes the menu and does nothing else */
+.menu-scrim { position: fixed; inset: 0; z-index: 24; display: none; background: transparent; touch-action: none; }
+.menu-scrim.show { display: block; }
+/* the tiles: an even grid, icon over a short label; boxes that open sit under their row */
+.menu .rows.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 8px; margin-top: 12px; }
+.menu .rows.tiles .chip.tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; height: 64px; padding: 6px 2px; border-radius: 16px; font-size: 12px; line-height: 1.15; text-align: center; white-space: nowrap; }
+.menu .tile .ic { font-size: 22px; line-height: 1; }
+.menu .tile .lb { max-width: 100%; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0.02em; }
+.menu .tile.off .ic { opacity: 0.5; filter: grayscale(1); }
+.menu .tile .badge:not(:empty) { position: absolute; top: -5px; right: -3px; margin: 0; }
+.menu .tile.work-btn { background-color: #f2c230; font-weight: 700; }
+.menu .rows.tiles > .work-pick { grid-column: 1 / -1; }
+@media (max-width: 300px) { .menu .rows.tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* the colour drop-downs */
+.paint { display: flex; gap: 8px; margin-top: 12px; }
+.paint .paint-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 12px; background: rgba(43, 45, 51, 0.05); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.paint .dot { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(43, 45, 51, 0.25); }
+.paint select { flex: 1; min-width: 0; font: inherit; font-weight: 400; font-size: 13px; padding: 4px 4px; border-radius: 8px; border: 1px solid rgba(43, 45, 51, 0.18); background: var(--paper); color: var(--ink); }
+
+/* 打工兼差 */
+.side-pick .side-head { display: flex; flex-direction: column; gap: 2px; }
+.side-pick .side-head small { font-size: 11px; color: #7a6a3a; }
+.side-pick .side-job { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; white-space: normal; padding: 8px 10px; border-radius: 12px; background-color: #fffdf8; }
+.side-pick .side-job .ic { font-size: 22px; flex: none; }
+.side-pick .side-job .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.side-pick .side-job .t small { font-size: 11px; opacity: 0.7; }
+.side-pick .side-job .pay { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-weight: 700; font-size: 12px; }
+.side-pick .side-job .pay small { font-weight: 400; font-size: 10px; opacity: 0.65; }
+.ui-scrim { position: fixed; inset: 0; z-index: 80; background: rgba(30, 32, 38, 0.28); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+.side-run { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 81; width: min(340px, 90vw); background: var(--paper); border-radius: 22px; padding: 16px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25); display: flex; flex-direction: column; gap: 10px; }
+.side-run header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.side-run header small { font-size: 11px; opacity: 0.7; text-align: right; }
+.side-run .side-line { margin: 0; min-height: 1.4em; font-size: 14px; text-align: center; }
+.side-run .side-bar { height: 8px; border-radius: 4px; background: rgba(43, 45, 51, 0.1); overflow: hidden; }
+.side-run .side-bar i { display: block; height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, #f2c230, #e8945a); }
+.side-run .side-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.side-run .side-foot .pay { margin: 0; background: #fff1c7; border-radius: 10px; padding: 8px 10px; font-size: 14px; flex: 1; }
+.side-run .side-foot .chip { padding: 8px 14px; font-size: 13px; }
+.side-stage { position: relative; height: 130px; border-radius: 16px; overflow: hidden; background: linear-gradient(#e9f2f5, #f8f1e2); }
+.side-stage span, .side-stage i { position: absolute; font-style: normal; }
+.side-stage .s-cat { font-size: 40px; left: 44%; bottom: 34px; animation: s-bob 1.6s ease-in-out infinite; }
+@keyframes s-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+/* shop: things slide along the counter, a customer comes and goes */
+.st-shop .s-counter { left: 0; right: 0; bottom: 0; height: 36px; background: #c99a6b; box-shadow: inset 0 4px 0 #b08156; }
+.st-shop .s-belt { left: 0; right: 0; bottom: 36px; height: 30px; }
+.st-shop .s-belt i { font-size: 22px; bottom: 0; left: -30px; animation: s-slide 6s linear infinite; }
+.st-shop .s-belt i:nth-child(2) { animation-delay: -1s; } .st-shop .s-belt i:nth-child(3) { animation-delay: -2s; }
+.st-shop .s-belt i:nth-child(4) { animation-delay: -3s; } .st-shop .s-belt i:nth-child(5) { animation-delay: -4s; } .st-shop .s-belt i:nth-child(6) { animation-delay: -5s; }
+@keyframes s-slide { from { transform: translateX(0); } to { transform: translateX(380px); } }
+.st-shop .s-cat { bottom: 60px; left: 22%; }
+.st-shop .s-cust { font-size: 38px; right: 12%; bottom: 40px; animation: s-cust 5s ease-in-out infinite; }
+@keyframes s-cust { 0% { transform: translateX(90px); opacity: 0; } 20%, 70% { transform: translateX(0); opacity: 1; } 100% { transform: translateX(90px); opacity: 0; } }
+/* tutor: the board writes itself, the pencil wiggles */
+.st-tutor .s-board { left: 10%; right: 10%; top: 12px; height: 54px; border-radius: 8px; background: #3f5a4c; border: 4px solid #8a6a4a; }
+.st-tutor .s-board i { color: #f4f3ee; font-family: ui-monospace, monospace; font-size: 15px; left: 12px; white-space: nowrap; overflow: hidden; width: 0; animation: s-write 6s steps(12) infinite; }
+.st-tutor .s-board i:first-child { top: 4px; } .st-tutor .s-board i:last-child { top: 24px; animation-delay: 1.5s; }
+@keyframes s-write { 0% { width: 0; } 40%, 90% { width: 9em; } 100% { width: 0; } }
+.st-tutor .s-cat { left: 22%; bottom: 10px; }
+.st-tutor .s-kid { font-size: 36px; right: 22%; bottom: 10px; animation: s-nod 2.4s ease-in-out infinite; }
+.st-tutor .s-pen { font-size: 20px; right: 34%; bottom: 20px; animation: s-wig 0.5s ease-in-out infinite alternate; }
+@keyframes s-nod { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(6deg); } }
+@keyframes s-wig { from { transform: rotate(-12deg) translateX(-2px); } to { transform: rotate(12deg) translateX(2px); } }
+/* talk: slides change, the audience nods */
+.st-talk .s-slide { left: 30%; right: 8%; top: 10px; height: 60px; border-radius: 6px; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
+.st-talk .s-slide i { font-size: 30px; left: 50%; top: 50%; transform: translate(-50%, -50%); opacity: 0; animation: s-show 8s infinite; }
+.st-talk .s-slide i:nth-child(2) { animation-delay: 2s; } .st-talk .s-slide i:nth-child(3) { animation-delay: 4s; } .st-talk .s-slide i:nth-child(4) { animation-delay: 6s; }
+@keyframes s-show { 0% { opacity: 0; } 4%, 22% { opacity: 1; } 26%, 100% { opacity: 0; } }
+.st-talk .s-cat { left: 10%; bottom: 42px; }
+.st-talk .s-mic { font-size: 18px; left: 22%; bottom: 52px; }
+.st-talk .s-aud { left: 0; right: 0; bottom: 2px; height: 34px; display: flex; justify-content: space-evenly; }
+.st-talk .s-aud i { position: static; font-size: 26px; animation: s-nod 2.2s ease-in-out infinite; }
+.st-talk .s-aud i:nth-child(2) { animation-delay: -0.6s; } .st-talk .s-aud i:nth-child(3) { animation-delay: -1.2s; } .st-talk .s-aud i:nth-child(4) { animation-delay: -1.7s; }
+
+/* iOS-style confirm */
+.ui-alert { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 81; width: min(290px, 84vw); background: rgba(255, 253, 248, 0.97); border-radius: 18px; padding: 18px 16px 14px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25); text-align: center; }
+.ui-alert b { display: block; font-size: 16px; }
+.ui-alert p { margin: 8px 0 14px; font-size: 13px; line-height: 1.5; white-space: pre-line; opacity: 0.85; }
+.ui-alert-row { display: flex; gap: 8px; }
+.ui-alert-row .chip { flex: 1; padding: 10px; font-size: 14px; text-align: center; }
+.ui-alert-row .chip.buy { background-color: #f2c230; font-weight: 700; }
+
+/* the backpack: one icon; things that come in fly into it */
+.top .bag-btn { font-size: 17px; padding: 3px 9px; }
+.gain-layer { position: fixed; inset: 0; pointer-events: none; z-index: 90; }
+.gain { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 6px; padding: 6px 12px 6px 8px; border-radius: 999px; background: rgba(255, 253, 248, 0.95); box-shadow: 0 6px 18px rgba(43, 45, 51, 0.22); font-weight: 700; font-size: 15px; white-space: nowrap; will-change: transform, opacity; opacity: 0; }
+.gain img { width: 30px; height: 30px; object-fit: contain; }
+.gain .gain-emoji { font-size: 24px; line-height: 1; }
+
+/* panels that pop: keep the animation from being fought by the hover filter */
+@media (prefers-reduced-motion: reduce) { .side-stage * { animation: none !important; } }

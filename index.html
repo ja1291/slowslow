@@ -24,7 +24,7 @@
     <header class="top">
       <span class="logo">林慢慢</span>
       <span id="fish" class="chip fish" title="小魚乾">🐟 ×0</span>
-      <button id="btn-bag" class="chip">背包 0</button>
+      <button id="btn-bag" class="chip bag-btn" aria-label="背包">🎒</button>
       <button id="btn-phone" class="chip phone-btn">📱</button>
       <span id="saved" class="saved">已存檔</span>
       <span class="spacer"></span>
@@ -61,36 +61,40 @@
         <div class="row"><button id="restore-back" class="chip">上一步</button><button id="restore-go" class="chip buy">回到這份</button></div>
       </div>
     </section>
+    <div id="menu-scrim" class="menu-scrim"></div>
     <section id="menu" class="panel menu">
       <header><b>選單</b><button id="menu-close" class="chip">關閉</button></header>
-      <div class="rows">
-        <button id="btn-work" class="chip buy work-btn">🏫 上班</button>
+      <!-- menu tiles (James 2026-12-04): an even grid, icon over a label of at most four characters;
+           a tile with more behind it opens a box right under its row and closes on a second tap -->
+      <div class="rows tiles">
+        <button id="btn-work" class="chip tile buy work-btn"><span class="ic">🏫</span><span class="lb">上班</span></button>
         <div id="work-pick" class="work-pick"></div>
-        <button id="btn-mail" class="chip">📮 信箱<i id="mail-badge" class="badge"></i></button>
-        <button id="btn-album" class="chip">📖 圖鑑與成就<i id="album-badge" class="badge"></i></button>
-        <button id="btn-dress" class="chip buy">👗 換衣服</button>
-        <button id="btn-park" class="chip">🅿️ 停車位置</button>
-        <button id="btn-install" class="chip">📲 加到主畫面</button>
-        <div id="install-help" class="work-pick install-help"></div>
+        <button id="btn-side" class="chip tile side-btn"><span class="ic">💼</span><span class="lb">打工兼差</span></button>
+        <div id="side-pick" class="work-pick side-pick"></div>
+        <button id="btn-mail" class="chip tile"><span class="ic">📮</span><span class="lb">信箱</span><i id="mail-badge" class="badge"></i></button>
+        <button id="btn-album" class="chip tile"><span class="ic">📖</span><span class="lb">圖鑑成就</span><i id="album-badge" class="badge"></i></button>
+        <button id="btn-dress" class="chip tile"><span class="ic">👗</span><span class="lb">換衣服</span></button>
+        <button id="btn-park" class="chip tile"><span class="ic">🅿️</span><span class="lb">停車位置</span></button>
         <div id="park-pick" class="work-pick"></div>
-        <button id="btn-sound" class="chip">🔊 音效：開</button>
-        <button id="btn-pixel" class="chip">像素：有</button>
-        <button id="btn-view-reset" class="chip">視角回正</button>
-        <a class="chip" href="./viewer.html">角色檢視</a>
-        <button id="btn-report" class="chip">🐞 回報問題</button>
-        <button id="btn-restore" class="chip">存檔紀錄</button>
-        <button id="btn-reset" class="chip">從頭開始</button>
+        <button id="btn-install" class="chip tile"><span class="ic">📲</span><span class="lb">加主畫面</span></button>
+        <div id="install-help" class="work-pick install-help"></div>
+        <button id="btn-sound" class="chip tile"><span class="ic">🔊</span><span class="lb">音效開</span></button>
+        <button id="btn-pixel" class="chip tile"><span class="ic">👾</span><span class="lb">像素開</span></button>
+        <button id="btn-view-reset" class="chip tile"><span class="ic">🧭</span><span class="lb">視角回正</span></button>
+        <a class="chip tile" href="./viewer.html"><span class="ic">🐱</span><span class="lb">角色檢視</span></a>
+        <button id="btn-report" class="chip tile"><span class="ic">🐞</span><span class="lb">回報問題</span></button>
+        <button id="btn-restore" class="chip tile"><span class="ic">🗂️</span><span class="lb">存檔紀錄</span></button>
+        <button id="btn-reset" class="chip tile"><span class="ic">🔄</span><span class="lb">從頭開始</span></button>
       </div>
       <div class="cloud">
         <p>雲端存檔</p>
         <div class="cloud-row"><span id="cloud-status">未登入</span></div>
         <div class="cloud-row"><button id="cloud-login" class="chip buy">用 Google 登入</button><button id="cloud-sync" class="chip">立即同步</button><button id="cloud-logout" class="chip">登出</button></div>
       </div>
+      <!-- vehicle colours as drop-downs (James 2026-12-04, saves room) -->
       <div class="paint">
-        <p>車子顏色</p>
-        <div id="sw-car" class="swatches"></div>
-        <p>機車顏色</p>
-        <div id="sw-scooter" class="swatches"></div>
+        <label class="paint-pick"><span>🚗 車子</span><i id="dot-car" class="dot"></i><select id="sw-car" aria-label="車子顏色"></select></label>
+        <label class="paint-pick"><span>🛵 機車</span><i id="dot-scooter" class="dot"></i><select id="sw-scooter" aria-label="機車顏色"></select></label>
       </div>
       <footer>每幾秒自動存在這台裝置，離開頁面時也會存；登入 Google 會再同步到雲端。</footer>
     </section>
