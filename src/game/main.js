@@ -381,7 +381,7 @@ if (mall) {
 }
 
 // ---- self-driving ---------------------------------------------------------------------
-const autopilot = createAutopilot({ city, car, traffic });
+const autopilot = createAutopilot({ city, car, traffic, people });
 const autoBtn = $('btn-auto');
 const autoStatus = $('auto-status');
 const autoText = $('auto-text');
@@ -869,4 +869,4 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
-window.__game = { view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

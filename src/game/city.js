@@ -670,14 +670,17 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     if (run.length) runs.push(run);
     for (const pts of runs) {
       if (pts.length < 2) continue;
-      for (const side of [-1, 1]) railGeos.push(ribbon(pts, 0.35, 0, side * (r.half + SIDEWALK - 0.3)));
+      // a divided bridge: no rail down the middle, only on the outside of each carriageway
+      const sides = r.split ? [1] : [-1, 1];
+      for (const side of sides) railGeos.push(ribbon(pts, 0.35, 0, side * (r.half + SIDEWALK - 0.3)));
       for (let i = 0; i < pts.length - 1; i++) {
         const [ax, az] = pts[i];
         const [bx, bz] = pts[i + 1];
-        const L = Math.hypot(bx - ax, bz - az) || 1;
+        const L = Math.hypot(bx - ax, bz - az);
+        if (L < 0.05) continue; // a repeated point would make an invisible post
         const nx = -(bz - az) / L;
         const nz = (bx - ax) / L;
-        for (const side of [-1, 1]) {
+        for (const side of r.split ? [1] : [-1, 1]) {
           const o = side * (r.half + SIDEWALK - 0.3);
           addSolid([[ax + nx * (o - 0.3), az + nz * (o - 0.3)], [bx + nx * (o - 0.3), bz + nz * (o - 0.3)], [bx + nx * (o + 0.3), bz + nz * (o + 0.3)], [ax + nx * (o + 0.3), az + nz * (o + 0.3)]], 0, 1.4, null);
         }

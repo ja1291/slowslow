@@ -1,12 +1,15 @@
-import { closestOnSeg } from './collide.js';
+import { closestOnSeg, pushCircle } from './collide.js';
 
 // Self-driving for the cat's car and scooter. Pick a destination; it plans a way along the real street
 // network (Dijkstra over every street, one-way rules respected), then drives it as fast as the
-// curves allow. It does not queue behind anyone: when something is in its lane it swings out
-// (into the oncoming lane if need be) and goes round, and it ignores red lights. While it drives,
-// other traffic and people never stop it (it passes through as a last resort).
+// curves allow. It does not queue behind anyone: when something is in its lane it swings out and
+// goes round: another lane, the oncoming lane, or up on the pavement if that's what it takes
+// (James 2026-12-04). It never drives through anything; when every way is blocked it slows and
+// waits behind. If the way on is behind it, it turns round (a U-turn, or back-and-forth if there
+// isn't room) instead of reversing all the way.
 
 const LANE = 5.2;
+const SIDEWALK = 3.2;
 const KIND_COST = { trunk: 1, primary: 1, secondary: 1.08, tertiary: 1.25, link: 1.1, local: 1.5 };
 
 class Heap {
@@ -45,7 +48,7 @@ class Heap {
   get size() { return this.a.length; }
 }
 
-export function createAutopilot({ city, car: firstCar, traffic }) {
+export function createAutopilot({ city, car: firstCar, traffic, people = null }) {
   let car = firstCar; // whichever vehicle is being driven (car or scooter)
   // ---------------------------------------------------------------- the street graph
   const roads = city.roads.filter((r) => !r.elevated && r.pts.length > 1);
@@ -225,6 +228,11 @@ export function createAutopilot({ city, car: firstCar, traffic }) {
   let lane = 0; // current lateral offset from the street centre line (+ is right)
   let stuckT = 0;
   let slowNear = 0;
+  let backUp = 0; // seconds left of backing up during a turn in the road
+  let turnSide = 1;
+  let waitT = 0;
+  const dbg = {};
+  const tmpS = [];
   const hooks = { onArrive: null, onFail: null };
 
   function start(d, vehicle = car) {
@@ -238,7 +246,8 @@ export function createAutopilot({ city, car: firstCar, traffic }) {
     idx = 0;
     stuckT = 0;
     slowNear = 0;
-    car.ghostTraffic = true;
+    backUp = 0;
+    car.ghostTraffic = false;
     return true;
   }
   function stop() {
@@ -281,28 +290,85 @@ export function createAutopilot({ city, car: firstCar, traffic }) {
     // ---- lane choice: keep right; swing out round anything in the way ----
     const here = sample(bestS + 4);
     const r = here.p.r;
-    const keep = here.p.off ? 0 : r.oneway ? (r.lanes > 1 ? r.half - LANE / 2 : 0) : LANE / 2; // inner lane on the right
-    const pass = r.oneway ? -(r.half - LANE / 2) - (r.lanes > 1 ? 0 : LANE) : -LANE / 2;
+    // inner lane on the right (on a two-way street hug the right a little: oncoming traffic is close)
+    const keep = here.p.off ? 0 : r.oneway ? (r.lanes > 1 ? r.half - LANE / 2 : 0) : LANE / 2 + 0.6;
     const fx = Math.sin(car.heading);
     const fz = Math.cos(car.heading);
-    const laneBlocked = (off) => {
-      // anything in the lane at offset `off`, from just behind the nose to ~45 ahead?
-      const nx = -here.uz;
-      const nz = here.ux;
-      for (const v of traffic.vehicles) {
-        const dx = v.x - c.x;
-        const dz = v.z - c.z;
+    const myHalf = car.halfW || 2.3;
+    const nx = -here.uz;
+    const nz = here.ux;
+    // anything in the strip from lateral offset `from` to `off` (from the street centre line),
+    // between our tail and `reach` ahead? Returns the distance to the nearest, or Infinity.
+    const blockedAt = (off, reach, from = off, margin = 0.5, minAhead = -(car.halfL || 4) - 1) => {
+      let near = Infinity;
+      const crossing = Math.abs(off - from) > 1;
+      const test = (x, z, wid) => {
+        const dx = x - c.x;
+        const dz = z - c.z;
         const ahead = dx * fx + dz * fz;
-        if (ahead < -3 || ahead > 18 + speed * 0.9) continue;
-        // lateral position of the vehicle relative to the street centre line
-        const lat = (v.x - here.x) * nx + (v.z - here.z) * nz;
-        if (Math.abs(lat - off) < (v.wid + (car.halfW || 2.3) * 2) / 2 + 0.3) return true;
-      }
-      return false;
+        if (ahead < minAhead || ahead > reach) return;
+        const lat = (x - here.x) * nx + (z - here.z) * nz;
+        const m = wid / 2 + myHalf + margin;
+        if (Math.abs(lat - off) < m) { near = Math.min(near, ahead); return; }
+        // moving over: whatever sits between our lane and that one, close by, is in the way too
+        // (what's in our own lane is the thing we're going round)
+        if (crossing && ahead < 14 + speed * 0.5 && Math.abs(lat - from) >= m) {
+          if (lat > Math.min(from, off) - m && lat < Math.max(from, off) + m) near = Math.min(near, ahead);
+        }
+      };
+      for (const v of traffic.vehicles) test(v.x, v.z, v.wid);
+      if (people) for (const p of people.people) test(p.x, p.z, 1.2);
+      return near;
     };
-    let want = keep;
-    if (laneBlocked(keep)) want = laneBlocked(pass) && r.lanes >= 4 ? pass - LANE : pass;
+    const reach = 18 + speed * 0.9;
+    // the ways round, in order of preference
+    const options = [keep];
+    if (!here.p.off) {
+      if (r.oneway) for (let k = 1; k < r.lanes; k++) options.push(keep - k * LANE); // other lanes our way
+      else options.push(-LANE / 2); // the oncoming lane
+      if (r.oneway && r.lanes === 1) options.push(keep - LANE);
+      options.push(r.half + SIDEWALK / 2 + 0.3); // up on the pavement
+    }
+    // can the car physically be there (no rail, wall, pillar, river) a little way ahead?
+    const probe = { x: 0, z: 0 };
+    const clearOf = (off) => {
+      for (const d of [5, 11, 18]) {
+        const q = sample(Math.min(route.length, bestS + d));
+        const x = q.x - q.uz * off;
+        const z = q.z + q.ux * off;
+        if (city.inWater(x, z) && !city.roadAt(x, z, 0)) return false;
+        for (const sd of city.solids.query(x - myHalf, z - myHalf, x + myHalf, z + myHalf, tmpS)) {
+          if (!sd.enabled || sd.type || sd.ped || sd.person || sd.max.y < 1) continue;
+          probe.x = x;
+          probe.z = z;
+          if (pushCircle(probe, myHalf * 0.9, sd)) return false;
+        }
+      }
+      return true;
+    };
+    let want = null;
+    dbg.opts = [];
+    for (const off of options) {
+      if (off !== keep && !clearOf(off)) { dbg.opts.push(off.toFixed(1) + ':wall'); continue; }
+      // look further for the oncoming lane: they come at us; and the way across must be clear too
+      const far = off < 0 && !r.oneway ? reach * 2 + 20 : reach;
+      const bd = blockedAt(off, far, lane);
+      dbg.opts.push(off.toFixed(1) + ':' + (bd === Infinity ? '-' : bd.toFixed(0)));
+      if (bd === Infinity) { want = off; break; }
+    }
+    if (want === null) want = keep; // nowhere to go: stay in lane and wait behind
     lane += (want - lane) * (1 - Math.exp(-dt * 3.5));
+    // whatever is straight ahead of where we actually are now: don't hit it while moving over
+    let gap = blockedAt(lane, 40 + speed, lane, 0.2, (car.halfL || 4) * 0.6);
+    // and whatever our nose is actually pointing at (in a turn the route and the bonnet differ)
+    for (const v of traffic.vehicles) {
+      const dx = v.x - c.x;
+      const dz = v.z - c.z;
+      const ahead = dx * fx + dz * fz;
+      if (ahead < (car.halfL || 4) * 0.6 || ahead > 12 + speed) continue;
+      const side = dx * fz - dz * fx;
+      if (Math.abs(side) < v.wid / 2 + myHalf + 0.3) gap = Math.min(gap, ahead);
+    }
 
     // ---- steer at a point ahead on the route, shifted into the chosen lane ----
     const look = 9 + speed * 0.45;
@@ -315,17 +381,59 @@ export function createAutopilot({ city, car: firstCar, traffic }) {
     dx /= L;
     dz /= L;
 
-    // ---- speed: flat out, except for bends ahead and the arrival ----
+    // ---- speed: flat out, except for bends ahead, the arrival, and waiting behind ----
     let mag = 1;
     const far = sample(Math.min(route.length, bestS + 14 + speed * 0.9));
     const turn = Math.acos(Math.max(-1, Math.min(1, here.ux * far.ux + here.uz * far.uz)));
     if (turn > 0.45) mag = Math.min(mag, Math.max(0.32, 1 - (turn - 0.45) / 1.3));
     if (remaining < 45) mag = Math.min(mag, Math.max(0.12, remaining / 45));
+    if (gap < Infinity) {
+      // something right ahead of us: keep a gap (wait behind it, or ease off while swinging out)
+      const room = gap - (car.halfL || 4) - 4;
+      mag = room <= 0 ? 0 : Math.min(mag, room / 22);
+    }
+
+    // ---- turning round: never reverse all the way to something behind us ----
+    const wantH = Math.atan2(dx, dz);
+    let diff = wantH - car.heading;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    if (backUp > 0) {
+      // back-and-forth: reverse while swinging the nose toward the way we want to go (never into
+      // someone behind us)
+      backUp -= dt;
+      for (const v of traffic.vehicles) {
+        const bx = v.x - c.x;
+        const bz = v.z - c.z;
+        const ahead = bx * fx + bz * fz;
+        if (ahead > 0 || ahead < -(car.halfL || 4) - 9) continue;
+        if (Math.abs(bx * fz - bz * fx) < v.wid / 2 + myHalf + 0.5) backUp = 0;
+      }
+      if (backUp <= 0) { out.x = 0; out.y = 0; stuckT = 0; return finish(dt, remaining, speed, false, true); }
+      const h = car.heading - Math.PI + turnSide * 0.8 + (turnSide ? 0 : 0.0001);
+      out.x = Math.sin(h) * 0.7;
+      out.y = -Math.cos(h) * 0.7;
+      if (backUp <= 0) stuckT = 0;
+      return finish(dt, remaining, speed);
+    }
+    if (Math.abs(diff) > 1.5) {
+      // U-turn: roll forward, full lock toward it
+      turnSide = Math.sign(diff) || 1;
+      const h = car.heading + turnSide * 1.35;
+      out.x = Math.sin(h) * 0.6;
+      out.y = -Math.cos(h) * 0.6;
+      stuckT = speed < 0.8 ? stuckT + dt : Math.max(0, stuckT - dt);
+      if (stuckT > 1.2) { backUp = 1.4; stuckT = 0; } // no room: back up, then try again
+      return finish(dt, remaining, speed, true);
+    }
     out.x = dx * mag;
     out.y = -dz * mag;
+    dbg.mag = mag; dbg.gap = gap; dbg.want = want; dbg.keep = keep; dbg.lane = lane; dbg.diff = diff; dbg.turn = turn; dbg.road = r.name;
+    return finish(dt, remaining, speed, false, mag === 0 && gap < Infinity);
+  }
 
+  function finish(dt, remaining, speed, turning = false, waiting = false) {
     // ---- arrived? stuck (walls)? ----
-    slowNear = remaining < 40 && speed < 6 ? slowNear + dt : 0;
+    slowNear = remaining < 40 && speed < 6 && !turning && backUp <= 0 && !waiting ? slowNear + dt : 0;
     if (remaining < 4 || (remaining < 10 && speed < 1.5) || slowNear > 2) {
       const d = dest;
       stop();
@@ -334,6 +442,10 @@ export function createAutopilot({ city, car: firstCar, traffic }) {
       hooks.onArrive?.(d);
       return out;
     }
+    waitT = waiting ? waitT + dt : 0;
+    // nose to nose with someone who is waiting for us: back off a little and let them go
+    if (waitT > 3) { waitT = 0; backUp = 1.2; turnSide = 0; return out; }
+    if (turning || waiting || backUp > 0) return out;
     stuckT = speed < 1 ? stuckT + dt : 0;
     if (stuckT > 4) {
       // replan from here
@@ -345,7 +457,7 @@ export function createAutopilot({ city, car: firstCar, traffic }) {
   }
 
   return {
-    start, stop, update, plan, hooks,
+    start, stop, update, plan, hooks, dbg,
     get active() { return !!route; },
     get vehicle() { return car; },
     get dest() { return dest; },
