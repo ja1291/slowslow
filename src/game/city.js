@@ -819,6 +819,63 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   // the row of shops down the street the other way (五金行, 機車行, 汽車展示中心; James 2026-12-04)
   const rowKeeps = [-30, -47, -70, -94, -113].map((a) => ({ x: home.x + home.ux * a + home.nx * (home.half + 13), z: home.z + home.uz * a + home.nz * (home.half + 13), r: a === -70 ? 18 : 13 }));
 
+  // ---- lots kept free for things the game puts in the city (James 2026-12-04): gas stations
+  // now; food stalls, houses for sale later. A lot sits beside a road, its front on the kerb.
+  const lots = [];
+  const routePts = MAP.route.p.map(g);
+  const routeCum = [0];
+  for (let i = 1; i < routePts.length; i++) routeCum.push(routeCum[i - 1] + Math.hypot(routePts[i][0] - routePts[i - 1][0], routePts[i][1] - routePts[i - 1][1]));
+  const routeLen = routeCum.at(-1);
+  const alongRoute = (d) => {
+    const i = Math.max(1, routeCum.findIndex((c) => c >= d));
+    const k = (d - routeCum[i - 1]) / Math.max(1e-6, routeCum[i] - routeCum[i - 1]);
+    return [routePts[i - 1][0] + (routePts[i][0] - routePts[i - 1][0]) * k, routePts[i - 1][1] + (routePts[i][1] - routePts[i - 1][1]) * k];
+  };
+  function findLot(tx, tz, w, d, { search = 260, purpose = '' } = {}) {
+    let best = null;
+    let bd = Infinity;
+    for (const r of roads) {
+      if (r.elevated || r.bridge || r.kind === 'footway') continue;
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const [ax, az] = r.pts[i];
+        const [bx, bz] = r.pts[i + 1];
+        if (Math.min(Math.hypot(ax - tx, az - tz), Math.hypot(bx - tx, bz - tz)) > search + 200) continue;
+        const L = Math.hypot(bx - ax, bz - az);
+        if (L < w + 12) continue;
+        const ux = (bx - ax) / L;
+        const uz = (bz - az) / L;
+        for (let t = w / 2 + 6; t < L - w / 2 - 6; t += 8) {
+          const x = ax + ux * t;
+          const z = az + uz * t;
+          if (Math.hypot(x - tx, z - tz) > search) continue;
+          for (const side of [-1, 1]) {
+            const nx = -uz * side;
+            const nz = ux * side;
+            const off = r.half + SIDEWALK + 0.5 + d / 2;
+            const cx = x + nx * off;
+            const cz = z + nz * off;
+            const rad = Math.hypot(w, d) / 2;
+            if (inWater(cx, cz) || inPark(cx, cz) || inCampus(cx, cz, rad + 4)) continue;
+            const hit = roadAt(cx, cz, rad * 0.9);
+            if (hit && hit.road !== r) continue;
+            if (roadAt(cx + nx * d * 0.4, cz + nz * d * 0.4, w / 2)) continue;
+            if (Math.hypot(cx - homeKeep.x, cz - homeKeep.z) < homeKeep.r + rad || Math.hypot(cx - shopKeep.x, cz - shopKeep.z) < shopKeep.r + rad) continue;
+            if (rowKeeps.some((k) => Math.hypot(cx - k.x, cz - k.z) < k.r + rad)) continue;
+            if (lots.some((l) => Math.hypot(cx - l.x, cz - l.z) < l.r + rad + 4)) continue;
+            if (lmSolids.some((l) => cx > l.b[0] - rad && cx < l.b[1] + rad && cz > l.b[2] - rad && cz < l.b[3] + rad && pointInPoly(cx, cz, l.poly))) continue;
+            const dd = Math.hypot(x - tx, z - tz);
+            if (dd < bd) { bd = dd; best = { x: cx, z: cz, ux, uz, nx, nz, w, d, r: rad, road: r.name, roadHalf: r.half, kerb: [x + nx * (r.half + 1), z + nz * (r.half + 1)], purpose }; }
+          }
+        }
+      }
+    }
+    if (best) lots.push(best);
+    return best;
+  }
+  // two gas stations on the commute: one just out of 金門街, one near 東吳
+  findLot(...alongRoute(Math.min(220, routeLen * 0.1)), 30, 24, { purpose: 'gasHome' });
+  findLot(...alongRoute(routeLen - Math.min(260, routeLen * 0.1)), 30, 24, { purpose: 'gasSchool' });
+
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);
   const bldgs = [];
@@ -829,6 +886,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     if (Math.hypot(cx - homeKeep.x, cz - homeKeep.z) < homeKeep.r + rad) return false;
     if (Math.hypot(cx - shopKeep.x, cz - shopKeep.z) < shopKeep.r + rad) return false;
     for (const k of rowKeeps) if (Math.hypot(cx - k.x, cz - k.z) < k.r + rad) return false;
+    for (const k of lots) if (Math.hypot(cx - k.x, cz - k.z) < k.r + rad + 2) return false;
     for (const l of lmSolids) {
       if (cx < l.b[0] - rad || cx > l.b[1] + rad || cz < l.b[2] - rad || cz > l.b[3] + rad) continue;
       if (pointInPoly(cx, cz, l.poly)) return false;
@@ -1004,7 +1062,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   return {
     root, solids, roads, route, zones, bounds, roadAt, inWater, inPark, segGrid, updateOccluders,
     addSolid, addColliders, buildingCount: bldgs.length, landmarks: lmSolids, home, campus,
-    waterPolys: water, parkPolys: parks.map((p) => p.poly), parkNames: parks.map((p) => p.name || ''),
+    waterPolys: water, parkPolys: parks.map((p) => p.poly), parkNames: parks.map((p) => p.name || ''), lots, routeLen,
   };
 }
 
