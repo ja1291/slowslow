@@ -1,0 +1,463 @@
+import * as THREE from 'three';
+import { HOME } from './world.js';
+import { CATALOG, LALA_FOOD, rotPoint } from './furniture.js';
+import { buildPerson, findPath, G, X0, Z0, NX, NZ, drawTv, screenOff } from './lala.js';
+
+// 高市長 (James 2026-12-04): 拉拉's husband, the cat's other human. Same chunky style as 拉拉,
+// from his photos: short thick messy black hair, clear-framed glasses, a loose light grey tee,
+// black trousers and trainers, a bead bracelet, a tattoo on his forearm, a big grin.
+// A civil servant on nine to five: on weekdays he heads out to 市政府 at 08:30 and comes back at
+// 17:00 give or take ten minutes; weekends (every 6th and 7th day) he's home. At home he watches
+// films, scrolls his phone in bed, stretches, potters about; asleep 23:00–07:00 on his side of the
+// bed. He texts the cat in his own way (dry, a bit official, soft underneath), and wants dinner.
+
+const H = HOME.x;
+const LOOK = {
+  pants: true, shortHair: true, glasses: true, shortSleeves: true, tattoo: true, bracelet: true, grin: true,
+  colors: { skin: '#f2d6c3', hair: '#1c1a1a', top: '#d8d4cd', skirt: '#232428', shoe: '#1f1f22', shoeAccent: '#3b3b3e', blush: '#efb2a6', duvet: '#9cc3de' },
+};
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const WORK_OUT = 8 * 60 + 30;
+const WORK_BACK = 17 * 60;
+const isWorkday = (day) => { const d = ((day - 1) % 7) + 1; return d <= 5; }; // day 1 is a Monday
+
+// his messages: dry, a little 公文-speak, fond of the cat underneath
+const CHAT = {
+  out: { any: ['收到。出門注意安全，戴安全帽。', '好，記得帶鑰匙。上次你沒帶。', '路上小心，不要跟陌生人走。', '准了。', '幾點回來？要報備。', '出門前有沒有喝水？'], work: ['我在上班，市府很忙。你出門小心。'] },
+  home: { any: ['好，門我幫你留著。', '收到，回來記得洗手。', '慢慢回來，不趕。', '回來剛好，我買了點心（不是給貓的）。', '回來陪我看片。'], work: ['我也快下班了，家裡見。', '收到。我晚點才到家，你先回去。'] },
+  what: {
+    work: ['在批公文。', '開會中，主管講了四十分鐘。', '在打字，民眾陳情好多。', '在看預算表，眼睛好花。', '午休，在吃排骨便當。', '在跑公文流程，三個章還沒蓋。'],
+    tv: ['在看港片，警察跟臥底那種。', '看電影，劇情很燒腦。', '在看紀錄片，講城市規劃。'],
+    phone: ['在滑手機，看新聞。', '躺著，在看哪裡有好吃的。', '在看機車評測，想換車（不要跟拉拉說）。'],
+    any: ['在家發呆。', '在伸懶腰，腰好痠。', '在找遙控器。', '在想晚餐。'],
+  },
+  eat: { full: ['吃飽了，今天吃了雞腿飯。', '飽了，拉拉的零食我偷吃了一點。'], hungry: ['還沒，等你帶飯回來。', '餓了。燒臘便當，拜託。', '沒吃，公文比飯重要（騙你的，好餓）。'], mid: ['吃了一點，晚上再吃。'] },
+  miss: { home: ['我就在家啊。過來，給你摸頭。', '轉頭就看到我了。'], away: ['嗯……我也是。', '早點回來。', '想你這件事，已閱。', '我也想你，拉拉也是。'] },
+  love: { any: ['嗯，我也是。（不准說出去）', '知道了，最喜歡你了，好了吧。', '突然講這個，是不是又弄壞什麼東西？', '收到。我也最喜歡小咪。'] },
+  tired: { work: ['辛苦了，下班帶你去吃好吃的。', '累的話跟主任說一聲，休息一下。', '上班就是這樣，撐過去。'], any: ['那就早點睡。', '過來，我幫你按摩。', '累就躺著，不要硬撐。'] },
+  happy: { any: ['不錯，值得嘉獎。', '開心就好，記得跟拉拉分享。', '好，那今天加菜。', '什麼好事？說來聽聽。'] },
+  pic: { any: ['帥。可以當市府吉祥物。', '這張可以，我存了。', '角度不錯，誰教你的？', '可愛到違規，開罰（給你一個罐罐）。'] },
+  sticker: { any: ['👍', '收到。', '已讀。', '😎', '🐱👌', '（回了一個敬禮貼圖）🫡', '好。'] },
+};
+
+export function createGao(scene, { home, bubbles, needs, player, game, save, phone, clock, isHome, atWork = () => false, walls = () => [] }) {
+  const L = buildPerson(LOOK);
+  scene.add(L.group);
+  if (!save.data.gao) save.update({ gao: { hunger: 80 } });
+  const S = () => save.data.gao;
+  const pos = new THREE.Vector3(H + 4, 0, 2);
+  let heading = 0;
+  let state = null;
+  let last = null;
+  let walkPhase = 0;
+  let lineCool = 6;
+  const speaker = { x: 0, z: 0 };
+  const solid = { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 3.9, z: 0 }, enabled: true, person: true };
+
+  const P = {
+    stand: { lie: 0, skirt: 0, legs: 0, armL: [0, 0.1], armR: [0, -0.1], head: [0, 0], eyes: 1 },
+    sitTv: { lie: 0, skirt: -1.35, legs: 1.35, armL: [-0.4, 0.5], armR: [-0.4, -0.5], head: [0.05, 0], eyes: 1 },
+    standTv: { lie: 0, skirt: 0, legs: 0, armL: [-1.2, 0.9], armR: [-1.2, -0.9], head: [0.05, 0], eyes: 1 },
+    lie: { lie: 1, skirt: 0, legs: 0, armL: [0, 0.15], armR: [0, -0.15], head: [0, 0], eyes: 0, blanket: true },
+    phoneLie: { lie: 1, skirt: 0, legs: 0, armL: [-0.5, 0.3], armR: [-1.6, -0.15], head: [-0.15, 0], eyes: 1, phone: true },
+    stretch: { lie: 0, skirt: 0, legs: 0, armL: [-2.9, 0.3], armR: [-2.9, -0.3], head: [-0.25, 0], eyes: 1 },
+    pet: { lie: 0, skirt: 0, legs: 0, armL: [-0.3, 0.2], armR: [-1.05, -0.15], head: [0.4, 0], eyes: 1 },
+    eat: { lie: 0, skirt: 0, legs: 0, armL: [-1.2, 0.3], armR: [-1.9, -0.25], head: [0.1, 0], eyes: 1 },
+  };
+  const cur = JSON.parse(JSON.stringify(P.stand));
+  let target = P.stand;
+
+  function blockedGrid() {
+    const b = new Uint8Array(NX * NZ);
+    const rects = [...home.floorRects().map((r) => [...r, 0.7]), ...walls().map((r) => [...r, 0.3])];
+    for (const [x0, x1, z0, z1, pad] of rects) {
+      for (let j = 0; j < NZ; j++) {
+        const z = Z0 + j * G;
+        if (z < z0 - pad || z > z1 + pad) continue;
+        for (let i = 0; i < NX; i++) { const x = X0 + i * G; if (x >= x0 - pad && x <= x1 + pad) b[j * NX + i] = 1; }
+      }
+    }
+    return b;
+  }
+  const lx = () => pos.x - H;
+  const first = (id) => home.placedOf(id)[0] || null;
+  function place(p, spot, pose) {
+    const r = p.rec;
+    const [ax, az] = rotPoint(spot.at[0], spot.at[1], r.q);
+    const [sx, sz] = rotPoint(spot.seat[0], spot.seat[2], r.q);
+    return { at: [r.x + ax, r.z + az], x: r.x + sx, y: spot.seat[1] + (r.y || 0), z: r.z + sz, face: spot.face + (r.q * Math.PI) / 2, pose };
+  }
+  function spotFor(act) {
+    const bed = first('bigBed');
+    if (act === 'sleep' || act === 'phone') {
+      if (!bed) return act === 'sleep' ? { at: [8, 6], x: 8, y: 0.25, z: 4.2, face: 0, pose: 'lie' } : null;
+      // his side of the bed: the mirror of 拉拉's
+      const s = { at: [-6.2, act === 'sleep' ? 0.6 : 1.6], seat: [1.9, 3.3, -0.4], face: 0 };
+      return place(bed, s, act === 'sleep' ? 'lie' : 'phoneLie');
+    }
+    if (act === 'tv') {
+      const tv = first('tvStand');
+      if (!tv) return null;
+      const sofa = first('sofa');
+      if (sofa) { const s = place(sofa, { at: [0, 2.4], seat: [0.9, 1.15, 0.3], face: 0 }, 'sitTv'); s.face = Math.atan2(tv.rec.x - s.x, tv.rec.z - s.z); s.screen = tv.group.userData.screen; return s; }
+      // standing a few steps in front of the screen
+      const [fx, fz] = rotPoint(4.5, 2.2, tv.rec.q);
+      const x = tv.rec.x + fx;
+      const z = tv.rec.z + fz;
+      return { at: [x, z], x, y: 0, z, face: Math.atan2(tv.rec.x - x, tv.rec.z - z), pose: 'standTv', screen: tv.group.userData.screen };
+    }
+    return null;
+  }
+
+  // ---- the day ----
+  const D = () => {
+    const g = S();
+    if (!g.day || g.day.n !== clock.day) {
+      // tonight's arrival: 17:00, give or take ten minutes
+      g.day = { n: clock.day, back: WORK_BACK + Math.round(Math.random() * 20 - 10), out: false, home: false };
+      save.update({ gao: g });
+    }
+    return g.day;
+  };
+  const sleepTime = () => { const m = clock.dayMin; return m >= 23 * 60 || m < 7 * 60 || (S().sleepUntil && clock.total < S().sleepUntil); };
+  const atOffice = () => { const d = D(); const m = clock.dayMin; return isWorkday(clock.day) && m >= WORK_OUT && m < d.back; };
+
+  function choose() {
+    if (sleepTime()) return 'sleep';
+    const w = { tv: 3, phone: 2, wander: 1.5, stretch: 0.6 };
+    if (!first('tvStand')) delete w.tv;
+    if (!first('bigBed')) w.wander += w.phone || 0, delete w.phone;
+    if (last && w[last] && last !== 'wander') w[last] *= 0.3;
+    let r = Math.random() * Object.values(w).reduce((a, b) => a + b, 0);
+    for (const [k, v] of Object.entries(w)) { r -= v; if (r <= 0) return k; }
+    return 'wander';
+  }
+  const durFor = (act) => (act === 'sleep' ? 30 : act === 'stretch' ? 5 : 40 + Math.random() * 60);
+  function go(act, instant = false) {
+    last = act;
+    if (act === 'wander' || act === 'stretch') {
+      const grid = blockedGrid();
+      for (let k = 0; k < 30; k++) {
+        const tx = -2 + Math.random() * 14;
+        const tz = -4 + Math.random() * 12;
+        const path = findPath(grid, lx(), pos.z, tx, tz);
+        if (path) { state = { kind: 'walk', path, i: 1, then: { kind: 'do', act, t: 0, dur: durFor(act), spot: { pose: act === 'stretch' ? 'stretch' : 'stand' } } }; return; }
+      }
+      state = { kind: 'do', act, t: 0, dur: 5, spot: { pose: 'stand' } };
+      return;
+    }
+    const s = spotFor(act);
+    if (!s) return go('wander', instant);
+    if (instant) {
+      pos.set(H + s.x, s.y, s.z);
+      heading = s.face;
+      target = P[s.pose];
+      Object.assign(cur, JSON.parse(JSON.stringify(target)));
+      state = { kind: 'do', act, spot: s, t: 0, dur: durFor(act) };
+      return;
+    }
+    const path = findPath(blockedGrid(), lx(), pos.z, s.at[0], s.at[1]);
+    if (!path) return go(act, true);
+    state = { kind: 'walk', path, i: 1, then: { kind: 'settle', act, spot: s, t: 0 } };
+  }
+  function getUp(next) {
+    const s = state.spot?.at ? state.spot : { at: [lx(), pos.z] };
+    state = { kind: 'getup', t: 0, from: pos.clone(), to: new THREE.Vector3(H + s.at[0], 0, s.at[1]), next };
+    target = P.stand;
+  }
+  // off to work: out of the door (the lift corner by the entrance), and gone until the evening
+  function leave() {
+    const grid = blockedGrid();
+    const path = findPath(grid, lx(), pos.z, 0, -8.2);
+    state = path ? { kind: 'walk', path, i: 1, then: { kind: 'away' } } : { kind: 'away' };
+    target = P.stand;
+  }
+  function arrive() {
+    pos.set(H, 0, -8.2);
+    heading = 0;
+    state = { kind: 'do', act: 'wander', t: 0, dur: 4, spot: { pose: 'stand' } };
+    if (isHome()) bubbles.show(speaker, pick(['我回來了～', '市長下班了！', '回家囉，今天好累。']), 5.2, 3);
+    else phone.receive('gao', pick(['到家了。你在哪？', '下班回家了，家裡沒人？', '我到家了，冰箱有布丁不准吃（是給拉拉的）。']));
+  }
+
+  // ---- meals: dinner (and lunch at the weekend); he asks the cat, else he gets by on his own ----
+  const MEALS = [[12 * 60, '午餐', false], [18 * 60 + 40, '晚餐', true]];
+  function mealTick() {
+    const g = S();
+    const m = clock.dayMin;
+    if (!g.meals || g.meals.day !== clock.day) g.meals = { day: clock.day, done: [] };
+    for (const [at, name, weekday] of MEALS) {
+      if (!weekday && isWorkday(clock.day)) continue;
+      if (m >= at && m < at + 180 && !g.meals.done.includes(name) && !g.want && state.kind !== 'away') {
+        const keys = Object.keys(LALA_FOOD);
+        g.want = keys[Math.floor(Math.random() * keys.length)];
+        g.meal = name;
+        g.asked = clock.total;
+        phone.receive('gao', pick([`${name}有著落了嗎？想吃${LALA_FOOD[g.want].name}。`, `小咪，${name}幫我帶${LALA_FOOD[g.want].name}好嗎？市長請客（小魚乾你出）。`, `餓了。${LALA_FOOD[g.want].name}，一份，謝謝。`]));
+      }
+    }
+    // nobody brought anything: he sorts himself out (instant noodles)
+    if (g.want && clock.total - g.asked > 120) {
+      g.meals.done.push(g.meal);
+      g.want = null;
+      g.hunger = 70;
+      phone.receive('gao', pick(['算了，我自己泡麵了。', '不用了，我煮了泡麵加蛋。', '自己解決了，下次記得喔。']));
+    }
+    const gm = Math.max(0, clock.total - (g.lastMin ?? clock.total));
+    g.lastMin = clock.total;
+    g.hunger = Math.max(5, (g.hunger ?? 80) - (gm / 60) * (state.kind === 'do' && state.act === 'sleep' ? 2 : 6));
+    save.update({ gao: g });
+  }
+  const foodInBag = () => {
+    const bag = save.data.bag || {};
+    const g = S();
+    if (g.want && (bag[LALA_FOOD[g.want].name] || 0) > 0) return g.want;
+    return Object.keys(LALA_FOOD).find((k) => (bag[LALA_FOOD[k].name] || 0) > 0) || null;
+  };
+
+  // ---- his phone ----
+  let picked = {};
+  function chat(kind) {
+    if (state.kind === 'do' && state.act === 'sleep') { S().unseen = true; return null; }
+    const g = S();
+    if (!g.chatGain || g.chatGain.day !== clock.day) g.chatGain = { day: clock.day, n: 0 };
+    if (g.chatGain.n < 3) { g.chatGain.n++; needs.bump('fun', 3); }
+    const L2 = CHAT[kind] || CHAT.sticker;
+    const doing = state.kind === 'away' ? 'work' : state.kind === 'do' ? state.act : 'any';
+    let pool = [];
+    if (kind === 'what') pool = L2[doing] || L2.any;
+    else if (kind === 'eat') pool = g.want ? L2.hungry : (g.hunger ?? 80) < 60 ? L2.mid : L2.full;
+    else if (kind === 'miss') pool = isHome() && state.kind !== 'away' ? L2.home : L2.away;
+    else pool = [...(doing === 'work' && L2.work ? L2.work : []), ...(L2.any || [])];
+    const recent = picked[kind] || [];
+    const fresh = pool.filter((x) => !recent.includes(x));
+    const text = pick(fresh.length ? fresh : pool);
+    picked[kind] = [...recent, text].slice(-3);
+    const more = [];
+    if (g.want && kind !== 'eat' && Math.random() < 0.5) more.push(`對了，${LALA_FOOD[g.want].name}別忘了。`);
+    return { text, more, delay: doing === 'work' ? 2500 + Math.random() * 2500 : 1200 + Math.random() * 1500 };
+  }
+  phone.setChat(chat, 'gao');
+  function schedule() {
+    const g = S();
+    if (!g.chat || g.chat.day !== clock.day) g.chat = { day: clock.day, sent: [] };
+    const sent = (k) => g.chat.sent.includes(k);
+    const mark = (k) => g.chat.sent.push(k);
+    const m = clock.dayMin;
+    if (state.kind === 'do' && state.act === 'sleep') return;
+    if (g.unseen) { g.unseen = false; phone.receive('gao', '昨天睡了。早。'); return; }
+    if (isWorkday(clock.day)) {
+      if (m >= 545 && m < 600 && !sent('clock')) { mark('clock'); phone.receive('gao', pick(['到市府了，打卡成功✅', '打卡。今天也是為市民服務的一天。', '到辦公室了，咖啡先來一杯☕'])); return; }
+      if (m >= 735 && m < 800 && !sent('lunch')) { mark('lunch'); phone.receive('gao', pick(['午餐：排骨便當。又是排骨。', '午休，你吃了沒？', '今天員工餐廳是咖哩，還行。']), [{ text: '吃了！', then: '很好，已閱。' }, { text: '還沒', then: '快去吃，命令。' }]); return; }
+      if (m >= 1010 && m < 1030 && !sent('off')) { mark('off'); phone.receive('gao', pick(['準備下班，公文明天再說。', '五點了，市長要下班了。', '收工。等等到家。'])); return; }
+    } else if (m >= 600 && m < 700 && !sent('weekend')) { mark('weekend'); phone.receive('gao', pick(['週末不用上班，耶。', '今天放假，要不要一起去大遠百？', '週末，睡到自然醒。']), [{ text: '好啊！', then: '好，那等拉拉起床。' }, { text: '我想睡覺', then: '准了。' }]); return; }
+    if (m >= 1380 && !sent('night')) { mark('night'); phone.receive('gao', pick(['我先睡了，晚安。', '晚安，明天還要上班。', '睡覺，關燈，晚安小咪。'])); }
+    save.update({ gao: g });
+  }
+
+  // ---- what the cat can do with him ----
+  let petCool = 0;
+  function petMe() {
+    if (state.kind === 'away' || (state.kind === 'do' && state.act === 'sleep')) return false;
+    const dur = 10 + Math.random() * 10;
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    // the cat sits in front of him and gets its head rubbed; the camera comes in close
+    game.rest({ x: pos.x + fx * 1.7, y: 0, z: pos.z + fz * 1.7, action: 'sit', mood: 'smile', line: pick(['市長的手好大，好舒服。', '呼嚕呼嚕……再一下。', '頭頂被摸得好暖。']), face: heading + Math.PI, kind: 'play' });
+    pos.y = 0;
+    state = { kind: 'pet', t: 0, dur };
+    target = P.pet;
+    game.focus?.(dur);
+    bubbles.show(speaker, pick(['好啦好啦，摸摸。', '誰是乖貓？你是乖貓。', '毛好軟，市長認證。', '就摸一下喔……好吧再一下。']), 5.2, 3);
+    needs.bump('fun', 12);
+    needs.love(2);
+    petCool = 15;
+    return true;
+  }
+  function goSleep() {
+    const h = clock.hour;
+    if (state.kind === 'do' && state.act === 'sleep') return '他已經睡了。';
+    if (h >= 21 || h < 6) {
+      S().sleepUntil = 0;
+      bubbles.show(speaker, pick(['也對，明天還要上班。晚安。', '好啦好啦，去睡了。', '市長就寢。']), 5.2, 3);
+      go('sleep');
+      return null;
+    }
+    bubbles.show(speaker, pick([`現在才${h}點欸，睡什麼。`, '還早吧？公文還沒看完。', '小咪，你是不是想霸佔沙發？', '市長沒那麼早睡啦。']), 5.2, 3);
+    return null;
+  }
+  function eatWith(key) {
+    const f = LALA_FOOD[key];
+    const bag = save.data.bag;
+    bag[f.name] -= 1;
+    if (bag[f.name] <= 0) delete bag[f.name];
+    const g = S();
+    const wanted = g.want === key;
+    if (g.meals && g.meal && !g.meals.done.includes(g.meal) && g.want) g.meals.done.push(g.meal);
+    g.want = null;
+    g.hunger = Math.min(100, (g.hunger ?? 60) + f.fill);
+    save.update({ bag, gao: g });
+    // they eat together: he stands with his bowl, the cat sits by him and has some too
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    game.rest({ x: pos.x + fx * 1.6, y: 0, z: pos.z + fz * 1.6, action: 'sit', mood: 'smile', line: wanted ? '一起吃飯最好吃了。' : '市長分我一口。', face: heading + Math.PI, kind: 'play' });
+    state = { kind: 'eat', t: 0, dur: 16 };
+    target = P.eat;
+    bubbles.show(speaker, wanted ? pick([`${f.name}！你最懂我。`, '一起吃吧，你也吃一點。', '開動。']) : pick([`${f.name}也行，謝啦。`, '雖然不是我點的，還是謝謝。']), 5.2, 3);
+    needs.bump('food', 20);
+    needs.bump('fun', 8);
+    needs.love(2);
+    return true;
+  }
+  const options = () => {
+    const out = [];
+    const asleep = state.kind === 'do' && state.act === 'sleep';
+    if (state.kind === 'away') return out;
+    if (!asleep) {
+      const food = foodInBag();
+      if (food) out.push({ label: `跟高市長一起吃${LALA_FOOD[food].name}`, run: () => eatWith(food) });
+      out.push({ label: '討摸摸', run: petMe, disabled: petCool > 0 });
+      out.push({ label: '跟高市長說該睡覺了', run: goSleep });
+    }
+    return out;
+  };
+
+  go(choose(), true);
+
+  function stepWalk(dt) {
+    const p = state.path[state.i];
+    const tx = H + p[0];
+    const tz = p[1];
+    const dx = tx - pos.x;
+    const dz = tz - pos.z;
+    const d = Math.hypot(dx, dz);
+    const sp = 3.2;
+    if (d < sp * dt + 0.02) {
+      pos.x = tx;
+      pos.z = tz;
+      state.i++;
+      if (state.i >= state.path.length) {
+        state = state.then;
+        if (state.kind === 'settle') { state.from = pos.clone(); state.fromH = heading; }
+      }
+    } else {
+      pos.x += (dx / d) * sp * dt;
+      pos.z += (dz / d) * sp * dt;
+      heading = turn(heading, Math.atan2(dx, dz), dt * 8);
+    }
+    walkPhase += dt * 7;
+  }
+  const turn = (a, b, k) => {
+    let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return a + d * Math.min(1, k);
+  };
+
+  let tick = 0;
+  let lastScreen = null;
+  function update(dt, t) {
+    lineCool -= dt;
+    petCool -= dt;
+    tick -= dt;
+    if (tick <= 0) { tick = 2; mealTick(); schedule(); }
+    // work: out in the morning on weekdays, back in the evening
+    const d = D();
+    if (atOffice() && state.kind !== 'away' && !(state.kind === 'walk' && state.then?.kind === 'away')) {
+      if (!d.out) { d.out = true; if (isHome()) bubbles.show(speaker, pick(['出門上班囉。', '市長出巡了。', '上班去，家裡交給你。']), 5.2, 3); }
+      leave();
+    }
+    if (state.kind === 'away' && !atOffice()) { arrive(); }
+    if (state.kind === 'walk') { target = P.stand; stepWalk(dt); } else if (state.kind === 'settle') {
+      const s = state.spot;
+      state.t += dt / 0.9;
+      const k = Math.min(1, state.t);
+      const e = k * k * (3 - 2 * k);
+      pos.lerpVectors(state.from, new THREE.Vector3(H + s.x, s.y, s.z), e);
+      heading = turn(state.fromH, s.face, e);
+      target = P[s.pose];
+      if (k >= 1) state = { kind: 'do', act: state.act, spot: s, t: 0, dur: durFor(state.act) };
+    } else if (state.kind === 'getup') {
+      state.t += dt / 0.8;
+      const k = Math.min(1, state.t);
+      pos.lerpVectors(state.from, state.to, k * k * (3 - 2 * k));
+      if (k >= 1) go(state.next);
+    } else if (state.kind === 'do') {
+      state.t += dt;
+      target = P[state.spot?.pose] || P.stand;
+      if (state.act === 'wander') { const cdx = player.pos.x - pos.x; const cdz = player.pos.z - pos.z; if (Math.hypot(cdx, cdz) < 10) heading = turn(heading, Math.atan2(cdx, cdz), dt * 3); }
+      const asleep = state.act === 'sleep';
+      if (asleep ? !sleepTime() : state.t > state.dur) {
+        const next = choose();
+        if (state.act === 'wander' || state.act === 'stretch') go(next);
+        else if (next === state.act) state.t = 0;
+        else getUp(next);
+      }
+    } else if (state.kind === 'pet' || state.kind === 'eat') {
+      state.t += dt;
+      const cdx = player.pos.x - pos.x;
+      const cdz = player.pos.z - pos.z;
+      heading = turn(heading, Math.atan2(cdx, cdz), dt * 5);
+      if (state.t > state.dur) go(choose());
+    }
+    L.group.visible = state.kind !== 'away';
+    // pose blending (same rig as 拉拉)
+    const k = 1 - Math.exp(-dt * 6);
+    for (const key of ['lie', 'skirt', 'legs', 'eyes']) cur[key] += ((target[key] ?? 0) - cur[key]) * k;
+    for (const key of ['armL', 'armR', 'head']) for (let i = 0; i < 2; i++) cur[key][i] += (target[key][i] - cur[key][i]) * k;
+    const walking = state.kind === 'walk';
+    const sw = walking ? Math.sin(walkPhase) : 0;
+    L.group.position.copy(pos);
+    L.group.rotation.y = heading;
+    L.model.rotation.x = -cur.lie * Math.PI / 2;
+    L.model.position.y = cur.lie * 0.5 + (walking ? Math.abs(Math.sin(walkPhase)) * 0.06 : 0);
+    const sitK = Math.min(1, Math.abs(cur.skirt) / 1.35);
+    L.model.position.y -= sitK * 1.3;
+    L.waist.rotation.x = cur.skirt;
+    L.legs.rotation.x = cur.legs;
+    L.legL.rotation.x = sw * 0.45;
+    L.legR.rotation.x = -sw * 0.45;
+    const stroke = state.kind === 'pet' ? Math.sin(t * 5) * 0.25 : 0;
+    const chew = state.kind === 'eat' ? Math.max(0, Math.sin(t * 4)) * 0.4 : 0;
+    L.arms[0].rotation.set(cur.armL[0] + sw * 0.5, 0, cur.armL[1]);
+    L.arms[1].rotation.set(cur.armR[0] - sw * 0.5 + stroke + chew, 0, cur.armR[1]);
+    L.head.rotation.x = cur.head[0];
+    const blink = cur.eyes > 0.5 && (t % 3.7) < 0.12 ? 0.1 : 1;
+    for (const e of L.eyes) e.scale.y = Math.max(0.12, cur.eyes * blink);
+    L.phone.visible = !!target.phone;
+    L.blanket.visible = !!target.blanket && cur.lie > 0.8;
+    // the TV, while he's watching
+    const scr = state.kind === 'do' && state.act === 'tv' ? state.spot?.screen : null;
+    if (scr) drawTv(scr, t + 3);
+    if (lastScreen && lastScreen !== scr) screenOff(lastScreen);
+    lastScreen = scr;
+    // a line now and then when the cat is near
+    speaker.x = pos.x;
+    speaker.z = pos.z;
+    const near = state.kind !== 'away' && Math.hypot(player.pos.x - pos.x, player.pos.z - pos.z) < 7 && Math.abs(player.pos.x - H) < 40;
+    if (near && lineCool < 0 && state.kind === 'do') {
+      lineCool = 30 + Math.random() * 20;
+      const L3 = { sleep: ['Zzz……公文……', '嗯……小咪……'], tv: ['這段好看，過來一起看。', '臥底身分快要曝光了……'], phone: ['你看這隻貓，跟你好像。', '新聞好多。'], wander: ['小咪，今天乖不乖？', '有沒有看到我的眼鏡布？'], stretch: ['腰……腰……'] }[state.act] || ['嗯。'];
+      bubbles.show(speaker, S().want ? `${LALA_FOOD[S().want].name}呢？市長餓了。` : pick(L3), state.spot?.pose === 'lie' ? 4.6 : 5.2, 3);
+    }
+    solid.enabled = state.kind === 'walk' || (state.kind === 'do' && state.act === 'wander') || state.kind === 'pet' || state.kind === 'eat';
+    Object.assign(solid.min, { x: pos.x - 0.75, z: pos.z - 0.75 });
+    Object.assign(solid.max, { x: pos.x + 0.75, z: pos.z + 0.75 });
+    item.x = pos.x;
+    item.z = pos.z;
+    item.y = pos.y > 2 ? pos.y : 0;
+  }
+
+  const item = { name: 'family', who: 'gao', label: '跟高市長互動', x: 0, z: 0, y: 0, r: 3.4, enabled: () => state.kind !== 'away' && state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat' && options().length > 0, run: null };
+
+  return {
+    update, item, solid, group: L.group, options, petMe, goSleep, eatWith,
+    get activity() { return state.kind === 'do' ? state.act : state.kind; },
+    get asleep() { return state.kind === 'do' && state.act === 'sleep'; },
+    get away() { return state.kind === 'away'; },
+    get hunger() { return S().hunger ?? 80; },
+    get wants() { return S().want; },
+    debugGo: (a, instant) => go(a, instant),
+    debugLeave: leave,
+    debugArrive: arrive,
+  };
+}

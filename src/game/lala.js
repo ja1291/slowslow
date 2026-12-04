@@ -22,9 +22,12 @@ const C = {
 };
 
 // ------------------------------------------------------------------ the character
-function buildLala() {
+// one of the family, in the same chunky big-head style: 拉拉 by default; `look` swaps colours and
+// parts for 高市長 (short messy hair, clear glasses, a loose grey tee, black trousers, a bead
+// bracelet and a forearm tattoo; James 2026-12-04, from his photos)
+export function buildPerson(look = {}) {
   const m = (c) => toon(c);
-  const mats = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, m(v)]));
+  const mats = Object.fromEntries(Object.entries({ ...C, ...(look.colors || {}) }).map(([k, v]) => [k, m(v)]));
   const mesh = (geo, mat, x, y, z, parent, outline = 0.03) => {
     const o = new THREE.Mesh(geo, mat);
     o.position.set(x, y, z);
@@ -41,7 +44,9 @@ function buildLala() {
   const waist = new THREE.Group();
   waist.position.y = 1.5;
   model.add(waist);
-  const skirt = mesh(new THREE.CylinderGeometry(0.44, 0.8, 1.0, 14), mats.skirt, 0, -0.5, 0, waist);
+  const skirt = look.pants
+    ? mesh(new THREE.CylinderGeometry(0.48, 0.52, 0.5, 14), mats.skirt, 0, -0.25, 0, waist)
+    : mesh(new THREE.CylinderGeometry(0.44, 0.8, 1.0, 14), mats.skirt, 0, -0.5, 0, waist);
   const legs = new THREE.Group();
   legs.position.y = -0.95;
   waist.add(legs);
@@ -50,7 +55,8 @@ function buildLala() {
   for (const [lg, sx] of [[legL, -0.2], [legR, 0.2]]) {
     lg.position.x = sx;
     legs.add(lg);
-    mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.36, 8), mats.sock, 0, -0.18, 0, lg, 0.02);
+    if (look.pants) mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.95, 10), mats.skirt, 0, 0.3, 0, lg, 0.025);
+    else mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.36, 8), mats.sock, 0, -0.18, 0, lg, 0.02);
     const shoe = mesh(new THREE.CapsuleGeometry(0.15, 0.3, 4, 8), mats.shoe, 0, -0.42, 0.08, lg, 0.025);
     shoe.rotation.x = Math.PI / 2;
     shoe.scale.set(1.05, 1, 0.75);
@@ -69,8 +75,15 @@ function buildLala() {
     const pivot = new THREE.Group();
     pivot.position.set(sd * 0.56, 2.2, 0);
     model.add(pivot);
-    const sleeve = mesh(new THREE.CapsuleGeometry(0.16, 0.5, 4, 10), mats.top, 0, -0.36, 0, pivot);
-    sleeve.rotation.z = sd * 0.04;
+    if (look.shortSleeves) {
+      mesh(new THREE.CapsuleGeometry(0.19, 0.2, 4, 10), mats.top, 0, -0.18, 0, pivot);
+      mesh(new THREE.CapsuleGeometry(0.12, 0.38, 4, 8), mats.skin, 0, -0.52, 0.01, pivot, 0.02);
+      if (look.tattoo && sd < 0) for (let k = 0; k < 4; k++) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.02), mats.dark); t.position.set(-0.02, -0.4 - k * 0.09, 0.12); pivot.add(t); }
+      if (look.bracelet && sd > 0) { const br = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.035, 6, 14), mats.dark); br.rotation.x = Math.PI / 2; br.position.y = -0.68; pivot.add(br); }
+    } else {
+      const sleeve = mesh(new THREE.CapsuleGeometry(0.16, 0.5, 4, 10), mats.top, 0, -0.36, 0, pivot);
+      sleeve.rotation.z = sd * 0.04;
+    }
     mesh(new THREE.SphereGeometry(0.15, 12, 10), mats.skin, 0, -0.78, 0.02, pivot, 0.025);
     return pivot;
   });
@@ -81,16 +94,29 @@ function buildLala() {
   model.add(head);
   const skull = mesh(new THREE.SphereGeometry(0.82, 28, 20), mats.skin, 0, 0, 0, head, 0.035);
   skull.scale.set(1.08, 0.98, 1);
-  // hair: crown + full fringe, the back falling below the shoulders, two locks in front
-  const crown = mesh(new THREE.SphereGeometry(0.87, 28, 16, 0, Math.PI * 2, 0, 1.22), mats.hair, 0, 0.02, 0.01, head, 0.035);
-  crown.scale.set(1.08, 0.99, 1.01);
-  const back = mesh(new THREE.SphereGeometry(0.9, 24, 16, Math.PI - 0.45, Math.PI + 0.9, 0, 2.15), mats.hair, 0, 0, -0.02, head, 0.035);
-  back.scale.set(1.08, 1, 1);
-  const fall = mesh(new THREE.CapsuleGeometry(0.62, 1.0, 6, 12), mats.hair, 0, -0.95, -0.42, head, 0.03);
-  fall.scale.set(1.15, 1, 0.38);
-  for (const sd of [-1, 1]) {
-    const lock = mesh(new THREE.CapsuleGeometry(0.17, 0.9, 4, 8), mats.hair, sd * 0.78, -0.62, 0.12, head, 0.025);
-    lock.rotation.z = -sd * 0.08;
+  if (look.shortHair) {
+    // short, thick and messy: a cap of hair with tufts sticking up and a few strands over the brow
+    const cap = mesh(new THREE.SphereGeometry(0.88, 28, 16, 0, Math.PI * 2, 0, 1.15), mats.hair, 0, 0.06, -0.02, head, 0.035);
+    cap.scale.set(1.1, 1.05, 1.03);
+    const backHair = mesh(new THREE.SphereGeometry(0.88, 24, 12, Math.PI - 0.9, Math.PI + 1.8, 0.9, 0.9), mats.hair, 0, 0.02, -0.03, head, 0.03);
+    backHair.scale.set(1.08, 1, 1);
+    for (const [x, y, z, r, rx, rz] of [[0, 0.85, 0.15, 0.32, 0.3, 0], [-0.35, 0.78, 0.05, 0.28, 0.2, 0.4], [0.38, 0.8, 0.0, 0.3, 0.1, -0.35], [0.05, 0.75, -0.4, 0.3, -0.4, 0.1], [-0.2, 0.62, 0.55, 0.22, 0.9, 0.2], [0.25, 0.6, 0.55, 0.2, 0.9, -0.3]]) {
+      const tuft = mesh(new THREE.ConeGeometry(r, 0.55, 6), mats.hair, x, y, z, head, 0.025);
+      tuft.rotation.set(rx, 0, rz);
+    }
+    for (const sd of [-1, 1]) mesh(new THREE.SphereGeometry(0.2, 8, 6), mats.hair, sd * 0.82, 0.12, 0.05, head, 0.02).scale.set(0.6, 1.2, 1);
+  } else {
+    // hair: crown + full fringe, the back falling below the shoulders, two locks in front
+    const crown = mesh(new THREE.SphereGeometry(0.87, 28, 16, 0, Math.PI * 2, 0, 1.22), mats.hair, 0, 0.02, 0.01, head, 0.035);
+    crown.scale.set(1.08, 0.99, 1.01);
+    const back = mesh(new THREE.SphereGeometry(0.9, 24, 16, Math.PI - 0.45, Math.PI + 0.9, 0, 2.15), mats.hair, 0, 0, -0.02, head, 0.035);
+    back.scale.set(1.08, 1, 1);
+    const fall = mesh(new THREE.CapsuleGeometry(0.62, 1.0, 6, 12), mats.hair, 0, -0.95, -0.42, head, 0.03);
+    fall.scale.set(1.15, 1, 0.38);
+    for (const sd of [-1, 1]) {
+      const lock = mesh(new THREE.CapsuleGeometry(0.17, 0.9, 4, 8), mats.hair, sd * 0.78, -0.62, 0.12, head, 0.025);
+      lock.rotation.z = -sd * 0.08;
+    }
   }
   // face: dot eyes with a shine, rosy cheeks, a small smile
   const eyes = [-1, 1].map((sd) => {
@@ -112,7 +138,24 @@ function buildLala() {
     cheek.rotation.y = sd * 0.6;
     head.add(cheek);
   }
-  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.016, 4, 10, Math.PI), mats.mouth);
+  if (look.glasses) {
+    // clear frames, a little grey
+    const frameMat = new THREE.MeshLambertMaterial({ color: '#c9ced2', transparent: true, opacity: 0.85 });
+    for (const sd of [-1, 1]) {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.03, 6, 18), frameMat);
+      rim.scale.set(1.15, 0.9, 1);
+      rim.position.set(sd * 0.28, -0.03, 0.8);
+      rim.rotation.y = sd * 0.3;
+      head.add(rim);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.55), frameMat);
+      arm.position.set(sd * 0.74, 0, 0.5);
+      head.add(arm);
+    }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.03), frameMat);
+    bridge.position.set(0, 0.02, 0.84);
+    head.add(bridge);
+  }
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(look.grin ? 0.11 : 0.06, 0.016, 4, 10, Math.PI), mats.mouth);
   mouth.rotation.z = Math.PI;
   mouth.position.set(0, -0.27, 0.79);
   head.add(mouth);
@@ -143,8 +186,8 @@ function buildLala() {
 
 // ------------------------------------------------------------------ her furniture
 // the TV and the computer screens (canvases on the placed furniture), drawn while in use
-const screenOff = (s) => { s.g.fillStyle = '#15171b'; s.g.fillRect(0, 0, 64, 40); s.tex.needsUpdate = true; };
-function drawTv(s, t) {
+export const screenOff = (s) => { s.g.fillStyle = '#15171b'; s.g.fillRect(0, 0, 64, 40); s.tex.needsUpdate = true; };
+export function drawTv(s, t) {
   const k = Math.floor(t * 0.4);
   const hues = [200, 30, 120, 330, 50];
   const g = s.g;
@@ -158,7 +201,7 @@ function drawTv(s, t) {
   g.fill();
   s.tex.needsUpdate = true;
 }
-function drawPc(s, t) {
+export function drawPc(s, t) {
   const g = s.g;
   g.fillStyle = '#9fc4d9';
   g.fillRect(0, 0, 64, 40);
@@ -174,12 +217,12 @@ function drawPc(s, t) {
 }
 
 // ------------------------------------------------------------------ walking about
-const G = 0.5; // path grid
-const X0 = -13.5;
-const Z0 = -9.5;
-const NX = 55;
-const NZ = 39;
-function findPath(blocked, sx, sz, tx, tz) {
+export const G = 0.5; // path grid
+export const X0 = -13.5;
+export const Z0 = -9.5;
+export const NX = 55;
+export const NZ = 39;
+export function findPath(blocked, sx, sz, tx, tz) {
   const ci = (x, z) => [Math.round((x - X0) / G), Math.round((z - Z0) / G)];
   let [ax, az] = ci(sx, sz);
   const [bx, bz] = ci(tx, tz);
@@ -249,7 +292,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export function createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome, atWork = () => false, walls = () => [], gift = null }) {
   void city;
-  const L = buildLala();
+  const L = buildPerson();
   scene.add(L.group);
   const pos = new THREE.Vector3(H + 1, 0, 2);
   let heading = 0;
@@ -270,6 +313,8 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     phoneSit: { y: 0, lie: 0, skirt: -1.35, legs: 1.35, armL: [-0.6, 0.3], armR: [-1.45, -0.2], head: [0.3, 0], eyes: 1, phone: true },
     lie: { y: 0, lie: 1, skirt: 0, legs: 0, armL: [0, 0.15], armR: [0, -0.15], head: [0, 0], eyes: 0, blanket: true },
     phoneLie: { y: 0, lie: 1, skirt: 0, legs: 0, armL: [-0.5, 0.3], armR: [-1.6, -0.15], head: [-0.15, 0], eyes: 1, phone: true },
+    pet: { y: 0, lie: 0, skirt: 0, legs: 0, armL: [-0.3, 0.2], armR: [-1.05, -0.15], head: [0.4, 0], eyes: 1 },
+    eat: { y: 0, lie: 0, skirt: 0, legs: 0, armL: [-1.2, 0.3], armR: [-1.9, -0.25], head: [0.1, 0], eyes: 1 },
   };
   const cur = JSON.parse(JSON.stringify(P.stand));
   let target = P.stand;
@@ -294,6 +339,8 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
   // bedtime by the game clock: 23:30 to 07:30
   function sleepTime() {
     const m = clock.dayMin;
+    // told to go to bed: she does, and sleeps for however long she sleeps
+    if (S().sleepUntil && clock.total < S().sleepUntil) return true;
     return m >= 1410 || m < 450;
   }
   function choose() {
@@ -785,6 +832,12 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
         else if (next === act) state.t = 0;
         else getUp(next);
       } else if (asleep && state.t > state.dur) state.t = 0;
+    } else if (state.kind === 'pet' || state.kind === 'eat') {
+      state.t += dt;
+      const cdx = player.pos.x - pos.x;
+      const cdz = player.pos.z - pos.z;
+      heading = turn(heading, Math.atan2(cdx, cdz), dt * 5);
+      if (state.t > state.dur) go(choose());
     }
 
     // ---- pose blending ----
@@ -808,7 +861,8 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     L.legR.rotation.x = -sw * 0.45;
     const typing = state.kind === 'do' && state.act === 'pc';
     L.arms[0].rotation.set(cur.armL[0] + sw * 0.5 + (typing ? Math.sin(t * 13) * 0.06 : 0), 0, cur.armL[1]);
-    L.arms[1].rotation.set(cur.armR[0] - sw * 0.5 + (typing ? Math.sin(t * 11 + 1) * 0.06 : 0), 0, cur.armR[1]);
+    const stroke = state.kind === 'pet' ? Math.sin(t * 5) * 0.25 : state.kind === 'eat' ? Math.max(0, Math.sin(t * 4)) * 0.4 : 0;
+    L.arms[1].rotation.set(cur.armR[0] - sw * 0.5 + stroke + (typing ? Math.sin(t * 11 + 1) * 0.06 : 0), 0, cur.armR[1]);
     L.head.rotation.x = cur.head[0] + (state.kind === 'do' && state.act === 'tv' ? Math.sin(t * 0.5) * 0.04 : 0);
     L.head.rotation.y = cur.head[1];
     const blink = cur.eyes > 0.5 && (t % 4.2) < 0.12 ? 0.1 : 1;
@@ -841,15 +895,70 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     item.z = pos.z;
     item.y = pos.y > 2 ? pos.y : 0;
     const food = doing !== 'sleep' ? foodInBag() : null;
-    item.label = food ? `把${LALA_FOOD[food].name}拿給拉拉` : doing === 'sleep' ? '鑽進拉拉的被窩' : '蹭蹭拉拉';
+    item.label = food ? `${LALA_FOOD[food].name}：跟拉拉…` : doing === 'sleep' ? '鑽進拉拉的被窩' : '跟拉拉互動';
   }
   let lastScreen = null;
   const headY = () => pos.y + (cur.lie > 0.5 ? 1.2 : 3.8 - (Math.abs(cur.skirt) > 0.6 ? 1.3 : 0));
 
   // the cat can go and rub against her
+  // ---- what the cat can do with her (James 2026-12-04): a little menu ----
+  function petMe() {
+    if (state.kind === 'do' && state.act === 'sleep') return false;
+    const dur = 10 + Math.random() * 10;
+    pos.y = 0;
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    game.rest({ x: pos.x + fx * 1.7, y: 0, z: pos.z + fz * 1.7, action: 'sit', mood: 'smile', line: pick(['拉拉的手好溫暖。', '呼嚕呼嚕……', '耳朵後面，對，就是那裡。']), face: heading + Math.PI, kind: 'play' });
+    state = { kind: 'pet', t: 0, dur };
+    target = P.pet;
+    game.focus?.(dur);
+    bubbles.show(speaker, pick(LINES.pet), headY() + 1.6, 3);
+    needs.bump('fun', 12);
+    needs.love(2);
+    petCool = 12;
+    return true;
+  }
+  function goSleep() {
+    if (state.kind === 'do' && state.act === 'sleep') return;
+    // she goes to bed as soon as she's told; how long she sleeps is anyone's guess
+    S().sleepUntil = clock.total + 90 + Math.random() * 420;
+    save.update({ lala: S() });
+    bubbles.show(speaker, pick(['好～那我去睡了。', '嗯……真的有點睏了。', '小咪說要睡就睡。晚安！']), headY() + 1.6, 3);
+    go('sleep');
+  }
+  function eatWith(key) {
+    // feed her, then sit down to it together
+    feed(key);
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    pos.y = 0;
+    game.rest({ x: pos.x + fx * 1.6, y: 0, z: pos.z + fz * 1.6, action: 'sit', mood: 'smile', line: '跟拉拉一起吃飯，最好吃了。', face: heading + Math.PI, kind: 'play' });
+    state = { kind: 'eat', t: 0, dur: 16 };
+    target = P.eat;
+    needs.bump('food', 20);
+    needs.bump('fun', 6);
+  }
+  function cuddle() {
+    bubbles.show(speaker, pick(LINES.sleepy), headY() + 1.6, 3);
+    const c = state.spot?.cuddle || [lx() + 0.4, pos.y, pos.z - 1.8, Math.PI];
+    game.rest({ x: H + c[0], y: c[1], z: c[2], action: 'loaf', mood: 'asleep', line: '拉拉的被窩暖暖的。睡這裡精神回得最快。', kind: 'cuddle', face: c[3] });
+  }
+  const options = () => {
+    const out = [];
+    const asleep = state.kind === 'do' && state.act === 'sleep';
+    if (asleep) return [{ label: '鑽進拉拉的被窩', run: cuddle }];
+    const food = foodInBag();
+    if (food) {
+      out.push({ label: `跟拉拉一起吃${LALA_FOOD[food].name}`, run: () => eatWith(food) });
+      out.push({ label: `把${LALA_FOOD[food].name}拿給拉拉`, run: () => feed(food) });
+    }
+    out.push({ label: '討摸摸', run: petMe, disabled: petCool > 0 });
+    out.push({ label: '跟拉拉說該睡覺了', run: goSleep });
+    return out;
+  };
   const item = {
     name: 'lala', label: '蹭蹭拉拉', x: 0, z: 0, y: 0, r: 3.4,
-    enabled: () => (petCool <= 0 || (state.kind === 'do' && state.act !== 'sleep' && foodInBag())) && state.kind !== 'walk',
+    enabled: () => state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat',
     run: () => {
       const asleep = state.kind === 'do' && state.act === 'sleep';
       const food = !asleep ? foodInBag() : null;
@@ -871,7 +980,7 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
   };
 
   return {
-    update, item, solid, group: L.group,
+    update, item, solid, group: L.group, options, petMe, goSleep, eatWith,
     get activity() { return state.kind === 'do' ? state.act : state.kind; },
     get asleep() { return state.kind === 'do' && state.act === 'sleep'; },
     get hunger() { return S().hunger; },

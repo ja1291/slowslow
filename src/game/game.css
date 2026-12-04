@@ -498,3 +498,10 @@ body.building #edit-drawer, body.building #edit-styles { display: none; }
 .farm-pick p { margin: 0; font-size: 14px; }
 .farm-pick .muted { color: #777; font-size: 12px; }
 .farm-pick .chip { text-align: left; }
+
+/* phone: one chat room per person */
+.phone-tabs { display: flex; gap: 6px; padding: 6px 8px 0; }
+.phone-tabs .chip { padding: 4px 10px; font-size: 12px; position: relative; }
+.phone-tabs .chip.on { background: #f2c230; font-weight: 700; }
+.phone-tabs .chip i { position: absolute; top: -4px; right: -4px; background: #e5675b; color: #fff; font-style: normal; font-size: 10px; border-radius: 999px; padding: 0 5px; }
+.phone .photo.card img { width: 100%; border-radius: 8px; display: block; }

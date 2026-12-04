@@ -17,6 +17,7 @@ import { createEvents } from './events.js';
 import { createHome } from './home.js';
 import { createNeeds } from './needs.js';
 import { createLala } from './lala.js';
+import { createGao } from './gao.js';
 import { LALA_FOOD, MATERIALS, STYLES } from './furniture.js';
 import { createBuild, MAT_KEYS, FLOOR_TYPES } from './build.js';
 import { HOME } from './world.js';
@@ -104,6 +105,7 @@ let traffic = null;
 let people = null;
 const SIDEWALK = 3.2;
 let lala = null; // 拉拉 (created once the home is set up)
+let gaoRef = null; // 高市長
 const env = {
   spawn: world.spawn,
   carSpot: world.carSpot,
@@ -111,7 +113,7 @@ const env = {
   near(x, z, r) {
     const out = city.solids.query(x - r, z - r, x + r, z + r).slice();
     if (traffic) for (const v of traffic.near(x, z, r)) out.push(v);
-    if (lala?.solid.enabled && Math.abs(lala.solid.min.x - x) < r + 3 && Math.abs(lala.solid.min.z - z) < r + 3) out.push(lala.solid);
+    for (const who of [lala, gaoRef]) if (who?.solid.enabled && Math.abs(who.solid.min.x - x) < r + 3 && Math.abs(who.solid.min.z - z) < r + 3) out.push(who.solid);
     // someone walking across the street is solid too
     if (people) {
       for (const p of people.people) {
@@ -157,6 +159,7 @@ const game = {
   onExhausted: () => input.setRun(false),
   setMood: (name, seconds) => player.setMood(name, seconds),
   rest: (opts) => player.rest(opts),
+  focus: (sec) => { focusT = sec; },
   travel(place, line) {
     const p = world.places[place];
     fade(() => {
@@ -269,6 +272,7 @@ paintRow($('sw-scooter'), 'scooter', moto);
 
 // ---- traffic, people, things to pick up -------------------------------------------
 traffic = createTraffic(scene, city);
+traffic.setClock(() => clock.dayMin);
 people = createPeople(scene, city, bubbles);
 const pickups = createPickups(scene, city, save);
 const HONK = ['叭！', '叭叭！', '小貓咪讓一下喔～', '（輕輕按了一下喇叭）'];
@@ -350,6 +354,23 @@ const clockEl = $('clock');
 const phone = createPhone({ save, clock, dom: { btn: $('btn-phone'), panel: $('phone'), banner: $('phone-banner'), call: $('phone-call') } });
 lala = createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos), atWork: () => atWorkNow(), walls: () => build.blockRects(), gift: (c) => { build.give(c); hud(); } });
 world.interactables.push(lala.item);
+// 高市長, 拉拉's husband (James 2026-12-04)
+const gao = createGao(scene, { home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos), atWork: () => atWorkNow(), walls: () => build.blockRects() });
+world.interactables.push(gao.item);
+gaoRef = gao;
+// talking to either of them: a little menu (討摸摸, 該睡覺了, 一起吃飯 …)
+const familyPick = $('family-pick');
+let familyWho = null;
+function openFamily(who) {
+  const opts = who.options();
+  if (!opts.length) return;
+  familyWho = who;
+  familyPick.innerHTML = `<p>${who === lala ? '拉拉' : '高市長'}</p>` + opts.map((o, i) => `<button class="chip ${i === 0 ? 'buy' : ''}" data-i="${i}" ${o.disabled ? 'disabled' : ''}>${o.label}</button>`).join('') + '<button class="chip" data-i="x">算了</button>';
+  familyPick.classList.add('show');
+  familyPick.querySelectorAll('button').forEach((b) => { b.onclick = () => { familyPick.classList.remove('show'); familyWho = null; if (b.dataset.i !== 'x') opts[Number(b.dataset.i)].run(); }; });
+}
+lala.item.run = () => openFamily(lala);
+gao.item.run = () => openFamily(gao);
 // while 拉拉 sleeps in the bed, the bed is hers: the cat gets in with her (her item)
 home.setBedBusy(() => lala.asleep);
 game.feed = () => needs.feed();
@@ -961,6 +982,7 @@ const ZOOM_MIN = q.has('closeup') ? 0.2 : 1; // closeup: debugging only
 const ZOOM_MAX = 4;
 let zoom = Number(q.get('zoom')) || 1;
 let zoomShown = zoom;
+let focusT = 0;
 const camTarget = new THREE.Vector3();
 const look = new THREE.Vector3();
 const offset = new THREE.Vector3();
@@ -982,7 +1004,9 @@ function placeCamera(dt, snap = false) {
   const R = ride;
   const speedPull = R ? (R === moto ? 1.3 : 1.5) + Math.min(1, Math.abs(R.speed) / 40) * 0.6 : 1;
   driveMul += (speedPull - driveMul) * (snap ? 1 : 1 - Math.exp(-dt * 1.5));
-  const want = Math.min(zoom * driveMul, 5.5);
+  // 討摸摸: the camera comes in close for a while
+  if (focusT > 0) focusT -= dt;
+  const want = focusT > 0 ? 0.42 : Math.min(zoom * driveMul, 5.5);
   zoomShown += (want - zoomShown) * (snap ? 1 : 1 - Math.exp(-dt * 8));
   if (view.easing || snap) {
     const kv = snap ? 1 : 1 - Math.exp(-dt * 8);
@@ -1237,6 +1261,9 @@ renderer.setAnimationLoop((now) => {
   clock.update(dt, { sleeping: ['sleep', 'deepsleep', 'cuddle'].includes(player.restKind()) });
   clockEl.textContent = clock.label();
   lala.update(dt, t);
+  gao.update(dt, t);
+  // walked away from them: the menu closes
+  if (familyWho && Math.hypot(familyWho.item.x - player.pos.x, familyWho.item.z - player.pos.z) > 5) { familyPick.classList.remove('show'); familyWho = null; }
   if (home.editing && home.selected) {
     const v = home.selectedScreen(head);
     selBar.style.transform = `translate(-50%, -100%) translate(${(v.x * 0.5 + 0.5) * app.clientWidth}px, ${(-v.y * 0.5 + 0.5) * app.clientHeight + app.offsetTop - 8}px)`;
@@ -1312,4 +1339,4 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
-window.__game = { farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

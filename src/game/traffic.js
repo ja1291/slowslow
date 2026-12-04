@@ -289,6 +289,8 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
 
   const hooks = { onHonk: null, onSeeDriver: null };
   let clock = 0;
+  let thin = 0;
+  let dayMin = () => null;
 
   // obstacles the vehicles respect: the cat on foot, the cat's car
   function update(dt, player) {
@@ -299,8 +301,28 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     for (let i = vehicles.length - 1; i >= 0; i--) {
       if (Math.hypot(vehicles[i].x - px, vehicles[i].z - pz) > DESPAWN) despawn(i);
     }
+    // how busy the streets are (James 2026-12-04): rush hours 07–09 and 17–19 keep the full
+    // crowd; the rest of the day runs at half of it. Extra cars leave only when well out of view.
+    const m = dayMin();
+    const rush = m == null || (m >= 420 && m < 540) || (m >= 1020 && m < 1140);
+    const want = rush ? COUNT : Math.round(COUNT / 2);
+    if (vehicles.length > want) {
+      thin -= dt;
+      if (thin <= 0) {
+        thin = 0.6;
+        let far = -1;
+        let fd = SPAWN_MIN;
+        for (let i = 0; i < vehicles.length; i++) {
+          const v = vehicles[i];
+          if (v.jamCar || v.parked) continue;
+          const d = Math.hypot(v.x - px, v.z - pz);
+          if (d > fd) { fd = d; far = i; }
+        }
+        if (far >= 0) despawn(far);
+      }
+    }
     let guard = 0;
-    while (vehicles.length < COUNT && guard++ < 4) spawn(px, pz);
+    while (vehicles.length < want && guard++ < 4) spawn(px, pz);
 
     // the cat's self-driving car coming up behind: pull over to the kerb and let it by (like for
     // an ambulance; James 2026-12-04: the commute kept getting stuck behind slow cars)
@@ -488,5 +510,5 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     return true;
   }
 
-  return { update, near, vehicles, hooks, bump, spawnJam, makeWay, lightsNear, lightFor: (n, h) => lightFor(n, h, clock), get clock() { return clock; } };
+  return { update, near, vehicles, hooks, bump, spawnJam, makeWay, lightsNear, setClock: (f) => { dayMin = f; }, lightFor: (n, h) => lightFor(n, h, clock), get clock() { return clock; } };
 }
