@@ -513,7 +513,7 @@ export const CATALOG = {
     use: null,
   },
   crystalLamp: {
-    name: '水晶桌燈', price: 480, sold: ['euro'], style: 'eu', tier: 5, cat: 'small', small: true, points: 14, w: 1.0, d: 1.0, desc: '燈罩下垂著一圈水晶，一開就閃閃發光。',
+    name: '水晶桌燈', price: 560, sold: ['euro'], style: 'eu', tier: 5, cat: 'small', small: true, points: 14, w: 1.0, d: 1.0, desc: '燈罩下垂著一圈水晶，一開就閃閃發光。',
     build(g) {
       const gold = M('#d4a63a');
       add(g, new THREE.CylinderGeometry(0.32, 0.38, 0.1, 14), gold, 0, 0.05, 0);
@@ -531,7 +531,7 @@ export const CATALOG = {
     use: { label: '開關水晶燈', toggle: true, near: 1.4 },
   },
   canopyBed: {
-    name: '天鵝絨貓公主床', price: 650, sold: ['euro'], style: 'eu', tier: 5, cat: 'furniture', points: 28, w: 2.8, d: 2.8, desc: '有紗帳的四柱小床，貓的皇宮。睡這裡精神回得最快。',
+    name: '天鵝絨貓公主床', price: 880, sold: ['euro'], style: 'eu', tier: 5, cat: 'furniture', points: 28, w: 2.8, d: 2.8, desc: '有紗帳的四柱小床，貓的皇宮。睡這裡精神回得最快。',
     build(g) {
       const gold = M('#d4a63a');
       add(g, B(2.6, 0.5, 2.6), M('#f1e6d8'), 0, 0.25, 0);
@@ -547,7 +547,7 @@ export const CATALOG = {
     use: { label: '鑽進公主床', kind: 'deepsleep', y: 0.85, action: 'loaf', mood: 'asleep', line: '紗帳裡面，世界好安靜。晚安。' },
   },
   stoneSculpture: {
-    name: '抽象石雕', price: 540, sold: ['euro'], style: 'eu', tier: 5, cat: 'furniture', points: 20, w: 1.6, d: 1.6, desc: '白色大理石的抽象雕塑，藝術家說像一隻在睡覺的貓。',
+    name: '抽象石雕', price: 720, sold: ['euro'], style: 'eu', tier: 5, cat: 'furniture', points: 20, w: 1.6, d: 1.6, desc: '白色大理石的抽象雕塑，藝術家說像一隻在睡覺的貓。',
     build(g) {
       add(g, B(1.4, 1.6, 1.4), M('#e8e4dc'), 0, 0.8, 0);
       const s = add(g, new THREE.TorusKnotGeometry(0.42, 0.16, 48, 8, 2, 3), M('#f4f2ee'), 0, 2.3, 0);
@@ -713,18 +713,18 @@ function screen(group, w, h, x, y, z, ry) {
 // days and must be watered every day it grows. Vegetables sell at the 蔬果行; flowers come up as a
 // potted plant for the house.
 export const CROPS = {
-  bokchoy: { name: '小白菜', days: 1, seed: 2, sell: 6, kind: 'veg', color: '#8cc063' },
-  scallion: { name: '青蔥', days: 1, seed: 2, sell: 5, kind: 'veg', color: '#5f9e4b' },
-  tomato: { name: '番茄', days: 2, seed: 3, sell: 10, kind: 'veg', color: '#d8432f' },
-  sweetpotato: { name: '地瓜', days: 2, seed: 3, sell: 11, kind: 'veg', color: '#a3554a' },
-  cabbage: { name: '高麗菜', days: 3, seed: 4, sell: 16, kind: 'veg', color: '#b9d98c' },
-  strawberry: { name: '草莓', days: 3, seed: 6, sell: 22, kind: 'veg', color: '#e0383e' },
-  marigold: { name: '萬壽菊', days: 1, seed: 3, kind: 'flower', pot: 'potMarigold', color: '#f0a020' },
-  sunflower: { name: '向日葵', days: 2, seed: 4, kind: 'flower', pot: 'potSunflower', color: '#f6cf2a' },
-  rose: { name: '玫瑰', days: 3, seed: 6, kind: 'flower', pot: 'potRose', color: '#d9304a' },
+  bokchoy: { name: '小白菜', days: 1, seed: 1, sell: 2, kind: 'veg', color: '#8cc063' },
+  scallion: { name: '青蔥', days: 1, seed: 1, sell: 2, kind: 'veg', color: '#5f9e4b' },
+  tomato: { name: '番茄', days: 2, seed: 2, sell: 4, kind: 'veg', color: '#d8432f' },
+  sweetpotato: { name: '地瓜', days: 2, seed: 2, sell: 4, kind: 'veg', color: '#a3554a' },
+  cabbage: { name: '高麗菜', days: 3, seed: 2, sell: 6, kind: 'veg', color: '#b9d98c' },
+  strawberry: { name: '草莓', days: 3, seed: 3, sell: 8, kind: 'veg', color: '#e0383e' },
+  marigold: { name: '萬壽菊', days: 1, seed: 2, kind: 'flower', pot: 'potMarigold', color: '#f0a020' },
+  sunflower: { name: '向日葵', days: 2, seed: 3, kind: 'flower', pot: 'potSunflower', color: '#f6cf2a' },
+  rose: { name: '玫瑰', days: 3, seed: 5, kind: 'flower', pot: 'potRose', color: '#d9304a' },
 };
 export const seedName = (key) => `${CROPS[key].name}種子`;
-export const FERTILIZER = { name: '肥料', price: 4, desc: '撒在菜圃：快一天長好，收成多一份。' };
+export const FERTILIZER = { name: '肥料', price: 2, desc: '撒在菜圃：快一天長好，收成多一份。' };
 const potBase = (g, color, h) => {
   add(g, new THREE.CylinderGeometry(0.55, 0.42, 0.8, 12), M('#b8674a'), 0, 0.4, 0);
   add(g, new THREE.CylinderGeometry(0.5, 0.5, 0.08, 12), M('#5a3f2c'), 0, 0.78, 0);
@@ -833,8 +833,8 @@ export const SHOPS = {
 // food: bought into the backpack, eaten at the bowl at home
 export const FOOD = {
   kibble: { name: '乾乾', price: 2, sold: ['shop', 'pet'], food: 30, desc: '每天吃的主食。飽足 +30' },
-  can: { name: '罐罐', price: 5, sold: ['shop', 'pet'], food: 45, fun: 12, desc: '香到不行。飽足 +45、心情 +12' },
-  treat: { name: '肉泥', price: 3, sold: ['pet'], food: 10, fun: 25, love: 2, desc: '一舔就停不下來。心情 +25、親密 +2' },
+  can: { name: '罐罐', price: 2, sold: ['shop', 'pet'], food: 45, fun: 12, desc: '香到不行。飽足 +45、心情 +12' },
+  treat: { name: '肉泥', price: 2, sold: ['pet'], food: 10, fun: 25, love: 2, desc: '一舔就停不下來。心情 +25、親密 +2' },
 };
 
 // food for 拉拉 (the cat's human): bought at 巷口居家雜貨 into the backpack, handed to her at home
@@ -850,11 +850,11 @@ export const LALA_FOOD = {
   greenTea: { name: '綠茶', price: 1, sold: ['stallDrink'], fill: 10, desc: '無糖去冰，解膩。' },
   wintermelon: { name: '冬瓜檸檬', price: 1, sold: ['stallDrink'], fill: 15, desc: '酸酸甜甜，夏天必點。' },
   yakult: { name: '多多綠', price: 1, sold: ['stallDrink'], fill: 15, desc: '養樂多加綠茶，半糖。' },
-  bento: { name: '便當', price: 8, sold: ['shop'], fill: 70, desc: '排骨便當，拉拉的最愛。' },
-  onigiri: { name: '飯糰', price: 3, sold: ['shop'], fill: 30, desc: '鮪魚飯糰，墊墊肚子。' },
-  bubbletea: { name: '珍珠奶茶', price: 5, sold: ['shop', 'stallDrink'], fill: 25, desc: '半糖少冰。' },
-  chicken: { name: '雞排', price: 6, sold: ['shop'], fill: 50, desc: '不要切，要辣。' },
-  dumplings: { name: '鍋貼', price: 6, sold: ['shop'], fill: 55, desc: '十顆，加一碗酸辣湯。' },
+  bento: { name: '便當', price: 3, sold: ['shop'], fill: 70, desc: '排骨便當，拉拉的最愛。' },
+  onigiri: { name: '飯糰', price: 1, sold: ['shop'], fill: 30, desc: '鮪魚飯糰，墊墊肚子。' },
+  bubbletea: { name: '珍珠奶茶', price: 2, sold: ['shop', 'stallDrink'], fill: 25, desc: '半糖少冰。' },
+  chicken: { name: '雞排', price: 2, sold: ['shop'], fill: 50, desc: '不要切，要辣。' },
+  dumplings: { name: '鍋貼', price: 2, sold: ['shop'], fill: 55, desc: '十顆，加一碗酸辣湯。' },
 };
 
 // rotate a local point / box by quarter turns
