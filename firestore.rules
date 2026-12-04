@@ -8,5 +8,18 @@ service cloud.firestore {
       allow create, update: if request.auth != null && request.auth.uid == uid
         && request.resource.data.json.size() < 900000;
     }
+    // 回報問題: anyone playing can send one (signed in or not); nobody can read them back from the
+    // game, only in the Firebase console
+    match /reports/{id} {
+      allow read, update, delete: if false;
+      allow create: if request.resource.data.keys().hasOnly(['kind', 'build', 'ua', 'screen', 'standalone', 'ctx', 'where', 'msg', 'stack', 'text', 'errors', 'uid', 'at'])
+        && request.resource.data.kind in ['auto', 'user']
+        && request.resource.data.ctx is string && request.resource.data.ctx.size() <= 3000
+        && (!('text' in request.resource.data) || request.resource.data.text.size() <= 600)
+        && (!('errors' in request.resource.data) || request.resource.data.errors.size() <= 6000)
+        && (!('stack' in request.resource.data) || request.resource.data.stack.size() <= 1200)
+        && (request.resource.data.uid == '' || (request.auth != null && request.resource.data.uid == request.auth.uid))
+        && request.resource.data.at == request.time;
+    }
   }
 }

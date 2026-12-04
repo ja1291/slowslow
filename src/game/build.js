@@ -200,7 +200,11 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   // charged: what it would cost (and refund) adds up, new walls and doors show see-through, and
   // only 確認施工 spends the materials. The house before the draft is kept inside the save, so a
   // draft left open when the game closes is simply thrown away next time.
-  let draft = null; // { cost: { wood: n, ... }, walls: Set }
+  // The draft's cost is worked out from the difference between the house now and the house before
+  // the draft, never by adding up each step (James 2026-12-04: a player lost wood after trying
+  // things out: a wall built and knocked down again inside a draft, or the same floor laid twice,
+  // used to count every time; only what is actually different at 確認施工 is paid for now).
+  let draft = null; // { orig: house before the draft, cost: { wood: n, ... }, walls: Set (shown see-through) }
   const realHas = (cost) => Object.entries(cost).every(([k, n]) => (M()[k] || 0) >= n);
   const has = (cost) => (draft ? true : realHas(cost));
   function missing(cost) {
@@ -213,8 +217,44 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     save.update({ mats: M() });
   }
   function spend(cost, sign = -1) {
-    if (draft) { for (const [k, n] of Object.entries(cost)) draft.cost[k] = (draft.cost[k] || 0) - sign * n; hooks.onDraft?.(draftInfo()); return; }
+    if (draft) return; // the draft's cost is worked out from the house itself, see draftDiff
     realSpend(cost, sign);
+    // remembered with the step, so 復原 gives back exactly this (and not materials got since)
+    const top = undoStack.at(-1);
+    if (top) for (const [k, n] of Object.entries(cost)) top.spent[k] = (top.spent[k] || 0) + sign * n;
+  }
+  // what the draft changes, compared with the house before it
+  function draftDiff() {
+    const o = draft.orig;
+    const cost = {};
+    const shown = new Set();
+    const ow = new Set((o.walls || []).filter((k) => !fixed.has(k)));
+    const od = new Set((o.doors || []).filter((k) => !fixed.has(k)));
+    const cw = [...walls].filter((k) => !fixed.has(k));
+    const cd = [...doors].filter((k) => !fixed.has(k));
+    const cwSet = new Set(cw);
+    const cdSet = new Set(cd);
+    for (const k of cw) if (!ow.has(k)) { addCost(cost, BUILD_COST.wall); shown.add(k); }
+    for (const k of ow) if (!cwSet.has(k)) addCost(cost, refund(BUILD_COST.wall), -1);
+    for (const k of cd) if (!od.has(k)) { addCost(cost, BUILD_COST.door); shown.add(k); }
+    for (const k of od) if (!cdSet.has(k)) addCost(cost, refund(BUILD_COST.door), -1);
+    const ow2 = new Set(o.windows || []);
+    for (const w of S().windows || []) if (!ow2.has(w)) addCost(cost, BUILD_COST.window);
+    if (S().painted && !o.painted) addCost(cost, BUILD_COST.paint);
+    // floors: squares that end up a different kind, a share of material every 4 squares
+    const f = S().floor || '';
+    const of = o.floor || '';
+    const per = {};
+    for (let c = 0; c < f.length; c++) if (f[c] !== of[c] && f[c] !== FLOOR_CODE.raw) per[f[c]] = (per[f[c]] || 0) + 1;
+    for (const [code, n] of Object.entries(per)) { const t = CODE_FLOOR[code]; if (BUILD_COST.floor[t]) addCost(cost, BUILD_COST.floor[t], Math.ceil(n / 4)); }
+    for (const k of Object.keys(cost)) if (!cost[k]) delete cost[k];
+    return { cost, shown };
+  }
+  function refreshDraft() {
+    if (!draft) return;
+    const d = draftDiff();
+    draft.cost = d.cost;
+    draft.walls = d.shown;
   }
   function give(cost) { realSpend(cost, 1); save.flush(); hooks.onChange?.(); }
   function draftInfo() {
@@ -226,16 +266,18 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   }
   function startDraft() {
     if (draft) return;
-    const orig = { ...S() };
+    const orig = JSON.parse(JSON.stringify(S()));
     delete orig.draftOf;
     S().draftOf = JSON.stringify(orig);
-    draft = { cost: {}, walls: new Set() };
+    draft = { orig, cost: {}, walls: new Set() };
     undoStack.length = 0;
     persist();
     hooks.onDraft?.(draftInfo());
   }
   function confirmDraft() {
     if (!draft) return true;
+    persist(); // (the sets into the house first, so the difference is up to date)
+    refreshDraft();
     const info = draftInfo();
     if (!info.ok) { game.say(`材料還不夠：${costText(info.lack)}。去巷口五金行買，或先取消預覽。`); return false; }
     for (const [k, n] of Object.entries(draft.cost)) M()[k] = Math.max(0, (M()[k] || 0) - n);
@@ -311,6 +353,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     if (mat.map !== floorTex) { mat.map = floorTex; mat.color.set('#ffffff'); mat.needsUpdate = true; }
   }
   function render() {
+    refreshDraft();
     clear();
     // partition walls and doorways
     for (const k of walls) {
@@ -373,17 +416,21 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     save.flush();
     hooks.onChange?.();
     home.recheck?.();
+    if (draft) { refreshDraft(); hooks.onDraft?.(draftInfo()); }
   }
+  // each step keeps the house before it and what it spent; 復原 puts the house back and returns
+  // exactly what that step spent (materials received in between, from mail or 拉拉, are kept)
   function pushUndo() {
-    undoStack.push(JSON.stringify({ house: S(), mats: M(), draft: draft ? { cost: draft.cost, walls: [...draft.walls] } : null }));
+    undoStack.push({ house: JSON.stringify(S()), spent: {} });
     if (undoStack.length > 40) undoStack.shift();
   }
   function undo() {
     if (!undoStack.length) { game.say('沒有可以復原的了。'); return; }
-    const s = JSON.parse(undoStack.pop());
-    save.data.house = s.house;
-    save.data.mats = s.mats;
-    if (draft && s.draft) { draft.cost = s.draft.cost; draft.walls = new Set(s.draft.walls); hooks.onDraft?.(draftInfo()); }
+    const s = undoStack.pop();
+    const draftOf = S().draftOf;
+    save.data.house = JSON.parse(s.house);
+    if (draftOf) S().draftOf = draftOf;
+    for (const [k, n] of Object.entries(s.spent)) M()[k] = Math.max(0, (M()[k] || 0) - n);
     loadSets();
     render();
     persist();
@@ -427,11 +474,22 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     }
     return [...seen];
   }
+  // one share of material lays 4 squares; what's left of a share is kept for next time, so laying
+  // squares one at a time costs the same as laying them all at once
   function floorCost(type, cells) {
     const f = S().floor;
     const n = cells.filter((c) => f[c] !== FLOOR_CODE[type]).length;
     if (type === 'raw') return { n, cost: {} };
-    return { n, cost: addCost({}, BUILD_COST.floor[type], Math.ceil(n / 4)) };
+    const cr = S().floorCredit || {};
+    const cost = {};
+    const left = { ...cr };
+    for (const [k, per] of Object.entries(BUILD_COST.floor[type])) {
+      const need = (n * per) / 4;
+      const pay = Math.max(0, Math.ceil(need - (cr[k] || 0) - 1e-9));
+      if (pay) cost[k] = pay;
+      left[k] = Math.round(((cr[k] || 0) + pay - need) * 1000) / 1000;
+    }
+    return { n, cost, left };
   }
 
   // ---------------------------------------------------------------- actions
@@ -446,7 +504,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     if (!has(cost)) { notEnough(cost); return false; }
     pushUndo();
     spend(cost);
-    for (const k of fresh) { walls.add(k); draft?.walls.add(k); }
+    for (const k of fresh) walls.add(k);
     render();
     clearCat();
     persist();
@@ -479,7 +537,6 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     pushUndo();
     spend(cost);
     doors.add(k);
-    draft?.walls.add(k);
     render();
     persist();
     game.say(`開了一扇門（消耗 ${costText(cost)}）。`);
@@ -519,17 +576,18 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     game.say('整間都粉刷好了！現在可以貼牆紙了。');
   }
   function paintFloor(cells, type) {
-    const { n, cost } = floorCost(type, cells);
+    const { n, cost, left } = floorCost(type, cells);
     if (!n) return;
     if (!has(cost)) { notEnough(cost); return; }
     pushUndo();
     spend(cost);
+    if (!draft && left) S().floorCredit = left;
     const f = S().floor.split('');
     for (const c of cells) f[c] = FLOOR_CODE[type];
     S().floor = f.join('');
     drawFloor();
     persist();
-    game.say(type === 'raw' ? `把 ${n} 格地板拆回水泥。` : `鋪好 ${n} 格${STYLES.floor[type].name}（${costText(cost) ? `消耗 ${costText(cost)}` : '免費'}）。`);
+    game.say(type === 'raw' ? `把 ${n} 格地板拆回水泥。` : `鋪好 ${n} 格${STYLES.floor[type].name}（${draft ? '預覽中，確認施工才扣材料' : costText(cost) ? `消耗 ${costText(cost)}` : '用上次剩下的材料'}）。`);
   }
 
   // ---------------------------------------------------------------- pointer

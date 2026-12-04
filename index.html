@@ -76,6 +76,7 @@
         <button id="btn-pixel" class="chip">像素：有</button>
         <button id="btn-view-reset" class="chip">視角回正</button>
         <a class="chip" href="./viewer.html">角色檢視</a>
+        <button id="btn-report" class="chip">🐞 回報問題</button>
         <button id="btn-restore" class="chip">存檔紀錄</button>
         <button id="btn-reset" class="chip">從頭開始</button>
       </div>
@@ -101,6 +102,14 @@
       <span class="ring lala" id="r-lala" title="拉拉的肚子"><i>🍱</i></span>
       <span id="clock" class="clock"></span>
     </button>
+
+    <section id="report" class="panel report">
+      <header><b>🐞 回報問題</b><button id="report-close" class="chip">關閉</button></header>
+      <p class="muted">發生什麼事？例如「騎車時打開手機，畫面變藍色」。</p>
+      <textarea id="report-text" maxlength="600" rows="4" placeholder="在這裡寫"></textarea>
+      <p class="muted small">會一起附上：小咪現在在哪、在做什麼、遊戲版本、手機型號與螢幕大小、最近的錯誤紀錄。不會附上 Email。</p>
+      <div class="report-row"><button id="report-send" class="chip buy">送出</button></div>
+    </section>
 
     <section id="status" class="panel status">
       <header><b>狀態</b><button id="status-close" class="chip">關閉</button></header>

@@ -192,8 +192,17 @@ export function createCloud({ save, onStatus = () => {} }) {
   window.addEventListener('online', () => upload(true));
   init();
 
+  // problem reports (James 2026-12-04): written to `reports`, only readable in the Firebase console
+  async function report(data) {
+    if (!api) return false;
+    try {
+      const { F, db } = api;
+      return await timed(F.addDoc(F.collection(db, 'reports'), { ...data, uid: user?.uid || '', at: F.serverTimestamp() }));
+    } catch { return false; }
+  }
+
   return {
-    login, logout, upload: () => upload(true), replaceSave, pushSnap, cloudSnaps,
+    login, logout, upload: () => upload(true), replaceSave, pushSnap, cloudSnaps, report,
     get user() { return user; },
     get email() { return user?.email || ''; },
     get status() { return status; },

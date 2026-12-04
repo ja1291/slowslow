@@ -12,6 +12,7 @@ import { createPeople, createBubbles } from './npc.js';
 import { createPickups } from './pickups.js';
 import { createSave, fresh, describe, when, SNAP_NAMES } from './save.js';
 import { createCloud } from './cloud.js';
+import { createReporter } from './report.js';
 import { createMinimap } from './minimap.js';
 import { createEvents } from './events.js';
 import { createHome } from './home.js';
@@ -1833,6 +1834,39 @@ function frame(now) {
 }
 // a bug in one part of the game must not freeze the picture (James 2026-12-04: riding on autopilot
 // and opening the phone left a blue screen with only the buttons: the frame threw before drawing)
+// 🐞 回報問題: errors go to the cloud by themselves, and the player can write a few words
+const reporter = createReporter({
+  cloud,
+  say: (t) => thoughts.say(t),
+  context: () => ({
+    pos: [player.pos.x, player.pos.y, player.pos.z].map((v) => Math.round(v * 10) / 10),
+    indoors: world.isIndoors(player.pos),
+    place: classroom.inside(player.pos) ? 'classroom' : office.inside(player.pos) ? 'office' : world.isFlat(player.pos) ? 'flat' : world.isIndoors(player.pos) ? 'indoors' : 'city',
+    ride: ride ? ride.name : null,
+    speed: ride ? Math.round(ride.speed * 10) / 10 : 0,
+    autopilot: autopilot.active, walkPilot: !!walkPilotRef?.active,
+    editing: home.editing ? home.mode || true : false,
+    busy: player.isBusy?.() || false,
+    day: clock.day, hour: clock.hour,
+    open: [...document.querySelectorAll('.panel.show, .phone.show, .show[id]')].map((e) => e.id).filter(Boolean).slice(0, 8),
+    zoom: Math.round(zoom * 100) / 100, pitch: Math.round(view.pitch * 100) / 100,
+    pixel: settings.pixel,
+    fish: save.data.fish, level: save.data.needs?.level,
+    viewport: window.visualViewport ? Math.round(window.visualViewport.scale * 100) / 100 : 1,
+  }),
+});
+window.__reporter = reporter;
+$('btn-report').onclick = () => { $('menu').classList.remove('show'); $('report').classList.add('show'); };
+$('report-close').onclick = () => $('report').classList.remove('show');
+$('report-send').onclick = async () => {
+  const box = $('report-text');
+  const text = box.value.trim();
+  if (!text) { box.focus(); return; }
+  $('report-send').disabled = true;
+  const ok = await reporter.send(text);
+  $('report-send').disabled = false;
+  if (ok) { box.value = ''; $('report').classList.remove('show'); }
+};
 const frameErrs = new Set();
 renderer.setAnimationLoop((now) => {
   try {
@@ -1840,6 +1874,7 @@ renderer.setAnimationLoop((now) => {
   } catch (e) {
     const k = String(e && e.message);
     if (!frameErrs.has(k)) { frameErrs.add(k); console.error('frame error', e); window.__frameErrors = [...frameErrs]; }
+    reporter.error(e, 'frame');
     if (autopilot?.active) { try { autopilot.stop(); } catch { /* already broken */ } }
   }
   renderer.render(scene, camera);

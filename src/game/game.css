@@ -621,3 +621,9 @@ button.chip.danger { box-shadow: 0 3px 0 #9e3322, 0 5px 12px rgba(158, 51, 34, 0
 body.previewing .preview-exit { display: block; }
 body.previewing .deco-btn, body.previewing .edit-bar, body.previewing .edit-top, body.previewing .build-bar { display: none !important; }
 #trycat { z-index: 26; }
+
+/* 回報問題: 16px text so iPhone Safari doesn't zoom the page when the box is tapped */
+.report textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 8px; border-radius: 10px; border: 1px solid rgba(43, 45, 51, 0.25); resize: none; user-select: text; -webkit-user-select: text; touch-action: pan-y; }
+.report .small { font-size: 12px; }
+.report .report-row { display: flex; justify-content: flex-end; margin-top: 8px; }
+.reset-type { font-size: 16px; }
