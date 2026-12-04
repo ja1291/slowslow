@@ -829,3 +829,30 @@ button, input, select, textarea { font-family: inherit; }
 .view-row small { opacity: 0.65; font-size: 11px; }
 .view-row.off { opacity: 0.45; }
 body.editing .view-pop, body.building .view-pop { display: none; }
+
+/* ---- 好感度, 慢慢影城, 扭蛋區 (James 2026-12-04) ---- */
+.aff-pick .aff-card { width: 100%; background: #fffdf8; border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; box-shadow: inset 0 0 0 1px rgba(43,45,51,0.08); }
+.aff-top { display: flex; align-items: center; gap: 6px; }
+.aff-ic { font-size: 20px; }
+.aff-hearts { margin-left: auto; color: #e0533a; letter-spacing: 1px; font-size: 13px; }
+.aff-hearts i { font-style: normal; color: rgba(224, 83, 58, 0.35); }
+.aff-bar { height: 6px; border-radius: 3px; background: rgba(43,45,51,0.1); overflow: hidden; }
+.aff-bar i { display: block; height: 100%; background: linear-gradient(90deg, #f39bb0, #e0533a); border-radius: 3px; }
+.aff-next { font-size: 11px; opacity: 0.75; line-height: 1.45; }
+.aff-btns, .aff-gift { display: flex; flex-wrap: wrap; gap: 6px; }
+.aff-btns .chip { padding: 6px 10px; font-size: 12px; }
+.aff-gift small { width: 100%; font-size: 11px; opacity: 0.7; }
+.aff-gift .aff-item { padding: 5px 9px; font-size: 12px; }
+.film { display: flex; flex-direction: column; gap: 6px; }
+.film-screen { height: 120px; border-radius: 10px; background: radial-gradient(ellipse at center, #3d5a78, #12141a); display: grid; place-items: center; font-size: 60px; box-shadow: 0 0 30px rgba(120, 170, 230, 0.35); }
+.film-seats { text-align: center; font-size: 26px; letter-spacing: 8px; }
+.gacha-shelf { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 6px 0; }
+.gacha-shelf span { aspect-ratio: 1; display: grid; place-items: center; border-radius: 10px; background: rgba(43,45,51,0.06); font-size: 22px; color: rgba(43,45,51,0.35); font-weight: 700; }
+.gacha-shelf span.got.r2 { background: #fbe3ea; }
+.gacha-shelf span.got.r3 { background: #fff1c2; box-shadow: inset 0 0 0 2px #f2c230; }
+.gacha-shelf span.got.r1 { background: #e3eef6; }
+.gacha-stage { min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.gacha-stage .capsule { width: 64px; height: 64px; border-radius: 50%; background: #9cc3de; box-shadow: inset 0 -10px 0 rgba(255,255,255,0.6), 0 6px 14px rgba(0,0,0,0.15); opacity: 0; }
+.gacha-stage .prize { font-size: 56px; line-height: 1; }
+.gacha-stage .prize.r3 { filter: drop-shadow(0 0 12px #f2c230); }
+.gacha-stage small { font-size: 12px; opacity: 0.75; }

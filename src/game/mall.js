@@ -5,6 +5,7 @@ import { makePerson } from './npc.js';
 import { CLOTHES, CAT_WEAR, dressLook, catWear, MANNEQUIN } from './wardrobe.js';
 import { buildPerson } from './lala.js';
 import { mulberry } from './city.js';
+import { buildCinema, buildGacha } from './mallplus.js';
 
 // Inside 大遠百: walk in through the front doors (an interaction at the building outside), and
 // it's a set of its own, far from the city like the flat. One big home-goods floor with a
@@ -44,6 +45,9 @@ const COUNTERS_2F = [
   { key: 'catWear', name: '小咪的衣櫥', color: '#e8945a', floor: '#f8e6d8', x: -42, z: 14, clothes: 'cat' },
   { key: 'wafu', name: '和風生活館', color: '#6e4628', floor: '#efe6d2', x: 0, z: 14 },
   { key: 'euro', name: '歐風精品館', color: '#7a1f2e', floor: '#f4ecea', x: 42, z: 14 },
+  // (James 2026-12-04) front row: the cinema and the gacha machines (see mallplus.js)
+  { key: 'cinema', name: '慢慢影城', color: '#3b2f5a', floor: '#e4e0ee', x: -34, z: 36, special: 'cinema', till: '慢慢影城：和拉拉看電影' },
+  { key: 'gacha', name: '扭蛋區', color: '#e85a8a', floor: '#f8e4ec', x: 22, z: 36, special: 'gacha', till: '扭蛋區：轉一次' },
 ];
 const COUNTERS = [
   { key: 'furniture', name: '家具館', color: '#8a6a4a', floor: '#e7dccb', x: -52, z: -26 },
@@ -55,6 +59,9 @@ const COUNTERS = [
   { key: 'floorwall', name: '地板牆紙', color: '#7a6fa6', floor: '#e6e2f0', x: 42, z: 14 },
   // (James 2026-12-04) front-left, by the doors: open from the sides
   { key: 'kitchen', name: '廚具設備行', color: '#4f6d7a', floor: '#e3e9ec', x: -52, z: 36 },
+  // (James 2026-12-04) more front-row counters either side of the doors
+  { key: 'appliance', name: '家電館', color: '#3d5a78', floor: '#e1e8ef', x: -18, z: 36 },
+  { key: 'scent', name: '美妝香氛', color: '#b77a9a', floor: '#f6e8ef', x: 24, z: 36 },
 ];
 
 export function createMall(scene, { world, bubbles, game, floor: level = '1F' }) {
@@ -192,7 +199,13 @@ export function createMall(scene, { world, bubbles, game, floor: level = '1F' })
     clerk.group.position.set(X + cx + 10.5, 0, Z + cz - 8.6);
     root.add(clerk.group);
     // the till: the whole list, with pictures
-    interactables.push({ name: 'till', label: `${c.name}：看全部商品`, x: X + cx + 10.5, z: Z + cz - 4.3, y: 0, r: 2.4, run: (g) => g.openShop(c.key) });
+    interactables.push({ name: 'till', label: c.till || `${c.name}：看全部商品`, x: X + cx + 10.5, z: Z + cz - 4.3, y: 0, r: 2.4, run: (g) => (c.special ? g.special?.(c.special) : g.openShop(c.key)) });
+    if (c.special) {
+      // the cinema's screen and seats / the gacha machines (James 2026-12-04)
+      (c.special === 'cinema' ? buildCinema : buildGacha)(root, X + cx - 2, Z + cz);
+      if (c.special === 'gacha') interactables.push({ name: 'till', label: c.till, x: X + cx - 2, z: Z + cz - 3, y: 0, r: 3.2, run: (g) => g.special?.('gacha') });
+      continue;
+    }
     const SLOTS = [[-12, -1.5], [-6, -1.5], [0, -1.5], [6, -1.5], [12, -0.5], [-12, 6.5], [-6, 6.5], [0, 6.5], [6, 6.5], [12, 6.5]];
     let slot = 0;
     const place = (obj, w, d, kind, key, label, tag) => {

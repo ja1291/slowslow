@@ -63,6 +63,8 @@ import { expand, accordion, popIn, popOut, confirmBox } from './ui.js';
 import { createGains } from './gains.js';
 import { createSideJobs } from './sidejob.js';
 import { createLuck } from './luck.js';
+import { createCinema, createGachaCounter } from './mallplus.js';
+import { createAffinity } from './affinity.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -443,12 +445,15 @@ function openFamily(who) {
     opts.unshift({ label: '把回收物交給高市長（抽獎）', run: () => {
       const r = recycleDraw();
       if (!r) return;
+      affinity.add('gao', 2); // 好感度 (James 2026-12-04)
       bubbles.show(gao.item, r.jackpots ? `中獎了！！${r.jackpots} 件抽到十倍！` : pick2(['回收完成，市長核發獎金。', '分類得很好，嘉獎。', '環保局長（我）頒發獎金。']), 5.2, 3.5);
       thoughts.say(`回收抽獎：${r.lines.join('、')}，一共 ${r.total} 條小魚乾${r.jackpots ? '（有十倍大獎！）' : ''}。`);
       if (r.jackpots) player.setMood('smile', 3);
       hud();
     } });
   }
+  // 好感度 (James 2026-12-04): chat, gifts and the ♥5 treat from the same little menu
+  if (!who.asleep && !who.away) opts.push(...affinity.familyOptions(who === lala ? 'lala' : 'gao', openAffinity));
   if (!opts.length) return;
   familyWho = who;
   familyPick.innerHTML = `<p>${who === lala ? '拉拉' : '高市長'}</p>` + opts.map((o, i) => `<button class="chip ${i === 0 ? 'buy' : ''}" data-i="${i}" ${o.disabled ? 'disabled' : ''}>${o.label}</button>`).join('') + '<button class="chip" data-i="x">算了</button>';
@@ -1215,7 +1220,7 @@ $('bag-close').onclick = () => bagPanel.classList.remove('show');
 // rows are an accordion, a second tap folds the open one back
 const menuEl = $('menu');
 const menuScrim = $('menu-scrim');
-const menuBoxes = ['work-pick', 'side-pick', 'luck-pick', 'park-pick', 'install-help'].map($);
+const menuBoxes = ['work-pick', 'side-pick', 'luck-pick', 'aff-pick', 'park-pick', 'install-help'].map($);
 const menuFold = accordion(menuBoxes);
 const closeMenu = () => popOut(menuEl);
 $('btn-menu').onclick = () => { if (menuEl.classList.contains('show')) closeMenu(); else popIn(menuEl); };
@@ -2333,6 +2338,25 @@ $('btn-luck').onclick = () => {
   if (on) luck.render(box);
   menuFold(box, on);
 };
+// ---- 好感度 (James 2026-12-04): 拉拉 and 高市長, ten hearts each (affinity.js) ----
+const affinity = createAffinity({ save, clock, needs, thoughts, mail, give: giveGift });
+function openAffinity() {
+  const box = $('aff-pick');
+  if (!menuEl.classList.contains('show')) popIn(menuEl);
+  affinity.render(box);
+  menuFold(box, true);
+  setTimeout(() => box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 120);
+}
+$('btn-aff').onclick = () => {
+  const box = $('aff-pick');
+  const on = !box.classList.contains('show') || box._folding;
+  if (on) affinity.render(box);
+  menuFold(box, on);
+};
+// ---- 大遠百 2F 慢慢影城 and 扭蛋區 (James 2026-12-04, mallplus.js) ----
+const cinema = createCinema({ save, clock, needs, thoughts, affinity });
+const gachaCounter = createGachaCounter({ save, clock, thoughts });
+game.special = (k) => (k === 'cinema' ? cinema.open() : gachaCounter.open());
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
