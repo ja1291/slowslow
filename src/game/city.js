@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { toon } from '../parts.js';
 import { Grid, pointInPoly, closestOnSeg } from './collide.js';
 import MAP from '../data/map.json';
+import { buildCampus, inCampus } from './campus.js';
 
 // The real map (板橋, 新莊 and the commute to 東吳大學外雙溪校區), built from OpenStreetMap data
 // that tools/fetch-osm.mjs already projected to metres. Geography is shrunk (GEO units per metre)
@@ -768,6 +769,9 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     l.b = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
   }
 
+  // ---- 東吳大學外雙溪校區, in detail ----
+  const campus = buildCampus({ root, addSolid, label, flatPoly, ribbon, roadAt, zones, scene });
+
   // ---- home: an apartment block beside 金門街, a little way in from 大觀路 ----
   const home = (() => {
     const step = MAP.route.steps.find((st) => st[0] === '金門街') || MAP.route.steps[0];
@@ -819,6 +823,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   const tmpB = [];
   function freeSpot(cx, cz, rad) {
     if (inWater(cx, cz) || inPark(cx, cz)) return false;
+    if (inCampus(cx, cz, rad + 6)) return false;
     if (Math.hypot(cx - homeKeep.x, cz - homeKeep.z) < homeKeep.r + rad) return false;
     if (Math.hypot(cx - shopKeep.x, cz - shopKeep.z) < shopKeep.r + rad) return false;
     for (const l of lmSolids) {
@@ -995,7 +1000,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
 
   return {
     root, solids, roads, route, zones, bounds, roadAt, inWater, inPark, segGrid, updateOccluders,
-    addSolid, addColliders, buildingCount: bldgs.length, landmarks: lmSolids, home,
+    addSolid, addColliders, buildingCount: bldgs.length, landmarks: lmSolids, home, campus,
     waterPolys: water, parkPolys: parks.map((p) => p.poly),
   };
 }

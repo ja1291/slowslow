@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { toon, withOutline } from '../parts.js';
 import { HOME } from './world.js';
+import { LALA_FOOD } from './furniture.js';
 
 // 拉拉: 林慢慢's human (James 2026-12-04). She lives in the flat and keeps to her own day:
 // asleep in bed at night, otherwise watching TV from the beanbag, scrolling her phone, working at
@@ -305,7 +306,7 @@ const LINES = {
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-export function createLala(scene, { city, home, bubbles, needs, player, game }) {
+export function createLala(scene, { city, home, bubbles, needs, player, game, save, phone }) {
   const L = buildLala();
   scene.add(L.group);
   const furn = buildFurniture(scene, city);
@@ -405,6 +406,71 @@ export function createLala(scene, { city, home, bubbles, needs, player, game }) 
     target = P.stand;
   }
 
+  // ---- her hunger: she can't cook (or won't), so she messages the cat to bring her something ----
+  // drops about 25 an hour (slower asleep), real time, also while the game is closed
+  const HUNGRY = 35;
+  if (!save.data.lala) save.update({ lala: { hunger: 80, t: Date.now(), want: null, asked: 0, lastAsk: 0, called: false } });
+  const S = () => save.data.lala;
+  {
+    const away = Math.max(0, (Date.now() - (S().t || Date.now())) / 3600000);
+    S().hunger = Math.max(5, S().hunger - away * 18);
+  }
+  let hungerTick = 0;
+  function hungerUpdate(dt) {
+    const st = S();
+    const asleep = state.kind === 'do' && state.act === 'sleep';
+    st.hunger = Math.max(3, st.hunger - (25 / 3600) * dt * (asleep ? 0.3 : 1));
+    st.t = Date.now();
+    hungerTick -= dt;
+    if (hungerTick > 0) return;
+    hungerTick = 5;
+    if (asleep) return;
+    const now = Date.now();
+    if (st.hunger < HUNGRY && !st.want) {
+      const keys = Object.keys(LALA_FOOD);
+      st.want = keys[Math.floor(Math.random() * keys.length)];
+      st.asked = 1;
+      st.lastAsk = now;
+      st.called = false;
+      const f = LALA_FOOD[st.want];
+      phone.receive('lala', pick([`小咪～我肚子餓了😢 可以幫我買${f.name}嗎？巷口那家有賣！`, `小咪小咪，${f.name}……想吃${f.name}……拜託🙏`, `我餓扁了，可以幫我帶${f.name}回來嗎？小魚乾我之後還你（大概）`]), [
+        { text: '好，馬上去買！', then: '最愛小咪了❤️' },
+        { text: '等我一下～', then: '好～我等你😋' },
+      ]);
+    } else if (st.want && st.asked < 3 && now - st.lastAsk > 10 * 60 * 1000) {
+      st.asked++;
+      st.lastAsk = now;
+      phone.receive('lala', pick([`${LALA_FOOD[st.want].name}還沒來嗎……🥺`, '小咪你在哪裡～我好餓', '肚子在叫了（咕嚕）']));
+    } else if (st.want && st.hunger < 15 && !st.called) {
+      st.called = true;
+      phone.ring('lala', ['小咪……我快餓扁了……', `${LALA_FOOD[st.want].name}……拜託……`, '你最好了，路上小心喔。']);
+    }
+    save.update({ lala: st });
+  }
+  // something for her in the backpack? (what she asked for first)
+  function foodInBag() {
+    const bag = save.data.bag || {};
+    const st = S();
+    if (st.want && (bag[LALA_FOOD[st.want].name] || 0) > 0) return st.want;
+    return Object.keys(LALA_FOOD).find((k) => (bag[LALA_FOOD[k].name] || 0) > 0) || null;
+  }
+  function feed(key) {
+    const st = S();
+    const f = LALA_FOOD[key];
+    save.data.bag[f.name] -= 1;
+    if (save.data.bag[f.name] <= 0) delete save.data.bag[f.name];
+    save.update({ bag: save.data.bag });
+    const wanted = st.want === key;
+    st.hunger = Math.min(100, st.hunger + f.fill);
+    if (st.hunger > HUNGRY) { st.want = null; st.asked = 0; st.called = false; }
+    save.update({ lala: st });
+    bubbles.show(speaker, wanted ? pick([`${f.name}！謝謝小咪！`, '你最好了！最愛你了！', '開動～好好吃😋']) : pick([`哇，${f.name}，也好！`, '雖然不是我說的那個，但是好吃！']), headY() + 1.6, 3);
+    needs.love(wanted ? 3 : 2);
+    needs.bump('fun', 10);
+    player.setMood('smile', 3);
+    game.say(wanted ? '拉拉吃得好開心。照顧人類也是我的工作。' : '拉拉好像比較想吃別的……下次記得。');
+  }
+
   // start: already busy with something, in place
   go(choose(), true);
 
@@ -441,6 +507,7 @@ export function createLala(scene, { city, home, bubbles, needs, player, game }) 
   function update(dt, t) {
     lineCool -= dt;
     petCool -= dt;
+    hungerUpdate(dt);
     // ---- behaviour ----
     if (state.kind === 'walk') {
       target = P.stand;
@@ -520,7 +587,7 @@ export function createLala(scene, { city, home, bubbles, needs, player, game }) 
     const near = Math.hypot(player.pos.x - pos.x, player.pos.z - pos.z) < 7 && Math.abs(player.pos.x - H) < 40;
     if (near && lineCool < 0 && doing) {
       lineCool = 25 + Math.random() * 20;
-      const pool = doing === 'sleep' ? LINES.sleepy : LINES[doing];
+      const pool = doing === 'sleep' ? LINES.sleepy : S().want ? [`好餓……${LALA_FOOD[S().want].name}……`, '小咪，我的晚餐呢～'] : LINES[doing];
       bubbles.show(speaker, pick(pool), headY() + 1.6, 3);
     }
     // solid while on her feet
@@ -531,17 +598,26 @@ export function createLala(scene, { city, home, bubbles, needs, player, game }) 
     item.x = pos.x;
     item.z = pos.z;
     item.y = pos.y > 2 ? 3.3 : 0;
-    item.label = doing === 'sleep' ? '輕輕蹭睡著的拉拉' : '蹭蹭拉拉';
+    const food = doing !== 'sleep' ? foodInBag() : null;
+    item.label = food ? `把${LALA_FOOD[food].name}拿給拉拉` : doing === 'sleep' ? '鑽進拉拉的被窩' : '蹭蹭拉拉';
   }
   const headY = () => pos.y + (cur.lie > 0.5 ? 1.2 : 3.8 - (Math.abs(cur.skirt) > 0.6 ? 1.3 : 0));
 
   // the cat can go and rub against her
   const item = {
     name: 'lala', label: '蹭蹭拉拉', x: 0, z: 0, y: 0, r: 3.4,
-    enabled: () => petCool <= 0 && state.kind !== 'walk',
+    enabled: () => (petCool <= 0 || (state.kind === 'do' && state.act !== 'sleep' && foodInBag())) && state.kind !== 'walk',
     run: () => {
-      petCool = 12;
       const asleep = state.kind === 'do' && state.act === 'sleep';
+      const food = !asleep ? foodInBag() : null;
+      if (food) { feed(food); return; }
+      if (asleep) {
+        // curl up against her under the blanket: the cat's best sleep
+        bubbles.show(speaker, pick(LINES.sleepy), headY() + 1.6, 3);
+        game.rest({ x: H - 8.9, y: 3.3, z: -7.4, action: 'loaf', mood: 'asleep', line: '拉拉的被窩暖暖的。睡這裡精神回得最快。', kind: 'cuddle', face: Math.PI });
+        return;
+      }
+      petCool = 12;
       bubbles.show(speaker, pick(asleep ? LINES.sleepy : LINES.pet), headY() + 1.6, 3);
       needs.bump('fun', asleep ? 4 : 10);
       needs.love(asleep ? 1 : 2);
@@ -553,6 +629,9 @@ export function createLala(scene, { city, home, bubbles, needs, player, game }) 
   return {
     update, item, solid, group: L.group,
     get activity() { return state.kind === 'do' ? state.act : state.kind; },
+    get asleep() { return state.kind === 'do' && state.act === 'sleep'; },
+    get hunger() { return S().hunger; },
+    setHunger: (h) => { S().hunger = h; hungerTick = 0; },
     // for testing: jump straight to something
     debugGo: (a, instant, keep) => { hold = keep ? a : null; go(a, instant); },
   };

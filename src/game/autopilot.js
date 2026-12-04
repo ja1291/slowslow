@@ -456,8 +456,17 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     return out;
   }
 
+  // the nearest point on a street, with the street's direction there
+  function nearestRoad(x, z, radius = 120) {
+    const b = snap(x, z, radius);
+    if (!b) return null;
+    const [ax, az] = pointAt(b.r, Math.max(0, b.s - 2));
+    const [bx, bz] = pointAt(b.r, Math.min(b.r.len, b.s + 2));
+    return { x: b.x, z: b.z, heading: Math.atan2(bx - ax, bz - az), road: b.r, d: b.d };
+  }
+
   return {
-    start, stop, update, plan, hooks, dbg,
+    start, stop, update, plan, hooks, dbg, nearestRoad,
     get active() { return !!route; },
     get vehicle() { return car; },
     get dest() { return dest; },

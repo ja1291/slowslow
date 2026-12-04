@@ -1,4 +1,4 @@
-import { CATALOG, SHOPS, STYLES, FOOD } from './furniture.js';
+import { CATALOG, SHOPS, STYLES, FOOD, LALA_FOOD } from './furniture.js';
 
 // The shop panel: buy furniture, floors and wallpaper with 小魚乾. Furniture is delivered home
 // (into storage); floors and wallpaper are yours to switch to in 布置.
@@ -50,6 +50,14 @@ export function createShop({ panel, list, title, balance, close, save, home, say
         row(f.name, `${f.desc}${n ? `（背包有 ${n}）` : ''}`, f.price, fish >= f.price, `${f.price} 條`, () => buyFood(key));
       }
     }
+    const human = Object.entries(LALA_FOOD).filter(([, f]) => f.sold.includes(current));
+    if (human.length) {
+      head('幫拉拉買吃的（放進背包，回家拿給她）');
+      for (const [key, f] of human) {
+        const n = save.data.bag[f.name] || 0;
+        row(f.name, `${f.desc}${n ? `（背包有 ${n}）` : ''}`, f.price, fish >= f.price, `${f.price} 條`, () => buyLalaFood(key));
+      }
+    }
     for (const [kind, label] of [['floor', '地板'], ['wall', '牆紙']]) {
       const items = Object.entries(STYLES[kind]).filter(([, st]) => (st.sold || []).includes(current));
       if (!items.length) continue;
@@ -61,6 +69,15 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     }
   }
 
+  function buyLalaFood(key) {
+    const f = LALA_FOOD[key];
+    if (save.data.fish < f.price) return;
+    save.addFish(-f.price);
+    save.addItem(f.name, 1);
+    save.flush();
+    say(`買了${f.name}，帶回去給拉拉。`);
+    render();
+  }
   function buyFood(key) {
     const f = FOOD[key];
     if (save.data.fish < f.price) return;

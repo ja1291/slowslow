@@ -116,9 +116,11 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
     N.food = clamp(N.food - PER_HOUR.food * h * (running ? 3 : 1));
     N.fun = clamp(N.fun - PER_HOUR.fun * h * (outside ? 0.3 : 1)); // going out is fun in itself
     const kind = player.restKind();
-    if (kind === 'sleep' || kind === 'deepsleep') {
+    if (kind === 'sleep' || kind === 'deepsleep' || kind === 'cuddle') {
       const was = N.energy;
-      N.energy = clamp(N.energy + (kind === 'deepsleep' ? 2.2 : 1.3) * dt);
+      // curled up against 拉拉 under her blanket is the best sleep there is
+      N.energy = clamp(N.energy + (kind === 'cuddle' ? 3.4 : kind === 'deepsleep' ? 2.2 : 1.3) * dt);
+      if (kind === 'cuddle' && lastKind !== 'cuddle') love(2);
       if (was < 100 && N.energy >= 100) game.say('睡飽了！');
     } else {
       N.energy = clamp(N.energy - PER_HOUR.energy * h * (running ? 4 : driving ? 0.5 : 1));

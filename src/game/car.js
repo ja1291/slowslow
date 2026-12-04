@@ -477,6 +477,13 @@ export function createCar(world, scene, opts = {}) {
       driving = true;
       unregister();
     },
+    // driving itself with nobody in it (called over by the cat): on, then parked again
+    remote(on) {
+      if (on) { driving = true; unregister(); return; }
+      driving = false;
+      speed = 0;
+      syncCollider();
+    },
     place(x, z, h) {
       group.position.set(x, 0, z);
       heading = h;

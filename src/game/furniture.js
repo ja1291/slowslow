@@ -345,6 +345,15 @@ export const FOOD = {
   treat: { name: '肉泥', price: 3, sold: ['pet'], food: 10, fun: 25, love: 2, desc: '一舔就停不下來。心情 +25、親密 +2' },
 };
 
+// food for 拉拉 (the cat's human): bought at 巷口居家雜貨 into the backpack, handed to her at home
+export const LALA_FOOD = {
+  bento: { name: '便當', price: 8, sold: ['shop'], fill: 70, desc: '排骨便當，拉拉的最愛。' },
+  onigiri: { name: '飯糰', price: 3, sold: ['shop'], fill: 30, desc: '鮪魚飯糰，墊墊肚子。' },
+  bubbletea: { name: '珍珠奶茶', price: 5, sold: ['shop'], fill: 25, desc: '半糖少冰。' },
+  chicken: { name: '雞排', price: 6, sold: ['shop'], fill: 50, desc: '不要切，要辣。' },
+  dumplings: { name: '鍋貼', price: 6, sold: ['shop'], fill: 55, desc: '十顆，加一碗酸辣湯。' },
+};
+
 // rotate a local point / box by quarter turns
 export function rotPoint(x, z, q) {
   const r = ((q % 4) + 4) % 4;

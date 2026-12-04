@@ -17,7 +17,9 @@ import { createEvents } from './events.js';
 import { createHome } from './home.js';
 import { createNeeds } from './needs.js';
 import { createLala } from './lala.js';
+import { createPhone } from './phone.js';
 import { createMall } from './mall.js';
+import { createClassroom } from './classroom.js';
 import { CATALOG } from './furniture.js';
 const CATALOG_NAME = (id) => CATALOG[id].name;
 import { createAutopilot } from './autopilot.js';
@@ -272,14 +274,31 @@ const drawer = createDrawer({ panel: $('drawer'), tabs: $('drawer-tabs'), list: 
 // ---- 林慢慢's needs (tamagotchi) and 大遠百's inside -------------------------------------
 const needs = createNeeds({ save, player, cat, home, world, scene, game, isHome: () => world.isFlat(player.pos) });
 // 拉拉, the cat's human, at home
-lala = createLala(scene, { city, home, bubbles, needs, player, game });
+const phone = createPhone({ save, dom: { btn: $('btn-phone'), panel: $('phone'), banner: $('phone-banner'), call: $('phone-call') } });
+lala = createLala(scene, { city, home, bubbles, needs, player, game, save, phone });
 world.interactables.push(lala.item);
+{
+  // while 拉拉 sleeps in the bed, the bed is hers: the cat gets in with her (her item)
+  const bed = world.interactables.find((i) => i.name === 'bed');
+  if (bed) { const was = bed.enabled; bed.enabled = () => !lala.asleep && (!was || was()); }
+}
 game.feed = () => needs.feed();
 game.cleanLitter = () => needs.cleanLitter();
 const mallInside = createMall(scene, { world, bubbles, game });
 city.addColliders(mallInside.colliders);
 world.places.mallIn = mallInside.entrance;
 world.places.mallOut = { pos: world.carSpot.pos.clone(), heading: 0 };
+// 東吳: the classroom (the cat's job), entered through 第二教研大樓
+const classroom = createClassroom(scene, { save, bubbles, game, player, needs, dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
+city.addColliders(classroom.colliders);
+world.colliders.push(...classroom.colliders);
+world.interactables.push(...classroom.items);
+world.places.classIn = classroom.entrance;
+{
+  const d = city.campus.door;
+  world.places.classOut = { pos: new THREE.Vector3(d.x, 0, d.z), heading: Math.atan2(d.x - d.wx, d.z - d.wz) };
+  world.interactables.push({ name: 'classDoor', label: '進教室（第二教研大樓）', x: d.x, z: d.z, y: 0, r: 4.5, run: () => game.travel('classIn', '進教室。今天也要好好上課。') });
+}
 const NEED_KEYS = ['food', 'energy', 'fun', 'clean'];
 const NEED_NAMES = { food: '飽足', energy: '精神', fun: '心情', clean: '乾淨' };
 let needsT = 0;
@@ -382,6 +401,77 @@ if (mall) {
 
 // ---- self-driving ---------------------------------------------------------------------
 const autopilot = createAutopilot({ city, car, traffic, people });
+
+// ---- calling the car / scooter over (James 2026-12-04) ----
+// Left somewhere, or lost? Call it: it drives itself (empty) to the nearest street by the cat.
+// If it can't get there (no way through, stuck too long, fell off the map) it just turns up by
+// the kerb next to the cat.
+const summonPilot = createAutopilot({ city, car, traffic, people });
+let summon = null; // { v, t, name }
+const VNAME = (v) => (v === moto ? '機車' : '車子');
+function parkBeside(v) {
+  const p = player.pos;
+  const at = summonPilot.nearestRoad(p.x, p.z, 400);
+  if (!at) { v.place(p.x + 6, p.z, 0); return; }
+  // on the right-hand side of the street, facing along it
+  const side = (at.road.half || 5) - (v.halfW || 2) - 0.6;
+  v.place(at.x - Math.cos(at.heading) * side, at.z + Math.sin(at.heading) * side, at.heading);
+}
+function callVehicle(v) {
+  if (ride || (summon && summon.v === v)) return;
+  const p = player.pos;
+  if (world.isIndoors(p)) { thoughts.say('在屋子裡叫不到車，先出去。'); return; }
+  const vp = v.object.position;
+  const lost = !isFinite(vp.x) || !isFinite(vp.z) || Math.abs(vp.x) > 20000 || env.blocked(vp.x, vp.z);
+  const at = summonPilot.nearestRoad(p.x, p.z, 400);
+  if (lost || !at) { parkBeside(v); thoughts.say(`${VNAME(v)}不知道跑去哪了……咦，在這裡。`); return; }
+  if (summon) { thoughts.say(`等${VNAME(summon.v)}先到。`); return; }
+  if (Math.hypot(vp.x - at.x, vp.z - at.z) < 25) { thoughts.say(`${VNAME(v)}就在旁邊啊。`); return; }
+  v.remote(true);
+  if (!summonPilot.start({ id: 'summon', name: '小咪這裡', x: at.x, z: at.z }, v)) {
+    v.remote(false);
+    parkBeside(v);
+    thoughts.say(`${VNAME(v)}開不過來，我叫它直接過來了。`);
+    return;
+  }
+  summon = { v, t: 0, best: Infinity, since: 0 };
+  thoughts.say(v === moto ? '機車～過來～（嗶）' : '車子，自己開過來！');
+}
+function summonDrive(dt) {
+  if (!summon) return NO_INPUT;
+  summon.t += dt;
+  const out = summonPilot.update(dt);
+  const done = !summonPilot.active;
+  // making no headway (boxed in, a jam, a dead end) for a while: give up driving
+  const rem = summonPilot.remaining();
+  if (rem < summon.best - 8) { summon.best = rem; summon.since = 0; } else summon.since += dt;
+  if (done || summon.t > 90 || summon.since > 15) {
+    const v = summon.v;
+    if (!done) { summonPilot.stop(); parkBeside(v); thoughts.say(`${VNAME(v)}塞在路上……算了，直接過來。`); }
+    else thoughts.say(`${VNAME(v)}來了！`);
+    v.remote(false);
+    summon = null;
+    return NO_INPUT;
+  }
+  return out || NO_INPUT;
+}
+const summonBtn = $('btn-summon');
+const summonPanel = $('summon-panel');
+let summonScan = 0;
+function summonUi(dt) {
+  summonScan -= dt;
+  if (summonScan > 0) return;
+  summonScan = 0.5;
+  const p = player.pos;
+  const far = (v) => Math.hypot(v.object.position.x - p.x, v.object.position.z - p.z);
+  const show = !ride && !world.isIndoors(p) && !summon && (far(car) > 30 || far(moto) > 30);
+  summonBtn.classList.toggle('show', show);
+  summonBtn.textContent = summon ? `${VNAME(summon.v)}在路上…` : '叫車';
+  if (!show) summonPanel.classList.remove('show');
+  else summonPanel.innerHTML = rides.map((v, i) => `<button class="chip" data-i="${i}">${v === moto ? '🛵 機車' : '🚗 汽車'}<small>${(far(v) / 400).toFixed(1)} 公里</small></button>`).join('');
+  summonPanel.querySelectorAll('button').forEach((b) => { b.onclick = () => { summonPanel.classList.remove('show'); callVehicle(rides[Number(b.dataset.i)]); }; });
+}
+summonBtn.onclick = () => summonPanel.classList.toggle('show');
 const autoBtn = $('btn-auto');
 const autoStatus = $('auto-status');
 const autoText = $('auto-text');
@@ -468,8 +558,9 @@ let saveT = 0;
 const savedEl = $('saved');
 function persist(now = false) {
   const indoors = world.isIndoors(player.pos);
-  const inMall = mallInside.inside(player.pos);
-  const out = world.places.mallOut.pos;
+  const inClass = classroom.inside(player.pos);
+  const inMall = mallInside.inside(player.pos) || inClass;
+  const out = (inClass ? world.places.classOut : world.places.mallOut).pos;
   save.update({
     place: indoors && !inMall ? 'flat' : 'city',
     pos: inMall ? [out.x, 0, out.z] : indoors ? null : [player.pos.x, player.isDriving() ? 0 : player.pos.y, player.pos.z],
@@ -778,12 +869,13 @@ renderer.setAnimationLoop((now) => {
       if (Math.hypot(inp.x, inp.y) > 0.35) { autopilot.stop(); thoughts.say('好，換我開。'); }
       else drive = autopilot.update(dt) || inp;
     }
-    for (const v of rides) v.update(dt, v === ride ? drive : NO_INPUT);
+    for (const v of rides) v.update(dt, v === ride ? drive : v === summon?.v ? summonDrive(dt) : NO_INPUT);
     player.update(dt, NO_INPUT);
   } else {
-    for (const v of rides) v.update(dt, NO_INPUT);
+    for (const v of rides) v.update(dt, v === summon?.v ? summonDrive(dt) : NO_INPUT);
     player.update(dt, inp);
   }
+  summonUi(dt);
   updateFade(dt);
 
   // the world around the cat
@@ -823,6 +915,7 @@ renderer.setAnimationLoop((now) => {
   }
   decoBtn.classList.toggle('show', world.isFlat(player.pos));
   mallInside.update(dt, catState);
+  classroom.update(dt, t);
   needs.update(dt, { running: inp.run && Math.hypot(inp.x, inp.y) > 0.3 && !ride, driving: !!ride, outside: !indoors });
   needsT += dt;
   if (needsT > 0.5) { needsT = 0; needsHud(); }
@@ -869,4 +962,4 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
-window.__game = { env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
