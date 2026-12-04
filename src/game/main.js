@@ -23,6 +23,7 @@ import { setupInstall } from './install.js';
 import { createWalkPilot } from './walkpilot.js';
 import { hingeDoor, through } from './doors.js';
 import { createMail } from './mail.js';
+import { createSfx } from './sfx.js';
 import { createTrips, drawPhoto } from './trips.js';
 import { createFuel } from './fuel.js';
 import { createStalls } from './stalls.js';
@@ -153,6 +154,14 @@ const env = {
 
 // ---- OS bubble, input, player --------------------------------------------------
 const thoughts = createThoughts($('os'));
+// ---- sound (James 2026-12-04): made on the fly, see sfx.js ----
+const sfx = createSfx({ enabled: save.data.settings?.sound !== false });
+{
+  const addFish0 = save.addFish.bind(save);
+  save.addFish = (n) => { addFish0(n); if (n > 0) sfx.coin(n); else if (n < 0) sfx.spend(); };
+  const addItem0 = save.addItem.bind(save);
+  save.addItem = (...a) => { addItem0(...a); sfx.pickup(); };
+}
 const bubbles = createBubbles($('npc'), camera, app);
 const input = createInput({
   stick: $('stick'), knob: $('knob'), jumpBtn: $('btn-jump'), actBtn: $('btn-act'), runBtn: $('btn-run'), zoomTarget: app,
@@ -176,11 +185,11 @@ function updateFade(dt) {
 }
 
 const game = {
-  say: (line) => thoughts.say(line),
+  say: (line) => { if (/^(砌了|開了一扇門|窗戶裝好|鋪好|整間都粉刷)/.test(line)) sfx.hammer(); else if (/^(拆掉了|把 \d+ 格地板拆回)/.test(line)) sfx.crash(); thoughts.say(line); },
   onExhausted: () => input.setRun(false),
   setMood: (name, seconds) => player.setMood(name, seconds),
   rest: (opts) => player.rest(opts),
-  focus: (sec) => { focusT = sec; },
+  focus: (sec) => { focusT = sec; sfx.purr(sec); },
   travel(place, line) {
     const p = world.places[place];
     // a door in the way opens first (James 2026-12-04)
@@ -204,6 +213,7 @@ const doors = {
   flat: world.doorMeshes?.flat ? hingeDoor(world.doorMeshes.flat.mesh, { axis: 'x', width: world.doorMeshes.flat.width, side: -1, swing: -1 }) : null,
   main: world.doorMeshes?.main ? hingeDoor(world.doorMeshes.main.mesh, { axis: world.doorMeshes.main.axis, width: world.doorMeshes.main.width, side: -1, swing: 1 }) : null,
 };
+for (const d of Object.values(doors)) if (d) { const o = d.open; d.open = (...a) => { if (!d.isOpen) sfx.door(); o(...a); }; }
 function doorFor(place) {
   const p = player.pos;
   if (world.isFlat(p) && Math.hypot(p.x - (HOME.x), p.z + 9) < 6 && (place === 'lobbyOut')) return doors.flat;
@@ -1389,7 +1399,7 @@ minimap.setFavs({
   remove: (name) => save.update({ favs: (save.data.favs || []).filter((q) => q.name !== name) }),
 });
 // fuel and the two gas stations (James 2026-12-04)
-const fuel = createFuel(scene, { city, save, game, garage: { current: (kind) => save.data.garage[kind].use }, thoughts, dom: { gauge: $('fuel'), fill: $('fuel-fill'), text: $('fuel-text') } });
+const fuel = createFuel(scene, { onFill: () => sfx.pump(), city, save, game, garage: { current: (kind) => save.data.garage[kind].use }, thoughts, dom: { gauge: $('fuel'), fill: $('fuel-fill'), text: $('fuel-text') } });
 extraPlaces.push(...fuel.places());
 // food stalls and the parks (James 2026-12-04)
 const stalls = createStalls(scene, { city, world });
@@ -1529,7 +1539,7 @@ renderer.setAnimationLoop((now) => {
   }
 
   if (ride) {
-    if (inp.jump) { thoughts.say(ride === moto ? '嗶嗶！' : '叭叭！'); player.setMood('meow', 0.8); }
+    if (inp.jump) { sfx.horn(ride === moto ? 'moto' : 'car'); thoughts.say(ride === moto ? '嗶嗶！' : '叭叭！'); player.setMood('meow', 0.8); }
     let drive = inp;
     if (autopilot.active && ride === autopilot.vehicle) {
       // pushing the stick takes the wheel back
@@ -1592,6 +1602,23 @@ renderer.setAnimationLoop((now) => {
   doors.main?.update(dt);
   gao.update(dt, t);
   trips.update(dt);
+  // sound that runs along: the engine, footsteps, the background, a crisis bell at school
+  sfx.engine(player.isDriving() && ride ? ride.speed : null, ride === moto ? 'moto' : 'car');
+  {
+    const p = player.pos;
+    const moved = stepState.x == null ? 0 : Math.hypot(p.x - stepState.x, p.z - stepState.z) / Math.max(dt, 1e-3);
+    stepState.x = p.x;
+    stepState.z = p.z;
+    if (!ride && player.isGrounded() && moved > 1 && moved < 40) {
+      stepState.t -= dt;
+      if (stepState.t <= 0) { stepState.t = moved > 10 ? 0.16 : 0.3; sfx.step(moved > 10); }
+    }
+    if (!ride && inp.jump && player.isGrounded()) sfx.jump();
+    sfx.ambient(dt, { outdoors: !world.isIndoors(p), hour: clock.hour });
+    const cr = !!classroom.crisis;
+    if (cr && !stepState.crisis) sfx.alarm();
+    stepState.crisis = cr;
+  }
   fuel.update(player.isDriving() ? ride : null);
   stalls.update(dt, catState);
   basement.update(dt);
@@ -1678,9 +1705,25 @@ renderer.setAnimationLoop((now) => {
 setupInstall({ button: $('btn-install'), help: $('install-help') });
 // buttons sink when pressed, on phones too (iOS only honours :active with a touch listener)
 document.addEventListener('touchstart', () => {}, { passive: true });
-document.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('button'); if (b && !b.disabled) b.classList.add('pressed'); }, true);
+document.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('button'); if (b && !b.disabled) { b.classList.add('pressed'); sfx.click(); } }, true);
 const unpress = () => document.querySelectorAll('button.pressed').forEach((b) => b.classList.remove('pressed'));
 document.addEventListener('pointerup', unpress, true);
 document.addEventListener('pointercancel', unpress, true);
 startUpdateCheck({ banner: $('update-banner'), button: $('update-go'), later: $('update-later'), beforeReload: async () => { persist(true); save.flush?.(); try { await cloud.upload?.(); } catch { /* local save is enough */ } } });
+{
+  const recv = phone.receive;
+  phone.receive = (...a) => { sfx.ding(); return recv(...a); };
+  const ring = phone.ring;
+  phone.ring = (...a) => { sfx.ring(); return ring(...a); };
+  const setMood0 = cat.setMood;
+  cat.setMood = (name, ...a) => { if (name === 'meow') sfx.meow(); return setMood0(name, ...a); };
+  const lect = world.interactables.find((i) => i.name === 'lectern') || classroom.items?.find?.((i) => i.name === 'lectern');
+  if (lect) { const run0 = lect.run; lect.run = (...a) => { const r = run0(...a); if (classroom.inClass?.() ?? true) sfx.bell(); return r; }; }
+}
+let lastUnread = 0;
+const stepState = { x: null, z: null, t: 0, crisis: false };
+setInterval(() => { const n = mail.unread(); if (n > lastUnread) sfx.mail(); lastUnread = n; }, 3000);
+function soundUi() { $('btn-sound').textContent = sfx.on ? '🔊 音效：開' : '🔇 音效：關'; }
+$('btn-sound').onclick = () => { sfx.setOn(!sfx.on); save.update({ settings: { ...(save.data.settings || {}), sound: sfx.on } }); soundUi(); };
+soundUi();
 window.__game = { walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

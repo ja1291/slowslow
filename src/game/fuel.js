@@ -85,7 +85,7 @@ function buildStation(scene, lot, name) {
   return { group: g, pumps: pumps.map(([x, z]) => world(x, z)), centre: world(0, cz - 0.5), solids };
 }
 
-export function createFuel(scene, { city, save, game, garage, thoughts, dom }) {
+export function createFuel(scene, { city, save, game, garage, thoughts, dom, onFill = null }) {
   const range = Math.max(400, city.routeLen * 2 * ROUND_TRIPS);
   if (!save.data.fuel) save.update({ fuel: { car: 1, moto: 1 } });
   const F = () => save.data.fuel;
@@ -113,6 +113,7 @@ export function createFuel(scene, { city, save, game, garage, thoughts, dom }) {
     if (F()[kind] > 0.97) { thoughts.say('油還是滿的。'); return; }
     if (save.data.fish < cost) { thoughts.say(`小魚乾不夠……加滿要 ${cost} 條，持有 ${save.data.fish} 條。`); return; }
     save.addFish(-cost);
+    onFill?.();
     F()[kind] = 1;
     warned[kind] = false;
     save.update({ fuel: F() });
