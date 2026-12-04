@@ -406,6 +406,16 @@ let familyWho = null;
 function openFamily(who) {
   const opts = who.options();
   if (!who.asleep && !who.away) opts.push({ label: `幫${who === lala ? '拉拉' : '高市長'}換衣服`, run: () => openDress(who === lala ? 'lala' : 'gao') });
+  if (who === gao && !who.asleep && !who.away && hasRecyclables()) {
+    opts.unshift({ label: '把回收物交給高市長（抽獎）', run: () => {
+      const r = recycleDraw();
+      if (!r) return;
+      bubbles.show(gao.item, r.jackpots ? `中獎了！！${r.jackpots} 件抽到十倍！` : pick2(['回收完成，市長核發獎金。', '分類得很好，嘉獎。', '環保局長（我）頒發獎金。']), 5.2, 3.5);
+      thoughts.say(`回收抽獎：${r.lines.join('、')}，一共 ${r.total} 條小魚乾${r.jackpots ? '（有十倍大獎！）' : ''}。`);
+      if (r.jackpots) player.setMood('smile', 3);
+      hud();
+    } });
+  }
   if (!opts.length) return;
   familyWho = who;
   familyPick.innerHTML = `<p>${who === lala ? '拉拉' : '高市長'}</p>` + opts.map((o, i) => `<button class="chip ${i === 0 ? 'buy' : ''}" data-i="${i}" ${o.disabled ? 'disabled' : ''}>${o.label}</button>`).join('') + '<button class="chip" data-i="x">算了</button>';
@@ -956,40 +966,35 @@ function hud() {
   bagBtn.textContent = `背包 ${items.reduce((a, [, n]) => a + n, 0)}`;
   const mats = MAT_KEYS.map((k) => [MATERIALS[k].name, save.data.mats?.[k] || 0]);
   bagList.innerHTML = (items.length
-    ? items.map(([name, n]) => {
-      const use = USES[name];
-      const can = use && n >= use.need;
-      return `<li><span>${name}<small class="use">${use ? use.desc : ''}</small></span><b>×${n}</b>${use ? `<button class="chip ${can ? 'buy' : ''}" data-use="${name}" ${can ? '' : 'disabled'}>${use.label}</button>` : ''}</li>`;
-    }).join('')
+    ? items.map(([name, n]) => `<li><span>${name}${RECYCLE[name] ? '<small class="use">回收物：回家交給高市長抽獎換小魚乾</small>' : ''}</span><b>×${n}</b></li>`).join('')
     : '<li class="empty">還是空的。出門逛逛，路邊常常有東西可以撿。</li>')
     + `<li class="mats-head">蓋房子的材料（放在家裡）</li><li class="mats">${mats.map(([n, c]) => `<span>${n} <b>${c}</b></span>`).join('')}</li>`;
-  bagList.querySelectorAll('[data-use]').forEach((b) => { b.onclick = () => { useFind(b.dataset.use); hud(); }; });
 }
-// what the things picked up off the street are good for (James 2026-12-04: "落葉撿來可以幹嘛?")
-const USES = {
-  落葉: { need: 5, label: '做堆肥（5 → 肥料 1）', desc: '5 片落葉堆成 1 包肥料，撒在菜圃。' },
-  樹枝: { need: 4, label: '綁成木板（4 → 木板 1）', desc: '4 根樹枝綁成 1 份木板，蓋房子用。' },
-  紙箱: { need: 2, label: '做紙箱窩（2 → 1 個）', desc: '2 個紙箱拼成 1 個紙箱窩，送回家裡倉庫。' },
-  毛線球: { need: 1, label: '玩一下', desc: '玩一玩心情會變好（不會用掉）。' },
-  瓶蓋: { need: 10, label: '資源回收（10 → 1 條）', desc: '10 個瓶蓋拿去回收換 1 條小魚乾。' },
-  彈珠: { need: 5, label: '賣給柑仔店（5 → 1 條）', desc: '5 顆彈珠換 1 條小魚乾。' },
-  小石頭: { need: 8, label: '鋪碎石（8 → 水泥 1）', desc: '8 顆小石頭拌成 1 份水泥。' },
-};
-function useFind(name) {
-  const u = USES[name];
+// what the things picked up off the street are worth (James 2026-12-04): all of it goes to 高市長
+// for his recycling draw. 落葉 and 小石頭 1 each; the rest 1–3 by how useful they are to recycle;
+// every single piece has a 1% chance of coming up ten times over.
+const RECYCLE = { 落葉: 1, 小石頭: 1, 樹枝: 1, 瓶蓋: 2, 彈珠: 2, 毛線球: 2, 紙箱: 3 };
+function recycleDraw() {
   const bag = save.data.bag;
-  if (!u || (bag[name] || 0) < u.need) return;
-  const take = () => { bag[name] -= u.need; if (bag[name] <= 0) delete bag[name]; };
-  if (name === '毛線球') { needs.bump('fun', 8); player.setMood('smile', 2); thoughts.say('撥來撥去……毛線球最好玩了。'); save.update({ bag }); return; }
-  take();
-  if (name === '落葉') { save.addItem('肥料', 1); thoughts.say('落葉堆成堆肥了，一包肥料放進背包。'); }
-  if (name === '樹枝') { build.give({ wood: 1 }); thoughts.say('樹枝綁成一份木板，送回家了。'); }
-  if (name === '紙箱') { save.data.storage.box = (save.data.storage.box || 0) + 1; save.update({ storage: save.data.storage }); thoughts.say('做好一個紙箱窩！回家按「布置」拿出來。'); }
-  if (name === '瓶蓋' || name === '彈珠') { save.addFish(1); thoughts.say(name === '瓶蓋' ? '瓶蓋回收換到 1 條小魚乾，環保又賺錢。' : '彈珠換到 1 條小魚乾。'); }
-  if (name === '小石頭') { build.give({ cement: 1 }); thoughts.say('小石頭拌成一份水泥，送回家了。'); }
+  const lines = [];
+  let total = 0;
+  let jackpots = 0;
+  for (const [name, value] of Object.entries(RECYCLE)) {
+    const n = bag[name] || 0;
+    if (!n) continue;
+    let got = 0;
+    for (let k = 0; k < n; k++) { if (Math.random() < 0.01) { got += value * 10; jackpots++; } else got += value; }
+    total += got;
+    lines.push(`${name} ×${n}：${got} 條`);
+    delete bag[name];
+  }
+  if (!total) return null;
+  save.addFish(total);
   save.update({ bag });
   save.flush();
+  return { total, jackpots, lines };
 }
+const hasRecyclables = () => Object.keys(RECYCLE).some((k) => (save.data.bag[k] || 0) > 0);
 bagBtn.onclick = () => { hud(); bagPanel.classList.toggle('show'); };
 $('bag-close').onclick = () => bagPanel.classList.remove('show');
 $('btn-menu').onclick = () => $('menu').classList.toggle('show');
