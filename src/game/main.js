@@ -12,7 +12,7 @@ import { createPeople, createBubbles } from './npc.js';
 import { createPickups } from './pickups.js';
 import { createSave, fresh, describe, when, SNAP_NAMES } from './save.js';
 import { createCloud } from './cloud.js';
-import { createReporter } from './report.js';
+import { createReporter, snapshot } from './report.js';
 import { createCooking } from './cooking.js';
 import { createAlbum } from './album.js';
 import { iconByName } from './icons.js';
@@ -1995,16 +1995,24 @@ const reporter = createReporter({
   }),
 });
 window.__reporter = reporter;
-$('btn-report').onclick = () => { $('menu').classList.remove('show'); $('report').classList.add('show'); };
+let reportShot = null;
+$('btn-report').onclick = () => {
+  $('menu').classList.remove('show');
+  // the picture as it was just before the panel opened (the menu is HTML, not in the canvas)
+  reportShot = snapshot(renderer.domElement);
+  if (reportShot) $('report-shot').src = reportShot; else $('report-shot').removeAttribute('src');
+  $('report-shot-on').parentElement.style.display = reportShot ? '' : 'none';
+  $('report').classList.add('show');
+};
 $('report-close').onclick = () => $('report').classList.remove('show');
 $('report-send').onclick = async () => {
   const box = $('report-text');
   const text = box.value.trim();
   if (!text) { box.focus(); return; }
   $('report-send').disabled = true;
-  const ok = await reporter.send(text);
+  const ok = await reporter.send(text, $('report-shot-on').checked ? reportShot : null);
   $('report-send').disabled = false;
-  if (ok) { box.value = ''; $('report').classList.remove('show'); }
+  if (ok) { box.value = ''; reportShot = null; $('report').classList.remove('show'); }
 };
 const frameErrs = new Set();
 renderer.setAnimationLoop((now) => {
