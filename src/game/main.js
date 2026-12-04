@@ -24,6 +24,7 @@ import { createFuel } from './fuel.js';
 import { createStalls } from './stalls.js';
 import { createParks } from './parks.js';
 import { createRealty } from './realty.js';
+import { createBasement } from './basement.js';
 import { CLOTHES, CAT_WEAR, PERSON_SLOTS, CAT_SLOTS, SLOT_NAMES, STYLE_NAMES, catWear } from './wardrobe.js';
 import { thumbOf } from './shop.js';
 import { LALA_FOOD, MATERIALS, STYLES } from './furniture.js';
@@ -1178,6 +1179,8 @@ function nearestInteractable() {
     if (Math.abs(ride.speed) >= 1.5) return null;
     const pump = fuel.pumpItem(ride);
     if (pump) return pump;
+    const ramp = basement.rampItem(ride);
+    if (ramp) return ramp;
     return workExit && workExit.test(ride.object.position) ? workExit : exitItem;
   }
   if (home.editing) return null;
@@ -1237,21 +1240,24 @@ const parks = createParks(scene, { city, world, home: world.carSpot.pos });
 const realty = createRealty(scene, { city, world, save, game, home, build, player, thoughts });
 realtyRef = realty;
 shop.setRealty(realty);
-atFamilyHome = () => realty.active === realty.family;
+atFamilyHome = () => realty.active === realty.family || (realty.active === 'basement' && realty.family === 'home');
 const elevator = world.interactables.find((i) => i.name === 'elevatorDown');
 function onHouse() {
   const here = realty.active === realty.family;
   lala.setPresent(here);
   gao.setPresent(here);
   if (elevator) elevator.label = realty.active === 'home' ? '出門到埕' : `出門（${realty.nameOf(realty.active)}）`;
+  basementRef?.drawStairs();
 }
+let basementRef = null;
+if (elevator) elevator.enabled = () => realty.active !== 'basement';
 realty.hooks.onSwitch = onHouse;
 onHouse();
 // in a home the family doesn't live in: ask them to move here
 world.interactables.push({
   name: 'moveFamily', x: HOME.x + 4, z: -8.6, y: 0, r: 2.6,
   get label() { return `請拉拉和高市長搬來${realty.nameOf(realty.active)}住`; },
-  enabled: () => world.isFlat(player.pos) && realty.active !== realty.family,
+  enabled: () => world.isFlat(player.pos) && realty.active !== realty.family && realty.active !== 'basement',
   run: () => { realty.moveFamily(realty.active); thoughts.say('拉拉和高市長搬過來了！'); setTimeout(() => phone.receive('lala', pick2(['新家好漂亮！謝謝小咪❤️', '搬家完成～我們的新家！', '市長說他要睡靠窗那邊😂'])), 2500); },
 });
 const pick2 = (a) => a[Math.floor(Math.random() * a.length)];
@@ -1259,11 +1265,16 @@ const pick2 = (a) => a[Math.floor(Math.random() * a.length)];
 realty.parkHooks.onPark = (id, spot) => {
   const d = destinations.find((x) => x.id === 'home');
   if (d) { d.x = spot.car.pos.x; d.z = spot.car.pos.z; d.name = id === 'home' ? '家' : `家（${realty.nameOf(id)}）`; d.desc = '車停在家門口'; }
+  // the garage is underground: the autopilot drives to the top of the ramp
+  if (d && id === 'garage' && basementRef?.rampTop) { d.x = basementRef.rampTop.x; d.z = basementRef.rampTop.z; d.desc = '開到地下停車場的車道口'; }
 };
+// ---- the basement (James 2026-12-04): a crew digs a room or a garage under the 三合院 ----
+const basement = createBasement(scene, { world, city, save, game, thoughts, realty, home, build, player, clock, dom: { panel: $('basement-pick') } });
+basementRef = basement;
 realty.applyPark();
 function renderParkPick() {
   const box = $('park-pick');
-  box.innerHTML = '<p>車子和機車停在哪一個家門口？</p>' + realty.ownedList().filter((id) => realty.built(id)).map((id) => `<button class="chip ${realty.park === id ? 'buy' : ''}" data-id="${id}">${realty.nameOf(id)}${realty.family === id ? '（家人住這）' : ''}</button>`).join('');
+  box.innerHTML = '<p>車子和機車停在哪一個家門口？</p>' + [...realty.ownedList(), ...(basement.state.garage ? ['garage'] : [])].filter((id) => realty.built(id)).map((id) => `<button class="chip ${realty.park === id ? 'buy' : ''}" data-id="${id}">${realty.nameOf(id)}${realty.family === id ? '（家人住這）' : ''}</button>`).join('');
   box.querySelectorAll('button').forEach((b) => { b.onclick = () => { realty.setPark(b.dataset.id); renderParkPick(); thoughts.say(`之後車子都停在${realty.nameOf(b.dataset.id)}門口。`); }; });
 }
 $('btn-park').onclick = () => { const box = $('park-pick'); const on = !box.classList.contains('show'); box.classList.toggle('show', on); if (on) renderParkPick(); };
@@ -1404,6 +1415,7 @@ renderer.setAnimationLoop((now) => {
   trips.update(dt);
   fuel.update(player.isDriving() ? ride : null);
   stalls.update(dt, catState);
+  basement.update(dt);
   // walked away from them: the menu closes
   if (familyWho && Math.hypot(familyWho.item.x - player.pos.x, familyWho.item.z - player.pos.z) > 5) { familyPick.classList.remove('show'); familyWho = null; }
   if (home.editing && home.selected) {
@@ -1484,4 +1496,4 @@ renderer.setAnimationLoop((now) => {
 });
 
 startUpdateCheck({ banner: $('update-banner'), button: $('update-go'), later: $('update-later'), beforeReload: async () => { persist(true); save.flush?.(); try { await cloud.upload?.(); } catch { /* local save is enough */ } } });
-window.__game = { realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

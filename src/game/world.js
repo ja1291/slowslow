@@ -510,5 +510,6 @@ export function createWorld(scene, home) {
     carSpot: { pos: new THREE.Vector3(carAt[0], 0, carAt[1]), heading: Math.atan2(u[0], u[1]) },
     motoSpot: { pos: new THREE.Vector3(motoAt[0], 0, motoAt[1]), heading: Math.atan2(-n[0], -n[1]) },
     isIndoors: (p) => p.x < HOME.x + 200,
+    homeFrame: { at, front, u, n },
   };
 }

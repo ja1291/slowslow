@@ -284,7 +284,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
       box(along[0] + 0.02, 0.08, along[1] + 0.02, cx, WALL_H, cz, frameMat);
     }
     // the window openings in the outside walls
-    for (const [side, [a, b]] of Object.entries(WINDOWS)) {
+    for (const [side, [a, b]] of Object.entries(S().noWindows ? {} : WINDOWS)) {
       const done = S().windows.includes(side);
       const len = b - a;
       const mid = (a + b) / 2;
@@ -339,7 +339,8 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     if (!validEdge(k)) return '只能蓋在屋子裡';
     if (walls.has(k)) return '';
     const r = edgeRect(k);
-    if (overlap(r, ENTRY)) return '門口要留著進出';
+    if (overlap(r, ENTRY) && !S().noDoor) return '門口要留著進出';
+    if (S().stair && overlap(r, S().stair)) return '樓梯口要留著';
     for (const f of home.footprints()) if (overlap(r, f)) return '有家具擋著';
     const l = lalaPos();
     if (l && overlap(r, [l.x - 1, l.x + 1, l.z - 1, l.z + 1])) return '拉拉站在那裡';
@@ -438,6 +439,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     game.say('拆掉了，收回一半的材料。');
   }
   function fitWindow(side) {
+    if (S().noWindows) { game.say('地下室沒辦法開窗。'); return; }
     if (S().windows.includes(side)) { game.say('這扇窗已經裝好了。'); return; }
     const cost = BUILD_COST.window;
     if (!has(cost)) { notEnough(cost); return; }

@@ -157,6 +157,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     let ok = !(r[0] < ROOM.x0 || r[1] > ROOM.x1 || r[2] < ROOM.z0 || r[3] > ROOM.z1);
     if (ok && !it.flat) {
       if (FIXED.some((f) => overlap(r, f))) ok = false;
+      if (save.data.house?.stair && overlap(r, save.data.house.stair)) ok = false;
       if (blockers && blockers(r)) ok = false;
       for (const p of placed) {
         if (skip(p) || p.rec.wall || p.rec.parent || CATALOG[p.rec.id].flat) continue;
@@ -607,6 +608,20 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   return {
     // a cheap piece the family might bring back from a furniture fair
     reload,
+    // move anything standing in a rect into storage (e.g. where the basement stairs go)
+    clearRect(rect) {
+      let n = 0;
+      for (const p of [...placed]) {
+        if (p.rec.wall || CATALOG[p.rec.id].flat) continue;
+        if (!overlap(rectOf(p.rec.id, p.rec.x, p.rec.z, p.rec.q || 0), rect)) continue;
+        for (const c of childrenOf(p)) { take(c); save.data.storage[c.rec.id] = (save.data.storage[c.rec.id] || 0) + 1; n++; }
+        take(p);
+        save.data.storage[p.rec.id] = (save.data.storage[p.rec.id] || 0) + 1;
+        n++;
+      }
+      if (n) persist();
+      return n;
+    },
     randomCheap() { const ids = Object.keys(CATALOG).filter((id) => (CATALOG[id].sold || []).length && CATALOG[id].price <= 20); return ids[Math.floor(Math.random() * ids.length)] || null; },
     get editing() { return editing; },
     setEditing,

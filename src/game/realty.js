@@ -67,8 +67,8 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   if (!save.data.realty) save.update({ realty: { owned: {}, active: 'home', family: 'home', park: 'home' } });
   const R = () => save.data.realty;
   const owned = (id) => id === 'home' || !!R().owned[id];
-  const built = (id) => id === 'home' || !!R().owned[id]?.built;
-  const nameOf = (id) => (id === 'home' ? '三合院' : props.find((p) => p.id === id)?.name || id);
+  const built = (id) => id === 'home' || (id === 'basement' ? !!save.data.basement?.room : id === 'garage' ? !!save.data.basement?.garage : !!R().owned[id]?.built);
+  const nameOf = (id) => (id === 'home' ? '三合院' : id === 'basement' ? '地下室' : id === 'garage' ? '地下停車場' : props.find((p) => p.id === id)?.name || id);
 
   // ---- the buildings ----
   for (const p of props) {
@@ -170,10 +170,11 @@ export function createRealty(scene, { city, world, save, game, home, build, play
     const id = R().active;
     const data = { house: save.data.house, homeItems: save.data.homeItems, wall: save.data.styles?.wall };
     if (id === 'home') R().homeData = data;
+    else if (id === 'basement') save.data.basement.roomData = data;
     else R().owned[id].data = data;
   }
   function loadInto(id) {
-    const d = id === 'home' ? R().homeData : R().owned[id].data;
+    const d = id === 'home' ? R().homeData : id === 'basement' ? save.data.basement?.roomData : R().owned[id].data;
     if (!d) return;
     save.data.house = d.house;
     save.data.homeItems = d.homeItems || [];
@@ -185,7 +186,7 @@ export function createRealty(scene, { city, world, save, game, home, build, play
     stash();
     loadInto(id);
     R().active = id;
-    save.update({ realty: R(), house: save.data.house, homeItems: save.data.homeItems, styles: save.data.styles });
+    save.update({ realty: R(), house: save.data.house, homeItems: save.data.homeItems, styles: save.data.styles, basement: save.data.basement });
     home.reload();
     build.reload();
     hooks.onSwitch?.(id);
@@ -250,7 +251,9 @@ export function createRealty(scene, { city, world, save, game, home, build, play
     props.forEach(draw);
     hooks.onSwitch?.(R().active);
   }
+  const extraSpots = {};
   function spotsOf(id) {
+    if (extraSpots[id]) return extraSpots[id];
     if (id === 'home') return { car: { pos: homeSpot, heading: homeHeading }, moto: homeMoto };
     const p = props.find((q) => q.id === id);
     return { car: p.park, moto: p.motoPark };
@@ -284,6 +287,9 @@ export function createRealty(scene, { city, world, save, game, home, build, play
     get park() { return R().park; },
     ownedList: () => ['home', ...Object.keys(R().owned)],
     homePos: () => homeSpot,
+    extraSpots,
+    // the 三合院's layout, wherever it is right now (in the interior, or put away)
+    homeHouse: () => (R().active === 'home' ? save.data.house : R().homeData?.house),
     places: () => [
       ...(agency.x ? [{ name: '慢慢房屋', x: agency.x, z: agency.z, kind: 'shop', major: false }] : []),
       ...props.map((p) => ({ name: owned(p.id) ? `🏠 ${p.name}` : `售 ${p.name}`, x: p.door.x, z: p.door.z, kind: owned(p.id) ? 'home' : 'realty', major: owned(p.id) })),

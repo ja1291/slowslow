@@ -530,3 +530,9 @@ body.building #edit-drawer, body.building #edit-styles { display: none; }
 .fuel.show { display: flex; }
 .fuel-bar { width: 12px; height: 96px; border-radius: 6px; background: #e6e1d6; display: flex; align-items: flex-end; overflow: hidden; }
 .fuel-bar i { display: block; width: 100%; height: 100%; background: #5fb26a; transition: height .4s; }
+
+/* the basement crew's quote */
+.basement-pick .quote { display: flex; flex-direction: column; gap: 3px; padding: 8px 0; border-bottom: 1px dashed rgba(43,45,51,0.15); }
+.basement-pick .quote small { font-size: 11px; opacity: 0.75; }
+.basement-pick .quote small.warn { color: #c0392b; opacity: 1; }
+.basement-pick .quote button { align-self: flex-end; }
