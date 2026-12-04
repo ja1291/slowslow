@@ -256,15 +256,24 @@ export const SIT_EDGE = { y: 0, lie: 0, skirt: -1.35, legs: 1.35, armL: [-0.25, 
 export const SIT_BED = { y: 0, lie: 0, skirt: -1.35, legs: 0, armL: [-0.3, 0.3], armR: [-0.3, -0.3], head: [0.08, 0], eyes: 1 };
 const smooth = (k) => k * k * (3 - 2 * k);
 const turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
-// Into bed in three moves instead of one slide (James 2026-12-04: 不要一瞬間完成): up onto the
-// edge with her back to the bed, legs up and over to her place, then lying back. `floor` is where
-// she stood, `seat` where her feet end up lying down (her head is 3 behind that), `face` the way
-// she lies, `top` the height she sits at on the way (on the duvet; she lies under it). k: 0..1 over the whole move; out of bed is the same played backwards (k 1 -> 0, out =
-// true, so each pose starts ahead of the move, not behind it).
-// -> { pose: 'stand' | 'edge' | 'bed' | 'lie', heading }, and pos is set
+// Into bed without sliding (James 2026-12-04: 不要一瞬間完成; 2026-12-05: 用走的，不要用飛的).
+// The bed is wide, so sitting on the edge and gliding to her place looked like flying. Now she
+// climbs on facing the bed, crawls on hands and knees to her place (the limbs move, at a crawl's
+// pace), sits up and turns round, then lies back. Out of bed: sits up, turns, crawls to the edge,
+// sits there with her legs over the side and stands up.
+// `floor` is where she stood, `seat` where her feet end up lying down (her head is 3 behind that),
+// `face` the way she lies, `top` the height she moves at on the way (on the duvet; she lies under
+// it). k: 0..1 over the whole move; out of bed runs k 1 -> 0 with out = true. `lie` is her pose's
+// lie value right now (1 on her back, -1 on hands and knees): the body always pivots about the
+// hips, so nothing jumps while one pose blends into the next.
+// -> { pose: 'stand' | 'edge' | 'crawl' | 'bed' | 'lie', heading, crawl }, and pos is set
+export const CRAWL = { y: 0, lie: -1, skirt: -1.35, legs: 1.35, armL: [-1.5, 0.12], armR: [-1.5, -0.12], head: [-1.25, 0], eyes: 1 };
 const HIP = 1.5; // from her feet to her hips, lying down
+export const CRAWL_UP = 1.3; // how high her back is off the bed on hands and knees
 const _edge = new THREE.Vector3();
 const _hip = new THREE.Vector3();
+const _mid = new THREE.Vector3();
+const _q = new THREE.Vector3();
 function bedPoints(floor, seat, face, top) {
   _hip.set(seat.x - Math.sin(face) * HIP, top, seat.z - Math.cos(face) * HIP);
   const dx = _hip.x - floor.x;
@@ -272,46 +281,80 @@ function bedPoints(floor, seat, face, top) {
   const d = Math.hypot(dx, dz) || 1;
   const e = Math.min(1.5, d) / d; // the floor spot is a step out from the side of the bed
   _edge.set(floor.x + dx * e, top, floor.z + dz * e);
+  // the way across: straight in over the bed first, then up it to her place (round the feet of
+  // whoever is already lying on the near side, not through them)
+  const fx = Math.sin(face);
+  const fz = Math.cos(face);
+  const along = (_hip.x - _edge.x) * fx + (_hip.z - _edge.z) * fz;
+  _mid.set(_hip.x - fx * along, top, _hip.z - fz * along);
   return Math.atan2(-dx, -dz); // sitting on the edge she faces away from the bed
 }
-// how long getting in takes: up onto the edge, over to her place (longer when that is the far
-// side of the bed), lying back
-const T_UP = 0.65;
+// her hips at e along the way across (into _q), and the heading of the way in at that point
+function crawlAt(e) {
+  const a = (1 - e) * (1 - e);
+  const b = 2 * e * (1 - e);
+  _q.set(_edge.x * a + _mid.x * b + _hip.x * e * e, _hip.y, _edge.z * a + _mid.z * b + _hip.z * e * e);
+  let tx = (1 - e) * (_mid.x - _edge.x) + e * (_hip.x - _mid.x);
+  let tz = (1 - e) * (_mid.z - _edge.z) + e * (_hip.z - _mid.z);
+  if (Math.hypot(tx, tz) < 0.05) { tx = _hip.x - _edge.x; tz = _hip.z - _edge.z; }
+  return Math.atan2(tx, tz);
+}
+// how long getting in takes: climbing on, the crawl (longer to the far side of the bed), sitting
+// up and turning round, lying back
+const T_UP = 1.1;
+const T_TURN = 0.9;
 const T_BACK = 0.75;
-const scootTime = () => 0.5 + _edge.distanceTo(_hip) * 0.27;
+const CRAWL_SPEED = 2.1; // a little under half her walking pace
+const crawlTime = () => 0.3 + ((_edge.distanceTo(_mid) + _mid.distanceTo(_hip)) * 0.9) / CRAWL_SPEED;
 export function bedTime(floor, seat, face) {
   bedPoints(floor, seat, face, seat.y);
-  return T_UP + scootTime() + T_BACK;
+  return T_UP + crawlTime() + T_TURN + T_BACK;
 }
-export function bedMove(pos, floor, floorH, seat, face, k, out = false, top = seat.y) {
+export function bedMove(pos, floor, floorH, seat, face, k, out = false, top = seat.y, lie = 0) {
   const away = bedPoints(floor, seat, face, top);
-  const tb = scootTime();
-  const total = T_UP + tb + T_BACK;
+  const tc = crawlTime();
+  const total = T_UP + tc + T_TURN + T_BACK;
   const k1 = T_UP / total;
-  const k2 = (T_UP + tb) / total;
+  const k2 = (T_UP + tc) / total;
+  const k3 = (T_UP + tc + T_TURN) / total;
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  let pose;
+  let heading;
+  let crawl = false;
   if (k < k1) {
     const e = smooth(k / k1);
-    pos.lerpVectors(floor, _edge, e);
-    return { pose: e > (out ? 0.55 : 0.3) ? 'edge' : 'stand', heading: turnTo(floorH, away, Math.min(1, e * 1.4)) };
+    _q.lerpVectors(floor, _edge, e);
+    if (out) {
+      // sitting on the edge with her legs over the side, then onto her feet
+      pose = e > 0.55 ? 'edge' : 'stand';
+      heading = turnTo(floorH, away, Math.min(1, e * 1.4));
+    } else {
+      // facing the bed: hands on it, then a knee up
+      _q.y = top * e;
+      pose = e > 0.15 ? 'crawl' : 'stand';
+      heading = turnTo(floorH, away + Math.PI, Math.min(1, e * 3));
+    }
+  } else if (k < k2) {
+    const e = (k - k1) / (k2 - k1);
+    const h = crawlAt(e * e * (3 - 2 * e) * 0.3 + e * 0.7); // nearly even pace, eased at the ends
+    pose = 'crawl';
+    heading = out ? h + Math.PI : h;
+    crawl = true;
+  } else if (k < k3) {
+    // at her place: up off her hands, sitting, turning round to put her head at the pillow
+    const e = (k - k2) / (k3 - k2);
+    const h = crawlAt(1);
+    if (out) { pose = e > 0.35 ? 'bed' : 'crawl'; heading = turnTo(h + Math.PI, face, smooth(clamp(e / 0.7))); } else { pose = 'bed'; heading = turnTo(h, face, smooth(clamp((e - 0.3) / 0.7))); }
+  } else {
+    _q.copy(_hip);
+    pose = out ? 'bed' : 'lie';
+    heading = face;
   }
-  if (k < k2) {
-    const e = smooth((k - k1) / (k2 - k1));
-    const turnK = Math.min(1, (e * tb) / 0.6); // legs up and round in the first half second
-    // straight in across the bed first, then up it to her place (round the feet of whoever is
-    // already lying on the near side, not through them)
-    const fx = Math.sin(face);
-    const fz = Math.cos(face);
-    const along = (_hip.x - _edge.x) * fx + (_hip.z - _edge.z) * fz;
-    const cx = _hip.x - fx * along;
-    const cz = _hip.z - fz * along;
-    const a = (1 - e) * (1 - e);
-    const b = 2 * e * (1 - e);
-    pos.set(_edge.x * a + cx * b + _hip.x * e * e, top, _edge.z * a + cz * b + _hip.z * e * e);
-    return { pose: out && turnK < 0.5 ? 'edge' : 'bed', heading: turnTo(away, face, turnK) };
-  }
-  const e = smooth((k - k2) / (1 - k2));
-  pos.lerpVectors(_hip, seat, e);
-  return { pose: out ? 'bed' : 'lie', heading: face };
+  // feet from hips: behind her on hands and knees, ahead of her (toward the foot of the bed) on
+  // her back; and lying down she sinks from the top of the duvet to under it
+  pos.set(_q.x + Math.sin(heading) * HIP * lie, _q.y + (seat.y - top) * Math.max(0, lie) * (_q.y > 0.5 ? 1 : 0), _q.z + Math.cos(heading) * HIP * lie);
+  if (!out && k >= 1) pos.copy(seat);
+  return { pose, heading, crawl };
 }
 
 // change someone's clothes: rebuild the model inside the same group, keep the rig references fresh
@@ -371,6 +414,13 @@ export const Z0 = -9.5;
 export const NX = 55;
 export const NZ = 39;
 // is there floor to stand on there? (inside the room, nothing on it)
+// Where someone can climb onto the big bed from, in the bed's own frame, nearest their place
+// first: their own side, the foot of the bed, then round the other side. (James 2026-12-05: the
+// one they can actually walk to, so nobody has to be put in bed by magic.)
+export const bedEntries = (seatX, atZ = 0.6) => {
+  const own = Math.sign(seatX) || 1;
+  return [[own * 6.2, atZ], [own * 6.2, 2.8], [seatX, 5.8], [-seatX, 5.8], [-own * 6.2, 2.8], [-own * 6.2, atZ]];
+};
 export function freeCell(blocked, x, z) {
   const i = Math.round((x - X0) / G);
   const j = Math.round((z - Z0) / G);
@@ -477,7 +527,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   };
   P.lieOpen = { ...P.lie, blanket: false, eyes: 1 }; // lying there awake, the blanket thrown back
   const seatTmp = new THREE.Vector3();
-  const BED_POSE = { stand: P.stand, edge: P.sitEdge, bed: P.sitBed, lie: P.lieOpen };
+  const BED_POSE = { stand: P.stand, edge: P.sitEdge, crawl: CRAWL, bed: P.sitBed, lie: P.lieOpen };
   const cur = JSON.parse(JSON.stringify(P.stand));
   let target = P.stand;
 
@@ -530,6 +580,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   }
   const first = (id) => home.placedOf(id)[0] || null;
   let floorBed = null; // where she rolled out her blanket
+  let bedShut = 0; // no way to the bed until then (performance.now()): she sleeps on the floor
   function freeFloorSpot() {
     const grid = blockedGrid();
     const free = (x, z) => {
@@ -552,22 +603,26 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   // stand on there, else round the other (the bed against a wall). (James 2026-12-04)
   function bedSpot(bed, spot, pose) {
     const grid = blockedGrid();
-    const own = Math.sign(spot.seat[0]) || 1;
+    const onBed = pos.y > 0.5; // already on it: no walking to plan
     let s = null;
-    for (const side of [own, -own]) {
-      const t = place(bed, { ...spot, at: [side * 6.2, side === own ? spot.at[1] : 2.8] }, pose); // the far side: in by the foot of the bed
+    let fallback = null;
+    for (const at of bedEntries(spot.seat[0], spot.at[1])) {
+      const t = place(bed, { ...spot, at }, pose);
+      fallback = fallback || t;
+      if (!freeCell(grid, t.at[0], t.at[1])) continue;
       s = s || t;
-      if (freeCell(grid, t.at[0], t.at[1])) { s = t; break; }
+      if (onBed || findPath(grid, lx(), pos.z, t.at[0], t.at[1])) { s = t; break; }
     }
+    s = s || fallback;
     s.quilt = '#9cc3de'; // under the bed's own blue duvet
-    s.top = s.y + BED_TOP - BED_LIE; // sitting on it on the way in and out
+    s.top = s.y + BED_TOP - BED_LIE; // on top of it on the way in and out
     return s;
   }
   function spotFor(act) {
     const bed = first('bigBed');
     const bean = first('beanbag');
     if (act === 'sleep') {
-      if (bed) { const s = bedSpot(bed, CATALOG.bigBed.lala.sleep, 'lie'); const c = CATALOG.bigBed.lala.cuddle; const [cx, cz] = rotPoint(c[0], c[2], bed.rec.q); s.cuddle = [bed.rec.x + cx, c[1], bed.rec.z + cz, c[3] + (bed.rec.q * Math.PI) / 2]; return s; }
+      if (bed && performance.now() > bedShut) { const s = bedSpot(bed, CATALOG.bigBed.lala.sleep, 'lie'); const c = CATALOG.bigBed.lala.cuddle; const [cx, cz] = rotPoint(c[0], c[2], bed.rec.q); s.cuddle = [bed.rec.x + cx, c[1], bed.rec.z + cz, c[3] + (bed.rec.q * Math.PI) / 2]; return s; }
       if (!floorBed) floorBed = freeFloorSpot();
       if (!floorBed) return null;
       const { x, z } = floorBed;
@@ -601,6 +656,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   const then = (next) => (typeof next === 'function' ? next() : go(next));
   function go(act, instant = false) {
     if (!instant && seated()) { if (!sameSpot(act)) getUp(act); return; } // (James 2026-12-04: no popping out of bed)
+    if (!instant && offBed(act)) return; // half way in or out: finish that first
     last = act;
     if (act === 'wander') {
       const grid = blockedGrid();
@@ -631,17 +687,32 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
       // just appear there
       const other = ['tv', 'pc', 'phone'].find((a) => { if (a === act) return false; const o = spotFor(a); return o && findPath(blockedGrid(), lx(), pos.z, o.at[0], o.at[1]); });
       if (other && act !== 'sleep') return go(other);
-      // no way there right now (the cat or something new in the way): wait a little and try again,
-      // rather than popping across the room. Only when it stays shut (walled in) does she go anyway.
+      // no way there right now (the cat or something new in the way): wait a little and try again.
+      // (James 2026-12-05: she is never popped across the room any more.) If it stays shut (walled
+      // in, furniture all round the bed) she sleeps on the floor where she can get to, and gives
+      // up on anything else.
       if (++stuck < 4) { state = { kind: 'do', act: 'wander', t: 0, dur: 3, retry: act }; return; }
       stuck = 0;
-      return go(act, true);
+      if (act === 'sleep' && s.top != null) {
+        bedShut = performance.now() + 120000;
+        if (isHome()) bubbles.show(speaker, '走不到床那邊……今天先睡地上好了。', headY() + 1.6, 3);
+        return go('sleep');
+      }
+      return go('wander');
     }
     stuck = 0;
     state = { kind: 'walk', path, i: 0, act, then: settle };
   }
   const durFor = (act) => (act === 'sleep' ? 30 : 50 + Math.random() * 70);
 
+  // In bed, or half way in or out of it: that move finishes first, then `f` (a function, or what
+  // to do next). (James 2026-12-05: nobody steps off the bed through the air.)
+  function offBed(f) {
+    if (state.kind === 'getup') { state.next = f; return true; }
+    if (state.kind === 'settle' && pos.y > 0.3) { state.after = f; return true; }
+    if (seated()) { getUp(f); return true; }
+    return false;
+  }
   function getUp(next) {
     const s = state.spot || { at: [lx(), pos.z] };
     const bed = cur.lie > 0.5 && pos.y > 1;
@@ -1013,7 +1084,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     petCool -= dt;
     hungerUpdate(dt);
     // off on a trip: first out of the front door (it opens), then gone
-    if (trip && state.kind === 'walk' && state.then?.kind === 'door') { /* walking to the door */ } else if (trip && state.kind === 'door') {
+    if (trip && ((state.kind === 'walk' && state.then?.kind === 'door') || (present && (state.kind === 'getup' || state.kind === 'settle')))) { /* getting out of bed, walking to the door */ } else if (trip && state.kind === 'door') {
       state.t += dt;
       if (state.t < 0.05) door?.open();
       if (state.t > 0.45) state = { kind: 'gone' };
@@ -1032,16 +1103,21 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
       state.t += dt / (bed ? state.dur : 0.9);
       const k = Math.min(1, state.t);
       if (bed) {
-        const m = bedMove(pos, state.from, state.fromH, seatTmp, s.face, k, false, s.top ?? s.y);
+        const m = bedMove(pos, state.from, state.fromH, seatTmp, s.face, k, false, s.top ?? s.y, cur.lie);
         heading = m.heading;
         target = m.pose === 'lie' ? P[s.pose] : BED_POSE[m.pose];
+        state.crawl = m.crawl;
       } else {
         const e = k * k * (3 - 2 * k);
         pos.lerpVectors(state.from, seatTmp.set(H + s.x, s.y, s.z), e);
         heading = turn(state.fromH, s.face, e);
         target = P[s.pose];
       }
-      if (k >= 1) state = { kind: 'do', act: state.act, spot: s, t: 0, dur: durFor(state.act) };
+      if (k >= 1) {
+        const after = state.after;
+        state = { kind: 'do', act: state.act, spot: s, t: 0, dur: durFor(state.act) };
+        if (after) { if (typeof after === 'function') getUp(after); else go(after); } // called away on the way in
+      }
     } else if (state.kind === 'getup') {
       if (state.bed) {
         // the blanket back first, then sit up on the edge, then onto her feet
@@ -1050,17 +1126,18 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
           if (!state.dur) state.dur = bedTime(state.to, state.from, state.fromH) * 0.9;
           state.t += dt / state.dur;
           const k = Math.min(1, state.t);
-          const m = bedMove(pos, state.to, state.toH, state.from, state.fromH, 1 - k, true, state.top ?? state.from.y);
+          const m = bedMove(pos, state.to, state.toH, state.from, state.fromH, 1 - k, true, state.top ?? state.from.y, cur.lie);
           heading = m.heading;
           target = BED_POSE[m.pose];
-          if (k >= 1) then(state.next);
+          state.crawl = m.crawl;
+          if (k >= 1) { const next = state.next; state = { kind: 'do', act: 'wander', t: 0, dur: 0, spot: { pose: 'stand' } }; then(next); }
         }
       } else {
         state.t += dt / 0.8;
         const k = Math.min(1, state.t);
         const e = k * k * (3 - 2 * k);
         pos.lerpVectors(state.from, state.to, e);
-        if (k >= 1) then(state.next);
+        if (k >= 1) { const next = state.next; state = { kind: 'do', act: 'wander', t: 0, dur: 0, spot: { pose: 'stand' } }; then(next); }
       }
     } else if (state.kind === 'do') {
       state.t += dt;
@@ -1092,16 +1169,22 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     const k = 1 - Math.exp(-dt * 6);
     for (const key of ['y', 'lie', 'skirt', 'legs', 'eyes']) cur[key] += (target[key] - cur[key]) * k;
     for (const key of ['armL', 'armR', 'head']) for (let i = 0; i < 2; i++) cur[key][i] += (target[key][i] - cur[key][i]) * k;
-    const walking = state.kind === 'walk';
-    const sw = walking ? Math.sin(walkPhase) : 0;
+    // (crawling across the bed moves the limbs too, James 2026-12-05)
+    const crawling = !!state.crawl && (state.kind === 'settle' || state.kind === 'getup');
+    if (crawling) walkPhase += dt * 9;
+    const walking = state.kind === 'walk' || crawling;
+    const sw = walking ? Math.sin(walkPhase) * (crawling ? 0.7 : 1) : 0;
+    // (a position that is not a number would leave them invisible for the rest of the session)
+    if (!Number.isFinite(pos.x + pos.y + pos.z + heading)) { pos.set(H + 1, 0, 2); heading = 0; state = { kind: 'do', act: 'wander', t: 0, dur: 1, spot: { pose: 'stand' } }; }
     L.group.position.copy(pos);
     L.group.rotation.y = heading;
     // lying down: tip the whole model onto her back, head toward the pillow (-z)
     L.model.rotation.x = -cur.lie * Math.PI / 2;
-    L.model.position.y = cur.lie * 0.5 + (walking ? Math.abs(Math.sin(walkPhase)) * 0.06 : 0);
+    const down = Math.max(0, -cur.lie); // on hands and knees
+    L.model.position.y = Math.max(0, cur.lie) * 0.5 + down * CRAWL_UP + (walking ? Math.abs(Math.sin(walkPhase)) * 0.06 : 0);
     // sitting: the hips sit on the seat (the waist drops to seat height)
     const sitK = Math.min(1, Math.abs(cur.skirt) / 1.35);
-    L.model.position.y -= sitK * 1.3;
+    L.model.position.y -= sitK * 1.3 * (1 - down);
     L.waist.rotation.x = cur.skirt;
     L.skirt.scale.set(1, 1 - sitK * 0.25, 1 - sitK * 0.3);
     L.legs.rotation.x = cur.legs;
@@ -1153,7 +1236,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   // ---- what the cat can do with her (James 2026-12-04): a little menu ----
   function petMe() {
     if (state.kind === 'do' && state.act === 'sleep') return false;
-    if (state.kind === 'getup') return false;
+    if (state.kind === 'getup' || state.kind === 'settle') return false;
     if (seated()) { getUp(startPet); return true; } // out of bed first, then the petting
     startPet();
     return true;
@@ -1183,8 +1266,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   function eatWith(key) {
     // feed her, then sit down to it together
     feed(key);
-    if (seated()) getUp(() => startEat(key)); // out of bed first
-    else startEat(key);
+    if (!offBed(() => startEat(key))) startEat(key); // out of bed first
   }
   function startEat(key) {
     const fx = Math.sin(heading);
@@ -1219,9 +1301,13 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
       trip = t;
       screenOffAll();
       // seen leaving if she's here: walk to the front door
-      const path = present && L.group.visible ? findPath(blockedGrid(), lx(), pos.z, 1.2, -8.2) : null;
-      pos.y = 0;
-      state = path ? { kind: 'walk', path, i: 0, then: { kind: 'door', t: 0 } } : { kind: 'gone' };
+      const seen = present && L.group.visible;
+      const out = () => {
+        const path = seen ? findPath(blockedGrid(), lx(), pos.z, 1.2, -8.2) : null;
+        pos.y = 0;
+        state = path ? { kind: 'walk', path, i: 0, then: { kind: 'door', t: 0 } } : { kind: 'gone' };
+      };
+      if (!(seen && offBed(out))) out(); // out of bed properly first if she's seen leaving
       return;
     }
     if (!t && trip) {
@@ -1251,7 +1337,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   };
   const item = {
     name: 'lala', label: '蹭蹭拉拉', x: 0, z: 0, y: 0, r: 3.4,
-    enabled: () => !trip && present && state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat' && state.kind !== 'getup',
+    enabled: () => !trip && present && state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat' && state.kind !== 'getup' && state.kind !== 'settle',
     run: () => {
       const asleep = state.kind === 'do' && state.act === 'sleep';
       const food = !asleep ? foodInBag() : null;
