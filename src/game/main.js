@@ -1676,5 +1676,11 @@ renderer.setAnimationLoop((now) => {
 });
 
 setupInstall({ button: $('btn-install'), help: $('install-help') });
+// buttons sink when pressed, on phones too (iOS only honours :active with a touch listener)
+document.addEventListener('touchstart', () => {}, { passive: true });
+document.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('button'); if (b && !b.disabled) b.classList.add('pressed'); }, true);
+const unpress = () => document.querySelectorAll('button.pressed').forEach((b) => b.classList.remove('pressed'));
+document.addEventListener('pointerup', unpress, true);
+document.addEventListener('pointercancel', unpress, true);
 startUpdateCheck({ banner: $('update-banner'), button: $('update-go'), later: $('update-later'), beforeReload: async () => { persist(true); save.flush?.(); try { await cloud.upload?.(); } catch { /* local save is enough */ } } });
 window.__game = { walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
