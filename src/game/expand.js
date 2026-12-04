@@ -23,6 +23,7 @@ export const EXPANSIONS = {
   },
 };
 const H = HOME.x;
+export const RUSH_FISH = 10; // 小魚乾 for each game hour the crew makes up
 
 function textTex(text, bg, fg = '#ffffff') {
   const c = document.createElement('canvas');
@@ -61,8 +62,25 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
   // 'none' | 'busy' | 'built'
   const stateOf = (base, k) => (realty.hasRoom(base, k) ? 'built' : E()[base]?.[k]?.done != null ? 'busy' : 'none');
   const busyOne = (base) => list(base).find(([k]) => stateOf(base, k) === 'busy');
-  const daysLeft = (base, k) => Math.max(0, (E()[base][k].done - clock.total) / 1440);
-  const leftText = (base, k) => { const d = daysLeft(base, k); return d >= 1 ? `大約還要 ${Math.ceil(d)} 天` : `再 ${Math.max(1, Math.ceil(d * 24))} 個小時左右`; };
+  // The crew counts days the way the clock on screen does (James 2026-12-05: "為什麼我的廚房過了
+  // 遊戲日 2 日還在維修？" It was counting 48 hours from the minute of the order, so an evening order
+  // on 第 3 天 was still "施工中" all through 第 5 天). Now: ordered on 第 N 天, any time of day, a
+  // 2-day job is finished when 第 N+2 天 starts at 07:00.
+  const READY_AT = 7 * 60;
+  const dueOf = (startMin, days) => (Math.floor(startMin / 1440) + days) * 1440 + READY_AT;
+  const dueDay = (base, k) => Math.floor(E()[base][k].done / 1440) + 1;
+  const leftText = (base, k) => {
+    const d = dueDay(base, k);
+    const hh = Math.ceil((E()[base][k].done % 1440) / 60);
+    return `${d <= clock.day ? '今天' : d === clock.day + 1 ? `明天（第 ${d} 天）` : `第 ${d} 天`}${hh < 12 ? '早上' : hh < 18 ? '下午' : '晚上'} ${hh > 12 ? hh - 12 : hh} 點`;
+  };
+  // jobs ordered under the old count: never later than they were promised, usually earlier
+  for (const [base, rooms] of Object.entries(E())) for (const [k, s] of Object.entries(rooms)) {
+    const x = EXPANSIONS[base]?.[k];
+    if (!x || s.done == null || s.byDay) continue;
+    s.done = Math.min(s.done, dueOf(s.done - x.days * 1440, x.days));
+    s.byDay = true;
+  }
 
   // ---- what stands at the join, in the main layout ----
   const marks = new THREE.Group();
@@ -116,12 +134,41 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     for (const [k, x] of all) {
       const st = stateOf(base, k);
       const can = st === 'none' && !busy && save.data.fish >= x.fish;
-      html += `<div class="quote"><b>${x.where}・${x.name}${st === 'built' ? '（已完成）' : st === 'busy' ? '（施工中）' : ''}</b><small>${x.desc}</small><small>工錢 ${x.fish} 條小魚乾・工期 ${x.days} 天</small>${st === 'busy' ? `<small>${leftText(base, k)}完工。</small>` : ''}${st === 'none' && save.data.fish < x.fish ? `<small class="warn">小魚乾持有 ${save.data.fish}，還差 ${x.fish - save.data.fish}</small>` : ''}<button class="chip ${can ? 'buy' : ''}" data-k="${k}" ${can ? '' : 'disabled'}>${st === 'built' ? '已完成' : st === 'busy' ? '施工中' : busy ? '等另一項做完' : `請工人開工（${x.fish} 條）`}</button></div>`;
+      html += `<div class="quote"><b>${x.where}・${x.name}${st === 'built' ? '（已完成）' : st === 'busy' ? '（施工中）' : ''}</b><small>${x.desc}</small><small>工錢 ${x.fish} 條小魚乾・工期 ${x.days} 天${st === 'none' ? `（現在請的話，第 ${clock.day + x.days} 天早上 7 點完工）` : ''}</small>${st === 'busy' ? `<small>${leftText(base, k)}完工。</small>` : ''}${st === 'none' && save.data.fish < x.fish ? `<small class="warn">小魚乾持有 ${save.data.fish}，還差 ${x.fish - save.data.fish}</small>` : ''}${st === 'busy' ? rushHtml(base, k) : `<button class="chip ${can ? 'buy' : ''}" data-k="${k}" ${can ? '' : 'disabled'}>${st === 'built' ? '已完成' : busy ? '等另一項做完' : `請工人開工（${x.fish} 條）`}</button>`}</div>`;
     }
     html += '<button class="chip" data-k="">再想想</button>';
     pick.innerHTML = html;
     pick.classList.add('show');
-    pick.querySelectorAll('button').forEach((b) => { b.onclick = () => { pick.classList.remove('show'); if (b.dataset.k) start(base, b.dataset.k); }; });
+    pick.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        if (b.dataset.rush) { rush(base, b.dataset.rush, Number(b.dataset.h)); if (stateOf(base, b.dataset.rush) === 'busy') openQuote(base); else pick.classList.remove('show'); return; }
+        pick.classList.remove('show');
+        if (b.dataset.k) start(base, b.dataset.k);
+      };
+    });
+  }
+  // 加班費 (James 2026-12-05): 小魚乾 for the crew makes them work faster, RUSH_FISH for each game
+  // hour taken off. One hour, six, or the whole of what is left.
+  const hoursLeft = (base, k) => Math.max(0, Math.ceil((E()[base][k].done - clock.total) / 60));
+  function rushHtml(base, k) {
+    const left = hoursLeft(base, k);
+    const fish = save.data.fish;
+    const btn = (h, label) => `<button class="chip ${fish >= h * RUSH_FISH ? 'buy' : ''}" data-rush="${k}" data-h="${h}" ${fish >= h * RUSH_FISH ? '' : 'disabled'}>${label}（${h * RUSH_FISH} 條）</button>`;
+    const steps = [...new Set([1, 6].filter((h) => h < left))];
+    return `<small>還要 ${left} 個小時。給工人小魚乾當加班費可以趕工：每 ${RUSH_FISH} 條快 1 小時。</small><span class="rush">${steps.map((h) => btn(h, `快 ${h} 小時`)).join('')}${btn(left, '馬上完工')}</span>${fish < RUSH_FISH ? `<small class="warn">小魚乾持有 ${fish}，不夠付加班費</small>` : ''}`;
+  }
+  function rush(base, k, hours) {
+    const s = E()[base]?.[k];
+    if (!s || s.done == null) return;
+    const h = Math.min(Math.max(1, Math.floor(hours) || 1), hoursLeft(base, k));
+    const cost = h * RUSH_FISH;
+    if (h <= 0 || save.data.fish < cost) return;
+    save.addFish(-cost);
+    s.done -= h * 60;
+    save.update({ expand: E() });
+    save.flush();
+    if (clock.total >= s.done) finish(base, k);
+    else thoughts.say(`工人收下 ${cost} 條小魚乾，加緊趕工！${EXPANSIONS[base][k].name}還要 ${hoursLeft(base, k)} 個小時。`);
   }
   // the doorway's place in the main layout is kept clear from the day work starts: whatever
   // stands or hangs there goes into storage, a partition there comes down (materials back)
@@ -146,12 +193,12 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     if (!h) return;
     save.addFish(-x.fish);
     if (!E()[base]) E()[base] = {};
-    E()[base][k] = { done: clock.total + x.days * 1440 };
+    E()[base][k] = { done: dueOf(clock.total, x.days), byDay: true };
     const moved = reserve(base, k);
     save.update({ expand: E(), realty: save.data.realty });
     save.flush();
     redraw();
-    thoughts.say(`工人開工了！${x.name}大約 ${x.days} 天後完成。${moved ? `門口那邊的 ${moved} 樣東西先收起來了。` : ''}`);
+    thoughts.say(`工人開工了！${x.name}第 ${clock.day + x.days} 天早上 7 點完成。${moved ? `門口那邊的 ${moved} 樣東西先收起來了。` : ''}`);
   }
   function finish(base, k) {
     const x = EXPANSIONS[base][k];
@@ -198,7 +245,7 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
       run: () => {
         const st = stateOf(base, k);
         if (st === 'built') enter(base, k);
-        else if (st === 'busy') thoughts.say(`工人還在趕工，${x.name}${leftText(base, k)}完成。`);
+        else if (st === 'busy') { thoughts.say(`工人還在趕工，${x.name}${leftText(base, k)}完成。`); openQuote(base); }
         else openQuote(base);
       },
     });
@@ -215,6 +262,6 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
   return {
     update, redraw, openQuote, leave, stateOf, enter,
     // for tests
-    debug: { start, finish: (base, k) => { if (!E()[base]) E()[base] = {}; E()[base][k] = { done: 0 }; finish(base, k); } },
+    debug: { start, rush, finish: (base, k) => { if (!E()[base]) E()[base] = {}; E()[base][k] = { done: 0 }; finish(base, k); } },
   };
 }
