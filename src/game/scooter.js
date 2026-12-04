@@ -64,6 +64,15 @@ export function buildScooter(body, group) {
   }
   group.userData.bars = bars;
   group.userData.grips = grips;
+  // side stand on the left (+x): flips down by itself whenever the scooter stops, because the
+  // cat's feet can't reach the ground (James 2026-12-04)
+  const stand = new THREE.Group();
+  stand.position.set(0.5, 0.62, -0.35);
+  kit.add(stand);
+  const rod = add(new THREE.CylinderGeometry(0.06, 0.05, 0.62, 6), dark, 0, -0.31, 0, stand);
+  rod.castShadow = true;
+  add(new THREE.BoxGeometry(0.22, 0.06, 0.3), dark, 0, -0.62, 0, stand);
+  group.userData.stand = stand;
   // tail light and a small rear rack
   add(new THREE.BoxGeometry(0.45, 0.16, 0.1), new THREE.MeshBasicMaterial({ color: '#d8352f' }), 0, 1.55, -2.78);
   add(new THREE.BoxGeometry(0.85, 0.08, 0.6), chrome, 0, 2.15, -2.25);

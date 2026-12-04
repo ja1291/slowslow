@@ -122,6 +122,8 @@ export function createCat() {
   let twitchT = -1;
   let twitchEar = 0;
   let cycleT = 0;
+  let wind = 0;
+  let windShown = 0;
 
   function update(t, dt) {
     const target = MOODS[mood];
@@ -187,9 +189,12 @@ export function createCat() {
         nextTwitch = t + 4 + Math.random() * 5;
       }
     }
+    // wind (riding fast): ears pressed back, fluttering a little
+    windShown += (wind - windShown) * (1 - Math.exp(-dt * 4));
+    const flutter = Math.sin(t * 31) * 0.07 * windShown;
     ears.forEach(({ ear, side }, i) => {
-      ear.rotation.z = (-0.42 - cur.earZ - (i === twitchEar ? twitch : 0)) * side;
-      ear.rotation.x = -0.08 + cur.earX;
+      ear.rotation.z = (-0.42 - cur.earZ - (i === twitchEar ? twitch : 0) - windShown * 0.25) * side;
+      ear.rotation.x = -0.08 + cur.earX + windShown * 0.95 + flutter * (i ? 1 : -1);
     });
   }
 
@@ -206,6 +211,6 @@ export function createCat() {
   return {
     object: cat, update, setOutline, setMood, moods: Object.keys(MOODS),
     setAction: rig.setAction, getAction: rig.getAction, groundSpeed: rig.groundSpeed,
-    setMove: rig.setMove, setAir: rig.setAir, setReach: rig.setReach, reachInfo: rig.reachInfo, actions: ACTIONS, getMood: () => mood,
+    setMove: rig.setMove, setAir: rig.setAir, setReach: rig.setReach, setFoot: rig.setFoot, reachInfo: rig.reachInfo, setWind: (w) => { wind = w; }, actions: ACTIONS, getMood: () => mood,
   };
 }

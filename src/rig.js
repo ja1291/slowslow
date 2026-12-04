@@ -237,15 +237,20 @@ export function createRig(mats) {
   const up = V(0, 1, 0);
   const target = clonePose(POSES.sit);
   const feet = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)];
-  // front paws held onto something (handlebar grips), in cat space; eased in and out
-  const reach = [V(0, 0, 0), V(0, 0, 0)];
-  let reachOn = false;
-  let reachW = 0;
+  // paws held onto something (handlebar grips) or put somewhere on purpose, in cat space; each
+  // eases in and out
+  const reach = [V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)];
+  const reachOn = [false, false, false, false];
+  const reachW = [0, 0, 0, 0];
+  function setFoot(i, target, instantOff = false) {
+    if (!target) { reachOn[i] = false; if (instantOff) reachW[i] = 0; return; }
+    reach[i].copy(target);
+    reachOn[i] = true;
+  }
   function setReach(targets) {
-    if (!targets) { reachOn = false; reachW = 0; return; } // letting go is instant (getting off)
-    reach[0].copy(targets[0]);
-    reach[1].copy(targets[1]);
-    reachOn = true;
+    // front paws; letting go is instant (getting off)
+    setFoot(0, targets && targets[0], true);
+    setFoot(1, targets && targets[1], true);
   }
 
   function setAction(name) {
@@ -346,8 +351,10 @@ export function createRig(mats) {
         feet[i].y += dy * gaitW;
       }
     }
-    reachW += ((reachOn ? 1 : 0) - reachW) * (1 - Math.exp(-dt * 7));
-    if (reachW > 0.001) for (let i = 0; i < 2; i++) feet[i].lerp(reach[i], reachW);
+    for (let i = 0; i < 4; i++) {
+      reachW[i] += ((reachOn[i] ? 1 : 0) - reachW[i]) * (1 - Math.exp(-dt * 7));
+      if (reachW[i] > 0.001) feet[i].lerp(reach[i], reachW[i]);
+    }
     if (gait.flex) {
       // stretch out when the front paws reach, gather when the hind paws come under
       const f = Math.sin(gaitPhase * Math.PI * 2) * gait.flex * gaitW;
@@ -419,6 +426,6 @@ export function createRig(mats) {
   const setAir = (vy) => { airVy = vy; };
 
   // how far each front paw is from its target, as a share of the leg's full length (1 = can't reach)
-  const reachInfo = () => legs.slice(0, 2).map((l, i) => l.rootPt.distanceTo(feet[i]) / (l.l1 + l.l2));
-  return { root, headAnchor, update, setAction, getAction: () => action, groundSpeed, setMove, setAir, setReach, reachInfo };
+  const reachInfo = () => legs.map((l, i) => l.rootPt.distanceTo(feet[i]) / (l.l1 + l.l2));
+  return { root, headAnchor, update, setAction, getAction: () => action, groundSpeed, setMove, setAir, setReach, setFoot, reachInfo };
 }

@@ -551,6 +551,8 @@ const lead = new THREE.Vector3();
 const editLook = new THREE.Vector3();
 const pivot = new THREE.Vector3();
 let pivotSet = false;
+const footTmp = new THREE.Vector3();
+let saidShortLegs = false;
 let camFree = 1;
 const editLookTarget = new THREE.Vector3();
 let driveMul = 1;
@@ -824,13 +826,21 @@ renderer.setAnimationLoop((now) => {
   staminaEl.classList.toggle('show', !player.isDriving() && (st.value < 0.999 || inp.run));
   staminaEl.classList.toggle('empty', st.exhausted);
   runBtn.classList.toggle('locked', st.exhausted);
-  // on the scooter the front paws hold the grips (they turn with the handlebar)
-  if (ride === moto && player.isDriving()) {
-    moto.object.updateMatrixWorld(true);
+  // riding or driving, the front paws hold the handlebar / steering wheel (they turn with it)
+  if (ride?.object.userData.grips && player.isDriving()) {
+    ride.object.updateMatrixWorld(true);
     cat.object.updateMatrixWorld(true);
-    const [ga, gb] = moto.object.userData.grips.map((g) => cat.object.worldToLocal(g.getWorldPosition(new THREE.Vector3())));
+    const [ga, gb] = ride.object.userData.grips.map((g) => cat.object.worldToLocal(g.getWorldPosition(new THREE.Vector3())));
     cat.setReach(ga.x < gb.x ? [ga, gb] : [gb, ga]);
   } else cat.setReach(null);
+  // on the scooter: wind in the ears at speed; at a stop the left hind paw reaches down toward
+  // the road (it doesn't get there: the side stand holds the scooter up)
+  const onMoto = ride === moto && player.isDriving();
+  cat.setWind(onMoto ? Math.min(1, Math.max(0, (Math.abs(moto.speed) - 6) / 16)) : 0);
+  if (onMoto && moto.stand > 0.6) {
+    cat.setFoot(3, footTmp.set(0.42, -0.18 + Math.sin(t * 2.6) * 0.05, -0.12 + Math.sin(t * 1.3) * 0.06));
+    if (!saidShortLegs && Math.abs(moto.speed) < 0.1 && t > 8) { saidShortLegs = true; thoughts.say('腳搆不到地……還好側柱會自己放下來。'); }
+  } else cat.setFoot(3, null);
   cat.update(t, dt);
   checkZones(dt);
   placeCamera(dt);

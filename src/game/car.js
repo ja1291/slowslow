@@ -48,15 +48,17 @@ function extrudeSide(shape, width, bevel) {
   return g;
 }
 
-// 林慢慢's car (James 2026-12-03): an original little retro two-door hatchback. Short and tall,
-// rounded corners, wheels pushed out to the corners, a wrap-around glass cabin with a glass roof
-// (so the cat shows from above), pill-shaped lamps and a plain slot grille, one solid colour.
-// Not modelled on any real car: no brand shapes, badges or names.
+// 林慢慢's car (James 2026-12-03, 12-04): an original little retro two-door hatchback. Short and
+// tall, rounded corners, wheels pushed out to the corners, round headlamps, a contrasting solid
+// roof over a wrap-around glasshouse. Not modelled on any real car: no brand shapes, badges or
+// names. Inside: a seat, a dash and a steering wheel the cat really holds (userData.grips).
 export function buildHatch(body, group, color = '#a9cbb8') {
   const paint = toon(color);
   group.userData.paint = paint; // the body colour, changeable from the menu
   const dark = toon('#2a2b2f');
   const grey = toon('#9a9ea3');
+  const roofMat = toon('#f1efe8');
+  const chrome = toon('#d9dcdf');
   // body side profile (front +x), with wheel arches
   const shape = profile([
     [-4.1, 0.7],
@@ -81,7 +83,16 @@ export function buildHatch(body, group, color = '#a9cbb8') {
   shell.receiveShadow = true;
   withOutline(shell, 0.06);
   body.add(shell);
-  // tall cabin: wrap-around glass with a glass roof
+  // dark trim round the wheel arches
+  for (const z of [2.85, -2.85]) {
+    for (const sd of [-1, 1]) {
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.12, 6, 16, Math.PI), dark);
+      arch.rotation.y = Math.PI / 2;
+      arch.position.set(sd * (W / 2 - 0.08), 0.85, z);
+      body.add(arch);
+    }
+  }
+  // glasshouse: tinted glass all round (you see the cat through the side windows)
   const cabin = profile([
     [2.3, 2.5],
     [1.95, 3.55, 1.2, 3.85],       // fairly upright windscreen
@@ -95,7 +106,15 @@ export function buildHatch(body, group, color = '#a9cbb8') {
   );
   glass.renderOrder = 2;
   body.add(glass);
-  // body-coloured pillars and roof rails frame the glass
+  // a solid roof in a contrasting colour, a little wider than the glass, rounded at the edges
+  const roofShape = profile([
+    [1.25, 4.04], [1.32, 4.22, 1.05, 4.26], [-3.75, 4.28], [-4.08, 4.26, -4.08, 4.06], [1.25, 4.04],
+  ]);
+  const roof = new THREE.Mesh(shapeUp(extrudeSide(roofShape, 3.8, 0.08), { taper: 0.06, tumbleFrom: 9, tumble: 0, halfL: 4.6 }), roofMat);
+  roof.castShadow = true;
+  withOutline(roof, 0.05);
+  body.add(roof);
+  // body-coloured pillars frame the glass
   const pillar = (x0, y0, x1, y1) => {
     const len = Math.hypot(x1 - x0, y1 - y0);
     for (const sd of [-1, 1]) {
@@ -105,31 +124,65 @@ export function buildHatch(body, group, color = '#a9cbb8') {
       body.add(m);
     }
   };
-  pillar(2.25, 2.55, 1.3, 3.82); // A
-  pillar(-0.9, 2.6, -0.9, 3.9);  // B
-  pillar(-3.9, 2.65, -3.65, 3.85); // C
-  for (const sd of [-1, 1]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 5.0), paint);
-    rail.position.set(sd * (W / 2 - 0.5), 3.92, -1.2);
-    body.add(rail);
-  }
-  // bumpers, slot grille, pill lamps, mirrors
+  pillar(2.25, 2.55, 1.2, 4.1); // A
+  pillar(-0.9, 2.6, -0.9, 4.1);  // B
+  pillar(-3.95, 2.65, -3.8, 4.1); // C
+  // inside: seat, dash, steering wheel (only the driver's side matters)
+  const SX = 0.75;
+  const seatMat = toon('#4a4440');
+  const cushion = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 1.5), seatMat);
+  cushion.position.set(SX, 1.5, -0.75);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.7, 0.35), seatMat);
+  back.position.set(SX, 2.45, -1.6);
+  back.rotation.x = -0.12;
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(W - 0.8, 0.45, 0.8), dark);
+  dash.position.set(0, 2.35, 1.85);
+  body.add(cushion, back, dash);
+  const wheelMount = new THREE.Group(); // tilted to face the driver
+  wheelMount.position.set(SX, 2.6, 0.25);
+  wheelMount.rotation.x = -0.45;
+  body.add(wheelMount);
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.5, 8), dark);
+  column.rotation.x = Math.PI / 2;
+  column.position.z = 0.75;
+  wheelMount.add(column);
+  const wheel = new THREE.Group(); // turns with the steering
+  wheelMount.add(wheel);
+  wheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.05, 6, 20), dark));
+  const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.06, 0.04), dark);
+  spoke.position.y = -0.03;
+  wheel.add(spoke, new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.06, 10).rotateX(Math.PI / 2), chrome));
+  const grips = [-1, 1].map((sd) => {
+    // ten-to-two, on top of the rim on the driver's side
+    const g = new THREE.Object3D();
+    g.position.set(sd * 0.26, 0.15, -0.07);
+    wheel.add(g);
+    return g;
+  });
+  group.userData.steeringWheel = wheel;
+  group.userData.grips = grips;
+  // bumpers, a simple grille, round headlamps, mirrors
   for (const z of [4.62, -4.47]) {
     const b = new THREE.Mesh(new THREE.BoxGeometry(W - 0.2, 0.42, 0.3), grey);
     b.position.set(0, 0.95, z);
     body.add(b);
   }
-  const grille = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.28, 0.12), dark);
-  grille.position.set(0, 1.5, 4.55);
+  const grille = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 1.1, 4, 10), dark);
+  grille.rotation.z = Math.PI / 2;
+  grille.scale.z = 0.4;
+  grille.position.set(0, 1.55, 4.52);
   body.add(grille);
   const lampMat = new THREE.MeshBasicMaterial({ color: '#fff7dc' });
   const tailMat = new THREE.MeshBasicMaterial({ color: '#d8352f' });
   for (const sd of [-1, 1]) {
-    const lamp = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.55, 4, 10), lampMat);
-    lamp.rotation.z = Math.PI / 2;
-    lamp.position.set(sd * 1.45, 1.95, 4.45);
-    body.add(lamp);
-    const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.45, 4, 8), tailMat);
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.14, 20).rotateX(Math.PI / 2), chrome);
+    ring.position.set(sd * 1.42, 1.98, 4.38);
+    ring.rotation.y = sd * 0.18;
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.16, 20).rotateX(Math.PI / 2), lampMat);
+    lamp.position.set(sd * 1.43, 1.98, 4.43);
+    lamp.rotation.y = sd * 0.18;
+    body.add(ring, lamp);
+    const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.42, 4, 8), tailMat);
     tail.position.set(sd * 1.75, 1.95, -4.38);
     body.add(tail);
     const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.3, 0.5), paint);
@@ -160,7 +213,7 @@ export function buildHatch(body, group, color = '#a9cbb8') {
 // handling and size for the hatchback (shorter than the old car, so a touch nimbler)
 export const HATCH = {
   name: 'car', L: 9.0, W: 4.6, maxSpeed: 40, steer: 2.7, circleR: 2.25, circleOff: 2.4, hood: 2.6,
-  seat: new THREE.Vector3(0.75, 2.6, -0.7), build: (b, g) => buildHatch(b, g),
+  seat: new THREE.Vector3(0.75, 1.75, -0.6), pose: 'ride', build: (b, g) => buildHatch(b, g),
 };
 
 export function createCar(world, scene, opts = {}) {
@@ -298,6 +351,7 @@ export function createCar(world, scene, opts = {}) {
 
   let speed = 0;
   let steerVis = 0;
+  let standK = 1;
   let driving = false;
   let pitch = 0;
   let roll = 0;
@@ -389,12 +443,21 @@ export function createCar(world, scene, opts = {}) {
     pitch += ((driving ? -accel * 0.02 : 0) - pitch) * (1 - Math.exp(-dt * 4));
     roll += (-turn / Math.max(dt, 1e-4) * Math.abs(speed) * 0.0025 - roll) * (1 - Math.exp(-dt * 5));
     const lean = opts.lean ?? 0.05;
-    body.rotation.set(pitch, 0, Math.max(-lean, Math.min(lean, roll * (opts.leanMul ?? 1))));
+    let tiltZ = Math.max(-lean, Math.min(lean, roll * (opts.leanMul ?? 1)));
+    const st = group.userData.stand;
+    if (st) {
+      // stopped: the side stand comes down and the scooter rests on it, leaning a little left
+      standK += ((Math.abs(speed) < 0.6 ? 1 : 0) - standK) * (1 - Math.exp(-dt * 6));
+      st.rotation.set(1.4 * (1 - standK), 0, 0.55 * standK);
+      tiltZ = tiltZ * (1 - standK) - 0.11 * standK;
+    }
+    body.rotation.set(pitch, 0, tiltZ);
     for (const w of wheels) {
       w.spin.rotation.x += (speed * dt) / 0.9;
       if (w.front) w.pivot.rotation.y = steerVis * 0.9;
     }
     if (group.userData.bars) group.userData.bars.rotation.y = steerVis * 0.45;
+    if (group.userData.steeringWheel) group.userData.steeringWheel.rotation.z = -steerVis * 1.6;
   }
 
   const api = {
@@ -440,6 +503,7 @@ export function createCar(world, scene, opts = {}) {
       return out.copy(SEAT).applyEuler(body.rotation).add(body.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, heading).add(group.position);
     },
     tilt: () => [body.rotation.x, body.rotation.z],
+    get stand() { return standK; },
     near(p, r = 4) {
       // distance from the car's outline, not its centre, so any side of the car works
       tmp.copy(p).sub(group.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -heading);
