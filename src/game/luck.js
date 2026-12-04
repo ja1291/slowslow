@@ -1,18 +1,19 @@
 // 幸運彩券 (James 2026-12-04): its own corner of the menu, 刮刮樂 and 樂透. Small daily fun, never a
 // way to earn a living: both lose money on average and both are capped.
 //
-//   刮刮樂  5 條一張，一天最多 3 張。刮開六格，三個一樣就中那個獎。
-//           獎項 🐟2（20%）、🍀5（12%）、⭐10（6%）、💎50（1.8%）、👑200（0.2%），其餘沒中。
-//           平均每張拿回約 2.9 條（花 5 條）。
+//   刮刮樂  5 條一張，一天最多 2 張。刮開六格，三個一樣就中那個獎。
+//           獎項 🐟2（22%）、🍬3（14%）、🍀4（10%）、⭐6（7%）、🔔10（4%）、🎁20（2%）、💎50（0.8%）、
+//           👑200（0.2%），約六成會中。平均每張拿回約 3.3 條（花 5 條）。
 //   樂透    5 條一注，1～20 選 4 個號碼，每週最多 3 注；每週日 20:00 開獎（第 1 天是星期一）。
 //           中 2 個 3 條、中 3 個 30 條、4 個全中 1000 條（機率約 1/4845）。平均每注拿回約 1 條。
 // Prizes go straight into the 🐟 counter (and fly there, see gains.js).
 import { EASE } from './ui.js';
 
 const SCRATCH_COST = 5;
-const SCRATCH_PER_DAY = 3;
-const PRIZES = [[0.002, '👑', 200], [0.018, '💎', 50], [0.06, '⭐', 10], [0.12, '🍀', 5], [0.2, '🐟', 2]];
-const SYMBOLS = ['🐟', '🍀', '⭐', '💎', '👑'];
+const SCRATCH_PER_DAY = 2; // James 2026-12-04: two a day
+// James 2026-12-04: wins more often (about 60%) and more prize tiers; still under the 5 it costs on average
+const PRIZES = [[0.002, '👑', 200], [0.008, '💎', 50], [0.02, '🎁', 20], [0.04, '🔔', 10], [0.07, '⭐', 6], [0.10, '🍀', 4], [0.14, '🍬', 3], [0.22, '🐟', 2]];
+const SYMBOLS = PRIZES.map((p) => p[1]);
 const LOTTO_COST = 5;
 const LOTTO_PER_WEEK = 3;
 const LOTTO_MAX = 20;
@@ -47,7 +48,7 @@ export function createLuck({ save, clock, thoughts, onChange }) {
     const dayLeft = 6 - ((clock.day - 1) % 7);
     const when = dayLeft === 0 ? (clock.dayMin < DRAW_AT ? '今天 20:00 開獎' : '本週已開獎') : `星期日 20:00 開獎（再 ${dayLeft} 天）`;
     el.innerHTML = `<p class="side-head"><b>幸運彩券</b><small>小小試手氣，平均是賠錢的，別當成收入喔。</small></p>
-      <button class="chip side-job" data-k="scratch" ${sLeft > 0 && fish >= SCRATCH_COST ? '' : 'disabled'}><span class="ic">🎫</span><span class="t"><b>刮刮樂</b><small>三個一樣就中獎，最高 200 條・今天還能買 ${Math.max(0, sLeft)} 張</small></span><span class="pay">🐟 ${SCRATCH_COST}<small>一張</small></span></button>
+      <button class="chip side-job" data-k="scratch" ${sLeft > 0 && fish >= SCRATCH_COST ? '' : 'disabled'}><span class="ic">🎫</span><span class="t"><b>刮刮樂</b><small>約六成會中，最高 200 條・今天還能買 ${Math.max(0, sLeft)} 張</small></span><span class="pay">🐟 ${SCRATCH_COST}<small>一張</small></span></button>
       <button class="chip side-job" data-k="lotto" ${tLeft > 0 && fish >= LOTTO_COST ? '' : 'disabled'}><span class="ic">🎱</span><span class="t"><b>樂透</b><small>1～${LOTTO_MAX} 選 ${LOTTO_PICK} 個，全中 1000 條・${when}・本週還能買 ${Math.max(0, tLeft)} 注</small></span><span class="pay">🐟 ${LOTTO_COST}<small>一注</small></span></button>
       ${mine.length ? `<p class="luck-mine">本週的號碼：${mine.map((t) => `<span>${t.nums.join('・')}</span>`).join('')}</p>` : ''}
       ${l.last ? `<p class="luck-last">上期（第 ${l.last.week + 1} 週）開獎：<b>${l.last.nums.join('・')}</b>${l.last.note ? `<br><small>${l.last.note}</small>` : ''}</p>` : ''}`;
