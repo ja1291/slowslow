@@ -321,7 +321,7 @@ html, body {
 /* self-driving */
 .auto-btn { display: none; position: fixed; left: 16px; bottom: calc(176px + env(safe-area-inset-bottom)); font-size: 14px; padding: 8px 16px; z-index: 3; background: #9cc3de; font-weight: 700; }
 .auto-btn.show { display: inline-block; }
-.auto-status { position: fixed; left: 50%; transform: translateX(-50%); top: calc(52px + env(safe-area-inset-top)); display: none; align-items: center; gap: 10px; background: rgba(255,253,248,0.92); border: 1px solid rgba(43,45,51,0.15); border-radius: 999px; padding: 4px 6px 4px 14px; font-size: 13px; white-space: nowrap; z-index: 3; }
+.auto-status { position: fixed; left: 50%; transform: translateX(-50%); top: auto; bottom: calc(186px + env(safe-area-inset-bottom)); max-width: 92vw; overflow: hidden; text-overflow: ellipsis; display: none; align-items: center; gap: 10px; background: rgba(255,253,248,0.92); border: 1px solid rgba(43,45,51,0.15); border-radius: 999px; padding: 4px 6px 4px 14px; font-size: 13px; white-space: nowrap; z-index: 3; }
 .auto-status.show { display: flex; }
 .dest-item small { white-space: nowrap; }
 
@@ -341,13 +341,12 @@ body.editing .hud, body.editing .top, body.editing .minimap, body.editing .deco-
 .drawer .shop-list { max-height: 44vh; }
 
 /* needs (tamagotchi) */
-.needs { position: fixed; left: 12px; top: calc(48px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 3px; background: rgba(255,253,248,0.85); border: 1px solid rgba(43,45,51,0.12); border-radius: 10px; padding: 5px 7px; z-index: 3; cursor: pointer; }
-.need { display: flex; align-items: center; gap: 5px; font-size: 11px; line-height: 1; }
-.need i { font-style: normal; font-weight: 700; width: 12px; }
-.need b { display: block; width: 54px; height: 6px; border-radius: 3px; background: rgba(43,45,51,0.12); overflow: hidden; }
-.need em { display: block; height: 100%; width: 50%; background: #7fb07a; border-radius: 3px; transition: width 0.4s, background 0.4s; }
-.need em.low { background: #e5675b; }
-.need em.mid { background: #e8c46a; }
+.needs { position: fixed; left: 10px; top: calc(48px + env(safe-area-inset-top)); display: flex; gap: 5px; background: rgba(255,253,248,0.85); border: 1px solid rgba(43,45,51,0.12); border-radius: 18px; padding: 4px 6px; z-index: 3; cursor: pointer; }
+.ring { --p: 50; --c: #7fb07a; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--c) calc(var(--p) * 1%), rgba(43,45,51,0.13) 0); }
+.ring i { width: 22px; height: 22px; border-radius: 50%; background: #fffdf8; display: grid; place-items: center; font-style: normal; font-size: 13px; line-height: 1; }
+.ring.lala { margin-left: 4px; position: relative; }
+.ring.lala::before { content: ''; position: absolute; left: -5px; top: 4px; bottom: 4px; width: 1px; background: rgba(43,45,51,0.15); }
+.ring.alert { animation: buzz 1.2s infinite; }
 .status .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 14px; }
 .status .row span { width: 48px; font-weight: 700; }
 .status .row b { flex: 1; height: 10px; border-radius: 5px; background: rgba(43,45,51,0.12); overflow: hidden; }
@@ -374,9 +373,10 @@ body.editing .hud, body.editing .top, body.editing .minimap, body.editing .deco-
 .cloud-row .buy { background: #f2c230; font-weight: 700; }
 
 /* teaching job */
-.class-hud { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); display: none; gap: 10px; align-items: center; background: rgba(47, 52, 64, 0.88); color: #fff; padding: 6px 14px; border-radius: 16px; font-size: 13px; z-index: 30; white-space: nowrap; }
+.class-hud { position: fixed; bottom: calc(186px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); max-width: 94vw; display: none; gap: 10px; align-items: center; background: rgba(47, 52, 64, 0.88); color: #fff; padding: 6px 14px; border-radius: 16px; font-size: 13px; z-index: 30; white-space: nowrap; }
 .class-hud.show { display: flex; }
 .class-hud span { background: rgba(255, 255, 255, 0.16); border-radius: 10px; padding: 2px 8px; }
+.class-hud .combo { background: #f2c230; color: #2f3440; font-weight: 700; }
 .quiz, .class-sum { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); display: none; flex-direction: column; gap: 8px; width: min(340px, 88vw); background: #fffaf0; color: #2f3440; border-radius: 18px; padding: 16px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25); z-index: 60; }
 .quiz.show, .class-sum.show { display: flex; }
 .quiz .q { font-weight: 700; margin: 0 0 4px; }
@@ -422,3 +422,9 @@ body.editing .hud, body.editing .top, body.editing .minimap, body.editing .deco-
 .summon-panel.show { display: flex; }
 .summon-panel .chip { display: flex; gap: 8px; align-items: center; justify-content: space-between; background: #fffaf0; min-width: 130px; }
 .summon-panel small { color: #777; }
+
+/* 上班 */
+.work-btn { background: #f2c230; font-weight: 700; }
+.work-pick { display: none; width: 100%; gap: 8px; align-items: center; flex-wrap: wrap; background: #fff6da; border-radius: 12px; padding: 8px 10px; }
+.work-pick.show { display: flex; }
+.work-pick p { margin: 0; width: 100%; font-size: 13px; }

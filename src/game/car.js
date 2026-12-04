@@ -394,7 +394,7 @@ export function createCar(world, scene, opts = {}) {
       }
     }
     // speed
-    const target = throttle >= 0 ? throttle * MAX_SPEED : throttle * REVERSE_SPEED;
+    const target = throttle >= 0 ? throttle * MAX_SPEED * (api.boost || 1) : throttle * REVERSE_SPEED;
     const braking = Math.sign(target) !== Math.sign(speed) && Math.abs(speed) > 0.3;
     const rate = throttle === 0 ? DRAG : braking ? BRAKE / MAX_SPEED * 4 : ACCEL / MAX_SPEED * 3;
     speed += (target - speed) * (1 - Math.exp(-dt * rate));
@@ -465,6 +465,7 @@ export function createCar(world, scene, opts = {}) {
     update,
     hooks,
     ghostTraffic: false,
+    boost: 1, // top speed multiplier (self-driving on an empty road)
     name: opts.name ?? 'car',
     setColor(c) { group.userData.paint?.color.set(c); },
     pose: opts.pose ?? 'loaf',

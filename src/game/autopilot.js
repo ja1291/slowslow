@@ -169,6 +169,9 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
         heap.push(e.to, e.cost);
       }
     }
+    // streets with traffic standing on them cost more (so it plans round a jam)
+    const jam = new Map();
+    for (const v of traffic.vehicles) if (v.road && v.speed < 5) jam.set(v.road, (jam.get(v.road) || 0) + 1);
     while (heap.size) {
       const [d, n] = heap.pop();
       if (d > (dist.get(n) ?? Infinity) + 1e-6) continue;
@@ -179,7 +182,7 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
         prev.set(GOAL, { from: n, e: g });
       }
       for (const e of nodes[n].out) {
-        const nd = d + e.cost;
+        const nd = d + e.cost + (jam.get(e.r) || 0) * 45;
         if (nd < (dist.get(e.to) ?? Infinity)) {
           dist.set(e.to, nd);
           prev.set(e.to, { from: n, e });
@@ -231,6 +234,8 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
   let backUp = 0; // seconds left of backing up during a turn in the road
   let turnSide = 1;
   let waitT = 0;
+  let boostK = 0;
+  let replanT = 10;
   const dbg = {};
   const tmpS = [];
   const hooks = { onArrive: null, onFail: null };
@@ -254,6 +259,8 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     route = null;
     dest = null;
     car.ghostTraffic = false;
+    car.boost = 1;
+    boostK = 0;
   }
 
   function sample(s) {
@@ -302,10 +309,12 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     const blockedAt = (off, reach, from = off, margin = 0.5, minAhead = -(car.halfL || 4) - 1) => {
       let near = Infinity;
       const crossing = Math.abs(off - from) > 1;
-      const test = (x, z, wid) => {
+      const test = (x, z, wid, away = 0) => {
         const dx = x - c.x;
         const dz = z - c.z;
         const ahead = dx * fx + dz * fz;
+        // pulling away from us faster than we're going: not in the way
+        if (away > speed - 1 && ahead > 12) return;
         if (ahead < minAhead || ahead > reach) return;
         const lat = (x - here.x) * nx + (z - here.z) * nz;
         const m = wid / 2 + myHalf + margin;
@@ -316,18 +325,32 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
           if (lat > Math.min(from, off) - m && lat < Math.max(from, off) + m) near = Math.min(near, ahead);
         }
       };
-      for (const v of traffic.vehicles) test(v.x, v.z, v.wid);
+      for (const v of traffic.vehicles) test(v.x, v.z, v.wid, v.speed * (v.ux * fx + v.uz * fz || 0));
       if (people) for (const p of people.people) test(p.x, p.z, 1.2);
       return near;
     };
     const reach = 18 + speed * 0.9;
     // the ways round, in order of preference
+    // every way round, best first: the other lanes our way, (on a scooter) between the lanes,
+    // the oncoming lanes, then up on the pavement either side
     const options = [keep];
     if (!here.p.off) {
-      if (r.oneway) for (let k = 1; k < r.lanes; k++) options.push(keep - k * LANE); // other lanes our way
-      else options.push(-LANE / 2); // the oncoming lane
-      if (r.oneway && r.lanes === 1) options.push(keep - LANE);
-      options.push(r.half + SIDEWALK / 2 + 0.3); // up on the pavement
+      const ours = [];
+      const theirs = [];
+      const n = Math.max(1, r.lanes);
+      for (let k = 0; k < n; k++) {
+        const off = r.half - LANE / 2 - k * LANE; // lane centres from the right edge
+        if (Math.abs(off - keep) < 1) continue;
+        (r.oneway || off > 0 ? ours : theirs).push(off);
+      }
+      if (r.oneway && n === 1) theirs.push(keep - LANE); // past the kerb onto the other carriageway
+      ours.sort((a, b) => Math.abs(a - keep) - Math.abs(b - keep));
+      theirs.sort((a, b) => b - a); // nearest the middle first
+      options.push(...ours);
+      if (!r.oneway) options.push(0.4); // straddling the centre line (past someone pulled over)
+      if (myHalf < 1.5) for (let k = 1; k < n; k++) options.push(r.half - k * LANE); // lane splitting
+      options.push(...theirs);
+      options.push(r.half + SIDEWALK / 2 + 0.3, -(r.half + SIDEWALK / 2 + 0.3)); // the pavements
     }
     // can the car physically be there (no rail, wall, pillar, river) a little way ahead?
     const probe = { x: 0, z: 0 };
@@ -425,6 +448,10 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
       if (stuckT > 1.2) { backUp = 1.4; stuckT = 0; } // no room: back up, then try again
       return finish(dt, remaining, speed, true);
     }
+    // an empty road ahead: put your foot down (up to twice the usual top speed)
+    const clear = mag >= 1 && gap === Infinity && Math.abs(lane - want) < 1 && blockedAt(want, 35 + speed * 0.7, lane) === Infinity && turn < 0.35 && remaining > 120;
+    boostK += ((clear ? 1 : 0) - boostK) * (1 - Math.exp(-dt * (clear ? 1.6 : 5)));
+    car.boost = 1 + boostK;
     out.x = dx * mag;
     out.y = -dz * mag;
     dbg.mag = mag; dbg.gap = gap; dbg.want = want; dbg.keep = keep; dbg.lane = lane; dbg.diff = diff; dbg.turn = turn; dbg.road = r.name;
@@ -432,6 +459,13 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
   }
 
   function finish(dt, remaining, speed, turning = false, waiting = false) {
+    replanT -= dt;
+    if (replanT <= 0 && !turning && backUp <= 0 && remaining > 200) {
+      replanT = 10;
+      const p = car.object.position;
+      const alt = plan(p.x, p.z, car.heading, dest.x, dest.z, !!dest.park);
+      if (alt && alt.length < remaining * 1.3 && alt.pts.length > 1) { route = alt; idx = 0; }
+    }
     // ---- arrived? stuck (walls)? ----
     slowNear = remaining < 40 && speed < 6 && !turning && backUp <= 0 && !waiting ? slowNear + dt : 0;
     if (remaining < 4 || (remaining < 10 && speed < 1.5) || slowNear > 2) {

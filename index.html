@@ -29,6 +29,8 @@
     <section id="menu" class="panel menu">
       <header><b>選單</b><button id="menu-close" class="chip">關閉</button></header>
       <div class="rows">
+        <button id="btn-work" class="chip buy work-btn">🏫 上班</button>
+        <div id="work-pick" class="work-pick"></div>
         <button id="btn-pixel" class="chip">像素 2</button>
         <button id="btn-view-reset" class="chip">視角回正</button>
         <a class="chip" href="./viewer.html">角色檢視</a>
@@ -48,15 +50,16 @@
       <footer>存檔自動存在這台裝置的瀏覽器裡。</footer>
     </section>
 
-    <button id="needs" class="needs" aria-label="小咪的狀態">
-      <span class="need"><i>飽</i><b><em id="n-food"></em></b></span>
-      <span class="need"><i>精</i><b><em id="n-energy"></em></b></span>
-      <span class="need"><i>樂</i><b><em id="n-fun"></em></b></span>
-      <span class="need"><i>淨</i><b><em id="n-clean"></em></b></span>
+    <button id="needs" class="needs" aria-label="狀態（點開看文字）">
+      <span class="ring" id="r-food" title="飽足"><i>🐟</i></span>
+      <span class="ring" id="r-energy" title="精神"><i>💤</i></span>
+      <span class="ring" id="r-fun" title="心情"><i>🧶</i></span>
+      <span class="ring" id="r-clean" title="乾淨"><i>🫧</i></span>
+      <span class="ring lala" id="r-lala" title="拉拉的肚子"><i>🍱</i></span>
     </button>
 
     <section id="status" class="panel status">
-      <header><b>小咪的狀態</b><button id="status-close" class="chip">關閉</button></header>
+      <header><b>狀態</b><button id="status-close" class="chip">關閉</button></header>
       <div id="status-body"></div>
       <footer>不玩的時候也會慢慢餓、慢慢想睡，但不會掉到太低。小咪不會生病，只會抱怨。</footer>
     </section>

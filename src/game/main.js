@@ -17,6 +17,7 @@ import { createEvents } from './events.js';
 import { createHome } from './home.js';
 import { createNeeds } from './needs.js';
 import { createLala } from './lala.js';
+import { LALA_FOOD } from './furniture.js';
 import { createPhone } from './phone.js';
 import { createMall } from './mall.js';
 import { createClassroom } from './classroom.js';
@@ -302,13 +303,17 @@ world.places.classIn = classroom.entrance;
 const NEED_KEYS = ['food', 'energy', 'fun', 'clean'];
 const NEED_NAMES = { food: '飽足', energy: '精神', fun: '心情', clean: '乾淨' };
 let needsT = 0;
+const ringCol = (v) => (v < 25 ? '#e5675b' : v < 50 ? '#e8c46a' : '#7fb07a');
+function setRing(id, v) {
+  const el = $(id);
+  el.style.setProperty('--p', v.toFixed(0));
+  el.style.setProperty('--c', ringCol(v));
+  el.classList.toggle('alert', v < 25);
+}
 function needsHud() {
   const N = needs.state;
-  for (const k of NEED_KEYS) {
-    const el = $('n-' + k);
-    el.style.width = `${N[k].toFixed(0)}%`;
-    el.className = N[k] < 25 ? 'low' : N[k] < 50 ? 'mid' : '';
-  }
+  for (const k of NEED_KEYS) setRing('r-' + k, N[k]);
+  if (lala) setRing('r-lala', lala.hunger);
   if ($('status').classList.contains('show')) statusPanel();
 }
 function statusPanel() {
@@ -321,6 +326,8 @@ function statusPanel() {
   const next = needs.nextLevel();
   $('status-body').innerHTML = NEED_KEYS.map((k) => `<div class="row"><span>${NEED_NAMES[k]}</span><b><em style="width:${N[k].toFixed(0)}%;background:${N[k] < 25 ? '#e5675b' : N[k] < 50 ? '#e8c46a' : '#7fb07a'}"></em></b><small>${N[k].toFixed(0)}</small></div>`).join('')
     + `<div class="meta">親密度 ${N.love}${next ? ` / ${next}` : ''}・${needs.title()}<br>來家裡第 ${needs.ageDays() + 1} 天</div>`
+    + (lala ? `<div class="row"><span>拉拉</span><b><em style="width:${lala.hunger.toFixed(0)}%;background:${ringCol(lala.hunger)}"></em></b><small>${lala.hunger.toFixed(0)}</small></div>`
+      + `<div class="tips">${save.data.lala?.want ? `拉拉肚子餓，想吃${LALA_FOOD[save.data.lala.want].name}（巷口居家雜貨有賣）。` : lala.hunger < 50 ? '拉拉快餓了。' : '拉拉吃飽了。'}・${{ sleep: '在睡覺', tv: '在看電視', pc: '在用電腦', phone: '在滑手機', wander: '在家裡晃', walk: '走來走去', settle: '坐下來', getup: '起身' }[lala.activity] || ''}</div>` : '')
     + `<div class="tips">${tips.length ? tips.join('<br>') : '現在什麼都不缺，很滿足。'}</div>`;
 }
 $('needs').onclick = () => { statusPanel(); $('status').classList.add('show'); };
@@ -395,8 +402,9 @@ if (mall) {
   addDestination({ id: 'mall', name: '大遠百', desc: '生活家居樓層：沙發、貓跳台、魚缸', x: cx, z: cz });
 }
 {
-  const end = city.route[city.route.length - 1];
-  addDestination({ id: 'scu', name: '東吳大學（外雙溪）', desc: '每天的通勤目的地', x: end[0], z: end[1] });
+  // to the classroom door (第二教研大樓), parked right by it
+  const d = city.campus.door;
+  addDestination({ id: 'scu', name: '東吳大學（外雙溪）', desc: '上班：停在第二教研大樓門口', x: d.x, z: d.z, park: true });
 }
 
 // ---- self-driving ---------------------------------------------------------------------
@@ -472,6 +480,40 @@ function summonUi(dt) {
   summonPanel.querySelectorAll('button').forEach((b) => { b.onclick = () => { summonPanel.classList.remove('show'); callVehicle(rides[Number(b.dataset.i)]); }; });
 }
 summonBtn.onclick = () => summonPanel.classList.toggle('show');
+
+// ---- 上班: one tap from the menu, by car or scooter, straight to the classroom door ----
+function goToWork(v) {
+  $('menu').classList.remove('show');
+  $('work-pick').classList.remove('show');
+  if (classroom.inside(player.pos)) { thoughts.say('已經在教室了。'); return; }
+  const work = destinations.find((d) => d.id === 'scu');
+  const startDrive = () => {
+    if (ride && ride !== v) getOut();
+    if (!ride) {
+      const p = player.pos;
+      const vp = v.object.position;
+      if (!isFinite(vp.x) || Math.hypot(vp.x - p.x, vp.z - p.z) > 40) parkBeside(v);
+      getIn(v);
+    }
+    if (autopilot.start(work, v)) thoughts.say(v === moto ? '騎車上班！今天也要準時。' : '開車上班，路上慢慢看風景。');
+    else thoughts.say('路線找不到……自己開吧。');
+  };
+  if (world.isIndoors(player.pos)) {
+    // out of the flat / the mall first, to where the vehicle can pick the cat up
+    const out = mallInside.inside(player.pos) ? world.places.mallOut : world.places.lobbyOut;
+    fade(() => {
+      player.teleport(out.pos, out.heading);
+      placeCamera(0, true);
+      startDrive();
+    });
+  } else startDrive();
+}
+$('btn-work').onclick = () => {
+  const done = classroom.today.done >= 2;
+  $('work-pick').innerHTML = `<p>${done ? '今天的課上完了，還是要去學校？' : `今天第 ${classroom.today.done + 1} 節課，怎麼去？`}</p><button class="chip" data-v="car">🚗 開車</button><button class="chip" data-v="moto">🛵 騎機車</button>`;
+  $('work-pick').classList.add('show');
+  $('work-pick').querySelectorAll('button').forEach((b) => { b.onclick = () => goToWork(b.dataset.v === 'moto' ? moto : car); });
+};
 const autoBtn = $('btn-auto');
 const autoStatus = $('auto-status');
 const autoText = $('auto-text');
@@ -502,7 +544,7 @@ function openDest() {
 autoBtn.onclick = openDest;
 $('dest-close').onclick = () => destPanel.classList.remove('show');
 $('auto-cancel').onclick = () => { autopilot.stop(); thoughts.say('好，我自己開。'); };
-autopilot.hooks.onArrive = (d) => { thoughts.say(`到了，${d.name}！`); player.setMood('smile', 3); };
+autopilot.hooks.onArrive = (d) => { thoughts.say(d.id === 'scu' ? '到學校了！下車就是教室門口。' : `到了，${d.name}！`); player.setMood('smile', 3); };
 autopilot.hooks.onFail = () => thoughts.say('咦，找不到路過去……');
 
 // things that happen on the road while driving
@@ -898,6 +940,8 @@ renderer.setAnimationLoop((now) => {
   catState.z = focus.z;
   // people crossing the street are obstacles for traffic too
   for (const p of people.people) if (p.crossing) catState.obstacles.push({ x: p.x, z: p.z, r: 1, kind: 'ped' });
+  // traffic pulls over for the cat's car (or scooter) while it drives itself
+  catState.yieldTo = autopilot.active && ride ? { x: ride.object.position.x, z: ride.object.position.z, heading: ride.heading } : summon ? { x: summon.v.object.position.x, z: summon.v.object.position.z, heading: summon.v.heading } : null;
   traffic.update(dt, catState);
   people.update(dt, catState);
   events.update(dt, { driving: player.isDriving(), focus, camera });
@@ -905,7 +949,7 @@ renderer.setAnimationLoop((now) => {
   updateLights();
   autoBtn.classList.toggle('show', !!ride && !autopilot.active);
   autoStatus.classList.toggle('show', autopilot.active);
-  if (autopilot.active) autoText.textContent = `${autopilot.vehicle === moto ? '自動騎乘' : '自動駕駛'}：往${autopilot.dest.name}・剩 ${km(autopilot.remaining())} 公里`;
+  if (autopilot.active) autoText.textContent = `${autopilot.vehicle === moto ? '🛵' : '🚗'} 往${autopilot.dest.name.replace(/（.*）/, '')}・${km(autopilot.remaining())} 公里`;
   minimap.setPath(autopilot.active ? autopilot.route.pts : null);
   home.animate(t);
   lala.update(dt, t);

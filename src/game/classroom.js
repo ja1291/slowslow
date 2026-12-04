@@ -5,7 +5,7 @@ import { mulberry } from './city.js';
 
 // 林慢慢's job (James 2026-12-04): a contract lecturer at 東吳大學, paid by the day.
 // Walk into 第二教研大樓 and you're in the classroom (a set of its own, like the flat and the
-// mall). At the lectern, start the day's class. A class is a short round (about 80 s) in the
+// mall). At the lectern, start the day's class. A class is a short, busy round (45 s) in the
 // spirit of the busy-room mini games (Overcooked, Diner Dash, WarioWare): students doze off,
 // sneak a look at their phones, chat, put a hand up with a question, and every so often the
 // board needs writing on. Walk over and deal with each before its timer runs out. Each class
@@ -16,7 +16,7 @@ export const CLASS = new THREE.Vector3(-16000, 0, 0);
 const W = 52; // x
 const D = 40; // z
 export const DAY_WAGE = 40;
-const CLASS_LEN = 80;
+const CLASS_LEN = 45; // short and busy (James 2026-12-04: 80 s felt long)
 const CLASSES_PER_DAY = 2;
 const COURSE = ['通識：貓咪行為學', '通識：慢活的藝術'];
 
@@ -178,7 +178,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
 
   function startClass() {
     const n = job().done;
-    cls = { t: 0, score: 0, handled: 0, missed: 0, spawn: 5, boardDue: 18 + rand() * 20, boardOn: false, lines: [COURSE[n % COURSE.length]], n };
+    cls = { t: 0, score: 0, handled: 0, missed: 0, combo: 0, best: 0, spawn: 1.5, boardDue: 12 + rand() * 8, boardOn: false, lines: [COURSE[n % COURSE.length]], n };
     drawBoard(cls.lines);
     hud.classList.add('show');
     game.say(n === 0 ? '上課囉。今天也慢慢來。' : '第二節，再撐一下。');
@@ -189,7 +189,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     cls = null;
     for (const st of students) { st.ev = null; st.icon.visible = false; }
     hud.classList.remove('show');
-    const stars = c.score >= 80 ? 3 : c.score >= 40 ? 2 : 1;
+    const stars = c.score >= 110 ? 3 : c.score >= 55 ? 2 : 1;
     const j = job();
     save.update({ job: { ...j, done: j.done + 1, stars: j.stars + stars } });
     needs.bump('energy', -10);
@@ -204,7 +204,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
       pay = `<p class="pay">今日薪資 <b>${DAY_WAGE}</b> ＋ 獎金 <b>${bonus}</b> ＝ <b>${total}</b> 條小魚乾</p>`;
     }
     summary.innerHTML = `<h3>${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}　下課！</h3>
-      <p>處理了 ${c.handled} 件事，漏掉 ${c.missed} 件，得分 ${c.score}</p>${pay}
+      <p>處理了 ${c.handled} 件事，漏掉 ${c.missed} 件，最高連擊 ${c.best}，得分 ${c.score}</p>${pay}
       <p class="muted">${last ? '今天的課上完了，明天見。' : '休息一下，再到講台開始下一節。'}</p><button class="chip buy" id="sum-ok">好</button>`;
     summary.classList.add('show');
     summary.querySelector('#sum-ok').onclick = () => summary.classList.remove('show');
@@ -217,18 +217,25 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     const r = rand();
     const kind = r < 0.3 ? 'sleep' : r < 0.55 ? 'phone' : r < 0.75 ? 'chat' : 'hand';
     st.ev = kind;
-    st.t = kind === 'hand' ? 14 : 12;
+    st.t = kind === 'hand' ? 10 : 8.5;
     setIcon(st, EVENTS[kind].icon, kind === 'hand' ? '#ffe9a8' : '#ffffff');
     if (kind === 'hand') bubbles.show(st.sp, '老師！我有問題！', 6.5, 1.6);
   }
   function resolve(st, good, pts) {
     if (good) {
-      cls.score += pts;
+      // quick hands keep a combo going: each one in a row is worth a little more
+      cls.combo++;
+      cls.best = Math.max(cls.best, cls.combo);
+      const fast = st.t > 5 ? 3 : 0;
+      const gain = pts + fast + Math.min(10, (cls.combo - 1) * 2);
+      cls.score += gain;
       cls.handled++;
-      bubbles.show(st.sp, EVENTS[st.ev].line[Math.floor(rand() * 2)], 6.5, 1.6);
+      bubbles.show(st.sp, `${EVENTS[st.ev].line[Math.floor(rand() * 2)]}（+${gain}${cls.combo > 1 ? `・連擊 ${cls.combo}` : ''}）`, 6.5, 1.4);
     } else {
       cls.missed++;
+      cls.combo = 0;
       cls.score = Math.max(0, cls.score - 5);
+      bubbles.show(st.sp, st.ev === 'hand' ? '……算了，不問了。' : '（-5）', 6.5, 1.2);
     }
     st.ev = null;
     st.icon.visible = false;
@@ -270,7 +277,9 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     enabled: () => !!cls && cls.boardOn,
     run: () => {
       cls.boardOn = false;
-      cls.score += 12;
+      cls.combo++;
+      cls.best = Math.max(cls.best, cls.combo);
+      cls.score += 12 + Math.min(10, (cls.combo - 1) * 2);
       cls.handled++;
       const notes = ['重點一：睡飽很重要', '重點二：慢慢來比較快', '重點三：肚子餓就去吃'];
       cls.lines.push(notes[(cls.lines.length - 1) % notes.length]);
@@ -306,15 +315,16 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     if (!cls) return;
     cls.t += dt;
     const left = Math.max(0, CLASS_LEN - cls.t);
-    hud.innerHTML = `<b>第 ${cls.n + 1} 節</b>・${COURSE[cls.n % COURSE.length]}<span>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</span><span>得分 ${cls.score}</span>`;
+    hud.innerHTML = `<b>第 ${cls.n + 1} 節</b><span>⏱ ${Math.ceil(left)}</span><span>⭐ ${cls.score}</span>${cls.combo > 1 ? `<span class="combo">連擊 ${cls.combo}</span>` : ''}`;
     cls.spawn -= dt;
-    if (cls.spawn <= 0 && cls.t < CLASS_LEN - 8) {
+    if (cls.spawn <= 0 && cls.t < CLASS_LEN - 5) {
       spawnEvent();
-      cls.spawn = Math.max(2.5, 6 - cls.t / 30) + rand() * 2.5;
+      // it gets busier as the class goes on
+      cls.spawn = Math.max(1.4, 2.8 - cls.t / 25) + rand() * 1.2;
     }
-    if (!cls.boardOn && cls.t > cls.boardDue && cls.t < CLASS_LEN - 10) {
+    if (!cls.boardOn && cls.t > cls.boardDue && cls.t < CLASS_LEN - 6) {
       cls.boardOn = true;
-      cls.boardDue = cls.t + 25 + rand() * 15;
+      cls.boardDue = cls.t + 14 + rand() * 6;
       game.say('該寫黑板了。');
     }
     for (const st of students) {

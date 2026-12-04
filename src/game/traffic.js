@@ -146,7 +146,7 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     const k = Math.min(v.laneIdx, perDir - 1);
     let off = r.oneway ? -r.half + LANE * (k + 0.5) : LANE * (k + 0.5);
     if (v.type === 'scooter') off = r.oneway ? r.half - 1.4 : r.half - 1.4; // scooters keep to the kerb side
-    return off;
+    return off + (v.aside || 0);
   }
 
   function place(v) {
@@ -266,6 +266,23 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     let guard = 0;
     while (vehicles.length < COUNT && guard++ < 4) spawn(px, pz);
 
+    // the cat's self-driving car coming up behind: pull over to the kerb and let it by (like for
+    // an ambulance; James 2026-12-04: the commute kept getting stuck behind slow cars)
+    const y = player.yieldTo;
+    for (const v of vehicles) {
+      let want = 0;
+      if (y && v.type !== 'bus') {
+        const fx = Math.sin(y.heading);
+        const fz = Math.cos(y.heading);
+        const dx = v.x - y.x;
+        const dz = v.z - y.z;
+        const ahead = dx * fx + dz * fz;
+        const side = Math.abs(dx * fz - dz * fx);
+        const same = (v.ux || 0) * fx + (v.uz || 0) * fz > 0.5;
+        if (same && ahead > -2 && ahead < 55 && side < 7) want = Math.max(0, v.road.half + 1.6 - v.wid / 2 - (laneOffset({ ...v, aside: 0 })));
+      }
+      v.aside = (v.aside || 0) + (want - (v.aside || 0)) * Math.min(1, dt * 2.2);
+    }
     for (const v of vehicles) {
       const r = v.road;
       // ---- target speed ----
