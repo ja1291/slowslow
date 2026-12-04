@@ -2,6 +2,19 @@
   "note": "全服信件：每封信有不重複的 id。gifts 的 kind 可以是 mat（材料：wood brick cement glass paint）、fish（小魚乾）、item（背包物品名稱）、furniture（家具 id）、clothes（衣服 id）。沒有 gifts 就是純廣播。",
   "mails": [
     {
+      "id": "2026-12-04-fish40",
+      "date": "2026-12-04",
+      "from": "林慢慢營運團隊",
+      "title": "送你 40 條小魚乾！",
+      "body": "謝謝大家陪小咪過日子，送上 40 條小魚乾。打開信按「領取」就會放進錢包。",
+      "gifts": [
+        {
+          "kind": "fish",
+          "n": 40
+        }
+      ]
+    },
+    {
       "id": "2026-12-04-wood20-b",
       "date": "2026-12-04",
       "from": "林慢慢營運團隊",

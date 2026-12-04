@@ -61,7 +61,8 @@ renderer.shadowMap.type = THREE.BasicShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 app.appendChild(renderer.domElement);
 
-const settings = { pixel: q.get('pixel') !== '0', pixelSize: Number(q.get('size')) || 2 };
+// 像素 (James 2026-12-04): just 有 / 無. 有 = one canvas pixel per screen point (setPixelRatio 1)
+const settings = { pixel: q.get('pixel') !== '0', pixelSize: Number(q.get('size')) || 1 };
 const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 900);
 
 function resize() {
@@ -1543,13 +1544,11 @@ $('btn-park').onclick = () => { const box = $('park-pick'); const on = !box.clas
 
 // ---- settings ------------------------------------------------------------------
 const pixelBtn = $('btn-pixel');
-const SIZES = [2, 3, 4, 5, 0];
-function syncPixel() { pixelBtn.textContent = settings.pixel ? `像素 ${settings.pixelSize}` : '像素 關'; }
+if (!q.has('pixel') && typeof save.data.settings?.pixel === 'boolean') settings.pixel = save.data.settings.pixel;
+function syncPixel() { pixelBtn.textContent = settings.pixel ? '像素：有' : '像素：無'; }
 pixelBtn.onclick = () => {
-  const i = SIZES.indexOf(settings.pixel ? settings.pixelSize : 0);
-  const next = SIZES[(i + 1) % SIZES.length];
-  settings.pixel = next !== 0;
-  if (next) settings.pixelSize = next;
+  settings.pixel = !settings.pixel;
+  save.update({ settings: { ...(save.data.settings || {}), pixel: settings.pixel } });
   resize();
   syncPixel();
 };
@@ -1581,7 +1580,7 @@ const catObs = { x: 0, z: 0, r: 0.8, kind: 'cat' };
 const carObs = { x: 0, z: 0, r: 2.4, kind: 'car' };
 const motoObs = { x: 0, z: 0, r: 1.0, kind: 'car' };
 const timer = new THREE.Timer();
-renderer.setAnimationLoop((now) => {
+function frame(now) {
   timer.update(now);
   const dt = Math.min(timer.getDelta(), 1 / 20);
   const t = timer.getElapsed();
@@ -1769,7 +1768,18 @@ renderer.setAnimationLoop((now) => {
   snapTick();
   save.update({ playtime: save.data.playtime + dt });
   if (saveT > 6) { saveT = 0; persist('quiet'); }
-
+}
+// a bug in one part of the game must not freeze the picture (James 2026-12-04: riding on autopilot
+// and opening the phone left a blue screen with only the buttons: the frame threw before drawing)
+const frameErrs = new Set();
+renderer.setAnimationLoop((now) => {
+  try {
+    frame(now);
+  } catch (e) {
+    const k = String(e && e.message);
+    if (!frameErrs.has(k)) { frameErrs.add(k); console.error('frame error', e); window.__frameErrors = [...frameErrs]; }
+    if (autopilot?.active) { try { autopilot.stop(); } catch { /* already broken */ } }
+  }
   renderer.render(scene, camera);
 });
 

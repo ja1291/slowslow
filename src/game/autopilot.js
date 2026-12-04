@@ -279,6 +279,7 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
   function sample(s) {
     const pts = route.pts;
     let k = Math.max(1, idx);
+    k = Math.min(k, pts.length - 1);
     while (k < pts.length - 1 && pts[k].s < s) k++;
     const a = pts[k - 1];
     const b = pts[k];
@@ -291,6 +292,15 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
   function update(dt) {
     if (!route) return null;
     const pts = route.pts;
+    // already there (the route is a single point, e.g. 騎車上班 while parked at school): arrived
+    if (pts.length < 2) {
+      const d = dest;
+      stop();
+      out.x = 0;
+      out.y = 0;
+      hooks.onArrive?.(d);
+      return out;
+    }
     const c = car.object.position;
     // where are we along the route? (search forward a little from the last index)
     let best = Infinity;
