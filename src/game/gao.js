@@ -198,7 +198,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     for (const [at, name, weekday] of MEALS) {
       if (!weekday && isWorkday(clock.day)) continue;
       if (m >= at && m < at + 180 && !g.meals.done.includes(name) && !g.want && state.kind !== 'away') {
-        const keys = Object.keys(LALA_FOOD).filter((k) => LALA_FOOD[k].fill >= 35);
+        const keys = Object.keys(LALA_FOOD).filter((k) => LALA_FOOD[k].fill >= 35 && !LALA_FOOD[k].home);
         g.want = keys[Math.floor(Math.random() * keys.length)];
         g.meal = name;
         g.asked = clock.total;
@@ -315,9 +315,10 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     state = { kind: 'eat', t: 0, dur: 16 };
     target = P.eat;
     bubbles.show(speaker, wanted ? pick([`${f.name}！你最懂我。`, '一起吃吧，你也吃一點。', '開動。']) : pick([`${f.name}也行，謝啦。`, '雖然不是我點的，還是謝謝。']), 5.2, 3);
-    needs.bump('food', 20);
+    needs.bump('food', f.home ? 35 : 20);
     needs.bump('fun', 8);
-    needs.love(2);
+    needs.love(f.home ? 4 : 2);
+    if (f.home) { needs.bump('energy', 15); setTimeout(() => bubbles.show(speaker, pick(['自己煮的？比便當好吃多了。', '有家的味道。小咪，你很會。', '這個要常常煮。']), 5.2, 3.5), 3200); }
     return true;
   }
   const options = () => {

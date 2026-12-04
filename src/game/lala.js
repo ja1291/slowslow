@@ -501,7 +501,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   let lastMin = clock.total;
   function ask() {
     const st = S();
-    const keys = Object.keys(LALA_FOOD).filter((k) => LALA_FOOD[k].fill >= 35);
+    const keys = Object.keys(LALA_FOOD).filter((k) => LALA_FOOD[k].fill >= 35 && !LALA_FOOD[k].home);
     st.want = keys[Math.floor(Math.random() * keys.length)];
     st.asked = 1;
     st.lastAsk = clock.total;
@@ -776,6 +776,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     bubbles.show(speaker, wanted ? pick([`${f.name}！謝謝小咪！`, '你最好了！最愛你了！', '開動～好好吃😋']) : pick([`哇，${f.name}，也好！`, '雖然不是我說的那個，但是好吃！']), headY() + 1.6, 3);
     needs.love(wanted ? 3 : 2);
     needs.bump('fun', 10);
+    if (f.home) { needs.love(2); bubbles.show(speaker, pick([`小咪煮的${f.name}！比外面賣的還好吃🥹`, '你什麼時候學會煮飯的？好厲害！', '自己種的菜煮的，吃起來特別甜。']), headY() + 1.6, 3.5); }
     // now and then she hands over building materials she bought online (James 2026-12-04)
     if (gift && Math.random() < 0.4) {
       const keys = Object.keys(MATERIALS);
@@ -982,8 +983,10 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     game.rest({ x: pos.x + fx * 1.6, y: 0, z: pos.z + fz * 1.6, action: 'sit', mood: 'smile', line: '跟拉拉一起吃飯，最好吃了。', face: heading + Math.PI, kind: 'play' });
     state = { kind: 'eat', t: 0, dur: 16 };
     target = P.eat;
-    needs.bump('food', 20);
+    const home = LALA_FOOD[key]?.home;
+    needs.bump('food', home ? 35 : 20);
     needs.bump('fun', 6);
+    if (home) needs.bump('energy', 15); // a home-cooked meal: more than take-away
   }
   function cuddle() {
     bubbles.show(speaker, pick(LINES.sleepy), headY() + 1.6, 3);

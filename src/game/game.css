@@ -627,3 +627,8 @@ body.previewing .deco-btn, body.previewing .edit-bar, body.previewing .edit-top,
 .report .small { font-size: 12px; }
 .report .report-row { display: flex; justify-content: flex-end; margin-top: 8px; }
 .reset-type { font-size: 16px; }
+
+/* 煮飯 */
+.cook .list li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid rgba(43, 45, 51, 0.08); }
+.cook .list li small { display: block; color: #6b6f78; font-size: 12px; }
+.cook .list li.dim b { color: #8a8d94; }

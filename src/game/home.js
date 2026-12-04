@@ -190,6 +190,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       run: (g) => {
         if (u.litter) { g.cleanLitter?.(); return; }
         if (u.feed) { g.feed?.(); return; }
+        if (u.cook) { g.cook?.({ x: H + p.rec.x, z: p.rec.z, q: p.rec.q || 0 }); return; }
         if (u.toggle) {
           p.rec.on = !p.rec.on;
           p.group.userData.light.intensity = p.rec.on ? lightOn(p.rec.id) : 0;

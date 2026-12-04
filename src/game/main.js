@@ -13,6 +13,7 @@ import { createPickups } from './pickups.js';
 import { createSave, fresh, describe, when, SNAP_NAMES } from './save.js';
 import { createCloud } from './cloud.js';
 import { createReporter } from './report.js';
+import { createCooking } from './cooking.js';
 import { createMinimap } from './minimap.js';
 import { createEvents } from './events.js';
 import { createHome } from './home.js';
@@ -186,7 +187,9 @@ function updateFade(dt) {
   if (fading.t > T * 2 + 0.25) { fading = null; fadeEl.style.opacity = 0; }
 }
 
+let cookingRef = null;
 const game = {
+  cook: (stove) => cookingRef?.open(stove),
   say: (line) => { if (/^(砌了|開了一扇門|窗戶裝好|鋪好|整間都粉刷)/.test(line)) sfx.hammer(); else if (/^(拆掉了|把 \d+ 格地板拆回)/.test(line)) sfx.crash(); thoughts.say(line); },
   onExhausted: () => input.setRun(false),
   setMood: (name, seconds) => player.setMood(name, seconds),
@@ -210,6 +213,7 @@ const game = {
   },
 };
 const player = createPlayer(cat, env, game);
+cookingRef = createCooking({ save, game, player, panel: $('cook'), sfx });
 // ---- doors on hinges (James 2026-12-04): the flat's front door, the 三合院's main door ----
 const doors = {
   flat: world.doorMeshes?.flat ? hingeDoor(world.doorMeshes.flat.mesh, { axis: 'x', width: world.doorMeshes.flat.width, side: -1, swing: -1 }) : null,

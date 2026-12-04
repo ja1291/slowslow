@@ -53,6 +53,8 @@ const COUNTERS = [
   { key: 'deco', name: '家飾雜貨', color: '#5b7fa6', floor: '#dfe7f0', x: -42, z: 14 },
   { key: 'pet', name: '寵物用品', color: '#e8945a', floor: '#f6e4d6', x: 0, z: 14 },
   { key: 'floorwall', name: '地板牆紙', color: '#7a6fa6', floor: '#e6e2f0', x: 42, z: 14 },
+  // (James 2026-12-04) front-left, by the doors: open from the sides
+  { key: 'kitchen', name: '廚具設備行', color: '#4f6d7a', floor: '#e3e9ec', x: -52, z: 36 },
 ];
 
 export function createMall(scene, { world, bubbles, game, floor: level = '1F' }) {

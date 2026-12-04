@@ -770,6 +770,53 @@ Object.assign(CATALOG, {
   },
 });
 
+// 廚具設備行 (James 2026-12-04): a kitchen for home cooking. Prices from real ones at 1 條 ≈ NT$45
+// (二口瓦斯爐 about NT$5,400, a 流理台 NT$7,200, a fridge NT$12,600).
+Object.assign(CATALOG, {
+  gasStove: {
+    name: '瓦斯爐', price: 120, sold: ['kitchen'], cat: 'furniture', points: 6, w: 2.6, d: 1.6, desc: '二口檯面爐，下面是收納櫃。擺在家裡就能用菜圃收成煮飯。',
+    build(g) {
+      add(g, B(2.6, 2.4, 1.6), M('#e9e6df'), 0, 1.2, 0);
+      add(g, B(2.62, 0.12, 1.62), M('#3b3e46'), 0, 2.46, 0);
+      for (const x of [-0.62, 0.62]) {
+        add(g, new THREE.CylinderGeometry(0.34, 0.34, 0.06, 16), M('#55585f'), x, 2.55, -0.05);
+        add(g, new THREE.TorusGeometry(0.22, 0.04, 6, 14).rotateX(Math.PI / 2), M('#2a2c31'), x, 2.6, -0.05);
+      }
+      // a pot on the left burner
+      add(g, new THREE.CylinderGeometry(0.3, 0.26, 0.42, 14), M('#b9bcc2'), -0.62, 2.84, -0.05);
+      for (const x of [-0.55, 0.55]) add(g, B(1.1, 1.8, 0.05), M('#d8d4cc'), x, 1.1, 0.81);
+      for (const x of [-0.4, 0.4]) add(g, new THREE.CylinderGeometry(0.07, 0.07, 0.08, 10).rotateX(Math.PI / 2), M('#3b3e46'), x, 2.25, 0.82);
+    },
+    solids: [[-1.3, 1.3, -0.8, 0.8, 0, 2.5]],
+    use: { label: '用瓦斯爐煮飯', cook: true, near: 1.6 },
+  },
+  kitchenCounter: {
+    name: '流理台', price: 160, sold: ['kitchen'], cat: 'furniture', points: 6, w: 3.2, d: 1.6, surface: { y: 2.5, w: 3.0, d: 1.4 }, desc: '不鏽鋼水槽加料理檯面，切菜洗碗都在這。',
+    build(g) {
+      add(g, B(3.2, 2.4, 1.6), M('#e9e6df'), 0, 1.2, 0);
+      add(g, B(3.22, 0.12, 1.62), M('#c9ccd2'), 0, 2.46, 0);
+      add(g, B(1.2, 0.1, 0.9), M('#8e9298'), -0.7, 2.5, 0);
+      add(g, new THREE.CylinderGeometry(0.05, 0.05, 0.7, 8), M('#b9bcc2'), -0.7, 2.85, -0.55);
+      add(g, B(0.08, 0.08, 0.4), M('#b9bcc2'), -0.7, 3.2, -0.38);
+      add(g, B(0.9, 0.06, 0.6), M('#c79a68'), 0.8, 2.55, 0);
+      for (const x of [-0.8, 0, 0.8]) add(g, B(1.0, 1.8, 0.05), M('#d8d4cc'), x, 1.1, 0.81);
+    },
+    solids: [[-1.6, 1.6, -0.8, 0.8, 0, 2.5]],
+    use: { label: '跳上流理台', kind: 'rest', y: 2.5, action: 'loaf', mood: 'curious', line: '這裡有魚的味道……（被拉拉抱下來）', hop: true },
+  },
+  fridge: {
+    name: '冰箱', price: 280, sold: ['kitchen'], cat: 'furniture', points: 8, w: 2.2, d: 2.0, desc: '雙門冰箱，門上貼滿小咪的照片磁鐵。',
+    build(g) {
+      add(g, B(2.2, 5.4, 2.0), M('#f2f0eb'), 0, 2.7, 0);
+      add(g, B(2.18, 0.05, 0.02), M('#b9bcc2'), 0, 3.5, 1.01);
+      for (const [x, y] of [[-0.9, 4.4], [-0.9, 2.6]]) add(g, B(0.08, 0.7, 0.08), M('#b9bcc2'), x + 1.7, y, 1.05);
+      for (const [x, y, c] of [[-0.4, 4.6, '#f2c94c'], [0.3, 4.2, '#eb5757'], [-0.2, 2.4, '#6fcf97']]) add(g, B(0.4, 0.4, 0.03), M(c), x, y, 1.02);
+    },
+    solids: [[-1.1, 1.1, -1.0, 1.0, 0, 5.4]],
+    use: { label: '蹲在冰箱前面', kind: 'play', y: 0, action: 'sit', mood: 'curious', line: '打開會有好吃的嗎？（盯）', near: 1.4 },
+  },
+});
+
 export const STARTER = ['bigBed', 'catBowl', 'paperBag', 'tallCab', 'hammock', 'lalaDesk', 'tvStand', 'beanbag'];
 
 // building materials (James 2026-12-04): bought at the 五金行, or given out on payday and by 拉拉
@@ -833,6 +880,7 @@ export const SHOPS = {
   carShop: { name: '汽車展示中心', greet: '業務：歡迎參觀，每台都可以換你喜歡的顏色。', vehicles: 'car' },
   plants: { name: '花花植栽店', greet: '老闆娘：種子、肥料、盆栽都有，種不起來再來問我。', farm: 'plants' },
   veg: { name: '阿嬤蔬果行', greet: '阿嬤：自己種的菜拿來，阿嬤收！種子也有賣喔。', farm: 'veg' },
+  kitchen: { name: '大遠百・廚具設備行', greet: '店員：瓦斯爐、流理台、冰箱都有，家裡要開伙就從這裡開始！' },
   wafu: { name: '大遠百 2F・和風生活館', greet: '店員：歡迎光臨（鞠躬）。和室的東西都在這裡。' },
   euro: { name: '大遠百 2F・歐風精品館', greet: '店員：每一件都是精品，請慢慢欣賞。（貓也可以刷卡嗎？）' },
   fashionUs: { name: '大遠百 2F・美式服飾', greet: '店員：Hey！寬鬆就是正義。', clothes: 'us' },
@@ -877,6 +925,23 @@ export const LALA_FOOD = {
   chicken: { name: '雞排', price: 2, sold: ['shop'], fill: 50, desc: '不要切，要辣。' },
   dumplings: { name: '鍋貼', price: 2, sold: ['shop'], fill: 55, desc: '十顆，加一碗酸辣湯。' },
 };
+
+// home cooking (James 2026-12-04): what the garden grows, cooked on the 瓦斯爐 at home. Two
+// servings a pot; they go in the backpack like take-away and can be handed to 拉拉 or eaten with
+// 高市長, but fill more, and eating one together does the cat more good than take-away does.
+export const DISHES = {
+  tomatoEgg: { name: '番茄炒蛋', uses: { 番茄: 2 }, fill: 80, desc: '酸酸甜甜，配白飯可以吃兩碗。' },
+  cabbageFry: { name: '炒高麗菜', uses: { 高麗菜: 1, 辣椒: 1 }, fill: 60, desc: '大火快炒，蒜頭和一點辣椒。' },
+  basilEggplant: { name: '塔香茄子', uses: { 茄子: 2, 九層塔: 1 }, fill: 70, desc: '茄子不變黑的秘訣是先過油。' },
+  pumpkinSoup: { name: '南瓜濃湯', uses: { 南瓜: 1 }, fill: 70, desc: '金黃色，喝了整個人暖起來。' },
+  cornSoup: { name: '玉米濃湯', uses: { 玉米: 2 }, fill: 60, desc: '早餐店那種，但是是自己煮的。' },
+  potatoCongee: { name: '地瓜粥', uses: { 地瓜: 2 }, fill: 60, desc: '配菜脯蛋最好，晚上吃很舒服。' },
+  scallionPancake: { name: '蔥油餅', uses: { 青蔥: 2 }, fill: 55, desc: '外酥內軟，一層一層的。' },
+  bokchoySoup: { name: '小白菜湯', uses: { 小白菜: 2 }, fill: 45, desc: '清清淡淡，加一點薑絲。' },
+  cucumberSalad: { name: '涼拌小黃瓜', uses: { 小黃瓜: 2, 辣椒: 1 }, fill: 35, desc: '拍一拍，加蒜和醋，開胃小菜。' },
+  fruitPlate: { name: '水果盤', uses: { 草莓: 1, 西瓜: 1 }, fill: 35, desc: '飯後甜點，西瓜切成小塊。' },
+};
+for (const [k, d] of Object.entries(DISHES)) LALA_FOOD[k] = { name: d.name, price: 0, sold: [], fill: d.fill, desc: `自己煮的・${d.desc}`, home: true };
 
 // rotate a local point / box by quarter turns
 export function rotPoint(x, z, q) {
