@@ -1,7 +1,7 @@
 :root {
   --ink: #2b2d33;
   --paper: #fffdf8;
-  font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+  font-family: 'Noto Sans TC', 'Source Han Sans TC', 'Source Han Sans', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 html, body {
@@ -774,3 +774,6 @@ body.previewing .deco-btn, body.previewing .edit-bar, body.previewing .edit-top,
 
 /* panels that pop: keep the animation from being fought by the hover filter */
 @media (prefers-reduced-motion: reduce) { .side-stage * { animation: none !important; } }
+
+/* 思源黑體 everywhere, form controls included (James 2026-12-04) */
+button, input, select, textarea { font-family: inherit; }

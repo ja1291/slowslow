@@ -33,7 +33,14 @@ const DAYS = ['一', '二', '三', '四', '五', '六', '日'];
 export const weekdayOf = (day) => (day - 1) % 7; // day 1 is a Monday (same as 高市長's week)
 const isWeekend = (day) => weekdayOf(day) >= 5;
 const PER_DAY = 2;
-const OPEN = [8 * 60, 20 * 60]; // shifts start between 08:00 and 20:00
+const OPEN = [8 * 60, 20 * 60]; // weekend shifts start between 08:00 and 20:00
+// weekday evenings (James 2026-12-04): 19:00–21:00, one hour a time, half the weekend pay
+const EVENING = [19 * 60, 21 * 60];
+// what a job is in the current mode: weekends as listed, weekday evenings 1 hour at half pay
+export function shiftOf(job, evening) {
+  if (!evening) return job;
+  return { ...job, hours: 1, pay: job.pay.map((n) => Math.round(n / 2)), energy: Math.round(job.energy / 2) };
+}
 const SHIFT_MS = 60_000;
 
 export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, onEnd }) {
@@ -47,28 +54,35 @@ export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, o
   function status() {
     const day = clock.day;
     const wd = DAYS[weekdayOf(day)];
-    if (!isWeekend(day)) {
-      const left = 5 - weekdayOf(day);
-      return { ok: false, why: `今天是星期${wd}，假日兼差週末才有（再 ${left} 天）。` };
-    }
     const m = clock.dayMin;
-    if (m < OPEN[0] || m >= OPEN[1]) return { ok: false, why: `星期${wd}，現在店家和學校都還沒開（08:00～20:00 才能接）。` };
-    if (doneToday() >= PER_DAY) return { ok: false, why: `星期${wd}，今天已經兼差 ${PER_DAY} 次了，休息一下吧。` };
-    return { ok: true, why: `星期${wd}・今天還能接 ${PER_DAY - doneToday()} 次` };
+    const used = doneToday() >= PER_DAY;
+    if (!isWeekend(day)) {
+      // a one-hour shift has to finish by 21:00, so the last one starts at 20:00
+      const head = '平日晚上兼差';
+      if (m < EVENING[0]) return { ok: false, evening: true, head, why: `星期${wd}，平日晚上 19:00～21:00 才能接（每次 1 小時，薪水是假日的一半）。` };
+      if (m > EVENING[1] - 60) return { ok: false, evening: true, head, why: `星期${wd}，今晚的兼差時間過了，明天 19:00 再來。` };
+      if (used) return { ok: false, evening: true, head, why: `星期${wd}，今晚已經兼差 ${PER_DAY} 次了，休息一下吧。` };
+      return { ok: true, evening: true, head, why: `星期${wd}晚上・每次 1 小時、薪水是假日的一半・今晚還能接 ${PER_DAY - doneToday()} 次` };
+    }
+    const head = '假日兼差';
+    if (m < OPEN[0] || m >= OPEN[1]) return { ok: false, head, why: `星期${wd}，現在店家和學校都還沒開（08:00～20:00 才能接）。` };
+    if (used) return { ok: false, head, why: `星期${wd}，今天已經兼差 ${PER_DAY} 次了，休息一下吧。` };
+    return { ok: true, head, why: `星期${wd}・今天還能接 ${PER_DAY - doneToday()} 次` };
   }
 
   // the menu's expanding box
   function render(box) {
     const st = status();
-    box.innerHTML = `<p class="side-head"><b>假日兼差</b><small>${st.why}</small></p>`
-      + SIDE_JOBS.map((j) => `<button class="chip side-job" data-id="${j.id}" ${st.ok ? '' : 'disabled'}><span class="ic">${j.icon}</span><span class="t"><b>${j.name}</b><small>${j.desc}</small></span><span class="pay">🐟 ${j.pay[0]}～${j.pay[1]}<small>${j.hours} 小時</small></span></button>`).join('');
+    box.innerHTML = `<p class="side-head"><b>${st.head}</b><small>${st.why}</small></p>`
+      + SIDE_JOBS.map((j0) => shiftOf(j0, st.evening)).map((j) => `<button class="chip side-job" data-id="${j.id}" ${st.ok ? '' : 'disabled'}><span class="ic">${j.icon}</span><span class="t"><b>${j.name}</b><small>${j.desc}</small></span><span class="pay">🐟 ${j.pay[0]}～${j.pay[1]}<small>${j.hours} 小時</small></span></button>`).join('');
     box.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => start(SIDE_JOBS.find((j) => j.id === b.dataset.id)); });
   }
 
-  function start(job) {
+  function start(job0) {
     if (running) return;
     const st = status();
     if (!st.ok) { thoughts.say(st.why); return; }
+    const job = shiftOf(job0, st.evening);
     const why = canGo();
     if (why) { thoughts.say(why); return; }
     onStart?.();

@@ -54,6 +54,9 @@ import { createAutopilot } from './autopilot.js';
 import { createShop, createDrawer } from './shop.js';
 import { pointInPoly, overFootprint } from './collide.js';
 import './game.css';
+// 思源黑體 (James 2026-12-04): signs and labels drawn into canvases need the font loaded first;
+// wait for it briefly (never more than 2.5 s, so a slow network doesn't hold the game up)
+await Promise.race([document.fonts?.load('700 40px "Noto Sans TC"', '林慢慢').then(() => document.fonts.ready), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
 import { expand, accordion, popIn, popOut, confirmBox } from './ui.js';
 import { createGains } from './gains.js';
 import { createSideJobs } from './sidejob.js';
