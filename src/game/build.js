@@ -508,7 +508,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     render();
     clearCat();
     persist();
-    game.say(`砌了 ${fresh.length} 段牆（消耗 ${costText(cost)}）。`);
+    game.say(`砌了 ${fresh.length} 段牆（${draft ? `預計 ${costText(cost)}，確認施工才扣` : `消耗 ${costText(cost)}`}）。`);
     return true;
   }
   // the cat standing where a wall just went up: hop it to the nearer side
@@ -539,7 +539,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     doors.add(k);
     render();
     persist();
-    game.say(`開了一扇門（消耗 ${costText(cost)}）。`);
+    game.say(`開了一扇門（${draft ? `預計 ${costText(cost)}，確認施工才扣` : `消耗 ${costText(cost)}`}）。`);
   }
   function demolish(k) {
     if (!walls.has(k)) return;
@@ -550,7 +550,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     spend(refund(BUILD_COST.wall), 1);
     render();
     persist();
-    game.say('拆掉了，收回一半的材料。');
+    game.say(draft ? '拆掉了（預覽中，確認施工才算）。' : '拆掉了，收回一半的材料。');
   }
   function fitWindow(side) {
     if (S().noWindows) { game.say('地下室沒辦法開窗。'); return; }
@@ -562,7 +562,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     S().windows.push(side);
     render();
     persist();
-    game.say(`窗戶裝好了，光線好多了（消耗 ${costText(cost)}）。`);
+    game.say(`窗戶裝好了，光線好多了（${draft ? `預計 ${costText(cost)}，確認施工才扣` : `消耗 ${costText(cost)}`}）。`);
   }
   function paintWalls() {
     if (S().painted) { game.say('牆已經粉刷過了，可以在倉庫的「牆紙」換顏色。'); return; }
@@ -703,7 +703,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
       let ok = true;
       for (const k of keys) { const bad = !!wallProblem(k); ok = ok && !bad; ghostEdge(k, !bad); }
       const cost = addCost({}, BUILD_COST.wall, fresh.length);
-      hint(fresh.length ? `${fresh.length} 段牆・消耗 ${costText(cost)}${has(cost) ? '' : '（材料不夠）'}` : '從一個格線交點拖到另一個');
+      hint(fresh.length ? `${fresh.length} 段牆・${draft ? '預計' : ''}消耗 ${costText(cost)}${has(cost) ? '' : '（材料不夠）'}` : '從一個格線交點拖到另一個');
       drag.ok = ok;
     } else if (drag.kind === 'floor') {
       const cells = drag.moved ? rectCells(drag.a, drag.b) : roomOf(drag.a[0], drag.a[1]);
