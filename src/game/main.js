@@ -61,6 +61,7 @@ await Promise.race([document.fonts?.load('700 40px "Noto Sans TC"', '林慢慢')
 import { expand, accordion, popIn, popOut, confirmBox } from './ui.js';
 import { createGains } from './gains.js';
 import { createSideJobs } from './sidejob.js';
+import { createLuck } from './luck.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -1174,7 +1175,7 @@ $('bag-close').onclick = () => bagPanel.classList.remove('show');
 // rows are an accordion, a second tap folds the open one back
 const menuEl = $('menu');
 const menuScrim = $('menu-scrim');
-const menuBoxes = ['work-pick', 'side-pick', 'park-pick', 'install-help'].map($);
+const menuBoxes = ['work-pick', 'side-pick', 'luck-pick', 'park-pick', 'install-help'].map($);
 const menuFold = accordion(menuBoxes);
 const closeMenu = () => popOut(menuEl);
 $('btn-menu').onclick = () => { if (menuEl.classList.contains('show')) closeMenu(); else popIn(menuEl); };
@@ -2126,6 +2127,14 @@ $('btn-side').onclick = () => {
   if (on) sideJobs.render(box);
   menuFold(box, on);
 };
+// ---- 幸運彩券 (James 2026-12-04): 刮刮樂 and 樂透, their own tile in the menu ----
+const luck = createLuck({ save, clock, thoughts, onChange: () => hud() });
+$('btn-luck').onclick = () => {
+  const box = $('luck-pick');
+  const on = !box.classList.contains('show') || box._folding;
+  if (on) luck.render(box);
+  menuFold(box, on);
+};
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { gains, sideJobs, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { gains, sideJobs, luck, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

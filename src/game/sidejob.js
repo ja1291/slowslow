@@ -1,25 +1,33 @@
 // 打工兼差 (James 2026-12-04): side jobs from the menu. The first kind is 假日兼差 — on the weekend
 // the cat can work a shift at a shop, tutor a student, or give a workshop at another university
-// (counselling / special education). Each one takes about one real minute, shown as a small
-// animated scene with a progress bar, then the pay comes in.
+// (counselling / special education). Each one takes about one real minute — a small mini-game
+// (or, for the lecture, an animated scene) with a progress bar — then the pay comes in.
 //
 // Pay is kept in line with the regular job (a workday pays about 80–120 小魚乾): a shift moves the
 // game clock on by its hours, uses some 精神, and at most two shifts fit in one day, so a full
 // weekend day of side jobs earns about what a weekday does.
 import { EASE } from './ui.js';
+import { MINIGAMES } from './minigames.js';
 
+// Mini-games (James 2026-12-04): the shop shift is 飲料店 or 麵包店, tutoring is 改作業 or
+// 出題配對 (see minigames.js); how well it goes sets the pay inside the range. 研習講師 stays the
+// watch-it scene.
 export const SIDE_JOBS = [
   {
-    id: 'shop', icon: '🏪', name: '店家打工', hours: 4, pay: [32, 40], energy: 14,
-    desc: '到街角的咖啡店顧櫃台、補貨、幫客人結帳。',
-    stage: 'shop',
-    lines: ['綁好圍裙，開店囉。', '「歡迎光臨～」', '幫客人結帳，嗶。', '把架上的貓罐罐補滿。', '擦桌子，順便偷看窗外的鳥。', '午餐尖峰，有點忙！', '最後一位客人，謝謝光臨。'],
+    id: 'drinks', icon: '🧋', name: '飲料店', hours: 4, pay: [32, 40], energy: 14, game: 'drinks',
+    desc: '照單做飲料：選茶底、加料、跟著節奏搖杯。做得好小費多。',
   },
   {
-    id: 'tutor', icon: '✏️', name: '當家教', hours: 2, pay: [26, 32], energy: 10,
-    desc: '幫國中生複習數學，順便聽他說學校的事。',
-    stage: 'tutor',
-    lines: ['先看看上次的作業。', '這題的關鍵是……先畫圖。', '「喔～原來是這樣！」', '休息五分鐘，聊聊最近好不好。', '再練三題就好。', '這次自己寫出來了，很棒。'],
+    id: 'bakery', icon: '🥐', name: '麵包店', hours: 4, pay: [32, 40], energy: 14, game: 'bakery',
+    desc: '剛出爐的麵包，放到對的架子上。',
+  },
+  {
+    id: 'homework', icon: '📝', name: '家教・改作業', hours: 2, pay: [26, 32], energy: 10, game: 'homework',
+    desc: '幫國中生改數學作業，把算錯的圈出來。',
+  },
+  {
+    id: 'hints', icon: '💡', name: '家教・出題配對', hours: 2, pay: [26, 32], energy: 10, game: 'hints',
+    desc: '學生卡住了，給一個讓他自己想通的提示。',
   },
   {
     id: 'talk', icon: '🎤', name: '研習講師', hours: 3, pay: [44, 52], energy: 16,
@@ -87,11 +95,11 @@ export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, o
     if (why) { thoughts.say(why); return; }
     onStart?.();
     const topic = job.topics ? job.topics[Math.floor(Math.random() * job.topics.length)] : '';
-    const lines = job.lines.map((l) => l.replace('{t}', topic));
+    const lines = (job.lines || []).map((l) => l.replace('{t}', topic));
     const card = document.createElement('section');
     card.className = 'side-run';
     card.innerHTML = `<header><b>${job.icon} ${job.name}</b><small>${topic ? `主題：${topic}` : `${job.hours} 小時`}</small></header>
-      <div class="side-stage st-${job.stage}">${stage(job.stage)}</div>
+      ${job.game ? '<div class="side-mg"></div>' : `<div class="side-stage st-${job.stage}">${stage(job.stage)}</div>`}
       <p class="side-line"></p>
       <div class="side-bar"><i></i></div>
       <div class="side-foot"><small class="side-time">約 1 分鐘</small><button class="chip" data-quit>先不做了</button></div>`;
@@ -113,11 +121,22 @@ export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, o
       lineEl.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: EASE });
     };
     running = { job };
+    // a mini-game plays in the card; its remarks show on the line under it
+    let mg = null;
+    if (job.game) {
+      let sayT = 0;
+      mg = MINIGAMES[job.game](card.querySelector('.side-mg'), (t) => {
+        lineEl.textContent = t;
+        clearTimeout(sayT);
+        lineEl.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 200 });
+        sayT = setTimeout(() => { if (running) lineEl.textContent = ''; }, 2200);
+      });
+    }
     const tick = () => {
       if (!running) return;
       const k = Math.min(1, (performance.now() - t0) / SHIFT_MS);
       fill.style.width = `${(k * 100).toFixed(1)}%`;
-      setLine(Math.min(lines.length - 1, Math.floor(k * lines.length)));
+      if (!mg) setLine(Math.min(lines.length - 1, Math.floor(k * lines.length)));
       timeEl.textContent = k < 1 ? `還有 ${Math.ceil((1 - k) * SHIFT_MS / 1000)} 秒` : '完成！';
       if (k >= 1) { finish(); return; }
       running.raf = requestAnimationFrame(tick);
@@ -129,7 +148,13 @@ export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, o
     };
     const finish = () => {
       running = null;
-      const pay = job.pay[0] + Math.floor(Math.random() * (job.pay[1] - job.pay[0] + 1));
+      mg?.stop();
+      // how it went sets where in the range the pay lands (the lecture: a good day or an ordinary one)
+      const score = mg ? mg.score() : 0.4 + Math.random() * 0.6;
+      const pay = job.pay[0] + Math.round((job.pay[1] - job.pay[0]) * score);
+      const stars = '★'.repeat(1 + Math.round(score * 2)).padEnd(3, '☆');
+      card.querySelector(job.game ? '.side-mg' : '.side-stage').classList.add('done');
+      card.querySelectorAll('.side-mg button').forEach((b) => { b.disabled = true; });
       const s = S();
       if (s.day !== clock.day) { s.day = clock.day; s.done = 0; }
       s.done += 1;
@@ -137,17 +162,18 @@ export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, o
       save.data.clock.min += job.hours * 60; // the shift's hours pass
       needs?.bump('energy', -job.energy);
       save.update({ sidejob: s, clock: save.data.clock });
-      card.querySelector('.side-foot').innerHTML = `<p class="pay">辛苦了！拿到 <b>${pay}</b> 條小魚乾</p><button class="chip buy" data-ok>好</button>`;
+      card.querySelector('.side-foot').innerHTML = `<p class="pay">辛苦了！表現 ${stars}${mg ? `<small>${mg.detail}</small>` : ''}拿到 <b>${pay}</b> 條小魚乾</p><button class="chip buy" data-ok>好</button>`;
       card.querySelector('[data-ok]').onclick = () => {
         close();
         save.addFish(pay); // flies into the 🐟 counter
         save.flush();
-        thoughts.say(job.id === 'talk' ? '講完了，喉嚨有點乾。' : job.id === 'tutor' ? '學生今天有進步，開心。' : '腳好痠，但是很充實。');
+        thoughts.say(job.id === 'talk' ? '講完了，喉嚨有點乾。' : job.game === 'homework' || job.game === 'hints' ? '學生今天有進步，開心。' : '腳好痠，但是很充實。');
         onEnd?.();
       };
     };
     card.querySelector('[data-quit]').onclick = () => {
       cancelAnimationFrame(running?.raf);
+      mg?.stop();
       running = null;
       close();
       thoughts.say('臨時請假了，下次再去。');

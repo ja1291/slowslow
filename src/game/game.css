@@ -779,3 +779,43 @@ body.previewing .deco-btn, body.previewing .edit-bar, body.previewing .edit-top,
 
 /* 思源黑體 everywhere, form controls included (James 2026-12-04) */
 button, input, select, textarea { font-family: inherit; }
+
+/* ---- side-job mini-games and 幸運彩券 (James 2026-12-04) ---- */
+.side-run { max-height: calc(100dvh - 24px); overflow-y: auto; }
+.side-run .pay small { display: block; font-size: 11px; font-weight: 400; opacity: 0.7; margin: 2px 0; }
+.side-mg { display: flex; flex-direction: column; gap: 8px; min-height: 230px; padding: 10px; border-radius: 16px; background: linear-gradient(#eef5f7, #fbf5e8); }
+.side-mg.done, .side-stage.done { opacity: 0.55; pointer-events: none; }
+.mg-note { margin: 0; font-size: 12px; opacity: 0.7; text-align: center; }
+.mg-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.mg-b { padding: 7px 10px; font-size: 13px; }
+.mg-b.on, .lotto-n.on { background-color: #f2c230; font-weight: 700; }
+.mg-wide { flex-basis: 100%; padding: 10px; font-size: 15px; text-align: center; }
+.mg-ticket { align-self: center; padding: 6px 14px; border-radius: 8px; background: #fff; border: 1px dashed rgba(43,45,51,0.3); font-weight: 700; font-size: 15px; }
+.mg-cup { text-align: center; font-size: 14px; min-height: 1.4em; }
+.mg-rhythm { position: relative; flex-basis: 100%; height: 22px; border-radius: 11px; background: rgba(43,45,51,0.1); overflow: hidden; }
+.mg-rhythm .mg-zone { position: absolute; left: 38%; width: 24%; top: 0; bottom: 0; background: #9fd49a; }
+.mg-rhythm .mg-mark { position: absolute; top: 2px; bottom: 2px; width: 6px; margin-left: -3px; border-radius: 3px; background: #2b2d33; }
+.mg-shake { font-size: 18px; }
+.mg-bread { text-align: center; font-size: 56px; line-height: 1.1; }
+.mg-shelves { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.mg-shelf { padding: 12px 4px; font-size: 13px; text-align: center; border-radius: 10px; background-color: #f3e3c8; }
+.mg-sheet { margin: 0; padding: 8px 10px 8px 30px; background: #fff; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(43,45,51,0.1); }
+.mg-line { padding: 7px 6px; font-family: ui-monospace, 'SF Mono', monospace; font-size: 16px; border-bottom: 1px dashed rgba(43,45,51,0.12); cursor: pointer; border-radius: 18px; }
+.mg-line.circled { box-shadow: inset 0 0 0 2.5px #d8432f; color: #b02a1a; }
+.mg-kid { display: flex; align-items: flex-start; gap: 8px; }
+.mg-face { font-size: 34px; line-height: 1; }
+.mg-q { background: #fff; border-radius: 12px; padding: 8px 10px; font-size: 14px; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+.mg-opts { display: flex; flex-direction: column; gap: 6px; }
+.mg-opt { white-space: normal; text-align: left; padding: 9px 12px; font-size: 13px; border-radius: 12px; }
+.luck-pick .luck-mine, .luck-pick .luck-last { margin: 0; width: 100%; font-size: 12px; }
+.luck-pick .luck-mine span { display: inline-block; margin: 2px 4px 0 0; padding: 1px 8px; border-radius: 9px; background: #fff; }
+.luck-pick .luck-last small { opacity: 0.7; }
+.scratch { position: relative; height: 150px; border-radius: 14px; overflow: hidden; background: #fffaf0; box-shadow: inset 0 0 0 1px rgba(43,45,51,0.12); touch-action: none; }
+.scratch-grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); place-items: center; font-size: 34px; }
+.scratch-grid span.win { animation: win-pop 0.9s ease-in-out infinite alternate; }
+@keyframes win-pop { from { transform: scale(1); } to { transform: scale(1.25); } }
+.scratch canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.side-run .pay.lose { background: rgba(43,45,51,0.06); }
+.lotto-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
+.lotto-n { padding: 9px 0; font-size: 15px; text-align: center; border-radius: 50%; aspect-ratio: 1; }
+.luck-lotto .side-foot { flex-wrap: wrap; }
