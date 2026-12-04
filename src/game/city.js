@@ -826,6 +826,40 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   const routeCum = [0];
   for (let i = 1; i < routePts.length; i++) routeCum.push(routeCum[i - 1] + Math.hypot(routePts[i][0] - routePts[i - 1][0], routePts[i][1] - routePts[i - 1][1]));
   const routeLen = routeCum.at(-1);
+  // ---- the commute's expressway (James 2026-12-04: 縮短到東吳的通勤): the long middle of the
+  // commute, from 環漢路 to 至善路 (not 金門街 / 大觀路 at the home end, not 臨溪路 up to the
+  // campus), lets cars and scooters go faster. Only the speed changes: the map stays as it is.
+  {
+    const near = (x, z) => {
+      let best = Infinity;
+      let s = 0;
+      for (let i = 1; i < routePts.length; i++) {
+        const [ax, az] = routePts[i - 1];
+        const [bx, bz] = routePts[i];
+        const [qx, qz] = closestOnSeg(x, z, ax, az, bx, bz);
+        const d = (x - qx) ** 2 + (z - qz) ** 2;
+        if (d < best) { best = d; s = routeCum[i - 1] + Math.hypot(qx - ax, qz - az); }
+      }
+      return { d: Math.sqrt(best), s };
+    };
+    const stepS = (re) => { const st = MAP.route.steps.find((k) => re.test(k[0])); return st ? near(st[1] * GEO, st[2] * GEO).s : null; };
+    const s0 = stepS(/^環漢路/) ?? routeLen * 0.08;
+    const s1 = stepS(/^臨溪路/) ?? routeLen * 0.95;
+    const box = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+    for (const [x, z] of routePts) { box.x0 = Math.min(box.x0, x - 30); box.x1 = Math.max(box.x1, x + 30); box.z0 = Math.min(box.z0, z - 30); box.z1 = Math.max(box.z1, z + 30); }
+    for (const r of roads) {
+      if (r.elevated) continue;
+      let on = 0;
+      let n = 0;
+      for (const [x, z] of r.pts) {
+        n++;
+        if (x < box.x0 || x > box.x1 || z < box.z0 || z > box.z1) continue;
+        const h = near(x, z);
+        if (h.d < r.half + 8 && h.s > s0 && h.s < s1) on++;
+      }
+      if (n >= 2 && on / n >= 0.6) r.express = true;
+    }
+  }
   const alongRoute = (d) => {
     const i = Math.max(1, routeCum.findIndex((c) => c >= d));
     const k = (d - routeCum[i - 1]) / Math.max(1e-6, routeCum[i] - routeCum[i - 1]);

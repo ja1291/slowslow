@@ -396,7 +396,7 @@ export function createCar(world, scene, opts = {}) {
       }
     }
     // speed
-    const target = (throttle >= 0 ? throttle * MAX_SPEED * (api.boost || 1) : throttle * REVERSE_SPEED) * (api.fuelMul ?? 1); // empty tank: a crawl
+    const target = (throttle >= 0 ? throttle * MAX_SPEED * (api.boost || 1) : throttle * REVERSE_SPEED) * (api.fuelMul ?? 1) * (throttle > 0 ? api.express ?? 1 : 1); // empty tank: a crawl; the commute's expressway: faster
     const braking = Math.sign(target) !== Math.sign(speed) && Math.abs(speed) > 0.3;
     const rate = throttle === 0 ? DRAG : braking ? BRAKE / MAX_SPEED * 4 : ACCEL / MAX_SPEED * 3;
     speed += (target - speed) * (1 - Math.exp(-dt * rate));

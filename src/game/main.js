@@ -249,6 +249,8 @@ const car = createCar(env, scene, HATCH);
 const moto = createCar(env, scene, { ...SCOOTER, spot: world.motoSpot });
 const rides = [car, moto];
 let ride = null; // the vehicle the cat is on, if any
+const EXPRESS = 1.8; // top speed on the commute's expressway (James 2026-12-04)
+let expressSaid = false;
 const seatTmp = new THREE.Vector3();
 const LINES_IN = {
   car: ['出發！今天走環漢路。', '安全帶繫好了。肉球放在方向盤上。', '去東吳的路我閉著眼睛都會開。（不行，要張開）'],
@@ -1016,6 +1018,36 @@ function openDest() {
 }
 autoBtn.onclick = openDest;
 $('dest-close').onclick = () => destPanel.classList.remove('show');
+// 跳過車程 (James 2026-12-04): on the way to 東吳 by autopilot, skip the drive. A fade, and the
+// vehicle is on the last stretch before the campus (it parks itself from there as usual); the
+// clock moves on 20 game minutes and the tank pays for the distance skipped.
+const SKIP_MIN = 20;
+const canSkip = () => autopilot.active && autopilot.dest?.id === 'scu' && ride === autopilot.vehicle && autopilot.remaining() > 500;
+$('auto-skip').onclick = () => {
+  if (!canSkip() || fading) return;
+  fade(() => {
+    if (!canSkip()) return;
+    const v = autopilot.vehicle;
+    const d = autopilot.dest;
+    const r = autopilot.route;
+    const pts = r.pts;
+    const s = r.length - 90;
+    let k = pts.findIndex((q) => q.s >= s);
+    if (k < 1) k = pts.length - 1;
+    const a = pts[k - 1];
+    const b = pts[k];
+    const t = Math.max(0, Math.min(1, (s - a.s) / ((b.s - a.s) || 1)));
+    const skipped = autopilot.remaining() - 90;
+    v.place(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, Math.atan2(b.x - a.x, b.z - a.z));
+    const kind = v === moto ? 'moto' : 'car';
+    fuel.debugSet(kind, Math.max(0.02, fuel.fuel[kind] - skipped / fuel.range));
+    const m = clock.total + SKIP_MIN;
+    clock.set(Math.floor(m / 1440) + 1, Math.floor((m % 1440) / 60), Math.floor(m % 60));
+    autopilot.start(d, v);
+    placeCamera(0, true);
+    thoughts.say(v === moto ? '一路順風，快到東吳了。' : '一路順暢，快到東吳了。');
+  });
+};
 $('auto-cancel').onclick = () => { if (walkPilot.active) { walkPilot.stop(); input.setRun(false); thoughts.say('好，我自己走。'); return; } autopilot.stop(); thoughts.say('好，我自己開。'); };
 autopilot.hooks.onArrive = (d) => { thoughts.say(d.id === 'scu' ? '到學校了！下車就能進愛徒樓上班。' : `到了，${d.name}！`); player.setMood('smile', 3); if (d.id === 'scu') lala.notice('arrive'); };
 autopilot.hooks.onFail = () => thoughts.say('咦，找不到路過去……');
@@ -2049,6 +2081,7 @@ function frame(now) {
   updateLights();
   autoBtn.classList.toggle('show', !!ride && !autopilot.active);
   autoStatus.classList.toggle('show', autopilot.active || walkPilot.active);
+  $('auto-skip').style.display = canSkip() ? '' : 'none';
   if (autopilot.active) autoText.textContent = `${autopilot.vehicle === moto ? '🛵' : '🚗'} 往${autopilot.dest.name.replace(/（.*）/, '')}・${km(autopilot.remaining())} 公里`;
   else if (walkPilot.active) autoText.textContent = `🐾 走去${walkPilot.dest.name}`;
   minimap.setPath(autopilot.active ? autopilot.route.pts : walkPilot.active ? walkPilot.path() : null);
@@ -2082,6 +2115,15 @@ function frame(now) {
     stepState.crisis = cr;
   }
   fuel.update(player.isDriving() ? ride : null);
+  // the commute's expressway (James 2026-12-04): ×1.8 top speed on it, eased in and out
+  if (ride) {
+    const rp = ride.object.position;
+    const on = player.isDriving() && !!city.roadAt(rp.x, rp.z, 2)?.road?.express;
+    const want = on ? EXPRESS : 1;
+    ride.express = (ride.express ?? 1) + (want - (ride.express ?? 1)) * (1 - Math.exp(-dt * (on ? 0.8 : 2.5)));
+    if (on && !expressSaid) { expressSaid = true; thoughts.say('上快速道路了，可以開快一點。'); }
+    if (!on && ride.express < 1.05) expressSaid = false;
+  }
   stalls.update(dt, catState);
   basement.update(dt);
   expansion.update(dt);
