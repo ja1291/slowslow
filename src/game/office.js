@@ -541,7 +541,10 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
       const first = !c.met;
       c.met = true;
       const intro = c.old ? '我是健諮中心主任，大家都叫我社交大王老豬任。' : `我是${c.name}，也是輔導老師。`;
-      const line = first ? `${intro}${s.kind === 'do' ? HELLO[s.task] : '我去拿個東西。'}` : s.kind === 'do' ? HELLO[s.task] : pick(['小咪早～', '辛苦了！', '今天學生多嗎？']);
+      // the pigs: not exactly warm
+      const rude = c.species === 'pig' && !c.old;
+      const PIG_HELLO = ['嗯，早。（沒抬頭）', '打招呼可以，工作不要丟給我。', '喔，是你喔。', '你今天看起來很閒耶。', '有事嗎？沒事我要去泡茶了。'];
+      const line = rude ? (first ? `${c.name}。${pick(PIG_HELLO)}` : pick(PIG_HELLO)) : first ? `${intro}${s.kind === 'do' ? HELLO[s.task] : '我去拿個東西。'}` : s.kind === 'do' ? HELLO[s.task] : pick(['小咪早～', '辛苦了！', '今天學生多嗎？']);
       bubbles.show(c.sp, line, headY(c) + 0.9, 3.5);
       needs?.bump('fun', 3);
       player.setMood('smile', 2);
@@ -556,6 +559,57 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
   items.push({ name: 'toClass', x: X - 16, z: Z - D / 2 + 2.5, y: 0, r: 3.2, label: '去教室・晤談室', run: () => game.travel('classIn', '去教室。') });
   items.push({ name: 'officeExit', x: X - 14, z: Z + D / 2 - 2.5, y: 0, r: 3.2, label: '離開愛徒樓', run: () => game.travel('classOut', '下班囉，出去走走。') });
 
+  // ---- 討人厭的同事 (James 2026-12-04: "好，滿好笑的"): the four pigs make little digs when the
+  // cat walks past, and now and then one of them wanders over and dumps a file on the cat's desk.
+  // The pile sits there until the cat deals with it (it costs a bit of energy; nobody says thanks).
+  const SNARK = ['喔～小咪老師今天也準時下班喔？', '你的貓毛又飄到我桌上了。', '欸，晤談紀錄寫完沒？借我抄一下。', '老豬任又在誇你了，好棒棒喔。', '這麼閒的話，影印機卡紙你去處理一下。', '肉球打字很快齁？', '剛剛是不是有人上班在打呼？', '貓也能當輔導老師喔？（小聲）', '你走路都沒聲音，嚇死人。', '今天的學生又指定找你喔，好紅喔。'];
+  const DUMP = ['小咪～這份公文你幫我看一下，我等等要開會（並沒有）。', '這個你比較熟，交給你囉！（丟）', '老豬任說要給最有空的人，我想想……就你吧。', '這份明天要交，掰～', '我手很痠，這份拜託了，愛你喔（並沒有）。'];
+  if (!save.data.office.pile) save.data.office.pile = 0;
+  const pileG = new THREE.Group();
+  root.add(pileG);
+  function drawPile() {
+    for (const c of [...pileG.children]) pileG.remove(c);
+    const n = save.data.office.pile;
+    for (let k = 0; k < n; k++) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.35, 1.3), toon(k % 2 ? '#f3efe2' : '#e9e2cc'));
+      p.position.set(X + mine.x + 0.9, 2.45 + k * 0.36, Z + mine.z - 0.1);
+      p.rotation.y = ((k % 3) - 1) * 0.15;
+      p.castShadow = true;
+      pileG.add(p);
+      const tag = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.5), toon('#d55a4a'));
+      tag.position.set(X + mine.x + 0.9, 2.63 + k * 0.36, Z + mine.z - 0.1);
+      pileG.add(tag);
+    }
+  }
+  drawPile();
+  let dumpT = 60 + Math.random() * 90;
+  const pigs = () => staff.filter((c) => c.species === 'pig' && !c.old);
+  function dumpOnDesk() {
+    const c = pick(pigs().filter((q) => q.state.kind === 'do' && q.state.at === 'desk'));
+    if (!c || save.data.office.pile >= 4) return;
+    const spot = { x: mine.seat.x + 1.6, y: 0, z: mine.seat.z, face: -Math.PI / 2, pose: 'talk' };
+    const p = path(c.x, c.z, spot.x, spot.z);
+    if (!p) return;
+    p.push([spot.x, spot.z]);
+    release(c);
+    c.y = 0;
+    c.state = { kind: 'walk', path: p, i: 1, then: { kind: 'do', task: 'notes', at: 'visit', t: 0, dur: 2.5, spot, dump: true } };
+  }
+  items.push({
+    name: 'pile', x: X + mine.seat.x, z: Z + mine.seat.z + 1.2, y: 0, r: 2.6,
+    get label() { return `處理被丟過來的公文（${save.data.office.pile} 份）`; },
+    enabled: () => save.data.office.pile > 0,
+    run: () => {
+      const n = save.data.office.pile;
+      save.data.office.pile = 0;
+      save.update({ office: save.data.office });
+      drawPile();
+      needs?.bump('energy', -2 * n);
+      needs?.bump('fun', -3);
+      game.rest({ x: X + mine.seat.x, y: 1.25, z: Z + mine.seat.z, action: 'sit', mood: 'grumpy', line: pick([`${n} 份……我的桌子不是回收桶。`, '又是別人的公文。算了，做完比較快。', '一邊蓋章一邊翻白眼。', '……下次我要把貓毛夾在裡面還給他們。']), hop: true, kind: 'rest', face: mine.face });
+    },
+  });
+
   // ---- each frame ----
   const inside = (p) => Math.abs(p.x - X) < W / 2 + 2 && Math.abs(p.z - Z) < D / 2 + 2;
   let wasHours = null;
@@ -568,6 +622,7 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
       if (!hours) taken.clear();
     }
     if (!hours) return;
+    if (inside(player.pos)) { dumpT -= dt; if (dumpT <= 0) { dumpT = 90 + Math.random() * 120; dumpOnDesk(); } }
     for (const c of staff) {
       c.cool -= dt;
       c.hello -= dt;
@@ -582,7 +637,17 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
           c.x = p[0];
           c.z = p[1];
           s.i++;
-          if (s.i >= s.path.length) { c.state = s.then; say(c, 0.45); }
+          if (s.i >= s.path.length) {
+            c.state = s.then;
+            if (c.state.dump) {
+              save.data.office.pile = Math.min(4, save.data.office.pile + 1);
+              save.update({ office: save.data.office });
+              drawPile();
+              c.cool = 20;
+              bubbles.show(c.sp, pick(DUMP), headY(c) + 0.9, 3.5);
+              if (inside(player.pos)) game.say(pick(['……又來了。', `${c.name}，你給我記住。`, '我看到了喔。']));
+            } else say(c, 0.45);
+          }
         } else {
           c.x += (dx / d) * sp * dt;
           c.z += (dz / d) * sp * dt;
@@ -594,6 +659,15 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
         c.heading = turn(c.heading, s.spot.face, dt * 6);
         if (s.t > s.dur) start(c);
         else if (inside(player.pos) && Math.hypot(player.pos.x - X - c.x, player.pos.z - Z - c.z) < 8) say(c, dt * 0.15);
+      }
+      // a dig as the cat goes past
+      if (c.species === 'pig' && !c.old && inside(player.pos)) {
+        c.snark = (c.snark ?? 10) - dt;
+        if (c.snark <= 0 && Math.hypot(player.pos.x - X - c.x, player.pos.z - Z - c.z) < 4.5) {
+          c.snark = 45 + Math.random() * 40;
+          c.cool = Math.max(c.cool, 8);
+          bubbles.show(c.sp, pick(SNARK), headY(c) + 0.9, 3.2);
+        }
       }
       c.v.group.position.set(X + c.x, c.y, Z + c.z);
       c.v.group.rotation.y = c.heading;

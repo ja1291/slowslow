@@ -271,7 +271,8 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
         visitor.group.visible = false;
         const good = score >= max * 0.75;
         const ok = score >= max * 0.4;
-        const reward = good ? 25 : ok ? 12 : 0;
+        // handled well: 10–30 條, random (James 2026-12-04); handled so-so: a little
+        const reward = good ? 10 + Math.floor(Math.random() * 21) : ok ? 4 + Math.floor(Math.random() * 5) : 0;
         if (reward) save.addFish(reward);
         needs.bump('energy', -12);
         if (good) needs.love?.(2);
