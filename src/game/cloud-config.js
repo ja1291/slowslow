@@ -13,4 +13,4 @@ export const CLOUD = {
 // 回報問題 → Discord (James 2026-12-04): the address of the Cloudflare Worker in relay/ that passes
 // reports on to the Discord channel. Public on purpose: the Discord webhook itself is a secret kept
 // inside the Worker. Empty = reports only go to Firestore.
-export const REPORT_RELAY = '';
+export const REPORT_RELAY = 'https://slowslow-report.james8209044.workers.dev/';

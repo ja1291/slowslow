@@ -703,3 +703,4 @@ James 從功能發想裡挑了六項，都要加入。以下是每項的做法�
 - 送出時 Firebase 或 Discord 任一邊收到就算成功。
 - 防濫用：只收遊戲網站送來的、每台裝置每 10 分鐘最多 5 筆玩家回報和 8 筆自動錯誤、總量每 10 分鐘 60 筆。
 - `src/game/cloud-config.js` 的 `REPORT_RELAY` 空白時只存 Firebase；設定步驟在 `relay/README.md`。
+- 轉送站已建好：https://slowslow-report.james8209044.workers.dev/ （James 的 Cloudflare 帳號）。
