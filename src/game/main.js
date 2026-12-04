@@ -19,6 +19,7 @@ import { createNeeds } from './needs.js';
 import { createLala } from './lala.js';
 import { createGao } from './gao.js';
 import { startUpdateCheck } from './update-check.js';
+import { setupInstall } from './install.js';
 import { createTrips, drawPhoto } from './trips.js';
 import { createFuel } from './fuel.js';
 import { createStalls } from './stalls.js';
@@ -1495,5 +1496,6 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
+setupInstall({ button: $('btn-install'), help: $('install-help') });
 startUpdateCheck({ banner: $('update-banner'), button: $('update-go'), later: $('update-later'), beforeReload: async () => { persist(true); save.flush?.(); try { await cloud.upload?.(); } catch { /* local save is enough */ } } });
 window.__game = { basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
