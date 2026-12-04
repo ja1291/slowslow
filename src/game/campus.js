@@ -214,23 +214,54 @@ export function buildCampus({ root, addSolid, label, flatPoly, ribbon, roadAt, z
     group.add(hill);
   }
 
-  // where the cat works: 愛徒樓 (James 2026-12-04), door on its side nearest the campus road
+  // where the cat works: 愛徒樓 (James 2026-12-04). The door goes on the wall that faces the
+  // nearest campus path or road (the city roads can be far off up here), a couple of units out.
   const teach = buildings.find((b) => b.name === '愛徒樓') || buildings.find((b) => b.name) || buildings[0];
   let door = null;
   if (teach) {
-    // the outline point closest to a road, a couple of units out from the wall
+    const walk = [];
+    for (const p of CAMPUS.paths) for (const q of p.p) { const [x, z] = g(q); if (Math.hypot(x - teach.cx, z - teach.cz) < 120) walk.push([x, z]); }
+    // candidate spots along the outline (corners and the middle of each wall)
+    const poly = teach.poly;
     let best = Infinity;
-    for (const [x, z] of teach.poly) {
-      for (let d = 2; d < 40; d += 2) {
-        const ox = x + ((x - teach.cx) / (Math.hypot(x - teach.cx, z - teach.cz) || 1)) * d;
-        const oz = z + ((z - teach.cz) / (Math.hypot(x - teach.cx, z - teach.cz) || 1)) * d;
-        if (roadAt(ox, oz, 0)) { if (d < best) { best = d; door = { x: x + (ox - x) * (2.5 / d), z: z + (oz - z) * (2.5 / d), wx: x, wz: z }; } break; }
-      }
+    for (let i = 0; i < poly.length; i++) {
+      const [ax, az] = poly[i];
+      const [bx, bz] = poly[(i + 1) % poly.length];
+      const mx = (ax + bx) / 2;
+      const mz = (az + bz) / 2;
+      // outward normal of this wall
+      let nx = bz - az;
+      let nz = -(bx - ax);
+      const nl = Math.hypot(nx, nz) || 1;
+      nx /= nl;
+      nz /= nl;
+      if ((mx - teach.cx) * nx + (mz - teach.cz) * nz < 0) { nx = -nx; nz = -nz; }
+      let d = Infinity;
+      for (const [x, z] of walk) d = Math.min(d, Math.hypot(x - mx, z - mz));
+      if (!walk.length) d = roadAt(mx + nx * 20, mz + nz * 20, 0) ? 20 : 999;
+      if (d < best) { best = d; door = { x: mx + nx * 2.5, z: mz + nz * 2.5, wx: mx, wz: mz, nx, nz }; }
     }
-    if (!door) door = { x: teach.cx, z: teach.cz + 30, wx: teach.cx, wz: teach.cz };
-    // a little entrance: canopy and a sign
-    const sign = label('愛徒樓・健諮中心', door.x, 7, door.z, 14);
-    void sign;
+    if (!door) door = { x: teach.cx, z: teach.cz + 8, wx: teach.cx, wz: teach.cz + 5, nx: 0, nz: 1 };
+    // a proper entrance so you can see where to go in: glass doors, a canopy, a mat and a sign
+    const h = Math.atan2(door.nx, door.nz);
+    const ent = new THREE.Group();
+    ent.position.set(door.wx, 0, door.wz);
+    ent.rotation.y = h;
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3, 0.2), new THREE.MeshBasicMaterial({ color: '#ffe9a8' }));
+    glass.position.set(0, 1.5, 0.12);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.4, 0.16), mats.brickDark);
+    frame.position.set(0, 1.7, 0.04);
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(5, 0.25, 2.6), mats.creamTop);
+    canopy.position.set(0, 3.7, 1.3);
+    const mat = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.04, 2.2), mats.path);
+    mat.position.set(0, 0.03, 1.4);
+    // a big arrow over the door, so you can find it from the road
+    const arrow = new THREE.Mesh(new THREE.ConeGeometry(1.6, 3, 4), new THREE.MeshBasicMaterial({ color: '#ffd45e' }));
+    arrow.rotation.x = Math.PI;
+    arrow.position.set(0, 14, 2.5);
+    ent.add(frame, glass, canopy, mat, arrow);
+    group.add(ent);
+    label('愛徒樓・健諮中心', door.x, 9, door.z, 10);
   }
   return { buildings, door, teach, trees: trees.length };
 }

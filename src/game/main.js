@@ -204,6 +204,7 @@ world.interactables.push({
   run: () => getIn(moto),
 });
 const exitItem = { name: 'carExit', label: '下車', run: () => getOut() };
+let workExit = null; // 下車 + straight into 愛徒樓, set up with the campus below
 
 // ---- vehicle colours (menu) ---------------------------------------------------------
 const PAINTS = [
@@ -302,7 +303,29 @@ world.places.classIn = classroom.entrance;
 {
   const d = city.campus.door;
   world.places.classOut = { pos: new THREE.Vector3(d.x, 0, d.z), heading: Math.atan2(d.x - d.wx, d.z - d.wz) };
-  world.interactables.push({ name: 'classDoor', label: '進愛徒樓上班', x: d.x, z: d.z, y: 0, r: 4.5, run: () => game.travel('classIn', '進愛徒樓。今天也要好好上班。') });
+  // anywhere along 愛徒樓's walls (James 2026-12-04: walked right up to it and nothing came up)
+  const poly = city.campus.teach?.poly || [];
+  // and from where the commute parks (the nearest street can be a walk away, behind other
+  // buildings): the classroom is its own set anyway, so you can head in from the kerb
+  let kerb = null;
+  const nearWall = (p) => {
+    if (Math.abs(p.y) > 1.6) return false;
+    if (!kerb) kerb = autopilot.nearestRoad(d.x, d.z, 200) || { x: d.x, z: d.z };
+    if (Math.hypot(p.x - kerb.x, p.z - kerb.z) < 14) return true;
+    if (Math.hypot(p.x - d.x, p.z - d.z) < 6) return true;
+    for (let i = 0; i < poly.length; i++) {
+      const [ax, az] = poly[i];
+      const [bx, bz] = poly[(i + 1) % poly.length];
+      const L2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - ax) * (bx - ax) + (p.z - az) * (bz - az)) / L2));
+      if (Math.hypot(p.x - (ax + (bx - ax) * t), p.z - (az + (bz - az) * t)) < 5) return true;
+    }
+    return false;
+  };
+  const enterWork = () => game.travel('classIn', '進愛徒樓。今天也要好好上班。');
+  world.interactables.push({ name: 'classDoor', label: '進愛徒樓上班', x: d.x, z: d.z, y: 0, r: 6, test: nearWall, run: enterWork });
+  // pulled up outside: get off and go straight in
+  workExit = { name: 'workExit', label: '下車・進愛徒樓上班', test: (p) => nearWall({ x: p.x, y: 0, z: p.z }), run: () => { getOut(); enterWork(); } };
 }
 const NEED_KEYS = ['food', 'energy', 'fun', 'clean'];
 const NEED_NAMES = { food: '飽足', energy: '精神', fun: '心情', clean: '乾淨' };
@@ -548,8 +571,11 @@ function openDest() {
 autoBtn.onclick = openDest;
 $('dest-close').onclick = () => destPanel.classList.remove('show');
 $('auto-cancel').onclick = () => { autopilot.stop(); thoughts.say('好，我自己開。'); };
-autopilot.hooks.onArrive = (d) => { thoughts.say(d.id === 'scu' ? '到學校了！下車就是愛徒樓。' : `到了，${d.name}！`); player.setMood('smile', 3); if (d.id === 'scu') lala.notice('arrive'); };
+autopilot.hooks.onArrive = (d) => { thoughts.say(d.id === 'scu' ? '到學校了！下車就能進愛徒樓上班。' : `到了，${d.name}！`); player.setMood('smile', 3); if (d.id === 'scu') lala.notice('arrive'); };
 autopilot.hooks.onFail = () => thoughts.say('咦，找不到路過去……');
+// boxed in on the way (James 2026-12-04): say what's going on while it sorts itself out
+autopilot.hooks.onStuck = (lvl) => thoughts.say(lvl === 1 ? '前面卡住了，叭一下請他們讓讓。' : '這條路過不去，換一條走。');
+autopilot.hooks.onHop = () => thoughts.say('塞死了……我從旁邊鑽過去。');
 
 // things that happen on the road while driving
 const rideProxy = {
@@ -792,7 +818,10 @@ const staminaEl = $('stamina');
 const staminaFill = $('stamina-fill');
 let current = null;
 function nearestInteractable() {
-  if (player.isDriving()) return Math.abs(ride.speed) < 1.5 ? exitItem : null;
+  if (player.isDriving()) {
+    if (Math.abs(ride.speed) >= 1.5) return null;
+    return workExit && workExit.test(ride.object.position) ? workExit : exitItem;
+  }
   if (home.editing) return null;
   if (player.isBusy() || !player.isGrounded()) return null;
   let best = null;

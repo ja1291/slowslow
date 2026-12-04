@@ -125,6 +125,10 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
   }
 
   // ---------------------------------------------------------------- planning
+  // streets we got properly stuck on lately: planned round for a while
+  const AVOID = 900;
+  const avoid = new Map(); // road -> seconds left
+  const avoided = (r) => (avoid.get(r) || 0) > 0;
   function plan(fx, fz, fheading, tx, tz, park = false) {
     const A = snap(fx, fz);
     const B = snap(tx, tz, 200);
@@ -146,8 +150,10 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     const [bx, bz] = pointAt(ra, Math.min(ra.len, A.s + 2));
     const along = Math.sin(fheading) * (bx - ax) + Math.cos(fheading) * (bz - az) >= 0;
     const w = KIND_COST[ra.kind] || 1.3;
-    startEdges.push({ to: ahead.n, cost: (ahead.s - A.s) * w + (along ? 0 : 40), r: ra, s0: A.s, s1: ahead.s });
-    if (!ra.oneway) startEdges.push({ to: behind.n, cost: (A.s - behind.s) * w + (along ? 40 : 0), r: ra, s0: A.s, s1: behind.s });
+    // a street we just got stuck on: don't go on along it the way we were facing
+    const stuckHere = avoided(ra) ? AVOID : 0;
+    startEdges.push({ to: ahead.n, cost: (ahead.s - A.s) * w + (along ? stuckHere : 40), r: ra, s0: A.s, s1: ahead.s });
+    if (!ra.oneway) startEdges.push({ to: behind.n, cost: (A.s - behind.s) * w + (along ? 40 : stuckHere), r: ra, s0: A.s, s1: behind.s });
     // goal: reachable from the stops either side of B on its street
     const rb = B.r;
     let j = 0;
@@ -182,7 +188,7 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
         prev.set(GOAL, { from: n, e: g });
       }
       for (const e of nodes[n].out) {
-        const nd = d + e.cost + (jam.get(e.r) || 0) * 45;
+        const nd = d + e.cost + (jam.get(e.r) || 0) * 45 + (avoided(e.r) ? AVOID : 0);
         if (nd < (dist.get(e.to) ?? Infinity)) {
           dist.set(e.to, nd);
           prev.set(e.to, { from: n, e });
@@ -236,16 +242,23 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
   let waitT = 0;
   let boostK = 0;
   let replanT = 10;
+  // headway watchdog (James 2026-12-04: boxed in by oncoming traffic, it sat there "self-driving"
+  // without getting any closer). Real progress = the distance left going down; when it doesn't for
+  // a while it escalates: ask the way clear, plan round the street, turn the blockers round,
+  // and as a last resort hop past.
+  const prog = { best: Infinity, t: 0, lvl: 0 };
   const dbg = {};
   const tmpS = [];
-  const hooks = { onArrive: null, onFail: null };
+  const hooks = { onArrive: null, onFail: null, onHop: null, onStuck: null };
 
-  function start(d, vehicle = car) {
+  function start(d, vehicle = car, again = false) {
     if (route && vehicle !== car) car.ghostTraffic = false;
     car = vehicle;
     const p = car.object.position;
     const r = plan(p.x, p.z, car.heading, d.x, d.z, !!d.park);
-    if (!r) { hooks.onFail?.(d); return false; }
+    if (!r) { if (!again) hooks.onFail?.(d); return false; }
+    if (!again) { prog.t = 0; prog.lvl = 0; avoid.clear(); }
+    prog.best = r.length;
     route = r;
     dest = d;
     idx = 0;
@@ -465,8 +478,10 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
       replanT = 10;
       const p = car.object.position;
       const alt = plan(p.x, p.z, car.heading, dest.x, dest.z, !!dest.park);
-      if (alt && alt.length < remaining * 1.3 && alt.pts.length > 1) { route = alt; idx = 0; }
+      if (alt && alt.length < remaining * 1.3 && alt.pts.length > 1) { route = alt; idx = 0; prog.best = Math.min(prog.best, alt.length); }
     }
+    for (const [r, t] of avoid) { if (t - dt <= 0) avoid.delete(r); else avoid.set(r, t - dt); }
+    if (watchdog(dt, remaining)) return out;
     // ---- arrived? stuck (walls)? ----
     slowNear = remaining < 40 && speed < 6 && !turning && backUp <= 0 && !waiting ? slowNear + dt : 0;
     if (remaining < 4 || (remaining < 10 && speed < 1.5) || slowNear > 2) {
@@ -486,9 +501,82 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
       // replan from here
       const d = dest;
       stuckT = 0;
-      if (!start(d)) stop();
+      if (!start(d, car, true)) stop();
     }
     return out;
+  }
+
+  function watchdog(dt, remaining) {
+    if (remaining < prog.best - 8) { prog.best = remaining; prog.t = 0; prog.lvl = 0; return false; }
+    if (remaining < 40) return false; // parking up
+    // still rolling (working round something at a junction): give it longer
+    prog.t += Math.abs(car.speed) > 6 ? dt * 0.5 : dt;
+    dbg.stuckT = prog.t;
+    dbg.stuckLvl = prog.lvl;
+    const p = car.object.position;
+    if (prog.lvl === 0 && prog.t > 4) {
+      // 1. ask whoever is in front to back off / pull over
+      prog.lvl = 1;
+      traffic.makeWay?.(p.x, p.z, car.heading, 1);
+      hooks.onStuck?.(1);
+    } else if (prog.lvl === 1 && prog.t > 8) {
+      // 2. oncoming drivers in the way turn round and drive off; we back up a little
+      prog.lvl = 2;
+      traffic.makeWay?.(p.x, p.z, car.heading, 2);
+      backUp = 1.2;
+      turnSide = 0;
+    } else if (prog.lvl === 2 && prog.t > 13) {
+      // 3. this street is no good: plan round it (turning round if the new way is behind us),
+      // as long as the way round isn't silly long
+      prog.lvl = 3;
+      const s0 = route.pts[idx].s;
+      const mark = [];
+      for (let k = idx; k < route.pts.length && route.pts[k].s < s0 + 80; k++) if (!mark.includes(route.pts[k].r)) mark.push(route.pts[k].r);
+      for (const r of mark) avoid.set(r, 90);
+      const alt = plan(p.x, p.z, car.heading, dest.x, dest.z, !!dest.park);
+      if (alt && alt.pts.length > 1 && alt.length < remaining * 1.25 + 300) {
+        route = alt;
+        idx = 0;
+        prog.best = alt.length;
+        hooks.onStuck?.(2);
+      } else for (const r of mark) avoid.delete(r);
+      traffic.makeWay?.(p.x, p.z, car.heading, 2);
+    } else if (prog.lvl === 3 && prog.t > 20) {
+      // 4. last resort: hop along the route to the first clear spot past the knot
+      prog.lvl = 0;
+      prog.t = 0;
+      if (hop()) { prog.best = Infinity; return true; }
+    }
+    return false;
+  }
+  // put the vehicle down on the route, clear of traffic and walls, a little way on
+  function hop() {
+    const s0 = route.pts[idx].s;
+    const myHalf = car.halfW || 2.3;
+    const pr = { x: 0, z: 0 };
+    for (let s = s0 + 25; s < Math.min(route.length - 5, s0 + 200); s += 5) {
+      const q = sample(s);
+      const r = q.p.r;
+      const keep = r.oneway ? (r.lanes > 1 ? r.half - LANE / 2 : 0) : LANE / 2 + 0.6;
+      const x = q.x - q.uz * keep;
+      const z = q.z + q.ux * keep;
+      if (traffic.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 12)) continue;
+      let hit = false;
+      for (const sd of city.solids.query(x - myHalf, z - myHalf, x + myHalf, z + myHalf, tmpS)) {
+        if (!sd.enabled || sd.type || sd.ped || sd.person || sd.max.y < 1) continue;
+        pr.x = x;
+        pr.z = z;
+        if (pushCircle(pr, myHalf, sd)) { hit = true; break; }
+      }
+      if (hit) continue;
+      car.place(x, z, Math.atan2(q.ux, q.uz));
+      lane = keep;
+      backUp = 0;
+      stuckT = 0;
+      hooks.onHop?.();
+      return true;
+    }
+    return false;
   }
 
   // the nearest point on a street, with the street's direction there

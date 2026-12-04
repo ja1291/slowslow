@@ -251,6 +251,42 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     return true;
   }
 
+  // how far over to the kerb a vehicle can pull (on its own side)
+  const kerbAside = (v) => Math.max(0, v.road.half + 1.6 - v.wid / 2 - laneOffset({ ...v, aside: 0 }));
+
+  // the cat's self-driving car is boxed in (James 2026-12-04: stuck nose to nose with oncoming
+  // traffic, going nowhere). Whoever is in front of it gets out of the way: oncoming drivers back
+  // off and tuck in to the kerb (level 2: they turn round and drive off), anyone going our way
+  // pulls over and stops for a moment.
+  function makeWay(x, z, heading, level = 1) {
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    let n = 0;
+    for (const v of vehicles) {
+      const dx = v.x - x;
+      const dz = v.z - z;
+      const ahead = dx * fx + dz * fz;
+      const side = Math.abs(dx * fz - dz * fx);
+      if (ahead < -4 || ahead > 45 || side > 10) continue;
+      const dot = (v.ux || 0) * fx + (v.uz || 0) * fz;
+      v.angry = 0; // no time to glare
+      v.jam = 0;
+      if (dot < -0.3) {
+        if (level >= 2 && !v.road.oneway) {
+          // turn round: now it is going our way, ahead of us, and drives off
+          v.dir = -v.dir;
+          v.s = Math.max(0, v.road.len - v.s);
+          v.speed = 0;
+          v.backT = 0;
+          v.aside = 0;
+          place(v);
+        } else v.backT = 3;
+      } else v.giveWay = 4;
+      n++;
+    }
+    return n;
+  }
+
   const hooks = { onHonk: null, onSeeDriver: null };
   let clock = 0;
 
@@ -279,12 +315,24 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
         const ahead = dx * fx + dz * fz;
         const side = Math.abs(dx * fz - dz * fx);
         const same = (v.ux || 0) * fx + (v.uz || 0) * fz > 0.5;
-        if (same && ahead > -2 && ahead < 55 && side < 7) want = Math.max(0, v.road.half + 1.6 - v.wid / 2 - (laneOffset({ ...v, aside: 0 })));
+        if (same && ahead > -2 && ahead < 55 && side < 7) want = kerbAside(v);
       }
+      // told to make way (backing off, or stopped at the kerb): tuck right in
+      if (v.backT > 0 || v.giveWay > 0) want = kerbAside(v);
       v.aside = (v.aside || 0) + (want - (v.aside || 0)) * Math.min(1, dt * 2.2);
     }
     for (const v of vehicles) {
       const r = v.road;
+      // backing off out of the self-driving car's way (unless someone is right behind)
+      if (v.backT > 0) {
+        v.backT -= dt;
+        v.speed = 0;
+        const behind = vehicles.some((o) => o !== v && Math.hypot(o.x - v.x + v.ux * 6, o.z - v.z + v.uz * 6) < (o.len + v.len) / 2);
+        if (!behind) v.s = Math.max(0, v.s - 6 * dt);
+        place(v);
+        continue;
+      }
+      if (v.giveWay > 0) v.giveWay -= dt;
       // ---- target speed ----
       let target = v.vmax * (r.kind === 'tertiary' || r.kind === 'local' ? 0.8 : 1);
       v.why = '';
@@ -319,7 +367,9 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
       let byCar = false;
       for (const ob of player.obstacles) {
         // the cat's car only blocks the lane it is in; when squeezing past, ignore it
-        if (ob.kind === 'car' && v.squeeze > 0) continue;
+        // (never while the cat's car is self-driving: two cars nose to nose then just drive into
+        // each other; the oncoming one backs off instead, below)
+        if (ob.kind === 'car' && v.squeeze > 0 && !player.yieldTo) continue;
         const dx = ob.x - v.x;
         const dz = ob.z - v.z;
         const ahead = dx * v.ux + dz * v.uz;
@@ -341,7 +391,13 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
       // deadlock breaker
       if ((byTraffic || byCar) && v.speed < 0.6 && target < 0.6) v.stuck = (v.stuck || 0) + dt;
       else v.stuck = Math.max(0, (v.stuck || 0) - dt * 2);
-      if (v.stuck > 2.5) { v.squeeze = 2.5; v.stuck = 0; }
+      if (v.stuck > 2.5) {
+        v.stuck = 0;
+        // nose to nose with the cat's self-driving car: back off and let it through
+        if (byCar && player.yieldTo && v.ux * Math.sin(player.yieldTo.heading) + v.uz * Math.cos(player.yieldTo.heading) < -0.3) v.backT = 2.5;
+        else v.squeeze = 2.5;
+      }
+      if (v.giveWay > 0) { target = 0; v.why = 'giveWay'; }
       if (v.squeeze > 0) v.squeeze -= dt;
       v.honk -= dt;
       if (v.angry > 0) { v.angry -= dt; target = 0; v.why = 'angry'; } // stopped, glaring
@@ -432,5 +488,5 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     return true;
   }
 
-  return { update, near, vehicles, hooks, bump, spawnJam, lightsNear, lightFor: (n, h) => lightFor(n, h, clock), get clock() { return clock; } };
+  return { update, near, vehicles, hooks, bump, spawnJam, makeWay, lightsNear, lightFor: (n, h) => lightFor(n, h, clock), get clock() { return clock; } };
 }
