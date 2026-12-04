@@ -555,6 +555,11 @@ body.building #edit-drawer, body.building #edit-styles { display: none; }
 
 /* editing: zoom buttons and the 拆除 confirm */
 .edit-top .round { margin-left: 6px; width: 34px; height: 34px; padding: 0; font-size: 18px; }
+/* the bar has to fit a phone's width now that ⟳ is on it: the comfort note gives way first */
+.edit-top { max-width: calc(100vw - 12px); box-sizing: border-box; gap: 6px; padding: 6px 10px; }
+.edit-top > * { flex: none; }
+.edit-top #edit-comfort { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.edit-top .round { margin-left: 0; }
 .confirm-card { z-index: 60; top: 38%; bottom: auto; transform: translate(-50%, -50%); }
 .confirm-card p { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
 .chip.danger { background: #e0533a; color: #fff; }
@@ -643,6 +648,18 @@ body.previewing .deco-btn, body.previewing .edit-bar, body.previewing .edit-top,
 .album .shop-item:not(.got) b { opacity: 0.45; }
 .album .shop-item .muted { font-size: 12px; opacity: 0.6; white-space: nowrap; }
 .album footer { font-size: 11px; opacity: 0.7; margin-top: 8px; }
+/* 成就: 已完成／總數, how far along each one is, and what it gives (James 2026-12-04) */
+.album .bar { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.12); overflow: hidden; vertical-align: middle; margin-right: 6px; }
+.album .bar i { display: block; height: 100%; background: #e2a23a; border-radius: 3px; }
+.album .ach-sum { list-style: none; padding: 8px 10px; margin-bottom: 6px; border-radius: 10px; background: rgba(226, 162, 58, 0.16); }
+.album .ach-sum b { font-size: 15px; margin-right: 8px; }
+.album .ach-sum .bar { width: 120px; height: 8px; }
+.album .ach-sum small { display: block; font-size: 11px; opacity: 0.75; margin-top: 2px; }
+.album .shop-item small.prog { opacity: 0.9; font-weight: 600; }
+.album .shop-item small.rws { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; opacity: 0.85; }
+.album .rw { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.album .rw .thumb.mini { width: 18px; height: 18px; }
+.album .shop-item.ach:not(.got) b { opacity: 0.7; }
 
 /* pictures for snacks, seeds, materials (icons.js) */
 .thumb.mini { width: 30px; height: 30px; border-radius: 7px; margin-right: 8px; vertical-align: middle; }

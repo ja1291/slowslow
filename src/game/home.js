@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CATALOG, STYLES, COMFORT_REWARDS, STARTER, rotPoint, footprint } from './furniture.js';
 import { HOME } from './world.js';
+import { onTouchReset } from './input.js';
 import { ENTRY, WINDOWS, freshHouse, FIXED_WALLS, FIXED_DOORS } from './build.js';
 
 // Decorating the flat, the way home-design games do it (Animal Crossing, The Sims build mode,
@@ -428,6 +429,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   // a second finger cancels whatever the first started (no accidental drags while pinching)
   const fingers = new Set();
   let multi = false;
+  onTouchReset(() => { fingers.clear(); multi = false; });
   function onDown(e) {
     if (!editing || mode !== 'furniture' || e.button > 0) return;
     fingers.add(e.pointerId);
@@ -464,9 +466,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       drag.ok = res.ok;
       markOutline(drag.p, res.ok);
     } else if (pan) {
-      const k = editCam.dist / 650;
-      editCam.x = Math.min(14, Math.max(-14, pan.x - (e.clientX - pan.px) * k));
-      editCam.z = Math.min(10, Math.max(-10, pan.z - (e.clientY - pan.py) * k));
+      panTo(pan, e.clientX, e.clientY);
       if (Math.hypot(e.clientX - pan.px, e.clientY - pan.py) > 6) pan.moved = true;
     }
   }
@@ -500,6 +500,32 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   dom.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onUp);
+
+  // moving the overhead view (James 2026-12-04: it felt locked): in 布置 and 施工 alike, with
+  // any tool in hand, two fingers dragged together slide the view, and so does the right mouse
+  // button. (One finger still does what the tool does.)
+  const touches = new Map();
+  let slide = null;
+  onTouchReset(() => { touches.clear(); if (!slide?.mouse) slide = null; });
+  const middle = () => { let x = 0; let y = 0; for (const [px, py] of touches.values()) { x += px; y += py; } return [x / touches.size, y / touches.size]; };
+  dom.addEventListener('pointerdown', (e) => {
+    if (!editing) return;
+    if (e.pointerType === 'mouse') { if (e.button === 2) slide = { px: e.clientX, py: e.clientY, x: editCam.x, z: editCam.z, mouse: true }; return; }
+    touches.set(e.pointerId, [e.clientX, e.clientY]);
+    if (touches.size === 2) { const [px, py] = middle(); slide = { px, py, x: editCam.x, z: editCam.z }; } else slide = null;
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!editing || !slide) return;
+    if (slide.mouse) { panTo(slide, e.clientX, e.clientY); return; }
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, [e.clientX, e.clientY]);
+    // (two fingers together slide the view; apart or closer they zoom it, see input.js and main.js)
+    if (touches.size === 2) { const [px, py] = middle(); panTo(slide, px, py); }
+  });
+  const liftFinger = (e) => { touches.delete(e.pointerId); if (e.pointerType !== 'mouse' || !(e.buttons & 2)) slide = null; };
+  window.addEventListener('pointerup', liftFinger);
+  window.addEventListener('pointercancel', liftFinger);
+  dom.addEventListener('contextmenu', (e) => { if (editing) e.preventDefault(); });
 
   function rotateSelected() {
     const p = selected;
@@ -621,7 +647,19 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   }
 
   // ---------------------------------------------------------------- the edit camera
-  const editCam = { x: 0, z: 1, dist: 46 };
+  // looked at from one of four sides (yaw = quarter turns), so no corner stays hidden behind a wall
+  const editCam = { x: 0, z: 1, dist: 46, turn: 0, yaw: 0 };
+  // a drag on the screen slides the view: right on the screen is the camera's right, whichever
+  // side it is looking from
+  function panTo(from, px, py) {
+    const k = editCam.dist / 650;
+    const dx = (px - from.px) * k;
+    const dy = (py - from.py) * k;
+    const c = Math.cos(editCam.yaw);
+    const sn = Math.sin(editCam.yaw);
+    editCam.x = Math.min(14, Math.max(-14, from.x - (dx * c + dy * sn)));
+    editCam.z = Math.min(10, Math.max(-10, from.z - (-dx * sn + dy * c)));
+  }
   function setEditing(on) {
     editing = on;
     grid.visible = on;
@@ -634,10 +672,12 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     }
     hooks.onChange?.();
   }
-  function cameraFor(pos, look) {
-    // overhead, tilted a little so the furniture still reads as 3D
+  function cameraFor(pos, look, dt = 0) {
+    // overhead, tilted a little so the furniture still reads as 3D; turning glides round
+    const want = (editCam.turn * Math.PI) / 2;
+    editCam.yaw += (want - editCam.yaw) * (dt ? 1 - Math.exp(-dt * 9) : 1);
     look.set(H + editCam.x, 0, editCam.z);
-    pos.set(H + editCam.x, editCam.dist * 0.92, editCam.z + editCam.dist * 0.42);
+    pos.set(H + editCam.x + Math.sin(editCam.yaw) * editCam.dist * 0.42, editCam.dist * 0.92, editCam.z + Math.cos(editCam.yaw) * editCam.dist * 0.42);
   }
 
   // ---------------------------------------------------------------- restore
@@ -745,7 +785,13 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     canUndo: () => undoStack.length > 0,
     comfort, nextReward,
     editCam, cameraFor,
-    zoomEdit(d) { editCam.dist = Math.min(80, Math.max(18, editCam.dist * (d > 0 ? 1.12 : 1 / 1.12))); },
+    panTo,
+    // look from the next side round (a quarter turn)
+    turnEdit(d = 1) { editCam.turn += d; },
+    // keys: slide the view
+    nudgeEdit(x, y, dt) { if (x || y) panTo({ px: 0, py: 0, x: editCam.x, z: editCam.z }, -x * dt * 110, y * dt * 110); },
+    // d > 0: further away. A button press is one step; the wheel and a pinch give an amount.
+    zoomEdit(d, smooth = false) { editCam.dist = Math.min(84, Math.max(18, editCam.dist * (smooth ? Math.exp(d * 0.35) : d > 0 ? 1.12 : 1 / 1.12))); },
     storage: () => save.data.storage,
     styles: () => save.data.styles,
     hooks,

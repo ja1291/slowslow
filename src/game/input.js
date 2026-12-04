@@ -1,6 +1,29 @@
 // Input: on-screen joystick + buttons for phones, WASD / arrows / Space / E for keyboards.
 // Produces a move vector in screen terms (x right, y up, length 0..1) and button edges.
 
+// Fingers on the screen are counted from pointerdown / pointerup, and a phone does not always
+// send the "up": a system gesture, a notification pulled down, switching apps, a palm on the
+// glass. One finger that never "lifted" made every later one-finger drag count as a two-finger
+// pinch, so the view would not turn any more and zoomed by itself until the page was reloaded
+// (James 2026-12-04: 室內視角很容易被鎖定). Whoever counts fingers registers here and forgets
+// them all whenever the screen is known to be empty: the first finger of a new touch going down,
+// the last one lifting, or the page losing focus.
+const touchResets = [];
+let touchResetReady = false;
+export function onTouchReset(fn) {
+  touchResets.push(fn);
+  if (touchResetReady) return;
+  touchResetReady = true;
+  const all = () => { for (const f of touchResets) f(); };
+  window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && e.isPrimary) all(); }, true);
+  const none = (e) => { if (!e.touches || e.touches.length === 0) all(); };
+  window.addEventListener('touchend', none, { capture: true, passive: true });
+  window.addEventListener('touchcancel', none, { capture: true, passive: true });
+  window.addEventListener('blur', all);
+  window.addEventListener('pagehide', all);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) all(); });
+}
+
 export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }) {
   const keys = new Set();
   const state = { x: 0, y: 0, jump: false, act: false, run: false, zoom: 0, lookX: 0, lookY: 0, resetView: false };
@@ -92,9 +115,12 @@ export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }
   let pinchD = 0;
   let twistA = null;
   let mouseLook = null;
+  onTouchReset(() => { pts.clear(); pinchD = 0; twistA = null; mouseLook = null; });
   zoomTarget.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse') {
-      if (e.button === 2) { mouseLook = [e.clientX, e.clientY]; zoomTarget.setPointerCapture?.(e.pointerId); }
+      // (the left button turns the view as well: nothing else uses a drag on the open view)
+      // (no pointer capture for it: 布置 and 施工 listen for the same drag on the canvas)
+      if (e.button === 2 || e.button === 0) { mouseLook = [e.clientX, e.clientY]; if (e.button === 2) zoomTarget.setPointerCapture?.(e.pointerId); }
       return;
     }
     pts.set(e.pointerId, [e.clientX, e.clientY]);
@@ -103,7 +129,7 @@ export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }
   });
   zoomTarget.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'mouse') {
-      if (mouseLook && e.buttons & 2) {
+      if (mouseLook && e.buttons & 3) {
         lookX += (e.clientX - mouseLook[0]) * 0.006;
         lookY += (e.clientY - mouseLook[1]) * 0.004;
         mouseLook = [e.clientX, e.clientY];
@@ -132,7 +158,7 @@ export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }
     }
   });
   const lift = (e) => {
-    if (e.pointerType === 'mouse') { if (!(e.buttons & 2)) mouseLook = null; return; }
+    if (e.pointerType === 'mouse') { if (!(e.buttons & 3)) mouseLook = null; return; }
     pts.delete(e.pointerId);
     pinchD = 0;
     twistA = null;

@@ -8,14 +8,15 @@ import { CLOTHES, CAT_WEAR } from './wardrobe.js';
 // once per save. Read it at the mailbox by the front door of any of the cat's homes, or from the
 // menu.
 
-const GIFT_NAME = (g) => {
+export const giftName = (g) => GIFT_NAME(g);
+function GIFT_NAME(g) {
   if (g.kind === 'mat') return `${MATERIALS[g.key]?.name || g.key} ×${g.n}`;
   if (g.kind === 'fish') return `小魚乾 ×${g.n}`;
   if (g.kind === 'item') return `${g.key} ×${g.n || 1}`;
   if (g.kind === 'furniture') return `${CATALOG[g.key]?.name || g.key} ×${g.n || 1}`;
   if (g.kind === 'clothes') return `${(CLOTHES[g.key] || CAT_WEAR[g.key])?.name || g.key}`;
   return g.key;
-};
+}
 
 export function createMail({ save, give, onChange, dom }) {
   let mails = [];

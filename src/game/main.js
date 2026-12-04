@@ -671,6 +671,7 @@ build.hooks.onChange = () => { buildHud(); hud(); };
 build.hooks.onHint = (t) => { $('build-hint').textContent = t; };
 $('edit-build').onclick = () => setBuildMode(home.mode !== 'build');
 // zoom while editing: buttons, not pinching (James 2026-12-04)
+$('edit-turn').onclick = () => home.turnEdit(1);
 $('edit-zoom-in').onclick = () => home.zoomEdit(-1);
 $('edit-zoom-out').onclick = () => home.zoomEdit(1);
 // 拆除 asks first
@@ -745,25 +746,26 @@ $('preview-exit').onclick = () => {
 };
 
 // ---- 信箱 (James 2026-12-04): letters and gifts to every player ----
+// a gift lands where it belongs: materials, 小魚乾, the bag, the storeroom or the wardrobe
+function giveGift(g) {
+  if (g.kind === 'mat') build.give({ [g.key]: g.n });
+  else if (g.kind === 'fish') save.addFish(g.n);
+  else if (g.kind === 'item') save.addItem(g.key, g.n || 1);
+  else if (g.kind === 'furniture') { save.data.storage[g.key] = (save.data.storage[g.key] || 0) + (g.n || 1); save.update({ storage: save.data.storage }); }
+  else if (g.kind === 'clothes') { const w = save.data.wardrobe || (save.data.wardrobe = { owned: [], wear: { lala: {}, gao: {}, cat: {} } }); w.owned = w.owned || []; if (!w.owned.includes(g.key)) w.owned.push(g.key); save.update({ wardrobe: w }); }
+  hud();
+}
 const mail = createMail({
   save,
   dom: { panel: $('mailbox'), list: $('mail-list'), close: $('mail-close') },
-  give: (g) => {
-    if (g.kind === 'mat') build.give({ [g.key]: g.n });
-    else if (g.kind === 'fish') save.addFish(g.n);
-    else if (g.kind === 'item') save.addItem(g.key, g.n || 1);
-    else if (g.kind === 'furniture') { save.data.storage[g.key] = (save.data.storage[g.key] || 0) + (g.n || 1); save.update({ storage: save.data.storage }); }
-    else if (g.kind === 'clothes') { const w = save.data.wardrobe || (save.data.wardrobe = { owned: [], wear: { lala: {}, gao: {}, cat: {} } }); w.owned = w.owned || []; if (!w.owned.includes(g.key)) w.owned.push(g.key); save.update({ wardrobe: w }); }
-    hud();
-    thoughts.say('收到禮物了！');
-  },
+  give: (g) => { giveGift(g); thoughts.say('收到禮物了！'); },
   onChange: (n) => { $('mail-badge').textContent = n ? String(n) : ''; mailFlags.forEach((f) => { f.rotation.z = n ? 0 : -Math.PI / 2; }); },
 });
 $('btn-mail').onclick = () => { $('menu').classList.remove('show'); mail.show(); };
 // ---- 學生的感謝信 (James 2026-12-04): see alumni.js ----
 alumniRef = createAlumni({ save, clock, mail, say: (t) => thoughts.say(t) });
 // ---- 圖鑑與成就 (James 2026-12-04): see album.js ----
-const album = createAlbum({ save, clock, home, say: (t) => thoughts.say(t), sfx, panel: $('album'), badge: $('album-badge') });
+const album = createAlbum({ save, clock, home, say: (t) => thoughts.say(t), sfx, panel: $('album'), badge: $('album-badge'), give: giveGift });
 $('btn-album').onclick = () => { $('menu').classList.remove('show'); album.show(); };
 // a mailbox by the front door of every home: the 三合院, and the houses the cat buys
 const mailFlags = [];
@@ -1405,7 +1407,7 @@ function placeCamera(dt, snap = false) {
   const k = snap ? 1 : 1 - Math.exp(-dt * 5);
   if (home.editing) {
     // 布置: overhead view of the room
-    home.cameraFor(camTarget, editLookTarget);
+    home.cameraFor(camTarget, editLookTarget, snap ? 0 : dt);
     camera.position.lerp(camTarget, k);
     camFree = 0;
     editLook.lerp(editLookTarget, k);
@@ -1421,11 +1423,21 @@ function placeCamera(dt, snap = false) {
       rayD.copy(pivot).add(offset).sub(rayO);
       const len = rayD.length() || 1;
       rayD.divideScalar(len);
-      const room = Math.max(2.2, roomAlong(rayO, rayD, len, rayO.y + rayD.y * len) - 0.5);
+      // (never a fixed minimum here: with the cat's back against a wall, "at least 2.2 away" put
+      // the camera inside the wall or outside the house, James 2026-12-04)
+      const room = Math.max(0.25, roomAlong(rayO, rayD, len, rayO.y + rayD.y * len) - 0.6);
       // in at once (never through a wall), back out gently
       wallRoom = snap || room < wallRoom ? room : wallRoom + (room - wallRoom) * (1 - Math.exp(-dt * 3));
-      if (wallRoom < len - 1e-3) camTarget.copy(rayO).addScaledVector(rayD, wallRoom);
-      else camTarget.copy(pivot).add(offset);
+      if (wallRoom < len - 1e-3) {
+        camTarget.copy(rayO).addScaledVector(rayD, wallRoom);
+        // too close to see the cat: stay on this side of the wall and rise straight up along it
+        // instead, looking down over the cat's shoulder
+        const flat = Math.hypot(rayD.x, rayD.z) * wallRoom;
+        // (the tighter the spot, the higher: from 5 away at the edge of "too close" to about 9
+        // straight overhead with the cat's back against the wall)
+        const N = Math.min(5, len);
+        if (wallRoom < N) { const far = N + (N - wallRoom) * 0.8; camTarget.y = Math.max(camTarget.y, rayO.y + Math.sqrt(Math.max(0, far * far - flat * flat))); }
+      } else camTarget.copy(pivot).add(offset);
       if (camTarget.y < 0.9) camTarget.y = 0.9;
     } else {
       wallRoom = Infinity;
@@ -1438,8 +1450,10 @@ function placeCamera(dt, snap = false) {
     // look a little ahead of the cat, in the direction the camera faces
     look.copy(pivot);
     look.y += LOOK_OFFSET.y;
-    look.x -= Math.sin(view.yawShown) * 3;
-    look.z -= Math.cos(view.yawShown) * 3;
+    // (pulled in against a wall: look at the cat itself, or it slides off the bottom of the screen)
+    const ahead = indoors && wallRoom < 9 ? 3 * Math.max(0.1, wallRoom / 9) : 3;
+    look.x -= Math.sin(view.yawShown) * ahead;
+    look.z -= Math.cos(view.yawShown) * ahead;
     if (camFree < 1) editLook.lerp(look, k);
     else editLook.copy(look);
     camera.lookAt(editLook);
@@ -1476,6 +1490,35 @@ function updateFlatOccluders() {
       if (x > c.min.x - 1.5 && x < c.max.x + 1.5 && z > c.min.z - 1.5 && z < c.max.z + 1.5) { between = true; break; }
     }
     c.mesh.visible = !between;
+  }
+}
+
+// 布置／施工 (James 2026-12-04): every corner of the house has to be visible from above. All the
+// walls turn see-through, and the outside walls on the camera's side are taken away altogether;
+// with the ⟳ button (a quarter turn at a time) any wall can be put at the back, where it is solid
+// to look at and easy to hang things on.
+let ghostOn = false;
+function ghostWalls(on) {
+  const mat = world.flat.wallMat;
+  if (on !== ghostOn) {
+    ghostOn = on;
+    mat.transparent = on;
+    mat.opacity = on ? 0.4 : 1;
+    mat.depthWrite = !on;
+    mat.needsUpdate = true;
+    if (!on) return;
+  }
+  if (!on) return;
+  const yaw = home.editCam.yaw;
+  const sx = Math.sin(yaw);
+  const sz = Math.cos(yaw);
+  for (const c of world.colliders) {
+    if (!c.occluder || !c.mesh) continue;
+    const x = (c.min.x + c.max.x) / 2 - HOME.x;
+    const z = (c.min.z + c.max.z) / 2 - HOME.z;
+    if (Math.abs(x) > 40 || Math.abs(z) > 40) continue;
+    const outer = Math.abs(x) > 14 || Math.abs(z) > 10;
+    c.mesh.visible = !outer || x * sx + z * sz < 2;
   }
 }
 
@@ -1661,11 +1704,13 @@ function frame(now) {
   const dt = Math.min(timer.getDelta(), 1 / 20);
   const t = timer.getElapsed();
   const inp = input.poll();
-  if (inp.zoom && !home.editing) setZoom(zoom + inp.zoom); // while 布置/施工: the + / − buttons only
+  // (布置/施工: the wheel, a pinch and + / − zoom the overhead view instead)
+  if (inp.zoom) { if (home.editing) home.zoomEdit(inp.zoom, true); else setZoom(zoom + inp.zoom); }
   if (!home.editing && (inp.lookX || inp.lookY)) turnView(inp.lookX, inp.lookY);
   if (inp.resetView) resetView();
+  // 布置/施工: the stick or the arrow keys slide the overhead view (screen directions), the cat stays put
+  if (home.editing) { home.nudgeEdit(inp.x, inp.y, dt); inp.x = 0; inp.y = 0; inp.jump = false; inp.act = false; }
   toWorld(inp);
-  if (home.editing) { inp.x = 0; inp.y = 0; inp.jump = false; inp.act = false; }
   if (fading) { inp.x = 0; inp.y = 0; inp.jump = false; inp.act = false; }
 
   current = nearestInteractable();
@@ -1818,8 +1863,8 @@ function frame(now) {
   cat.update(t, dt);
   checkZones(dt);
   placeCamera(dt);
-  if (home.editing) for (const c of world.colliders) { if (c.occluder && c.mesh) c.mesh.visible = true; }
-  else if (indoors) updateFlatOccluders();
+  ghostWalls(home.editing);
+  if (home.editing) { /* (the walls are see-through instead, see ghostWalls) */ } else if (indoors) updateFlatOccluders();
   else city.updateOccluders(player.pos, camera.position);
   // where the car and the scooter are (not the one the cat is on)
   {

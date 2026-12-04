@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HOME } from './world.js';
+import { onTouchReset } from './input.js';
 import { MATERIALS, BUILD_COST, STYLES } from './furniture.js';
 
 // Building the flat from a bare shell (James 2026-12-04: "從無到有", like the build mode of The
@@ -668,6 +669,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   // finger cancels what the first one started, and nothing happens until they're all lifted
   const fingers = new Set();
   let multi = false;
+  onTouchReset(() => { fingers.clear(); multi = false; });
   function onDown(e) {
     if (!active() || e.button > 0) return;
     fingers.add(e.pointerId);
@@ -677,16 +679,13 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     if (tool === 'look' || !p) { pan = { px: e.clientX, py: e.clientY, x: home.editCam.x, z: home.editCam.z }; return; }
     if (tool === 'wall') { drag = { kind: 'wall', a: vertex(p[0], p[1]), b: vertex(p[0], p[1]) }; preview(); return; }
     if (tool === 'floor') { const c = cellAt(p[0], p[1]); if (c) { drag = { kind: 'floor', a: c, b: c, moved: false, px: e.clientX, py: e.clientY }; preview(); } return; }
-    drag = { kind: 'tap', px: e.clientX, py: e.clientY };
+    drag = { kind: 'tap', px: e.clientX, py: e.clientY, x: home.editCam.x, z: home.editCam.z };
   }
   function onMove(e) {
     if (!active() || multi) return;
-    if (pan) {
-      const k = home.editCam.dist / 650;
-      home.editCam.x = Math.min(14, Math.max(-14, pan.x - (e.clientX - pan.px) * k));
-      home.editCam.z = Math.min(10, Math.max(-10, pan.z - (e.clientY - pan.py) * k));
-      return;
-    }
+    // 開門／裝窗／拆除 work by a tap: a finger that drags instead slides the view
+    if (drag?.kind === 'tap' && Math.hypot(e.clientX - drag.px, e.clientY - drag.py) > 10) { pan = { px: drag.px, py: drag.py, x: drag.x, z: drag.z, was: 'tap' }; drag = null; clearGhosts(); }
+    if (pan) { home.panTo(pan, e.clientX, e.clientY); return; }
     if (!drag) {
       // hovering (mouse): show what a tap would do
       const p = e.pointerType === 'mouse' ? point(e) : null;

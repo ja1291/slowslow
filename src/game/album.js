@@ -1,4 +1,7 @@
-import { CATALOG, CROPS, DISHES, LALA_FOOD, FOOD, SHOPS } from './furniture.js';
+import { CATALOG, CROPS, DISHES, LALA_FOOD, FOOD, SHOPS, seedName, FERTILIZER } from './furniture.js';
+import { FIXED_DOORS } from './build.js';
+import { giftName } from './mail.js';
+import { iconByName } from './icons.js';
 import { FINDS } from './pickups.js';
 import { iconOf } from './icons.js';
 import { img } from './thumbs.js';
@@ -48,7 +51,7 @@ function buildPages() {
   ];
 }
 
-export function createAlbum({ save, clock, home, say, sfx, panel, badge }) {
+export function createAlbum({ save, clock, home, say, sfx, panel, badge, give }) {
   const PAGES = buildPages();
   const fresh = !save.data.album;
   if (fresh) save.update({ album: { seen: {}, ach: {}, claimed: [], count: {}, last: {} } });
@@ -71,32 +74,68 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge }) {
     if (save.data.basement?.roomData?.house) out.push(save.data.basement.roomData.house);
     return out.filter(Boolean);
   };
-  const anyHouse = (f) => houses().some(f);
+  // (a 施工預覽 in progress is not built yet: look at the house as it stood before the preview)
+  const real = (h) => { if (!h?.draftOf) return h; try { return JSON.parse(h.draftOf); } catch { return h; } };
+  const most = (f) => Math.max(0, ...houses().map((h) => f(real(h))));
+  // the 三合院 comes with one doorway of its own (FIXED_DOORS): that is a door too
+  const doorsOf = (h) => (h.doors || []).length + (h.noFixed ? 0 : FIXED_DOORS.length);
+  // 門、窗、粉刷 of the house that is furthest along
+  const homeParts = () => {
+    let best = [false, false, false];
+    for (const h0 of houses()) {
+      const h = real(h0);
+      const parts = [doorsOf(h) >= 1, (h.windows || []).length >= 1, !!h.painted];
+      if (parts.filter(Boolean).length > best.filter(Boolean).length) best = parts;
+    }
+    return best;
+  };
+  const days = () => job().days || 0;
+  // rewards fit the field (James 2026-12-04): building and decorating give building materials,
+  // planting gives seeds and fertiliser, cooking and eating give vegetables and fruit; work, travel
+  // and saving stay 小魚乾
+  const mat = (key, n) => ({ kind: 'mat', key, n });
+  const item = (key, n) => ({ kind: 'item', key, n });
+  const seed = (k, n) => item(seedName(k), n);
+  const crop = (k, n) => item(CROPS[k].name, n);
+  // [id, name, what to do, 小魚乾, progress: () => [now, goal, what is still missing?], other rewards]
   const ACH = [
-    ['firstPay', '第一份薪水', '完成一天的工作，領到薪水', 10, () => (job().days || 0) >= 1],
-    ['work7', '全勤一週', '累計上班 7 天', 40, () => (job().days || 0) >= 7],
-    ['work30', '資深輔導老師', '累計上班 30 天', 120, () => (job().days || 0) >= 30],
-    ['talk10', '傾聽者', '完成 10 場個別晤談', 30, () => (A().count.sessions || 0) >= 10],
-    ['talk50', '學生的靠山', '完成 50 場個別晤談', 100, () => (A().count.sessions || 0) >= 50],
-    ['firstWall', '第一面牆', '在家裡砌一段牆', 10, () => anyHouse((h) => (h.walls || []).length >= 1)],
-    ['likeHome', '像個家了', '同一間房子有門、有窗，牆也粉刷好', 30, () => anyHouse((h) => (h.doors || []).length >= 1 && (h.windows || []).length >= 1 && h.painted)],
-    ['comfort60', '住得舒服', '舒適度到 60', 20, () => home.comfort() >= 60],
-    ['comfort150', '捨不得出門', '舒適度到 150', 60, () => home.comfort() >= 150],
-    ['crops6', '小農夫', '收成過 6 種作物', 20, () => countSeen('crop') >= 6],
-    ['cropsAll', '綠手指', '每一種作物都收成過', 80, () => countSeen('crop') >= total('crop')],
-    ['cook3', '開伙了', '煮過 3 道菜', 20, () => countSeen('dish') >= 3],
-    ['cookAll', '家常菜大師', '每一道菜都煮過', 80, () => countSeen('dish') >= total('dish')],
-    ['food8', '巷口美食家', '吃過 8 種小吃', 20, () => countSeen('food') >= 8],
-    ['foodAll', '什麼都吃過', '每一種小吃都買過', 60, () => countSeen('food') >= total('food')],
-    ['findAll', '撿寶達人', '路邊的每一種東西都撿過', 30, () => countSeen('find') >= total('find')],
-    ['furn20', '布置控', '擁有過 20 種家具', 40, () => countSeen('furniture') >= 20],
-    ['trip1', '第一次全家旅行', '帶回第一個伴手禮', 20, () => countSeen('souvenir') >= 1],
-    ['trip5', '旅行達人', '收集 5 個伴手禮', 60, () => countSeen('souvenir') >= 5],
-    ['landlord', '有殼一族', '買下一間房子或一塊地', 50, () => Object.keys(save.data.realty?.owned || {}).length >= 1],
-    ['basement', '地下王國', '蓋好地下室房間或地下停車場', 40, () => !!(save.data.basement?.room || save.data.basement?.garage)],
-    ['dresser', '衣櫃滿滿', '擁有 6 件衣服', 20, () => (save.data.wardrobe?.owned || []).length >= 6],
-    ['saver', '小富翁', '身上有 500 條小魚乾', 20, () => (save.data.fish || 0) >= 500],
+    ['firstPay', '第一份薪水', '完成一天的工作，領到薪水', 10, () => [days(), 1]],
+    ['work7', '全勤一週', '累計上班 7 天', 40, () => [days(), 7]],
+    ['work30', '資深輔導老師', '累計上班 30 天', 120, () => [days(), 30]],
+    ['talk10', '傾聽者', '完成 10 場個別晤談', 30, () => [A().count.sessions || 0, 10]],
+    ['talk50', '學生的靠山', '完成 50 場個別晤談', 100, () => [A().count.sessions || 0, 50]],
+    ['firstWall', '第一面牆', '在家裡自己砌一段牆', 0, () => [most((h) => (h.walls || []).length), 1], [mat('brick', 10), mat('cement', 5)]],
+    ['likeHome', '像個家了', '同一間房子有門、有窗，牆也粉刷好', 0, () => {
+      const parts = homeParts();
+      return [parts.filter(Boolean).length, 3, ['門', '窗戶', '粉刷'].filter((_, k) => !parts[k]).join('、')];
+    }, [mat('wood', 15), mat('glass', 4), mat('cement', 10)]],
+    ['comfort60', '住得舒服', '舒適度到 60', 0, () => [Math.round(home.comfort()), 60], [mat('wood', 20), mat('brick', 10)]],
+    ['comfort150', '捨不得出門', '舒適度到 150', 0, () => [Math.round(home.comfort()), 150], [mat('wood', 30), mat('brick', 30), mat('cement', 20)]],
+    ['crops6', '小農夫', '收成過 6 種作物', 0, () => [countSeen('crop'), 6], [seed('tomato', 3), seed('corn', 3), item(FERTILIZER.name, 3)]],
+    ['cropsAll', '綠手指', '每一種作物都收成過', 0, () => [countSeen('crop'), total('crop')], [seed('strawberry', 4), seed('pumpkin', 4), seed('watermelon', 4), item(FERTILIZER.name, 6)]],
+    ['cook3', '開伙了', '煮過 3 道菜', 0, () => [countSeen('dish'), 3], [crop('tomato', 4), crop('scallion', 4), crop('cabbage', 2)]],
+    ['cookAll', '家常菜大師', '每一道菜都煮過', 0, () => [countSeen('dish'), total('dish')], [crop('pumpkin', 3), crop('corn', 4), crop('eggplant', 4), crop('strawberry', 3), crop('watermelon', 3)]],
+    ['food8', '巷口美食家', '吃過 8 種小吃', 0, () => [countSeen('food'), 8], [crop('strawberry', 2), crop('watermelon', 1)]],
+    ['foodAll', '什麼都吃過', '每一種小吃都買過', 20, () => [countSeen('food'), total('food')], [crop('strawberry', 4), crop('watermelon', 2), crop('corn', 4)]],
+    ['findAll', '撿寶達人', '路邊的每一種東西都撿過', 20, () => [countSeen('find'), total('find')], [item(FERTILIZER.name, 4)]],
+    ['furn20', '布置控', '擁有過 20 種家具', 0, () => [countSeen('furniture'), 20], [mat('wood', 30), mat('glass', 6)]],
+    ['trip1', '第一次全家旅行', '帶回第一個伴手禮', 20, () => [countSeen('souvenir'), 1]],
+    ['trip5', '旅行達人', '收集 5 個伴手禮', 60, () => [countSeen('souvenir'), 5]],
+    ['landlord', '有殼一族', '買下一間房子或一塊地', 0, () => [Object.keys(save.data.realty?.owned || {}).length, 1], [mat('brick', 40), mat('cement', 30)]],
+    ['basement', '地下王國', '蓋好地下室房間或地下停車場', 0, () => [save.data.basement?.room || save.data.basement?.garage ? 1 : 0, 1], [mat('cement', 30), mat('wood', 20)]],
+    ['dresser', '衣櫃滿滿', '擁有 6 件衣服', 20, () => [(save.data.wardrobe?.owned || []).length, 6]],
+    ['saver', '小富翁', '身上有 500 條小魚乾', 20, () => [Math.floor(save.data.fish || 0), 500]],
   ];
+  const rewardsOf = (row) => [...(row[3] ? [{ kind: 'fish', n: row[3] }] : []), ...(row[5] || [])];
+  const rewardText = (row) => rewardsOf(row).map(giftName).join('、');
+  const rewardHtml = (row) => rewardsOf(row).map((g) => {
+    const name = giftName(g);
+    const pic = g.kind === 'fish' ? '' : iconByName(name.replace(/ ×\d+$/, ''));
+    return `<span class="rw">${pic ? `<img class="thumb mini" src="${pic}" alt="">` : g.kind === 'fish' ? '🐟' : ''}${name}</span>`;
+  }).join('');
+  const progress = (row) => {
+    try { const [now, goal, miss] = row[4](); return [Math.max(0, Math.min(goal, now || 0)), goal, miss || '']; } catch { return [0, 1, '']; }
+  };
   const unclaimed = () => ACH.filter(([id]) => A().ach[id] != null && !A().claimed.includes(id)).length;
 
   // ---- look at the save: anything new? ----
@@ -120,11 +159,11 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge }) {
       a.last.sessions = j.sessions || 0;
     }
     const got = [];
-    for (const [id, name, , , test] of ACH) {
+    for (const row of ACH) {
+      const [id, name] = row;
       if (a.ach[id] != null) continue;
-      let ok = false;
-      try { ok = !!test(); } catch { ok = false; }
-      if (ok) { a.ach[id] = clock.day; got.push(name); }
+      const [now, goal] = progress(row);
+      if (now >= goal) { a.ach[id] = clock.day; got.push(name); }
     }
     if (fresh2.length || got.length) {
       save.update({ album: a });
@@ -148,9 +187,9 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge }) {
     if (!row || a.ach[id] == null || a.claimed.includes(id)) return;
     a.claimed.push(id);
     save.update({ album: a });
-    save.addFish(row[3]);
+    for (const g of rewardsOf(row)) give(g);
     sfx?.ding?.();
-    say(`「${row[1]}」的獎勵：${row[3]} 條小魚乾。`);
+    say(`「${row[1]}」的獎勵：${rewardText(row)}。`);
     badge.textContent = unclaimed() ? String(unclaimed()) : '';
     render();
   }
@@ -163,13 +202,19 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge }) {
     if (tab === 'ach') {
       // waiting to be claimed first, then still to do, then claimed
       const rank = ([id]) => (a.ach[id] == null ? 1 : a.claimed.includes(id) ? 2 : 0);
-      listEl.innerHTML = [...ACH].sort((x, y) => rank(x) - rank(y)).map(([id, name, how, fish]) => {
+      const wait = unclaimed();
+      const head = `<li class="ach-sum"><b>已完成 ${done} / ${ACH.length}</b><span class="bar"><i style="width:${Math.round((done / ACH.length) * 100)}%"></i></span><small>${wait ? `有 ${wait} 個獎勵還沒領` : done === ACH.length ? '全部達成了！' : `還有 ${ACH.length - done} 個等你完成`}</small></li>`;
+      listEl.innerHTML = head + [...ACH].sort((x, y) => rank(x) - rank(y)).map((row) => {
+        const [id, name, how] = row;
         const got = a.ach[id] != null;
         const claimed = a.claimed.includes(id);
-        return `<li class="shop-item ach${got ? ' got' : ''}"><div><b>${got ? '🏅' : '▫️'} ${name}</b><small>${how}${got ? `・第 ${a.ach[id]} 天達成` : ''}</small></div>${got && !claimed ? `<button class="chip buy" data-id="${id}">領 ${fish} 條</button>` : `<span class="muted">${claimed ? '已領' : `${fish} 條`}</span>`}</li>`;
+        // how far along: 已完成／總數 (James 2026-12-04)
+        const [now, goal, miss] = got ? [0, 0, ''] : progress(row);
+        const prog = got || goal <= 1 ? '' : `<small class="prog"><span class="bar"><i style="width:${Math.round((now / goal) * 100)}%"></i></span>${now} / ${goal}${miss ? `・還差${miss}` : ''}</small>`;
+        return `<li class="shop-item ach${got ? ' got' : ''}"><div><b>${got ? '🏅' : '▫️'} ${name}</b><small>${how}${got ? `・第 ${a.ach[id]} 天達成` : ''}</small>${prog}${claimed ? '' : `<small class="rws">獎勵：${rewardHtml(row)}</small>`}</div>${got && !claimed ? `<button class="chip buy" data-id="${id}">領取</button>` : `<span class="muted">${claimed ? '已領' : ''}</span>`}</li>`;
       }).join('');
       listEl.querySelectorAll('button[data-id]').forEach((b) => { b.onclick = () => claim(b.dataset.id); });
-      footEl.textContent = '達成後按「領」拿小魚乾。之前就做到的事，也會自動算進來。';
+      footEl.textContent = '達成後按「領取」拿獎勵。之前就做到的事，也會自動算進來。';
       return;
     }
     const page = PAGES.find((p) => p.key === tab);
