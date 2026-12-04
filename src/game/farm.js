@@ -6,7 +6,7 @@ import { CROPS, seedName, FERTILIZER } from './furniture.js';
 // it every game day it grows (unwatered days don't count, like Stardew Valley), 肥料 makes it a
 // day quicker and gives one more; vegetables take 1–3 game days and sell at the 蔬果行, flowers
 // come up as a potted plant for the house. Seeds and 肥料 are bought at the 植栽店 / 蔬果行, or
-// picked up free in the parks (a few new packets every game day).
+// picked up free in the parks (new packets at 06:00 and 15:00 every game day).
 
 const YIELD = { veg: 3, flower: 1 };
 
@@ -65,10 +65,32 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom 
     }
     if (key === 'scallion') { for (const a of [-0.08, 0, 0.08]) add(new THREE.CylinderGeometry(0.04, 0.05, 1.1 * s, 6), toon(c.color), a, 0.4 + 0.55 * s, a); return m; }
     if (key === 'sweetpotato') { for (const a of [0, 1.6, 3.2, 4.8]) add(new THREE.SphereGeometry(0.2 * s, 6, 4), leaf, Math.cos(a) * 0.22, 0.55, Math.sin(a) * 0.22).scale.set(1.3, 0.4, 1); if (stage === 3) add(new THREE.SphereGeometry(0.16, 8, 6), toon(c.color), 0.2, 0.42, 0).scale.set(1.6, 0.8, 0.9); return m; }
-    // tomato / strawberry: a bushy plant with red fruit when ready
+    if (key === 'corn') {
+      add(new THREE.CylinderGeometry(0.05, 0.06, 1.8 * s, 6), leaf, 0, 0.4 + 0.9 * s, 0);
+      for (const a of [0, 2.1, 4.2]) { const l = add(new THREE.BoxGeometry(0.06, 0.7 * s, 0.16), leaf, Math.cos(a) * 0.15, 0.4 + 0.8 * s, Math.sin(a) * 0.15); l.rotation.z = 0.5 * Math.cos(a); l.rotation.x = 0.5 * Math.sin(a); }
+      if (stage === 3) add(new THREE.CylinderGeometry(0.09, 0.07, 0.38, 8), toon(c.color), 0.12, 1.35, 0).rotation.z = -0.3;
+      return m;
+    }
+    if (key === 'pumpkin' || key === 'watermelon') {
+      for (const a of [0, 1.3, 2.6, 3.9, 5.2]) add(new THREE.SphereGeometry(0.2 * s, 6, 4), leaf, Math.cos(a) * 0.4, 0.46, Math.sin(a) * 0.4).scale.set(1.4, 0.35, 1);
+      if (stage >= 2) {
+        const r = (key === 'pumpkin' ? 0.32 : 0.36) * s;
+        const f = add(new THREE.SphereGeometry(r, 12, 8), toon(c.color), 0.1, 0.4 + r * 0.75, 0.05);
+        f.scale.set(key === 'watermelon' ? 1.35 : 1.1, key === 'pumpkin' ? 0.75 : 0.9, 1);
+      }
+      return m;
+    }
+    if (key === 'basil') { for (let i = 0; i < 6; i++) add(new THREE.SphereGeometry(0.13 * s + 0.04, 6, 4), toon(c.color), Math.cos(i) * 0.15, 0.5 + (i % 3) * 0.12 * s, Math.sin(i) * 0.15).scale.set(1, 0.6, 1.3); return m; }
+    // tomato / strawberry / eggplant / chili / cucumber: a bushy plant with its fruit when ready
     add(new THREE.SphereGeometry(0.35 * s, 8, 6), leaf, 0, 0.4 + 0.4 * s, 0).scale.set(1, key === 'tomato' ? 1.4 : 0.6, 1);
     if (key === 'tomato') add(new THREE.CylinderGeometry(0.03, 0.03, 1.6 * s, 4), toon('#b48c62'), 0.2, 0.4 + 0.8 * s, 0);
-    if (stage === 3) for (let i = 0; i < 4; i++) add(new THREE.SphereGeometry(key === 'tomato' ? 0.13 : 0.09, 8, 6), toon(c.color), Math.cos(i * 1.6) * 0.3, key === 'tomato' ? 0.8 + (i % 2) * 0.3 : 0.48, Math.sin(i * 1.6) * 0.3);
+    if (stage === 3) {
+      const long = key === 'eggplant' || key === 'chili' || key === 'cucumber';
+      for (let i = 0; i < 4; i++) {
+        const f = add(new THREE.SphereGeometry(key === 'tomato' ? 0.13 : long ? 0.07 : 0.09, 8, 6), toon(c.color), Math.cos(i * 1.6) * 0.3, key === 'tomato' ? 0.8 + (i % 2) * 0.3 : long ? 0.62 : 0.48, Math.sin(i * 1.6) * 0.3);
+        if (long) f.scale.set(1, key === 'chili' ? 2.4 : 3.2, 1);
+      }
+    }
     return m;
   }
   function stageOf(p) {
@@ -237,7 +259,10 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom 
   }).filter((p) => !city.roadAt(p.x, p.z, 1) && !city.inWater(p.x, p.z));
   const packGeo = new THREE.BoxGeometry(0.7, 0.12, 0.9);
   const packMat = toon('#e9d27a');
-  const packs = new THREE.InstancedMesh(packGeo, packMat, Math.max(1, parks.length));
+  // (James 2026-12-04: more often, more kinds) a new lot twice a game day, at 06:00 and 15:00;
+  // about three parks in four get a packet and the bigger ones sometimes a second
+  const PER = 2;
+  const packs = new THREE.InstancedMesh(packGeo, packMat, Math.max(1, parks.length * PER));
   packs.castShadow = true;
   scene.add(packs);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.15, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#c8f0a0', transparent: true, opacity: 0.8 }));
@@ -245,24 +270,33 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom 
   scene.add(ring);
   const m4 = new THREE.Matrix4();
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-  let packDay = -1;
+  let packSlot = -1;
   let live = [];
-  // a little deterministic shuffle per day: about half the parks get a packet
   const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const slotNow = () => clock.day * 2 + (clock.hour >= 15 ? 1 : 0) - (clock.hour < 6 ? 1 : 0);
+  const area = (poly) => { let a = 0; for (let k = 0; k < poly.length; k++) { const [x1, z1] = poly[k]; const [x2, z2] = poly[(k + 1) % poly.length]; a += x1 * z2 - x2 * z1; } return Math.abs(a / 2); };
+  const big = parks.map((p) => area(p.poly) > 3000);
   function lay() {
-    packDay = clock.day;
+    const slot = slotNow();
+    packSlot = slot;
     const f = F();
-    if (f.park.day !== clock.day) f.park = { day: clock.day, got: [] };
+    if (f.park.slot !== slot) f.park = { slot, day: clock.day, got: [] };
     live = [];
+    const keys = Object.keys(CROPS);
     parks.forEach((p, i) => {
-      const on = hash(clock.day, i) < 0.5 && !f.park.got.includes(i);
-      if (on) {
-        const keys = Object.keys(CROPS);
-        const k = hash(i, clock.day * 7) < 0.15 ? 'fert' : keys[Math.floor(hash(clock.day + 3, i) * keys.length)];
-        live.push({ i, x: p.x + (hash(i, 5) - 0.5) * 6, z: p.z + (hash(i, 9) - 0.5) * 6, k });
-        m4.makeTranslation(live.at(-1).x, 0.1, live.at(-1).z);
-        packs.setMatrixAt(i, m4);
-      } else packs.setMatrixAt(i, zero);
+      for (let n = 0; n < PER; n++) {
+        const id = i * PER + n;
+        const chance = n === 0 ? 0.75 : big[i] ? 0.35 : 0;
+        const on = hash(slot, id) < chance && !f.park.got.includes(id);
+        if (!on) { packs.setMatrixAt(id, zero); continue; }
+        const r = hash(id, slot * 7);
+        const k = r < 0.12 ? 'fert' : keys[Math.floor(hash(slot + 3, id) * keys.length)];
+        const n2 = hash(id, slot + 11) < 0.2 ? 2 : 1; // now and then a packet with two
+        const L = { i, id, x: p.x + (hash(id, 5 + slot) - 0.5) * 8, z: p.z + (hash(id, 9 + slot) - 0.5) * 8, k, n: n2 };
+        live.push(L);
+        m4.makeTranslation(L.x, 0.1, L.z);
+        packs.setMatrixAt(id, m4);
+      }
     });
     packs.instanceMatrix.needsUpdate = true;
   }
@@ -270,7 +304,7 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom 
   function update(dt) {
     t += dt;
     if (F().tick < clock.day) { tick(); draw(); }
-    if (packDay !== clock.day) lay();
+    if (packSlot !== slotNow()) lay();
     // nearest packet: glow ring; walk over it to pick it up
     const pos = player.pos;
     let best = null;
@@ -285,14 +319,14 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom 
       ring.scale.setScalar(1 + Math.sin(t * 3) * 0.12);
       if (!player.isDriving?.() && Math.hypot(best.x - pos.x, best.z - pos.z) < 1.8 && pos.y < 1.5) {
         const f = F();
-        f.park.got.push(best.i);
+        f.park.got.push(best.id);
         live = live.filter((L) => L !== best);
-        packs.setMatrixAt(best.i, zero);
+        packs.setMatrixAt(best.id, zero);
         packs.instanceMatrix.needsUpdate = true;
         const name = best.k === 'fert' ? FERTILIZER.name : seedName(best.k);
-        save.addItem(name, 1);
+        save.addItem(name, best.n);
         save.update({ farm: f });
-        game.say(`在公園撿到一包${name}！`);
+        game.say(best.n > 1 ? `在公園撿到兩包${name}！今天運氣真好。` : `在公園撿到一包${name}！`);
       }
     }
     // walked off: the plot's panel closes
@@ -305,7 +339,7 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom 
     items, update, harvest, water,
     get state() { return F(); },
     // parks with a packet lying in them today (for the map)
-    packetParks: () => live.map((l) => ({ name: `${parks[l.i].name || '公園'} 🌱`, x: l.x, z: l.z, kind: 'park' })),
-    debug: { tick, draw, act, parks: () => parks.length, live: () => live },
+    packetParks: () => live.filter((l, k) => live.findIndex((m) => m.i === l.i) === k).map((l) => ({ name: `${parks[l.i].name || '公園'} 🌱`, x: l.x, z: l.z, kind: 'park' })),
+    debug: { tick, draw, act, parks: () => parks.length, live: () => live, areas: () => parks.map((p) => Math.round(area(p.poly))), lay },
   };
 }

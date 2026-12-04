@@ -722,6 +722,16 @@ export const CROPS = {
   marigold: { name: '萬壽菊', days: 1, seed: 2, kind: 'flower', pot: 'potMarigold', color: '#f0a020' },
   sunflower: { name: '向日葵', days: 2, seed: 3, kind: 'flower', pot: 'potSunflower', color: '#f6cf2a' },
   rose: { name: '玫瑰', days: 3, seed: 5, kind: 'flower', pot: 'potRose', color: '#d9304a' },
+  // more to find in the parks and the shops (James 2026-12-04)
+  basil: { name: '九層塔', days: 1, seed: 1, sell: 2, kind: 'veg', color: '#3f8f3a' },
+  cucumber: { name: '小黃瓜', days: 1, seed: 1, sell: 3, kind: 'veg', color: '#4e8a3c' },
+  eggplant: { name: '茄子', days: 2, seed: 2, sell: 4, kind: 'veg', color: '#6a3a7a' },
+  chili: { name: '辣椒', days: 2, seed: 2, sell: 4, kind: 'veg', color: '#d8301f' },
+  corn: { name: '玉米', days: 2, seed: 2, sell: 5, kind: 'veg', color: '#f2cf4a' },
+  pumpkin: { name: '南瓜', days: 3, seed: 3, sell: 9, kind: 'veg', color: '#e58a2a' },
+  watermelon: { name: '西瓜', days: 3, seed: 4, sell: 12, kind: 'veg', color: '#3f7f3a' },
+  tulip: { name: '鬱金香', days: 2, seed: 4, kind: 'flower', pot: 'potTulip', color: '#ef6f9a' },
+  hydrangea: { name: '繡球花', days: 3, seed: 5, kind: 'flower', pot: 'potHydrangea', color: '#7d9be0' },
 };
 export const seedName = (key) => `${CROPS[key].name}種子`;
 export const FERTILIZER = { name: '肥料', price: 2, desc: '撒在菜圃：快一天長好，收成多一份。' };
@@ -747,6 +757,16 @@ Object.assign(CATALOG, {
     name: '玫瑰盆栽', price: 20, sold: [], cat: 'furniture', points: 9, w: 1.2, d: 1.2, desc: '自己種的，花了三天，香香的。',
     build(g) { const top = potBase(g, '#d9304a', 0.8); for (const [x, z, y] of [[0, 0, 0], [0.25, 0.1, -0.15], [-0.22, -0.1, -0.1]]) add(g, new THREE.SphereGeometry(0.2, 10, 8), M('#d9304a'), x, top + y, z); },
     solids: [[-0.55, 0.55, -0.55, 0.55, 0, 1.8]],
+  },
+  potTulip: {
+    name: '鬱金香盆栽', price: 16, sold: [], cat: 'furniture', points: 7, w: 1.2, d: 1.2, desc: '自己種的，粉粉的杯子花。',
+    build(g) { const top = potBase(g, '#ef6f9a', 0.7); for (const [x, z, y] of [[0, 0, 0.05], [0.22, 0.12, -0.08], [-0.2, -0.1, -0.05], [0.05, -0.24, -0.12]]) { const f = add(g, new THREE.CylinderGeometry(0.14, 0.08, 0.28, 8), M('#ef6f9a'), x, top + y, z); f.castShadow = true; } },
+    solids: [[-0.55, 0.55, -0.55, 0.55, 0, 1.7]],
+  },
+  potHydrangea: {
+    name: '繡球花盆栽', price: 22, sold: [], cat: 'furniture', points: 10, w: 1.2, d: 1.2, desc: '自己種的，一大球藍紫色，梅雨季的味道。',
+    build(g) { const top = potBase(g, '#7d9be0', 0.5); for (const [x, z, y, c] of [[0, 0, 0.1, '#7d9be0'], [0.28, 0.1, -0.05, '#a48fe0'], [-0.26, -0.08, -0.05, '#8fb4ea'], [0.02, -0.28, -0.08, '#a48fe0'], [-0.05, 0.28, -0.06, '#8fb4ea']]) add(g, new THREE.SphereGeometry(0.26, 10, 8), M(c), x, top + y, z); },
+    solids: [[-0.6, 0.6, -0.6, 0.6, 0, 1.6]],
   },
 });
 
