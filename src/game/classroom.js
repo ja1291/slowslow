@@ -16,6 +16,10 @@ import { SESSIONS, CRISES, runTalk } from './counsel.js';
 export const CLASS = new THREE.Vector3(-16000, 0, 0);
 const W = 52; // x
 const D = 40; // z
+// the 晤談室, a room of its own next to the classroom (James 2026-12-04)
+export const COUNSEL = new THREE.Vector3(CLASS.x + 120, 0, 0);
+const TW = 28; // x
+const TD = 22; // z
 export const DAY_WAGE = 40;
 const CLASS_LEN = 45; // short and busy (James 2026-12-04: 80 s felt long)
 // a workday (James 2026-12-04: the cat is a 輔導老師): one 班級輔導 class, then two
@@ -61,6 +65,14 @@ function tex(text, bg, fg, w = 320, h = 64, size = 34) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return { t, c, g };
+}
+// the n-th pick from a list, going through the whole list in a shuffled order before any repeats
+function pickFrom(list, n, seed) {
+  const cycle = Math.floor(n / list.length);
+  const r = mulberry(seed * 1000 + cycle);
+  const order = list.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { const k = Math.floor(r() * (i + 1)); [order[i], order[k]] = [order[k], order[i]]; }
+  return list[order[n % list.length]];
 }
 const today = () => {
   const d = new Date();
@@ -135,28 +147,97 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
   exitSign.position.set(X - W / 2 + 7, 7.8, Z + D / 2 - 0.6);
   root.add(exitSign);
 
-  // ---- 晤談室: a quiet corner at the back, two armchairs and a little table, a screen ----
-  const CX = W / 2 - 8;
-  const CZ = D / 2 - 8;
-  box(0.4, 5, 12, CX - 7, 0, CZ, '#d9cdb8', false); // screen
-  box(3, 1.2, 3, CX, 0, CZ, '#a37b55'); // table
-  box(3.2, 1.6, 3.2, CX + 4, 0, CZ, '#7fa39a'); // armchair (the student's)
-  box(3.2, 1.6, 3.2, CX - 4, 0, CZ, '#e0a458', false); // armchair (the cat's)
-  const plant = new THREE.Mesh(new THREE.SphereGeometry(1.2, 10, 8), toon('#6f9a55'));
-  plant.position.set(X + CX + 5.5, 2.4, Z + CZ - 4.5);
-  root.add(plant);
-  const corner = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex('晤談室', '#7fa39a', '#ffffff', 192, 64).t }));
-  corner.scale.set(3.6, 1.2, 1);
-  corner.position.set(X + CX, 6.4, Z + CZ - 5.5);
-  root.add(corner);
+  // the door at the back right: through to the 晤談室 next door (James 2026-12-04: the classroom
+  // and the 晤談室 are separate rooms; teach first, then go over for the one-to-one sessions)
+  box(5, 7, 0.3, W / 2 - 7, 0, D / 2 - 0.1, '#9c7b58', false);
+  const toTalkSign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex('晤談室', '#7fa39a', '#ffffff', 192, 64).t }));
+  toTalkSign.scale.set(3.6, 1.2, 1);
+  toTalkSign.position.set(X + W / 2 - 7, 7.8, Z + D / 2 - 0.6);
+  root.add(toTalkSign);
+
+  // ---- 晤談室: its own small, quiet room (a set of its own, next to the classroom's) ----
+  const TX = COUNSEL.x;
+  const TZ = COUNSEL.z;
+  const tbox = (w, h, d, x, y, z, color, solid = true) => box(w, h, d, x + TX - X, y, z + TZ - Z, color, solid);
+  {
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(TW, TD).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#d8bb94' }));
+    fl.position.set(TX, 0.001, TZ);
+    fl.receiveShadow = true;
+    root.add(fl);
+    const rug = new THREE.Mesh(new THREE.CircleGeometry(6.5, 32).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#c98f7a' }));
+    rug.position.set(TX + 1, 0.006, TZ - 1);
+    root.add(rug);
+    const rug2 = new THREE.Mesh(new THREE.RingGeometry(5.6, 6, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f1dcc8' }));
+    rug2.position.set(TX + 1, 0.008, TZ - 1);
+    root.add(rug2);
+    const twall = new THREE.MeshLambertMaterial({ color: '#e7efe6' });
+    const tw = [
+      tbox(TW + 1, wallH, 1, 0, 0, -TD / 2 - 0.5, twall),
+      tbox(TW + 1, wallH, 1, 0, 0, TD / 2 + 0.5, twall),
+      tbox(1, wallH, TD, -TW / 2 - 0.5, 0, 0, twall),
+      tbox(1, wallH, TD, TW / 2 + 0.5, 0, 0, twall),
+    ];
+    for (const w of tw) { const c = colliders.find((k) => k.mesh === w); if (c) c.occluder = true; }
+    // a window with curtains on the north wall, a picture, a clock
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(7, 4), new THREE.MeshBasicMaterial({ color: '#cfe8d8' }));
+    win.position.set(TX + 3, 4.8, TZ - TD / 2 + 0.02);
+    root.add(win);
+    tbox(1.4, 5, 0.2, -1.2, 2.2, -TD / 2 + 0.15, '#e9c7a2', false);
+    tbox(1.4, 5, 0.2, 7.2, 2.2, -TD / 2 + 0.15, '#e9c7a2', false);
+    const pic = new THREE.Mesh(new THREE.PlaneGeometry(4, 3), new THREE.MeshBasicMaterial({ map: tex('🌿', '#f6efe1', '#6f9a55', 128, 96, 60).t }));
+    pic.position.set(TX - TW / 2 + 0.02, 4.8, TZ - 2);
+    pic.rotation.y = Math.PI / 2;
+    root.add(pic);
+    const clk = new THREE.Mesh(new THREE.CircleGeometry(0.9, 24), new THREE.MeshBasicMaterial({ map: tex('🕰', '#fffaf0', '#5a4a3a', 96, 96, 60).t }));
+    clk.position.set(TX - 6, 6.6, TZ - TD / 2 + 0.02);
+    root.add(clk);
+    // two armchairs angled a little toward each other, a low round table with tissues and tea
+    tbox(3.4, 1.6, 3.4, -3.5, 0, -1, '#e0a458', false); // the cat's
+    tbox(3.4, 2.6, 0.7, -3.5, 1.6, -2.4, '#d39448', false);
+    tbox(3.4, 1.6, 3.4, 5.5, 0, -1, '#7fa39a'); // the student's
+    tbox(0.7, 2.6, 3.4, 7.0, 1.6, -1, '#6f9389', false);
+    const table = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 0.2, 20), toon('#a37b55'));
+    table.position.set(TX + 1, 1.3, TZ - 1);
+    root.add(table);
+    tbox(0.4, 1.2, 0.4, 1, 0, -1, '#8a6a4a', false);
+    tbox(0.9, 0.5, 0.6, 0.4, 1.4, -1.3, '#f4f4f0', false); // tissues
+    tbox(0.35, 0.45, 0.35, 1.6, 1.4, -0.6, '#f2d3b4', false); // tea
+    tbox(0.35, 0.45, 0.35, 0.9, 1.4, -0.2, '#b9d6e6', false);
+    // bookshelf (west), floor lamp, plants, a little sand tray on the side table, a sofa by the door
+    tbox(1.4, 6, 6, -TW / 2 + 0.9, 0, 4, '#9c7b58');
+    for (const y of [1.6, 3.2, 4.8]) for (let k = 0; k < 5; k++) tbox(0.9, 1.1, 0.4, -TW / 2 + 1.5, y, 2 + k * 1, ['#d77f6a', '#6f8fb5', '#e0c060', '#7fa39a', '#b88fc0'][k], false);
+    tbox(0.3, 6, 0.3, -7, 0, -6, '#5a5045', false);
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(1.2, 1.4, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#fff1c9', side: THREE.DoubleSide }));
+    shade.position.set(TX - 7, 6.4, TZ - 6);
+    root.add(shade);
+    for (const [x, z] of [[TW / 2 - 1.8, -TD / 2 + 1.8], [TW / 2 - 1.8, TD / 2 - 1.8]]) {
+      tbox(1.3, 1.3, 1.3, x, 0, z, '#b48c62');
+      const p = new THREE.Mesh(new THREE.SphereGeometry(1.2, 10, 8), toon('#6f9a55'));
+      p.position.set(TX + x, 2.5, TZ + z);
+      root.add(p);
+    }
+    tbox(2.6, 1.6, 1.8, 10, 0, 6, '#c9b48f'); // side table
+    tbox(2.0, 0.3, 1.3, 10, 1.6, 6, '#e8d6a8', false); // sand tray
+    tbox(6, 1.5, 2.6, 3, 0, TD / 2 - 2, '#bfa3c9'); // sofa for whoever's waiting
+    tbox(6, 2.2, 0.6, 3, 1.5, TD / 2 - 1, '#a98bb5', false);
+    // doors on the south wall: back to the classroom, over to the office
+    tbox(5, 7, 0.3, -TW / 2 + 5, 0, TD / 2 - 0.1, '#9c7b58', false);
+    tbox(5, 7, 0.3, TW / 2 - 4, 0, TD / 2 - 0.1, '#9c7b58', false);
+    for (const [label, x] of [['教室', -TW / 2 + 5], ['辦公室', TW / 2 - 4]]) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(label, '#3f7d55', '#ffffff', 160, 64).t }));
+      sp.scale.set(3.2, 1.3, 1);
+      sp.position.set(TX + x, 7.8, TZ + TD / 2 - 0.6);
+      root.add(sp);
+    }
+  }
   // the student who's come to talk (hidden when nobody's waiting)
   const visitor = makePerson(mulberry(5), false);
-  visitor.group.position.set(X + CX + 4, -0.3, Z + CZ);
-  visitor.group.rotation.y = -Math.PI / 2;
+  visitor.group.position.set(TX + 5.5, -0.3, TZ - 1);
+  visitor.group.rotation.y = -Math.PI / 2 - 0.25;
   for (const l of visitor.legs) l.rotation.x = Math.PI / 2.2;
   visitor.group.visible = false;
   root.add(visitor.group);
-  const visitorSp = { x: X + CX + 4, z: Z + CZ };
+  const visitorSp = { x: TX + 5.5, z: TZ - 1 };
 
   // ---- desks and students ----
   const seats = [];
@@ -214,6 +295,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
   let crisis = null; // { script, due }
   let cls = null; // the class in progress
   const hud = dom.hud;
+  const inTalkRoom = (p) => Math.abs(p.x - TX) < TW / 2 + 3 && Math.abs(p.z - TZ) < TD / 2 + 3;
   const quiz = dom.quiz;
   const summary = dom.summary;
 
@@ -238,7 +320,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     const pay = payday();
     summary.innerHTML = `<h3>${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}　下課！</h3>
       <p>處理了 ${c.handled} 件事，漏掉 ${c.missed} 件，最高連擊 ${c.best}，得分 ${c.score}</p>${pay}
-      <p class="muted">${pay ? '今天的工作完成了，辛苦了。' : '接下來去後面的晤談室，有學生預約了。'}</p><button class="chip buy" id="sum-ok">好</button>`;
+      <p class="muted">${pay ? '今天的工作完成了，辛苦了。' : '接下來從後門去隔壁的晤談室，有學生預約了。'}</p><button class="chip buy" id="sum-ok">好</button>`;
     summary.classList.add('show');
     summary.querySelector('#sum-ok').onclick = () => summary.classList.remove('show');
     game.say(stars === 3 ? '學生都好認真。今天很順。' : stars === 2 ? '還可以。下次更好。' : '好累……學生比貓還難管。');
@@ -263,6 +345,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
   const sessionDue = () => !crisis && job().done >= CLASSES_PER_DAY && job().sessions < SESSIONS_PER_DAY && working();
   function startTalk() {
     talking = true;
+    bubbles.show(visitorSp, crisis ? '……' : '老師好……', 5, 1.5);
     if (crisis) {
       const c = crisis;
       runTalk(quiz, c.script, (score, max) => {
@@ -288,7 +371,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
       return;
     }
     const j = job();
-    const script = SESSIONS[(clock.day * 2 + j.sessions) % SESSIONS.length];
+    const script = pickFrom(SESSIONS, clock.day * SESSIONS_PER_DAY + j.sessions, 11);
     runTalk(quiz, script, (score, max) => {
       talking = false;
       visitor.group.visible = false;
@@ -309,7 +392,9 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     const r = rand();
     const kind = r < 0.3 ? 'sleep' : r < 0.55 ? 'phone' : r < 0.75 ? 'chat' : 'hand';
     st.ev = kind;
-    st.t = kind === 'hand' ? 10 : 8.5;
+    // a hand up waits 15 s (James 2026-12-04: +50%, a cat doesn't walk that fast)
+    st.t = kind === 'hand' ? 15 : 8.5;
+    st.t0 = st.t;
     setIcon(st, EVENTS[kind].icon, kind === 'hand' ? '#ffe9a8' : '#ffffff');
     if (kind === 'hand') bubbles.show(st.sp, '老師！我有問題！', 6.5, 1.6);
   }
@@ -318,7 +403,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
       // quick hands keep a combo going: each one in a row is worth a little more
       cls.combo++;
       cls.best = Math.max(cls.best, cls.combo);
-      const fast = st.t > 5 ? 3 : 0;
+      const fast = st.t > st.t0 * 0.55 && st.t < 50 ? 3 : 0;
       const gain = pts + fast + Math.min(10, (cls.combo - 1) * 2);
       cls.score += gain;
       cls.handled++;
@@ -355,13 +440,13 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     name: 'lectern', x: X, z: Z - D / 2 + 8.5, y: 0, r: 3.5,
     get label() {
       if (cls) return '上課中…';
-      if (job().done >= CLASSES_PER_DAY) return job().paid ? '今天的工作完成了' : '課上完了，去晤談室';
+      if (job().done >= CLASSES_PER_DAY) return job().paid ? '今天的工作完成了' : '課上完了，從後門去晤談室';
       if (!working()) return '上班時間是 08:00～18:00';
       return `開始${COURSE[clock.day % COURSE.length]}`;
     },
     enabled: () => !cls && !talking,
     run: () => {
-      if (job().done >= CLASSES_PER_DAY) { game.say(job().paid ? '今天的工作都做完了，明天見。' : '後面晤談室有學生在等。'); return; }
+      if (job().done >= CLASSES_PER_DAY) { game.say(job().paid ? '今天的工作都做完了，明天見。' : '隔壁晤談室有學生在等，從後門過去。'); return; }
       if (!working()) { game.say('現在不是上班時間。'); return; }
       startClass();
     },
@@ -397,12 +482,20 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     });
   }
   items.push({
-    name: 'counsel', x: X + CX - 4, z: Z + CZ, y: 0, r: 4.5,
+    name: 'counsel', x: TX - 3.5, z: TZ + 1.2, y: 0, r: 4.5,
     get label() { return crisis ? `緊急晤談（${crisis.script.topic}）` : '開始晤談'; },
     enabled: () => !cls && !talking && (!!crisis || sessionDue()),
     run: () => startTalk(),
   });
   items.push({ name: 'classExit', x: X - W / 2 + 7, z: Z + D / 2 - 3, y: 0, r: 3.5, label: '回辦公室', enabled: () => !cls, run: () => game.travel('officeIn', '回辦公室。') });
+  items.push({
+    name: 'toCounsel', x: X + W / 2 - 7, z: Z + D / 2 - 3, y: 0, r: 3.5,
+    get label() { return crisis ? '快去晤談室！' : sessionDue() ? '去晤談室（有學生在等）' : '去晤談室'; },
+    enabled: () => !cls,
+    run: () => game.travel('counselIn', crisis ? '趕快過去。' : sessionDue() ? '去晤談室，學生已經在等了。' : '去晤談室看看。'),
+  });
+  items.push({ name: 'counselToClass', x: TX - TW / 2 + 5, z: TZ + TD / 2 - 3, y: 0, r: 3.2, label: '回教室', enabled: () => !talking, run: () => game.travel('classFromCounsel', '回教室。') });
+  items.push({ name: 'counselToOffice', x: TX + TW / 2 - 4, z: TZ + TD / 2 - 3, y: 0, r: 3.2, label: '回辦公室', enabled: () => !talking, run: () => game.travel('officeFromCounsel', '回辦公室。') });
 
   function update(dt, t) {
     // the 晤談室: someone waiting?
@@ -410,9 +503,14 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     // a crisis today, at its time, if the cat's at work (on campus or in here)
     const j = job();
     if (!crisis && !talking && clock.day >= j.crisisDay && clock.dayMin >= j.crisisAt && working() && atWork()) {
-      const script = CRISES[(j.days + clock.day) % CRISES.length];
+      const script = pickFrom(CRISES, j.days + clock.day, 23);
       crisis = { script, due: clock.total + 60 };
-      phone.ring('safety', script.call, () => game.say('馬上去晤談室！'));
+      phone.ring('safety', script.call, () => {
+        // already in the building and not mid-class: straight over to the 晤談室
+        const p = player.pos;
+        if (!cls && !talking && p.x > CLASS.x - 250 && p.x < COUNSEL.x + 40 && !inTalkRoom(p)) game.travel('counselIn', '馬上趕去晤談室！');
+        else game.say('馬上去晤談室！');
+      });
     }
     if (crisis && !talking && clock.total > crisis.due) {
       // too late: colleagues took over; the student is safe
@@ -457,8 +555,12 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
 
   return {
     update, colliders, items,
-    inside: (p) => Math.abs(p.x - X) < W && Math.abs(p.z - Z) < D,
+    // the classroom or the 晤談室
+    inside: (p) => (Math.abs(p.x - X) < W && Math.abs(p.z - Z) < D) || inTalkRoom(p),
+    inTalkRoom,
     entrance: { pos: new THREE.Vector3(X - W / 2 + 7, 0, Z + D / 2 - 4), heading: Math.PI },
+    backDoor: { pos: new THREE.Vector3(X + W / 2 - 7, 0, Z + D / 2 - 4), heading: Math.PI },
+    talkEntrance: { pos: new THREE.Vector3(TX - TW / 2 + 5, 0, TZ + TD / 2 - 4), heading: Math.PI },
     get busy() { return !!cls; },
     get today() { return job(); },
     get crisis() { return crisis; },

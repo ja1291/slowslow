@@ -539,6 +539,8 @@ city.addColliders(classroom.colliders);
 world.colliders.push(...classroom.colliders);
 world.interactables.push(...classroom.items);
 world.places.classIn = classroom.entrance;
+world.places.counselIn = classroom.talkEntrance; // the 晤談室, its own room (James 2026-12-04)
+world.places.classFromCounsel = classroom.backDoor;
 // the vegetable garden by the 三合院
 const farm = createFarm(scene, { world, city, save, clock, game, player, dom: { panel: $('farm-pick') }, interactables: world.interactables });
 world.interactables.push(...farm.items);
@@ -549,6 +551,7 @@ city.addColliders(office.colliders);
 world.colliders.push(...office.colliders);
 world.interactables.push(...office.items);
 world.places.officeIn = office.entrance;
+world.places.officeFromCounsel = office.fromCounsel;
 const atWorkNow = () => classroom.inside(player.pos) || office.inside(player.pos) || inCampus(player.pos.x, player.pos.z, 40);
 {
   const d = city.campus.door;

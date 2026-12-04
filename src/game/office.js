@@ -254,8 +254,11 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
     colliders.push({ min: new THREE.Vector3(X - 16.5, 0, Z + D / 2 - 0.3), max: new THREE.Vector3(X - 11.5, 7, Z + D / 2 + 0.1), occluder: true, mesh: door, enabled: false });
   }
   sign('出口', '#3f7d55', 2.6, 1, -14, 7.7, D / 2 - 0.3, Math.PI);
+  // two doors on the north wall: the classroom, and the 晤談室 (a room of its own since James 2026-12-04)
   box(5, 7, 0.3, -16, 0, -D / 2 + 0.1, '#9c7b58', false, false);
-  sign('教室・晤談室', '#7fa39a', 5, 1, -16, 7.7, -D / 2 + 0.3);
+  sign('教室', '#7fa39a', 3, 1, -16, 7.7, -D / 2 + 0.3);
+  box(5, 7, 0.3, -9, 0, -D / 2 + 0.1, '#9c7b58', false, false);
+  sign('晤談室', '#c98f7a', 3.4, 1, -9, 7.7, -D / 2 + 0.3);
 
   // ---- desks: two islands of four, facing each other ----
   const desks = [];
@@ -556,7 +559,8 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
     name: 'myDesk', x: X + mine.seat.x, z: Z + mine.seat.z, y: 0, r: 2.6, label: '坐自己的位子',
     run: () => game.rest({ x: X + mine.seat.x, y: 1.25, z: Z + mine.seat.z, action: 'sit', mood: 'smile', line: pick(['先把今天的晤談紀錄整理一下。', '桌上的公文又變多了……', '同事們都好認真。']), hop: true, kind: 'rest', face: mine.face }),
   });
-  items.push({ name: 'toClass', x: X - 16, z: Z - D / 2 + 2.5, y: 0, r: 3.2, label: '去教室・晤談室', run: () => game.travel('classIn', '去教室。') });
+  items.push({ name: 'toClass', x: X - 16, z: Z - D / 2 + 2.5, y: 0, r: 3.2, label: '去教室', run: () => game.travel('classIn', '去教室。') });
+  items.push({ name: 'toCounsel', x: X - 9, z: Z - D / 2 + 2.5, y: 0, r: 3.2, label: '去晤談室', run: () => game.travel('counselIn', '去晤談室。') });
   items.push({ name: 'officeExit', x: X - 14, z: Z + D / 2 - 2.5, y: 0, r: 3.2, label: '離開愛徒樓', run: () => game.travel('classOut', '下班囉，出去走走。') });
 
   // ---- 討人厭的同事 (James 2026-12-04: "好，滿好笑的"): the four pigs make little digs when the
@@ -708,6 +712,7 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
     solids: () => staff.map((c) => c.solid).filter((s) => s?.enabled),
     inside,
     entrance: { pos: new THREE.Vector3(X - 14, 0, Z + D / 2 - 4), heading: Math.PI },
+    fromCounsel: { pos: new THREE.Vector3(X - 9, 0, Z - D / 2 + 4), heading: 0 },
     // for tests
     debug: { start, path, taken },
   };
