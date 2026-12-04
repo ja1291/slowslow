@@ -189,10 +189,33 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {})
         const L2 = Math.hypot(s2.bx - s2.ax, s2.bz - s2.az) || 1;
         const ux = (s2.bx - s2.ax) / L2;
         const uz = (s2.bz - s2.az) / L2;
-        const off = s2.half + SIDEWALK * 0.5;
+        // keep to their own side of the pavement when passing someone coming the other way
+        p.lane = (p.lane || 0) + ((p.laneT || 0) - (p.lane || 0)) * Math.min(1, dt * 3);
+        p.laneT = (p.laneT || 0) * Math.max(0, 1 - dt * 0.6);
+        const off = s2.half + SIDEWALK * 0.5 + p.lane * p.side;
         const nx2 = s2.ax + ux * p.t - uz * off * p.side;
         const nz2 = s2.az + uz * p.t + ux * off * p.side;
-        if (city.roadAt(nx2, nz2, 0.5)) {
+        // somebody (or the cat) right in front: give way
+        let blockedBy = null;
+        for (const q of people) {
+          if (q === p || Math.abs(q.x - nx2) > 1.6 || Math.abs(q.z - nz2) > 1.6) continue;
+          const dNow = Math.hypot(q.x - p.x, q.z - p.z);
+          const dNext = Math.hypot(q.x - nx2, q.z - nz2);
+          if (dNext < 1.15 && dNext < dNow) { blockedBy = q; break; }
+        }
+        const catNear = !cat.driving && !cat.indoors && Math.hypot(px - nx2, pz - nz2) < 1.3 && Math.hypot(px - nx2, pz - nz2) < Math.hypot(px - p.x, pz - p.z);
+        if (blockedBy || catNear) {
+          p.t -= p.speed * dt * p.dir;
+          p.yieldT = (p.yieldT || 0) + dt;
+          // coming the other way: each steps to their own right and carries on
+          if (blockedBy && blockedBy.dir !== p.dir) p.laneT = 0.9 * p.dir;
+          else if (p.yieldT > 2.2) { p.laneT = (p.laneT ? -p.laneT : 0.9 * p.dir); p.yieldT = 0; }
+          if (catNear && p.state === 'walk' && p.yieldT < dt * 1.5 && rand() < 0.35) bubbles.show(p, ['借過一下～', '喔，貓咪先走。', '小心別踩到你。'][Math.floor(rand() * 3)], p.height + 0.6, 1.8);
+        } else if (solidAt(nx2, nz2)) {
+          // something solid on the pavement (a booth, a post): turn back
+          p.dir = -p.dir;
+          p.t -= p.speed * dt * p.dir * -1;
+        } else if (city.roadAt(nx2, nz2, 0.5)) {
           // the pavement ends at a crossing street: turn back
           p.dir = -p.dir;
           p.t -= p.speed * dt * p.dir * -1;
@@ -233,6 +256,15 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {})
     }
   }
 
+  // is there anything solid (a building, a booth, a parked thing) at this spot?
+  const tmpS = [];
+  function solidAt(x, z) {
+    for (const s of city.solids.query(x - 0.5, z - 0.5, x + 0.5, z + 0.5, tmpS)) {
+      if (!s.enabled || s.max.y < 0.6 || s.min.y > 2 || s.ped) continue;
+      if (s.poly) { let inside = false; const poly = s.poly; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i]; const [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside; } if (inside) return true; } else if (x > s.min.x - 0.4 && x < s.max.x + 0.4 && z > s.min.z - 0.4 && z < s.max.z + 0.4) return true;
+    }
+    return false;
+  }
   function findSeg(road, i) {
     const [ax, az] = road.pts[i];
     const [bx, bz] = road.pts[i + 1];

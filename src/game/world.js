@@ -186,7 +186,7 @@ export function createWorld(scene, home) {
   wall(-8.5, -10.5, 12, 1, 9);
   wall(8.5, -10.5, 12, 1, 9);
   wall(0, -10.5, 5, 1, 3, { y: 6 });
-  box(0, -10.4, 5, 0.6, 6, C.door, { occluder: true, name: 'flatDoor' });
+  const flatDoorBox = box(0, -10.4, 5, 0.6, 6, C.door, { occluder: true, name: 'flatDoor' });
   // (a bare shell since James 2026-12-04: windows, rooms, floors and furniture are all the
   // player's, see build.js and home.js)
   bound(-15, 15, 10.2, 11.5);
@@ -278,7 +278,7 @@ export function createWorld(scene, home) {
       const hh = kind === 'door' ? 3.4 : 1.6;
       const y = kind === 'door' ? hh / 2 : 2.4;
       const piece = part(face === 'x' ? Bx(0.2, hh, ww) : Bx(ww, hh, 0.2), kind === 'door' ? wood : lattice, px, y, pz, g);
-      void piece;
+      if (kind === 'door') g.userData.doors = [...(g.userData.doors || []), { mesh: piece, axis: face === 'x' ? 'z' : 'x', width: ww }];
       if (kind === 'window') for (let k = -1; k <= 1; k++) part(face === 'x' ? Bx(0.24, hh - 0.2, 0.08) : Bx(0.08, hh - 0.2, 0.24), plaster, px + (face === 'x' ? 0 : k * 0.55), y, pz + (face === 'x' ? k * 0.55 : 0), g);
     }
     return g;
@@ -511,5 +511,6 @@ export function createWorld(scene, home) {
     motoSpot: { pos: new THREE.Vector3(motoAt[0], 0, motoAt[1]), heading: Math.atan2(-n[0], -n[1]) },
     isIndoors: (p) => p.x < HOME.x + 200,
     homeFrame: { at, front, u, n },
+    doorMeshes: { flat: { mesh: flatDoorBox.mesh, axis: 'x', width: 5 }, main: mainG.userData.doors?.[0] || null },
   };
 }

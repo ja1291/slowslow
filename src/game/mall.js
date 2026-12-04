@@ -315,13 +315,56 @@ export function createMall(scene, { world, bubbles, game, floor: level = '1F' })
   world.interactables.push(...interactables);
   world.zones.push({ name: up ? 'mall2F' : 'mallInside', x0: X - W / 2, x1: X + W / 2, z0: Z - D / 2, z1: Z + D / 2, line: up ? '2F 有衣服、鞋子，還有給貓的衣櫥！' : '大遠百裡面冷氣好強。家居樓層的專櫃好多。', seen: false });
 
-  // ---- shoppers ----
+  // ---- shoppers (James 2026-12-04: real bodies): they walk the aisles on a grid path round the
+  // stands and counters, give way to each other and to the cat, and the cat bumps into them ----
+  const GC = 1.5;
+  const GX = Math.ceil(W / GC);
+  const GZ = Math.ceil(D / GC);
+  const occ = new Uint8Array(GX * GZ);
+  for (let j = 0; j < GZ; j++) {
+    for (let i = 0; i < GX; i++) {
+      const x = X - W / 2 + (i + 0.5) * GC;
+      const z = Z - D / 2 + (j + 0.5) * GC;
+      const pad = 0.9;
+      if (i < 1 || j < 1 || i >= GX - 1 || j >= GZ - 1 || colliders.some((c) => c.min.y < 2 && x > c.min.x - pad && x < c.max.x + pad && z > c.min.z - pad && z < c.max.z + pad)) occ[j * GX + i] = 1;
+    }
+  }
+  const cellOf = (x, z) => [Math.floor((x - (X - W / 2)) / GC), Math.floor((z - (Z - D / 2)) / GC)];
+  const freeCell = () => { for (let k = 0; k < 200; k++) { const i = Math.floor(rand() * GX); const j = Math.floor(rand() * GZ); if (!occ[j * GX + i]) return [i, j]; } return null; };
+  function gridPath(fx, fz, ti, tj) {
+    let [si, sj] = cellOf(fx, fz);
+    si = Math.max(0, Math.min(GX - 1, si));
+    sj = Math.max(0, Math.min(GZ - 1, sj));
+    const prev = new Int32Array(GX * GZ).fill(-2);
+    const q = [sj * GX + si];
+    prev[q[0]] = -1;
+    const goal = tj * GX + ti;
+    for (let h = 0; h < q.length; h++) {
+      const k = q[h];
+      if (k === goal) break;
+      const i = k % GX;
+      const j = (k / GX) | 0;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const ni = i + di;
+        const nj = j + dj;
+        if (ni < 0 || nj < 0 || ni >= GX || nj >= GZ) continue;
+        const nk = nj * GX + ni;
+        if (prev[nk] !== -2 || occ[nk]) continue;
+        if (di && dj && (occ[j * GX + ni] || occ[nj * GX + i])) continue;
+        prev[nk] = k;
+        q.push(nk);
+      }
+    }
+    if (prev[goal] === -2) return null;
+    const out = [];
+    for (let k = goal; k >= 0; k = prev[k]) out.push([X - W / 2 + ((k % GX) + 0.5) * GC, Z - D / 2 + (((k / GX) | 0) + 0.5) * GC]);
+    return out.reverse().filter((_, n, arr) => n % 2 === 0 || n === arr.length - 1);
+  }
   const shoppers = [];
   for (let i = 0; i < 9; i++) {
     const p = makePerson(rand, false);
-    const s = { ...p, x: X + (rand() - 0.5) * (W - 20), z: Z + (rand() - 0.5) * (D - 20), tx: 0, tz: 0, wait: 0, phase: rand() * 6, cool: 0, heading: 0 };
-    s.tx = s.x;
-    s.tz = s.z;
+    const c0 = freeCell() || [GX / 2, GZ - 4];
+    const s = { ...p, x: X - W / 2 + (c0[0] + 0.5) * GC, z: Z - D / 2 + (c0[1] + 0.5) * GC, path: null, wait: rand() * 3, phase: rand() * 6, cool: 0, heading: 0, solid: { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 4, z: 0 }, enabled: true, ped: true } };
     root.add(p.group);
     shoppers.push(s);
   }
@@ -330,20 +373,43 @@ export function createMall(scene, { world, bubbles, game, floor: level = '1F' })
     if (Math.abs(cat.x - X) > W) return; // only when the cat is here
     for (const s of shoppers) {
       s.cool -= dt;
-      const dx = s.tx - s.x;
-      const dz = s.tz - s.z;
-      const L = Math.hypot(dx, dz);
+      let moving = false;
       if (s.wait > 0) s.wait -= dt;
-      else if (L < 0.5) {
-        s.wait = 1 + rand() * 4;
-        s.tx = X + (rand() - 0.5) * (W - 20);
-        s.tz = Z + (rand() - 0.5) * (D - 20);
+      else if (!s.path || !s.path.length) {
+        // somewhere new to browse
+        const t = freeCell();
+        s.path = t ? gridPath(s.x, s.z, t[0], t[1]) : null;
+        if (!s.path) s.wait = 1;
       } else {
-        s.x += (dx / L) * 2.2 * dt;
-        s.z += (dz / L) * 2.2 * dt;
-        s.heading = Math.atan2(dx, dz);
-        s.phase += dt * 7;
+        const [tx, tz] = s.path[0];
+        const dx = tx - s.x;
+        const dz = tz - s.z;
+        const L = Math.hypot(dx, dz);
+        if (L < 0.3) {
+          s.path.shift();
+          if (!s.path.length) s.wait = 2 + rand() * 5;
+        } else {
+          const ux = dx / L;
+          const uz = dz / L;
+          const nx = s.x + ux * 1.1;
+          const nz = s.z + uz * 1.1;
+          const inWay = (ox, oz) => Math.hypot(ox - nx, oz - nz) < 1.0 && Math.hypot(ox - s.x, oz - s.z) > 0.3;
+          const blocked = inWay(cat.x, cat.z) || shoppers.some((o) => o !== s && inWay(o.x, o.z));
+          if (blocked) {
+            s.blockT = (s.blockT || 0) + dt;
+            if (s.blockT > 2.5) { s.path = null; s.blockT = 0; s.wait = 0.5; } // go somewhere else instead
+          } else {
+            s.blockT = 0;
+            s.x += ux * 2.2 * dt;
+            s.z += uz * 2.2 * dt;
+            moving = true;
+          }
+          s.heading = Math.atan2(dx, dz);
+        }
       }
+      if (moving) s.phase += dt * 7;
+      Object.assign(s.solid.min, { x: s.x - 0.7, z: s.z - 0.7 });
+      Object.assign(s.solid.max, { x: s.x + 0.7, z: s.z + 0.7 });
       const near = Math.hypot(cat.x - s.x, cat.z - s.z);
       if (near < 7 && s.cool <= 0 && rand() < dt) {
         s.cool = 30;
@@ -351,7 +417,7 @@ export function createMall(scene, { world, bubbles, game, floor: level = '1F' })
         s.heading = Math.atan2(cat.x - s.x, cat.z - s.z);
         bubbles.show(s, LINES[Math.floor(rand() * LINES.length)], s.height + 0.6, 2.5);
       }
-      const sw = s.wait > 0 ? 0 : Math.sin(s.phase) * 0.5;
+      const sw = moving ? Math.sin(s.phase) * 0.5 : 0;
       s.legs[0].rotation.x = sw;
       s.legs[1].rotation.x = -sw;
       s.group.position.set(s.x, 0, s.z);
@@ -363,6 +429,7 @@ export function createMall(scene, { world, bubbles, game, floor: level = '1F' })
 
   return {
     update, colliders,
+    solids: () => shoppers.map((q) => q.solid),
     inside: (p) => Math.abs(p.x - X) < W && Math.abs(p.z - Z) < D,
     entrance: { pos: new THREE.Vector3(X, 0, Z + D / 2 - 5), heading: Math.PI },
     escalator: { pos: new THREE.Vector3(X + EX - 5, 0, Z + EZ + 5), heading: Math.PI },

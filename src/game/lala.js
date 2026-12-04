@@ -315,7 +315,7 @@ const LINES = {
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-export function createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome, atWork = () => false, walls = () => [], gift = null }) {
+export function createLala(scene, { door = null, city, home, bubbles, needs, player, game, save, phone, clock, isHome, atWork = () => false, walls = () => [], gift = null }) {
   void city;
   const L = buildPerson();
   scene.add(L.group);
@@ -788,6 +788,7 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
   // start: already busy with something, in place
   go(choose(), true);
 
+  let yieldT = 0;
   function stepWalk(dt) {
     const p = state.path[state.i];
     const tx = H + p[0];
@@ -796,6 +797,15 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     const dz = tz - pos.z;
     const d = Math.hypot(dx, dz);
     const sp = 3.0;
+    // the cat in the way: stop and wait a moment, then "借過" and squeeze past (James 2026-12-04)
+    const cx = player.pos.x - pos.x;
+    const cz = player.pos.z - pos.z;
+    const cd = Math.hypot(cx, cz);
+    if (d > 0.01 && cd < 1.6 && (cx * dx + cz * dz) / (d * (cd || 1)) > 0.5) {
+      yieldT += dt;
+      if (yieldT < 2.2) { heading = turn(heading, Math.atan2(cx, cz), dt * 6); return; }
+      if (yieldT < 2.2 + dt * 1.5) bubbles.show(speaker, ['借過一下～', '小咪讓讓，謝謝。', '我要過去喔。'][Math.floor(Math.random() * 3)], 5.2, 2);
+    } else yieldT = 0;
     if (d < sp * dt + 0.02) {
       pos.x = tx;
       pos.z = tz;
@@ -822,7 +832,12 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
     lineCool -= dt;
     petCool -= dt;
     hungerUpdate(dt);
-    if (trip || !present) { L.group.visible = false; solid.enabled = false; if (!trip) behave(dt); return; }
+    // off on a trip: first out of the front door (it opens), then gone
+    if (trip && state.kind === 'walk' && state.then?.kind === 'door') { /* walking to the door */ } else if (trip && state.kind === 'door') {
+      state.t += dt;
+      if (state.t < 0.05) door?.open();
+      if (state.t > 0.45) state = { kind: 'gone' };
+    } else if (trip || !present) { L.group.visible = false; solid.enabled = false; if (!trip) behave(dt); return; }
     L.group.visible = true;
     // ---- behaviour ----
     if (state.kind === 'walk') {
@@ -916,7 +931,7 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
       bubbles.show(speaker, pick(pool), headY() + 1.6, 3);
     }
     // solid while on her feet
-    const up = state.kind === 'walk' || (state.kind === 'do' && state.act === 'wander');
+    const up = state.kind === 'walk' || state.kind === 'pet' || state.kind === 'eat' || state.kind === 'door' || (state.kind === 'do' && state.act === 'wander');
     solid.enabled = up;
     Object.assign(solid.min, { x: pos.x - 0.75, z: pos.z - 0.75 });
     Object.assign(solid.max, { x: pos.x + 0.75, z: pos.z + 0.75 });
@@ -984,9 +999,18 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
   }
   function behave() { /* her routine still ticks via hungerUpdate; nothing to animate */ }
   function setTrip(t) {
-    if (t && !trip) { trip = t; screenOffAll(); state = { kind: 'do', act: 'wander', t: 0, dur: 1, spot: { pose: 'stand' } }; return; }
+    if (t && !trip) {
+      trip = t;
+      screenOffAll();
+      // seen leaving if she's here: walk to the front door
+      const path = present && L.group.visible ? findPath(blockedGrid(), lx(), pos.z, 1.2, -8.2) : null;
+      pos.y = 0;
+      state = path ? { kind: 'walk', path, i: 1, then: { kind: 'door', t: 0 } } : { kind: 'gone' };
+      return;
+    }
     if (!t && trip) {
       trip = null;
+      door?.open();
       pos.set(H + 1.2, 0, -8.2);
       heading = 0;
       state = { kind: 'do', act: 'wander', t: 0, dur: 6, spot: { pose: 'stand' } };

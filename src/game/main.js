@@ -21,6 +21,7 @@ import { createGao } from './gao.js';
 import { startUpdateCheck } from './update-check.js';
 import { setupInstall } from './install.js';
 import { createWalkPilot } from './walkpilot.js';
+import { hingeDoor, through } from './doors.js';
 import { createTrips, drawPhoto } from './trips.js';
 import { createFuel } from './fuel.js';
 import { createStalls } from './stalls.js';
@@ -119,6 +120,8 @@ let lala = null; // 拉拉 (created once the home is set up)
 let gaoRef = null; // 高市長
 let extraPlaces = []; // more named map places added by other systems (stalls, gas stations)
 let realtyRef = null;
+let officeRef = null;
+const mallRefs = [];
 let atFamilyHome = () => true; // real estate: is the interior showing the house the family lives in?
 const env = {
   spawn: world.spawn,
@@ -127,11 +130,13 @@ const env = {
   near(x, z, r) {
     const out = city.solids.query(x - r, z - r, x + r, z + r).slice();
     if (traffic) for (const v of traffic.near(x, z, r)) out.push(v);
+    if (officeRef && officeRef.inside({ x, z })) out.push(...officeRef.solids());
+    if (mallRefs.length) for (const m of mallRefs) if (m.inside({ x, z })) out.push(...m.solids());
     for (const who of [lala, gaoRef]) if (who?.solid.enabled && Math.abs(who.solid.min.x - x) < r + 3 && Math.abs(who.solid.min.z - z) < r + 3) out.push(who.solid);
     // someone walking across the street is solid too
     if (people) {
       for (const p of people.people) {
-        if (!p.crossing || Math.abs(p.x - x) > r + 2 || Math.abs(p.z - z) > r + 2) continue;
+        if (Math.abs(p.x - x) > r + 2 || Math.abs(p.z - z) > r + 2) continue; // everyone on foot is solid (James 2026-12-04)
         p.solid = p.solid || { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 4, z: 0 }, enabled: true };
         Object.assign(p.solid.min, { x: p.x - 0.8, z: p.z - 0.8 });
         Object.assign(p.solid.max, { x: p.x + 0.8, z: p.z + 0.8 });
@@ -176,6 +181,13 @@ const game = {
   focus: (sec) => { focusT = sec; },
   travel(place, line) {
     const p = world.places[place];
+    // a door in the way opens first (James 2026-12-04)
+    const door = doorFor(place);
+    if (door && !fading) { through(door, () => game.travel2(place, line)); return; }
+    game.travel2(place, line);
+  },
+  travel2(place, line) {
+    const p = world.places[place];
     fade(() => {
       player.teleport(p.pos, p.heading);
       placeCamera(0, true);
@@ -185,6 +197,20 @@ const game = {
   },
 };
 const player = createPlayer(cat, env, game);
+// ---- doors on hinges (James 2026-12-04): the flat's front door, the 三合院's main door ----
+const doors = {
+  flat: world.doorMeshes?.flat ? hingeDoor(world.doorMeshes.flat.mesh, { axis: 'x', width: world.doorMeshes.flat.width, side: -1, swing: -1 }) : null,
+  main: world.doorMeshes?.main ? hingeDoor(world.doorMeshes.main.mesh, { axis: world.doorMeshes.main.axis, width: world.doorMeshes.main.width, side: -1, swing: 1 }) : null,
+};
+function doorFor(place) {
+  const p = player.pos;
+  if (world.isFlat(p) && Math.hypot(p.x - (HOME.x), p.z + 9) < 6 && (place === 'lobbyOut')) return doors.flat;
+  if (place === 'flat' && doors.main) {
+    const it = world.interactables.find((i) => i.name === 'lobbyIn');
+    if (it && Math.hypot(p.x - it.x, p.z - it.z) < 6) return doors.main;
+  }
+  return null;
+}
 game.openShop = (key) => shop.open(key);
 game.inspect = (kind, key) => shop.inspect(kind, key);
 const buyCard = $('buy-card');
@@ -366,10 +392,10 @@ const needs = createNeeds({ save, player, cat, home, world, scene, game, isHome:
 const clock = createClock({ save });
 const clockEl = $('clock');
 const phone = createPhone({ save, clock, dom: { btn: $('btn-phone'), panel: $('phone'), banner: $('phone-banner'), call: $('phone-call') } });
-lala = createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos) && atFamilyHome(), atWork: () => atWorkNow(), walls: () => build.blockRects(), gift: (c) => { build.give(c); hud(); } });
+lala = createLala(scene, { door: doors.flat, city, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos) && atFamilyHome(), atWork: () => atWorkNow(), walls: () => build.blockRects(), gift: (c) => { build.give(c); hud(); } });
 world.interactables.push(lala.item);
 // 高市長, 拉拉's husband (James 2026-12-04)
-const gao = createGao(scene, { home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos) && atFamilyHome(), atWork: () => atWorkNow(), walls: () => build.blockRects() });
+const gao = createGao(scene, { door: doors.flat, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos) && atFamilyHome(), atWork: () => atWorkNow(), walls: () => build.blockRects() });
 world.interactables.push(gao.item);
 gaoRef = gao;
 // talking to either of them: a little menu (討摸摸, 該睡覺了, 一起吃飯 …)
@@ -460,6 +486,7 @@ const mallInside = createMall(scene, { world, bubbles, game });
 city.addColliders(mallInside.colliders);
 world.places.mallIn = mallInside.entrance;
 const mall2 = createMall(scene, { world, bubbles, game, floor: '2F' });
+mallRefs.push(mallInside, mall2);
 city.addColliders(mall2.colliders);
 world.places.mall2In = mall2.escalator;
 world.places.mall1Esc = mallInside.escalator;
@@ -476,6 +503,7 @@ const farm = createFarm(scene, { world, city, save, clock, game, player, dom: { 
 world.interactables.push(...farm.items);
 // 健諮中心辦公室: through 愛徒樓's door you're here first; the classroom and 晤談室 are next door
 const office = createOffice(scene, { save, bubbles, game, player, clock, needs });
+officeRef = office;
 city.addColliders(office.colliders);
 world.colliders.push(...office.colliders);
 world.interactables.push(...office.items);
@@ -1453,6 +1481,8 @@ renderer.setAnimationLoop((now) => {
   clock.update(dt, { sleeping: ['sleep', 'deepsleep', 'cuddle'].includes(player.restKind()) });
   clockEl.textContent = clock.label();
   lala.update(dt, t);
+  doors.flat?.update(dt);
+  doors.main?.update(dt);
   gao.update(dt, t);
   trips.update(dt);
   fuel.update(player.isDriving() ? ride : null);
@@ -1465,8 +1495,9 @@ renderer.setAnimationLoop((now) => {
     selBar.style.transform = `translate(-50%, -100%) translate(${(v.x * 0.5 + 0.5) * app.clientWidth}px, ${(-v.y * 0.5 + 0.5) * app.clientHeight + app.offsetTop - 8}px)`;
   }
   decoBtn.classList.toggle('show', world.isFlat(player.pos));
-  mallInside.update(dt, catState);
-  mall2.update(dt, catState);
+  // (catState follows the car while indoors; the shoppers need the cat itself)
+  mallInside.update(dt, player.pos);
+  mall2.update(dt, player.pos);
   classroom.update(dt, t);
   office.update(dt, t);
   farm.update(dt);

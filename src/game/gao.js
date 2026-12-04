@@ -41,7 +41,7 @@ const CHAT = {
   sticker: { any: ['👍', '收到。', '已讀。', '😎', '🐱👌', '（回了一個敬禮貼圖）🫡', '好。'] },
 };
 
-export function createGao(scene, { home, bubbles, needs, player, game, save, phone, clock, isHome, atWork = () => false, walls = () => [] }) {
+export function createGao(scene, { door = null, home, bubbles, needs, player, game, save, phone, clock, isHome, atWork = () => false, walls = () => [] }) {
   const L = buildPerson(LOOK);
   scene.add(L.group);
   if (!save.data.gao) save.update({ gao: { hunger: 80 } });
@@ -175,10 +175,12 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
   function leave() {
     const grid = blockedGrid();
     const path = findPath(grid, lx(), pos.z, 0, -8.2);
-    state = path ? { kind: 'walk', path, i: 1, then: { kind: 'away' } } : { kind: 'away' };
+    // out through the front door: it opens, then he's gone
+    state = path ? { kind: 'walk', path, i: 1, then: { kind: 'door', t: 0 } } : { kind: 'door', t: 0 };
     target = P.stand;
   }
   function arrive() {
+    door?.open();
     pos.set(H, 0, -8.2);
     heading = 0;
     state = { kind: 'do', act: 'wander', t: 0, dur: 4, spot: { pose: 'stand' } };
@@ -333,6 +335,7 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
 
   go(choose(), true);
 
+  let yieldT = 0;
   function stepWalk(dt) {
     const p = state.path[state.i];
     const tx = H + p[0];
@@ -341,6 +344,15 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
     const dz = tz - pos.z;
     const d = Math.hypot(dx, dz);
     const sp = 3.2;
+    // the cat in the way: stop and wait a moment, then "借過" and squeeze past (James 2026-12-04)
+    const cx = player.pos.x - pos.x;
+    const cz = player.pos.z - pos.z;
+    const cd = Math.hypot(cx, cz);
+    if (d > 0.01 && cd < 1.6 && (cx * dx + cz * dz) / (d * (cd || 1)) > 0.5) {
+      yieldT += dt;
+      if (yieldT < 2.2) { heading = turn(heading, Math.atan2(cx, cz), dt * 6); return; }
+      if (yieldT < 2.2 + dt * 1.5) bubbles.show(speaker, ['借過一下～', '小咪讓讓，謝謝。', '我要過去喔。'][Math.floor(Math.random() * 3)], 5.2, 2);
+    } else yieldT = 0;
     if (d < sp * dt + 0.02) {
       pos.x = tx;
       pos.z = tz;
@@ -371,11 +383,18 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
     if (tick <= 0) { tick = 2; mealTick(); schedule(); }
     // work: out in the morning on weekdays, back in the evening
     const d = D();
-    if (atOffice() && state.kind !== 'away' && !(state.kind === 'walk' && state.then?.kind === 'away')) {
+    if (atOffice() && state.kind !== 'away' && state.kind !== 'door' && !(state.kind === 'walk' && state.then?.kind === 'door')) {
       if (!d.out && !trip) { d.out = true; if (isHome()) bubbles.show(speaker, pick(['出門上班囉。', '市長出巡了。', '上班去，家裡交給你。']), 5.2, 3); }
-      if (trip) { state = { kind: 'away' }; } else leave();
+      leave();
     }
     if (state.kind === 'away' && !atOffice()) { arrive(); }
+    if (state.kind === 'door') {
+      // at the front door: open it, step out
+      state.t += dt;
+      heading = turn(heading, Math.PI, dt * 8);
+      if (state.t < 0.05) door?.open();
+      if (state.t > 0.45) state = { kind: 'away' };
+    }
     if (state.kind === 'walk') { target = P.stand; stepWalk(dt); } else if (state.kind === 'settle') {
       const s = state.spot;
       state.t += dt / 0.9;
@@ -456,7 +475,7 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
     item.y = pos.y > 2 ? pos.y : 0;
   }
 
-  const item = { name: 'family', who: 'gao', label: '跟高市長互動', x: 0, z: 0, y: 0, r: 3.4, enabled: () => present && state.kind !== 'away' && state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat' && options().length > 0, run: null };
+  const item = { name: 'family', who: 'gao', label: '跟高市長互動', x: 0, z: 0, y: 0, r: 3.4, enabled: () => present && state.kind !== 'away' && state.kind !== 'door' && state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat' && options().length > 0, run: null };
 
   return {
     update, item, solid, group: L.group, options, petMe, goSleep, eatWith,

@@ -649,11 +649,27 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
             } else say(c, 0.45);
           }
         } else {
-          c.x += (dx / d) * sp * dt;
-          c.z += (dz / d) * sp * dt;
+          // someone (a colleague, the cat) right in front: wait; after a while step round them
+          const ux = dx / d;
+          const uz = dz / d;
+          const nx = c.x + ux * 1.1;
+          const nz = c.z + uz * 1.1;
+          const catX = player.pos.x - X;
+          const catZ = player.pos.z - Z;
+          const inWay = (ox, oz) => Math.hypot(ox - nx, oz - nz) < 1.0 && Math.hypot(ox - c.x, oz - c.z) > 0.3;
+          const blocker = (inside(player.pos) && inWay(catX, catZ)) || staff.some((o) => o !== c && o.v.group.visible && inWay(o.x, o.z));
+          if (blocker) {
+            c.wait = (c.wait || 0) + dt;
+            if (c.wait > 2.5) { c.x += -uz * 0.9 * dt * 2; c.z += ux * 0.9 * dt * 2; }
+            if (c.wait > 2.5 && c.wait < 2.5 + dt * 1.5 && inside(player.pos) && inWay(catX, catZ)) bubbles.show(c.sp, c.species === 'pig' && !c.old ? '貓擋路欸。' : '小咪，借過一下～', headY(c) + 0.9, 2);
+          } else {
+            c.wait = 0;
+            c.x += ux * sp * dt;
+            c.z += uz * sp * dt;
+          }
           c.heading = turn(c.heading, Math.atan2(dx, dz), dt * 8);
         }
-        c.walk += dt * 8;
+        c.walk += dt * (c.wait > 0 && c.wait < 2.5 ? 0 : 8);
       } else {
         s.t += dt;
         c.heading = turn(c.heading, s.spot.face, dt * 6);
@@ -670,6 +686,11 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
         }
       }
       c.v.group.position.set(X + c.x, c.y, Z + c.z);
+      // solid to the cat while standing or walking (not while sat at a desk: the chair is)
+      c.solid = c.solid || { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 3.6, z: 0 }, enabled: true, ped: true };
+      c.solid.enabled = c.v.group.visible && c.y < 0.5;
+      Object.assign(c.solid.min, { x: X + c.x - 0.7, z: Z + c.z - 0.7 });
+      Object.assign(c.solid.max, { x: X + c.x + 0.7, z: Z + c.z + 0.7 });
       c.v.group.rotation.y = c.heading;
       c.sp.x = X + c.x;
       c.sp.z = Z + c.z;
@@ -684,6 +705,7 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
 
   return {
     update, colliders, items, staff,
+    solids: () => staff.map((c) => c.solid).filter((s) => s?.enabled),
     inside,
     entrance: { pos: new THREE.Vector3(X - 14, 0, Z + D / 2 - 4), heading: Math.PI },
     // for tests
