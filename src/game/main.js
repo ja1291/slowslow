@@ -1934,8 +1934,10 @@ function frame(now) {
   for (const b of home.placedOf('bigBed')) {
     const cv = b.group.userData.cover;
     if (!cv) continue;
-    const at = cv.getWorldPosition(coverTmp);
-    cv.visible = player.isBusy() && Math.hypot(player.pos.x - at.x, player.pos.z - at.z) < 2.2 && Math.abs(player.pos.y - 2.75) < 0.6;
+    // (wherever under it the cat is: in the middle by itself, or tucked in beside 拉拉)
+    const at = b.group.worldToLocal(coverTmp.copy(player.pos));
+    cv.visible = player.isBusy() && Math.abs(at.x) < 4.6 && at.z > -2.4 && at.z < 3.6 && Math.abs(at.y - 2.75) < 0.6;
+    if (cv.visible) cv.position.set(at.x, 3.0, at.z + 0.85);
   }
   if (onMoto && moto.stand > 0.6) {
     cat.setFoot(3, footTmp.set(0.42, -0.18 + Math.sin(t * 2.6) * 0.05, -0.12 + Math.sin(t * 1.3) * 0.06));

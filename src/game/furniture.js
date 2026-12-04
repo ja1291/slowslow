@@ -9,6 +9,9 @@ import { toon } from '../parts.js';
 // Toy scale: the cat is ~1.75 tall; the bed top is 3.3; a jump reaches ~3.4.
 
 const M = (c) => toon(c);
+// the 雙人床: how high someone lies under its duvet, and how high they sit on top of it
+export const BED_LIE = 2.75;
+export const BED_TOP = 3.2;
 function add(g, geo, mat, x, y, z, ry = 0) {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
@@ -580,18 +583,18 @@ export const CATALOG = {
   bigBed: {
     name: '雙人床', price: 0, sold: [], cat: 'furniture', points: 10, w: 10, d: 9, starter: true, desc: '拉拉和小咪的床。',
     build(g) {
-      // frame, white sheet, two pillows, and a thick blue duvet folded back at the top
-      // (James 2026-12-04: the duvet has to be there so the cat can get under it)
+      // frame, white sheet, two pillows, and a thick blue duvet up to the pillows, the sheet folded
+      // over its top edge (James 2026-12-04: the duvet has to be there so the cat can get under
+      // it; and 拉拉 and 高市長 sleep under this same duvet, not a blanket of their own, so it
+      // reaches their shoulders)
       add(g, B(10, 2.2, 9), M('#b78f6a'), 0, 1.1, 0);
       add(g, B(9.7, 0.45, 8.7), M('#f6f4ee'), 0, 2.4, 0);
       for (const x of [-2.3, 2.3]) { const p = add(g, new THREE.SphereGeometry(1, 14, 8), M('#ffffff'), x, 2.95, -3.5); p.scale.set(1.9, 0.38, 0.75); }
       const duvetMat = M('#9cc3de');
-      const duvet = add(g, new THREE.BoxGeometry(9.9, 0.55, 6.2, 1, 1, 1), duvetMat, 0, 2.9, 1.15);
-      void duvet;
-      const fold = add(g, B(9.9, 0.4, 1.0), M('#f6f4ee'), 0, 3.05, -1.85); // the sheet folded over its top edge
-      void fold;
-      for (const x of [-4.95, 4.95]) add(g, B(0.12, 1.1, 6.2), duvetMat, x, 2.5, 1.15); // hanging down the sides
-      for (let i = -3; i <= 3; i++) add(g, B(0.12, 0.04, 6.0), M('#b6d4e8'), i * 1.3, 3.19, 1.15);
+      add(g, new THREE.BoxGeometry(9.9, 0.55, 6.75, 1, 1, 1), duvetMat, 0, 2.9, 0.875);
+      add(g, B(9.9, 0.4, 0.8), M('#f6f4ee'), 0, 3.05, -2.3); // the sheet folded over its top edge
+      for (const x of [-4.95, 4.95]) add(g, B(0.12, 1.1, 6.75), duvetMat, x, 2.5, 0.875); // hanging down the sides
+      for (let i = -3; i <= 3; i++) add(g, B(0.12, 0.04, 6.3), M('#b6d4e8'), i * 1.3, 3.19, 1.05);
       add(g, B(10, 1.8, 0.4), M('#9b7656'), 0, 3.0, -4.4);
       // the cat-shaped bump under the duvet, shown while the cat sleeps in the bed
       const cover = new THREE.Group();
@@ -612,7 +615,8 @@ export const CATALOG = {
     bed: true,
     // under the duvet: the cat lies on the sheet, head toward the pillows, the duvet bump over it
     use: { label: '鑽進被子', kind: 'sleep', y: 2.75, action: 'loaf', mood: 'asleep', line: '被窩是世界上最安全的地方。', at: [0, 0.3], face: Math.PI },
-    lala: { sleep: { at: [6.2, 0.6], seat: [-1.9, 3.3, -0.4], face: 0 }, phone: { at: [6.2, 1.6], seat: [-1.9, 3.3, -0.4], face: 0 }, cuddle: [-0.4, 3.3, -2.2, Math.PI] },
+    // (on the sheet, under the duvet: BED_LIE; they sit on top of it, BED_TOP, on the way in and out)
+    lala: { sleep: { at: [6.2, 0.6], seat: [-1.9, BED_LIE, -0.4], face: 0 }, phone: { at: [6.2, 1.6], seat: [-1.9, BED_LIE, -0.4], face: 0 }, cuddle: [-0.3, 2.75, -1.1, Math.PI] },
   },
   catBowl: {
     name: '貓碗', price: 0, sold: [], cat: 'furniture', points: 1, w: 1.6, d: 1.6, starter: true, flat: true, desc: '吃飯的地方。',

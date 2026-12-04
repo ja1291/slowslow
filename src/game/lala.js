@@ -3,7 +3,7 @@ import { printTexture, personHat, dressLook } from './wardrobe.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { toon, withOutline } from '../parts.js';
 import { HOME } from './world.js';
-import { LALA_FOOD, CATALOG, MATERIALS, rotPoint } from './furniture.js';
+import { LALA_FOOD, CATALOG, MATERIALS, rotPoint, BED_LIE, BED_TOP } from './furniture.js';
 
 // 拉拉: 林慢慢's human (James 2026-12-04). She lives in the flat and keeps to her own day:
 // asleep in bed at night, otherwise watching TV from the beanbag, scrolling her phone, working at
@@ -183,13 +183,22 @@ export function buildPerson(look = {}) {
   model.add(phone);
   phone.visible = false;
 
-  // a blanket for sleeping (James 2026-12-04: she wasn't really under it): a soft quilt from her
-  // chin to past her feet, wide enough to tuck in her arms, its edges down to the mattress, the
-  // sheet folded over the top. Built standing up; it tips over with her when she lies down.
+  // Bedclothes (James 2026-12-04: she wasn't really under them). Built standing up; they tip over
+  // with her when she lies down.
+  //  - in the 雙人床 she lies on the sheet under the bed's own duvet (James: 人進去那條被子不行
+  //    嗎?): all that is drawn here is the `mound`, the rise in that duvet over her from shoulders
+  //    to feet, in the duvet's colour and with no outline so it reads as the same cloth, and the
+  //    folded sheet going up over her chest.
+  //  - on the floor (no bed) she has a quilt of her own: `quilt` and `fold`.
   const blanket = new THREE.Group();
   const quilt = mesh(new RoundedBoxGeometry(2.3, 2.75, 1.45, 3, 0.45), m(colors.duvet), 0, 0.82, 0.27, blanket, 0.03);
   const fold = mesh(new RoundedBoxGeometry(2.36, 0.42, 1.25, 3, 0.18), m('#f6f4ee'), 0, 2.08, 0.15, blanket, 0);
-  blanket.userData = { quilt, fold };
+  const mound = mesh(new THREE.SphereGeometry(1, 20, 14), m('#9cc3de'), 0, 1.0, -0.1, blanket, 0);
+  mound.scale.set(1.2, 1.65, 0.9);
+  const collar = mesh(new THREE.TorusGeometry(1, 0.13, 6, 16, Math.PI), m('#f6f4ee'), 0, 2.08, -0.1, blanket, 0);
+  collar.rotation.x = Math.PI / 2;
+  collar.scale.set(0.92, 0.62, 1.4);
+  blanket.userData = { quilt, fold, mound, collar };
   model.add(blanket);
   blanket.visible = false;
 
@@ -198,15 +207,15 @@ export function buildPerson(look = {}) {
 
 // ---- things that used to pop in and out (James 2026-12-04: 動作要有銜接動畫) ----
 // The phone comes out and goes away (it grows from the hands), and its screen always faces the
-// eyes. The blanket is pulled up from the feet once she is lying down and thrown back before she
-// gets up: `cover` in a pose is how far up it comes (1 = to the chin, 0.8 = to the chest with the
-// arms out, for the phone). Shared by 拉拉 and 高市長.
+// eyes. Her own quilt (on the floor) is pulled up from the feet once she is lying down and thrown
+// back before she gets up: `cover` in a pose is how far up it comes (1 = to the chin). In the 雙人床
+// (`bed`) it is the bed's own duvet that rises over her instead. Shared by 拉拉 and 高市長.
 const _h0 = new THREE.Vector3();
 const _h1 = new THREE.Vector3();
 const _eye = new THREE.Vector3();
 const QUILT_LEN = 2.75;
 const QUILT_FOOT = 0.82 - QUILT_LEN / 2;
-export function animateProps(L, cur, target, dt, { quilt = null, wide = 1 } = {}) {
+export function animateProps(L, cur, target, dt, { quilt = null, wide = 1, bed = false } = {}) {
   const ease = (rate) => 1 - Math.exp(-dt * rate);
   cur.phoneK = (cur.phoneK || 0) + ((target.phone ? 1 : 0) - (cur.phoneK || 0)) * ease(target.phone ? 5 : 9);
   L.phone.visible = cur.phoneK > 0.04;
@@ -218,17 +227,28 @@ export function animateProps(L, cur, target, dt, { quilt = null, wide = 1 } = {}
     _eye.set(0, 0.12, 0.6).applyMatrix4(L.head.matrixWorld);
     L.phone.lookAt(_eye);
   }
-  const want = target.blanket && cur.lie > 0.85 ? target.cover ?? 1 : 0;
-  cur.cover = (cur.cover || 0) + (want - (cur.cover || 0)) * ease(want > (cur.cover || 0) ? 2.4 : 8);
+  const want = target.blanket && cur.lie > 0.85 ? (bed ? 1 : target.cover ?? 1) : 0;
+  cur.cover = (cur.cover || 0) + (want - (cur.cover || 0)) * ease(want > (cur.cover || 0) ? (bed ? 4 : 2.4) : 8);
   L.blanket.visible = cur.cover > 0.06 && cur.lie > 0.55;
   if (L.blanket.visible) {
-    const { quilt: q, fold } = L.blanket.userData;
-    if (quilt) q.material.color.set(quilt);
-    const len = QUILT_LEN * cur.cover;
-    q.scale.set(wide, cur.cover, 1);
-    q.position.set((wide - 1) * 1.15, QUILT_FOOT + len / 2, 0.27);
-    fold.scale.x = wide;
-    fold.position.set((wide - 1) * 1.15, QUILT_FOOT + len - 0.12, 0.15);
+    const { quilt: q, fold, mound, collar } = L.blanket.userData;
+    q.visible = fold.visible = !bed;
+    mound.visible = collar.visible = bed;
+    if (bed) {
+      // under the bed's duvet: the duvet rises over her as she settles, and lies flat again
+      // when she sits up
+      if (quilt) mound.material.color.set(quilt);
+      mound.scale.set(1.2, 1.65, 0.9 * cur.cover);
+      if (L.skirt) L.skirt.scale.z *= 1 - 0.5 * cur.cover; // her skirt lies flat under it
+      collar.scale.set(0.92, 0.62 * cur.cover, 1.4);
+    } else {
+      if (quilt) q.material.color.set(quilt);
+      const len = QUILT_LEN * cur.cover;
+      q.scale.set(wide, cur.cover, 1);
+      q.position.set((wide - 1) * 1.15, QUILT_FOOT + len / 2, 0.27);
+      fold.scale.x = wide;
+      fold.position.set((wide - 1) * 1.15, QUILT_FOOT + len - 0.12, 0.15);
+    }
   }
 }
 // sitting on the edge of the bed on the way in and out, and sitting up in it with the legs out
@@ -239,19 +259,19 @@ const turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
 // Into bed in three moves instead of one slide (James 2026-12-04: 不要一瞬間完成): up onto the
 // edge with her back to the bed, legs up and over to her place, then lying back. `floor` is where
 // she stood, `seat` where her feet end up lying down (her head is 3 behind that), `face` the way
-// she lies. k: 0..1 over the whole move; out of bed is the same played backwards (k 1 -> 0, out =
+// she lies, `top` the height she sits at on the way (on the duvet; she lies under it). k: 0..1 over the whole move; out of bed is the same played backwards (k 1 -> 0, out =
 // true, so each pose starts ahead of the move, not behind it).
 // -> { pose: 'stand' | 'edge' | 'bed' | 'lie', heading }, and pos is set
 const HIP = 1.5; // from her feet to her hips, lying down
 const _edge = new THREE.Vector3();
 const _hip = new THREE.Vector3();
-function bedPoints(floor, seat, face) {
-  _hip.set(seat.x - Math.sin(face) * HIP, seat.y, seat.z - Math.cos(face) * HIP);
+function bedPoints(floor, seat, face, top) {
+  _hip.set(seat.x - Math.sin(face) * HIP, top, seat.z - Math.cos(face) * HIP);
   const dx = _hip.x - floor.x;
   const dz = _hip.z - floor.z;
   const d = Math.hypot(dx, dz) || 1;
   const e = Math.min(1.5, d) / d; // the floor spot is a step out from the side of the bed
-  _edge.set(floor.x + dx * e, seat.y, floor.z + dz * e);
+  _edge.set(floor.x + dx * e, top, floor.z + dz * e);
   return Math.atan2(-dx, -dz); // sitting on the edge she faces away from the bed
 }
 // how long getting in takes: up onto the edge, over to her place (longer when that is the far
@@ -260,11 +280,11 @@ const T_UP = 0.65;
 const T_BACK = 0.75;
 const scootTime = () => 0.5 + _edge.distanceTo(_hip) * 0.27;
 export function bedTime(floor, seat, face) {
-  bedPoints(floor, seat, face);
+  bedPoints(floor, seat, face, seat.y);
   return T_UP + scootTime() + T_BACK;
 }
-export function bedMove(pos, floor, floorH, seat, face, k, out = false) {
-  const away = bedPoints(floor, seat, face);
+export function bedMove(pos, floor, floorH, seat, face, k, out = false, top = seat.y) {
+  const away = bedPoints(floor, seat, face, top);
   const tb = scootTime();
   const total = T_UP + tb + T_BACK;
   const k1 = T_UP / total;
@@ -286,7 +306,7 @@ export function bedMove(pos, floor, floorH, seat, face, k, out = false) {
     const cz = _hip.z - fz * along;
     const a = (1 - e) * (1 - e);
     const b = 2 * e * (1 - e);
-    pos.set(_edge.x * a + cx * b + _hip.x * e * e, seat.y, _edge.z * a + cz * b + _hip.z * e * e);
+    pos.set(_edge.x * a + cx * b + _hip.x * e * e, top, _edge.z * a + cz * b + _hip.z * e * e);
     return { pose: out && turnK < 0.5 ? 'edge' : 'bed', heading: turnTo(away, face, turnK) };
   }
   const e = smooth((k - k2) / (1 - k2));
@@ -540,6 +560,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
       if (freeCell(grid, t.at[0], t.at[1])) { s = t; break; }
     }
     s.quilt = '#9cc3de'; // under the bed's own blue duvet
+    s.top = s.y + BED_TOP - BED_LIE; // sitting on it on the way in and out
     return s;
   }
   function spotFor(act) {
@@ -624,7 +645,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   function getUp(next) {
     const s = state.spot || { at: [lx(), pos.z] };
     const bed = cur.lie > 0.5 && pos.y > 1;
-    state = { kind: 'getup', t: 0, from: pos.clone(), fromH: heading, to: new THREE.Vector3(H + s.at[0], 0, s.at[1]), next, bed };
+    state = { kind: 'getup', t: 0, from: pos.clone(), fromH: heading, to: new THREE.Vector3(H + s.at[0], 0, s.at[1]), next, bed, top: s.top };
     state.toH = Math.atan2(state.to.x - pos.x, state.to.z - pos.z);
     if (!bed) target = P.stand;
   }
@@ -1011,7 +1032,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
       state.t += dt / (bed ? state.dur : 0.9);
       const k = Math.min(1, state.t);
       if (bed) {
-        const m = bedMove(pos, state.from, state.fromH, seatTmp, s.face, k);
+        const m = bedMove(pos, state.from, state.fromH, seatTmp, s.face, k, false, s.top ?? s.y);
         heading = m.heading;
         target = m.pose === 'lie' ? P[s.pose] : BED_POSE[m.pose];
       } else {
@@ -1029,7 +1050,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
           if (!state.dur) state.dur = bedTime(state.to, state.from, state.fromH) * 0.9;
           state.t += dt / state.dur;
           const k = Math.min(1, state.t);
-          const m = bedMove(pos, state.to, state.toH, state.from, state.fromH, 1 - k, true);
+          const m = bedMove(pos, state.to, state.toH, state.from, state.fromH, 1 - k, true, state.top ?? state.from.y);
           heading = m.heading;
           target = BED_POSE[m.pose];
           if (k >= 1) then(state.next);
@@ -1096,7 +1117,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     for (const e of L.eyes) e.scale.y = Math.max(0.12, cur.eyes * blink);
     // the phone coming out, the blanket pulled up (in the big bed it's the bed's own blue duvet;
     // the cat curled up beside her goes under it too: it spreads over to that side)
-    animateProps(L, cur, target, dt, { quilt: state.spot?.quilt || C.duvet, wide: player.restKind() === 'cuddle' ? 1.75 : 1 });
+    animateProps(L, cur, target, dt, { quilt: state.spot?.quilt || C.duvet, wide: player.restKind() === 'cuddle' ? 1.75 : 1, bed: !!state.spot?.top || !!state.top });
 
     // ---- screens ----
     const doing = state.kind === 'do' ? state.act : null;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { HOME } from './world.js';
-import { CATALOG, LALA_FOOD, rotPoint } from './furniture.js';
+import { CATALOG, LALA_FOOD, rotPoint, BED_LIE, BED_TOP } from './furniture.js';
 import { buildPerson, restyle, findPath, freeCell, G, X0, Z0, NX, NZ, PAD, drawTv, screenOff, animateProps, bedMove, bedTime, SIT_EDGE, SIT_BED } from './lala.js';
 import { dressLook } from './wardrobe.js';
 
@@ -103,11 +103,12 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       const grid = blockedGrid();
       let s = null;
       for (const side of [1, -1]) {
-        const t = place(bed, { at: [side * 6.2, side < 0 ? 2.8 : act === 'sleep' ? 0.6 : 1.6], seat: [1.9, 3.3, -0.4], face: 0 }, act === 'sleep' ? 'lie' : 'phoneLie');
+        const t = place(bed, { at: [side * 6.2, side < 0 ? 2.8 : act === 'sleep' ? 0.6 : 1.6], seat: [1.9, BED_LIE, -0.4], face: 0 }, act === 'sleep' ? 'lie' : 'phoneLie');
         s = s || t;
         if (freeCell(grid, t.at[0], t.at[1])) { s = t; break; }
       }
       s.quilt = '#9cc3de'; // under the bed's blue duvet
+      s.top = s.y + BED_TOP - BED_LIE; // sitting on it on the way in and out
       return s;
     }
     if (act === 'tv') {
@@ -190,7 +191,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
   function getUp(next) {
     const s = state.spot?.at ? state.spot : { at: [lx(), pos.z] };
     const bed = cur.lie > 0.5 && pos.y > 1;
-    state = { kind: 'getup', t: 0, from: pos.clone(), fromH: heading, to: new THREE.Vector3(H + s.at[0], 0, s.at[1]), next, bed };
+    state = { kind: 'getup', t: 0, from: pos.clone(), fromH: heading, to: new THREE.Vector3(H + s.at[0], 0, s.at[1]), next, bed, top: s.top };
     state.toH = Math.atan2(state.to.x - pos.x, state.to.z - pos.z);
     if (!bed) target = P.stand;
   }
@@ -447,7 +448,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       state.t += dt / (bed ? state.dur : 0.9);
       const k = Math.min(1, state.t);
       if (bed) {
-        const m = bedMove(pos, state.from, state.fromH, seatTmp, s.face, k);
+        const m = bedMove(pos, state.from, state.fromH, seatTmp, s.face, k, false, s.top ?? s.y);
         heading = m.heading;
         target = m.pose === 'lie' ? P[s.pose] : BED_POSE[m.pose];
       } else {
@@ -464,7 +465,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
           if (!state.dur) state.dur = bedTime(state.to, state.from, state.fromH) * 0.9;
           state.t += dt / state.dur;
           const k = Math.min(1, state.t);
-          const m = bedMove(pos, state.to, state.toH, state.from, state.fromH, 1 - k, true);
+          const m = bedMove(pos, state.to, state.toH, state.from, state.fromH, 1 - k, true, state.top ?? state.from.y);
           heading = m.heading;
           target = BED_POSE[m.pose];
           if (k >= 1) then(state.next);
@@ -518,7 +519,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     L.head.rotation.x = cur.head[0];
     const blink = cur.eyes > 0.5 && (t % 3.7) < 0.12 ? 0.1 : 1;
     for (const e of L.eyes) e.scale.y = Math.max(0.12, cur.eyes * blink);
-    animateProps(L, cur, target, dt, { quilt: state.spot?.quilt || '#f3efe6' });
+    animateProps(L, cur, target, dt, { quilt: state.spot?.quilt || '#f3efe6', bed: !!state.spot?.top || !!state.top });
     // the TV, while he's watching
     const scr = state.kind === 'do' && state.act === 'tv' ? state.spot?.screen : null;
     if (scr) drawTv(scr, t + 3);
