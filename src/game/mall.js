@@ -212,7 +212,7 @@ export function createMall(scene, { world, bubbles, game, floor: level = '1F' })
 
     if (c.clothes === 'cat') {
       // the cat's things on little grey heads on stands
-      for (const [id, it] of Object.entries(CAT_WEAR)) {
+      for (const [id, it] of Object.entries(CAT_WEAR).filter(([, c]) => !c.gift)) {
         const g = new THREE.Group();
         const head = new THREE.Group();
         head.position.y = 1.6;

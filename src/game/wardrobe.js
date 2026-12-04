@@ -60,6 +60,9 @@ export const CAT_WEAR = {
   catCrown: { name: '小皇冠', slot: 'hat', price: 260, color: '#e6b422', desc: '純金（騙你的）。存很久才買得起。' },
   catRound: { name: '圓框眼鏡', slot: 'face', price: 45, color: '#3a3a3a', desc: '看起來很會讀書。' },
   catShades: { name: '墨鏡', slot: 'face', price: 55, color: '#1c1c1e', desc: '酷貓。騎車限定。' },
+  // 學士帽 (James 2026-12-04): not sold anywhere; one was mailed to every save. `gift` keeps it out
+  // of the shops.
+  catGradCap: { name: '學士帽', slot: 'hat', price: 0, gift: true, color: '#23262f', desc: '營運團隊寄來的畢業禮物。戴上它，今天也是很會讀書的一天。' },
 };
 
 export const PERSON_SLOTS = ['top', 'bottom', 'shoes', 'hat'];
@@ -227,6 +230,32 @@ export function catWear(head) {
         mk(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 14, 1, true), 0, 0.5, -0.04, gold).material.side = THREE.DoubleSide;
         for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; mk(new THREE.ConeGeometry(0.05, 0.12, 4), Math.cos(a) * 0.19, 0.61, -0.04 + Math.sin(a) * 0.19, gold, 0); }
         mk(new THREE.SphereGeometry(0.04, 8, 6), 0, 0.52, 0.17, toon('#c0392b'), 0);
+        break;
+      }
+      case 'catGradCap': {
+        // a mortarboard: a soft skull cap between the ears, the flat square board on top (square to
+        // the face, narrow enough that the ears stay outside it), a button in the middle and a gold
+        // tassel draped to the front-right corner and hanging over the edge
+        const cap = new THREE.Group();
+        cap.position.set(0, 0.43, -0.05);
+        cap.rotation.set(-0.1, 0, -0.06);
+        g.add(cap);
+        const gold = toon('#e6b422');
+        const add = (o, outline = 0.02) => { o.castShadow = true; if (outline) withOutline(o, outline); cap.add(o); return o; };
+        const skull = add(new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.27, 0.17, 18), mat));
+        skull.scale.z = 0.92;
+        const board = add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.04, 0.6), mat));
+        board.position.y = 0.105;
+        add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.025, 10), gold), 0).position.y = 0.137;
+        // the cord across the board to the corner, then down over the edge
+        const run = Math.hypot(0.26, 0.26);
+        const cord = add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, run, 5), gold), 0);
+        cord.position.set(0.13, 0.135, 0.13);
+        cord.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 1).normalize());
+        const drop = add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 5), gold), 0);
+        drop.position.set(0.27, 0.05, 0.27);
+        const tassel = add(new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.05, 0.14, 8), gold), 0.012);
+        tassel.position.set(0.27, -0.09, 0.27);
         break;
       }
       case 'catRound': {

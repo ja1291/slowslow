@@ -110,7 +110,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
       const W = wardrobe();
       if (ck === 'cat') {
         for (const slot of ['hat', 'neck', 'face']) {
-          const items = Object.entries(CAT_WEAR).filter(([, c]) => c.slot === slot);
+          const items = Object.entries(CAT_WEAR).filter(([, c]) => c.slot === slot && !c.gift);
           head(`小咪的${SLOT_NAMES[slot]}`);
           for (const [id, c] of items) {
             const have = W.owned.includes(id);

@@ -6,6 +6,7 @@ import { FINDS } from './pickups.js';
 import { iconOf } from './icons.js';
 import { img } from './thumbs.js';
 import { thumbOf } from './shop.js';
+import { CLOTHES, CAT_WEAR, SLOT_NAMES, STYLE_NAMES } from './wardrobe.js';
 
 // 圖鑑與成就 (James 2026-12-04): a record of everything the cat has had in its paws, and the
 // milestones it has reached. Nothing else in the game has to report here: the album looks at the
@@ -41,6 +42,12 @@ function buildPages() {
     id: k, name: it.name, item: k, desc: it.desc, pic: () => thumbOf('item', k),
     hint: (it.sold || []).length ? `${shopNames(it.sold) || '大遠百的專櫃'}有賣。` : it.starter ? '一開始就有。' : '不是買來的，要靠別的方式得到。',
   }));
+  // clothes and the cat's accessories (James 2026-12-04, with the 學士帽): counted once they're in
+  // the wardrobe
+  const wear = [
+    ...Object.entries(CAT_WEAR).map(([k, c]) => ({ id: k, name: c.name, worn: k, desc: c.desc, pic: () => thumbOf('catWear', k), hint: c.gift ? '小咪的配件。店裡買不到，只在信箱的禮物裡出現過。' : '小咪的配件。大遠百 2F「小咪的衣櫥」有賣。' })),
+    ...Object.entries(CLOTHES).map(([k, c]) => ({ id: k, name: c.name, worn: k, desc: c.desc, pic: () => thumbOf('clothes', k), hint: `${SLOT_NAMES[c.slot]}。大遠百 2F 的${c.shop === 'shoes' ? '鞋店' : `${STYLE_NAMES[c.style]}服飾`}有賣。` })),
+  ];
   return [
     { key: 'crop', name: '作物', list: crops },
     { key: 'dish', name: '料理', list: dishes },
@@ -48,6 +55,7 @@ function buildPages() {
     { key: 'find', name: '撿到的', list: finds },
     { key: 'souvenir', name: '伴手禮', list: souvenirs },
     { key: 'furniture', name: '家具', list: furniture },
+    { key: 'wear', name: '衣服配件', list: wear },
   ];
 }
 
@@ -143,12 +151,13 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     const a = A();
     const bag = save.data.bag || {};
     const own = new Set([...Object.keys(save.data.storage || {}).filter((k) => save.data.storage[k] > 0), ...(save.data.homeItems || []).filter((i) => !i.preview).map((i) => i.id)]);
+    const worn = new Set(save.data.wardrobe?.owned || []);
     const fresh2 = [];
     for (const page of PAGES) {
       const seen = seenOf(page.key);
       for (const e of page.list) {
         if (seen.includes(e.id)) continue;
-        if ((e.bag && bag[e.bag] > 0) || (e.item && own.has(e.item))) { seen.push(e.id); fresh2.push(e.name); }
+        if ((e.bag && bag[e.bag] > 0) || (e.item && own.has(e.item)) || (e.worn && worn.has(e.worn))) { seen.push(e.id); fresh2.push(e.name); }
       }
     }
     // individual sessions finished (the job only keeps today's count)
