@@ -47,6 +47,7 @@ import { createClock } from './clock.js';
 import { createMall } from './mall.js';
 import { createClassroom } from './classroom.js';
 import { createFarm } from './farm.js';
+import { createCourtyard } from './courtyard.js';
 import { createOffice } from './office.js';
 import { inCampus } from './campus.js';
 import { CATALOG } from './furniture.js';
@@ -546,6 +547,8 @@ world.places.counselIn = classroom.talkEntrance; // the 晤談室, its own room 
 world.places.classFromCounsel = classroom.backDoor;
 // the vegetable garden by the 三合院
 const farm = createFarm(scene, { world, city, save, clock, game, player, dom: { panel: $('farm-pick') }, interactables: world.interactables });
+// 庭院布置 (James 2026-12-04): paving and pieces for the 埕
+const courtyard = createCourtyard(scene, { world, city, save, game, clock, interactables: world.interactables, panel: $('courtyard') });
 world.interactables.push(...farm.items);
 // 健諮中心辦公室: through 愛徒樓's door you're here first; the classroom and 晤談室 are next door
 const office = createOffice(scene, { save, bubbles, game, player, clock, needs });
@@ -2157,6 +2160,7 @@ function frame(now) {
   classroom.update(dt, t);
   office.update(dt, t);
   farm.update(dt);
+  courtyard?.update(dt, t);
   needs.update(dt, { running: inp.run && Math.hypot(inp.x, inp.y) > 0.3 && !ride, driving: !!ride, outside: !indoors });
   needsT += dt;
   if (needsT > 0.5) { needsT = 0; needsHud(); }
@@ -2328,4 +2332,4 @@ $('btn-luck').onclick = () => {
 };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
