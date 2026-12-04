@@ -32,6 +32,31 @@ export const FLOOR_TYPES = ['tile', 'wood', 'tatami', 'cement', 'check', 'terraz
 export const FIXED_WALLS = Array.from({ length: 10 }, (_, j) => `v,5,${j}`);
 export const FIXED_DOORS = ['v,5,6'];
 export const MAT_KEYS = Object.keys(MATERIALS);
+// lines on the floor every `step` across a rectangle (flat-local): the grids shown while editing.
+// (The old GridHelper was a square one squashed to the room's depth, so its lines the short way
+// did not sit on the real squares.)
+export function floorGrid(x0, x1, z0, z1, step) {
+  const pts = [];
+  for (let x = x0; x <= x1 + 1e-6; x += step) pts.push(x, 0, z0, x, 0, z1);
+  for (let z = z0; z <= z1 + 1e-6; z += step) pts.push(x0, 0, z, x1, 0, z);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  return g;
+}
+// A house's layout can be a smaller room in the same set (James 2026-12-04: the 護龍 wings, rooms
+// added to a house): house.room = { x0, x1, z1 } on the grid, from the front door wall back to z1.
+// Outside it nothing can be built, floored or furnished. Its side walls have the two side windows.
+export const roomOfHouse = (h) => h?.room || null;
+export const windowSpec = (h) => (h?.noWindows ? {} : h?.room ? { w: WINDOWS.w, e: WINDOWS.e } : WINDOWS);
+// the inside edges of a house's outer walls
+export const shellOf = (h) => (h?.room ? { x0: h.room.x0, x1: h.room.x1, z0: Z0, z1: h.room.z1 } : { x0: X0, x1: X0 + NX * CELL, z0: Z0, z1: Z0 + NZ * CELL });
+// Doorways in the outer walls that lead to another room of the house (house.exits = [{ wall: 'e' |
+// 'w', at }]): the floor in front stays clear and nothing hangs there.
+export const EXIT_HALF = 1.7;
+export function exitRect(h, e) {
+  const sh = shellOf(h);
+  return e.wall === 'e' ? [sh.x1 - 2.8, sh.x1, e.at - EXIT_HALF, e.at + EXIT_HALF] : [sh.x0, sh.x0 + 2.8, e.at - EXIT_HALF, e.at + EXIT_HALF];
+}
 
 export function freshHouse() {
   return { v: 1, walls: [], doors: [], windows: [], floor: 'r'.repeat(NX * NZ), painted: false };
@@ -191,6 +216,18 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   // the fixed walls belong to the 三合院 only; other houses (bought, or built on land) have none
   const FW = () => (S().noFixed ? [] : FIXED_WALLS);
   const FD = () => (S().noFixed ? [] : FIXED_DOORS);
+  // the cells of the layout's room (the whole grid, or the smaller room)
+  const cells = () => { const sh = shellOf(S()); return { i0: (sh.x0 - X0) / CELL, i1: (sh.x1 - X0) / CELL, j0: 0, j1: (sh.z1 - Z0) / CELL }; };
+  const inRoom = (i, j) => { const c = cells(); return i >= c.i0 && i < c.i1 && j >= c.j0 && j < c.j1; };
+  const okEdge = (k) => {
+    if (!validEdge(k)) return false;
+    const [t, a, b] = k.split(',');
+    const i = +a;
+    const j = +b;
+    const c = cells();
+    return t === 'v' ? i > c.i0 && i < c.i1 && j >= c.j0 && j < c.j1 : j > c.j0 && j < c.j1 && i >= c.i0 && i < c.i1;
+  };
+  const roomCells = () => { const c = cells(); const out = []; for (let j = c.j0; j < c.j1; j++) for (let i = c.i0; i < c.i1; i++) out.push(j * NX + i); return out; };
   let fixed = new Set(FW());
   let walls = new Set([...S().walls, ...FW()]);
   let doors = new Set([...S().doors.filter((k) => !fixed.has(k)), ...FD()]);
@@ -357,7 +394,10 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   floorTex.magFilter = THREE.NearestFilter;
   function drawFloor() {
     const f = S().floor;
-    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) DRAW[CODE_FLOOR[f[j * NX + i]] || 'raw'](fg, i * PX, j * PX, i, j);
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+      if (inRoom(i, j)) DRAW[CODE_FLOOR[f[j * NX + i]] || 'raw'](fg, i * PX, j * PX, i, j);
+      else { fg.fillStyle = '#d9d4ca'; fg.fillRect(i * PX, j * PX, PX, PX); } // outside a smaller room: the slab
+    }
     floorTex.needsUpdate = true;
     const mat = world.flat.floor.material;
     if (mat.map !== floorTex) { mat.map = floorTex; mat.color.set('#ffffff'); mat.needsUpdate = true; }
@@ -365,6 +405,16 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   function render() {
     refreshDraft();
     clear();
+    // a smaller room: its own side and back walls, as tall as the outside ones
+    const rm = roomOfHouse(S());
+    world.flat.setRoom(rm);
+    if (rm) {
+      for (const r of [[rm.x0 - 1, rm.x0, Z0 - 1, rm.z1 + 1], [rm.x1, rm.x1 + 1, Z0 - 1, rm.z1 + 1], [rm.x0 - 1, rm.x1 + 1, rm.z1, rm.z1 + 1]]) {
+        const m = box(r[1] - r[0], 9, r[3] - r[2], (r[0] + r[1]) / 2, 0, (r[2] + r[3]) / 2, wallMat);
+        solids.push(solidOf(r, 0, 9));
+        occluders.push({ min: solids.at(-1).min, max: solids.at(-1).max, occluder: true, mesh: m, enabled: false });
+      }
+    }
     // partition walls and doorways
     for (const k of walls) {
       const e = edgeEnds(k);
@@ -392,13 +442,14 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
       box(along[0] + 0.02, 0.08, along[1] + 0.02, cx, WALL_H, cz, frameMat);
     }
     // the window openings in the outside walls
-    for (const [side, [a, b]] of Object.entries(S().noWindows ? {} : WINDOWS)) {
+    const sh = shellOf(S());
+    for (const [side, [a, b]] of Object.entries(windowSpec(S()))) {
       const done = S().windows.includes(side);
       const len = b - a;
       const mid = (a + b) / 2;
       const g = new THREE.Group();
       if (side === 'n') g.position.set(mid, 0, -10);
-      else if (side === 'w') { g.position.set(-14, 0, mid); g.rotation.y = Math.PI / 2; } else { g.position.set(14, 0, mid); g.rotation.y = -Math.PI / 2; }
+      else if (side === 'w') { g.position.set(sh.x0, 0, mid); g.rotation.y = Math.PI / 2; } else { g.position.set(sh.x1, 0, mid); g.rotation.y = -Math.PI / 2; }
       root.add(g);
       if (done) {
         box(len, 3.6, 0.12, 0, 4.4, 0.06, glassMat, g);
@@ -449,17 +500,19 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   // ---------------------------------------------------------------- rules
   // can a wall go on this edge? -> '' or why not
   function wallProblem(k) {
-    if (!validEdge(k)) return '只能蓋在屋子裡';
+    if (!okEdge(k)) return '只能蓋在屋子裡';
     if (walls.has(k)) return '';
     const r = edgeRect(k);
     if (overlap(r, ENTRY) && !S().noDoor) return '門口要留著進出';
     if (S().stair && overlap(r, S().stair)) return '樓梯口要留著';
+    for (const x of S().exits || []) if (overlap(r, exitRect(S(), x))) return '通往別間的門口要留著';
     for (const f of home.footprints()) if (overlap(r, f)) return '有家具擋著';
     const l = lalaPos();
     if (l && overlap(r, [l.x - 1, l.x + 1, l.z - 1, l.z + 1])) return '拉拉站在那裡';
     // where it meets an outside wall: not through something hanging there
     const e = edgeEnds(k);
-    const touch = e.t === 'v' ? (e.z0 === Z0 ? ['n', e.x0] : null) : e.x0 === X0 ? ['w', e.z0] : e.x1 === X0 + NX * CELL ? ['e', e.z0] : null;
+    const hs = shellOf(S());
+    const touch = e.t === 'v' ? (e.z0 === Z0 ? ['n', e.x0] : null) : e.x0 === hs.x0 ? ['w', e.z0] : e.x1 === hs.x1 ? ['e', e.z0] : null;
     if (touch) for (const [a, b] of home.wallSpans(touch[0])) if (touch[1] > a - 0.3 && touch[1] < b + 0.3) return '牆上掛著東西';
     return '';
   }
@@ -467,7 +520,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   const cellAt = (x, z) => {
     const i = Math.floor((x - X0) / CELL);
     const j = Math.floor((z - Z0) / CELL);
-    return i >= 0 && j >= 0 && i < NX && j < NZ ? [i, j] : null;
+    return i >= 0 && j >= 0 && i < NX && j < NZ && inRoom(i, j) ? [i, j] : null;
   };
   // the room a square is in: squares reachable without crossing a wall or doorway
   function roomOf(i0, j0) {
@@ -477,7 +530,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
       const [i, j] = q.pop();
       const nb = [[i + 1, j, `v,${i + 1},${j}`], [i - 1, j, `v,${i},${j}`], [i, j + 1, `h,${i},${j + 1}`], [i, j - 1, `h,${i},${j}`]];
       for (const [a, b, k] of nb) {
-        if (a < 0 || b < 0 || a >= NX || b >= NZ || walls.has(k)) continue;
+        if (a < 0 || b < 0 || a >= NX || b >= NZ || !inRoom(a, b) || walls.has(k)) continue;
         const id = b * NX + a;
         if (!seen.has(id)) { seen.add(id); q.push([a, b]); }
       }
@@ -563,7 +616,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     game.say(draft ? '拆掉了（預覽中，確認施工才算）。' : '拆掉了，收回一半的材料。');
   }
   function fitWindow(side) {
-    if (S().noWindows) { game.say('地下室沒辦法開窗。'); return; }
+    if (!windowSpec(S())[side]) { game.say(S().noWindows ? '地下室沒辦法開窗。' : '這面牆沒有窗洞。'); return; }
     if (S().windows.includes(side)) { game.say('這扇窗已經裝好了。'); return; }
     const cost = BUILD_COST.window;
     if (!has(cost)) { notEnough(cost); return; }
@@ -618,7 +671,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     const dv = Math.abs(x - (X0 + gi * CELL));
     const dh = Math.abs(z - (Z0 + gj * CELL));
     const k = dv < dh ? `v,${gi},${Math.floor((z - Z0) / CELL)}` : `h,${Math.floor((x - X0) / CELL)},${gj}`;
-    return validEdge(k) && Math.min(dv, dh) < 1.2 ? k : null;
+    return okEdge(k) && Math.min(dv, dh) < 1.2 ? k : null;
   }
   // a straight run of edges between two grid points
   function run(a, b) {
@@ -630,9 +683,9 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
       const [s, t] = a[1] <= b[1] ? [a[1], b[1]] : [b[1], a[1]];
       for (let j = s; j < t; j++) out.push(`v,${a[0]},${j}`);
     }
-    return out.filter(validEdge);
+    return out.filter(okEdge);
   }
-  const vertex = (x, z) => [Math.max(0, Math.min(NX, Math.round((x - X0) / CELL))), Math.max(0, Math.min(NZ, Math.round((z - Z0) / CELL)))];
+  const vertex = (x, z) => { const c = cells(); return [Math.max(c.i0, Math.min(c.i1, Math.round((x - X0) / CELL))), Math.max(c.j0, Math.min(c.j1, Math.round((z - Z0) / CELL)))]; };
 
   // previews: ghost walls, highlighted squares
   const ghostOk = new THREE.MeshBasicMaterial({ color: '#7fd38a', transparent: true, opacity: 0.55, depthWrite: false });
@@ -661,7 +714,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   const active = () => home.editing && home.mode === 'build';
   function rectCells(a, b) {
     const out = [];
-    for (let j = Math.min(a[1], b[1]); j <= Math.max(a[1], b[1]); j++) for (let i = Math.min(a[0], b[0]); i <= Math.max(a[0], b[0]); i++) out.push(j * NX + i);
+    for (let j = Math.min(a[1], b[1]); j <= Math.max(a[1], b[1]); j++) for (let i = Math.min(a[0], b[0]); i <= Math.max(a[0], b[0]); i++) if (inRoom(i, j)) out.push(j * NX + i);
     return out;
   }
   function hint(text) { hooks.onHint?.(text); }
@@ -696,7 +749,8 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     if (!p) return;
     if (drag.kind === 'wall') drag.b = vertex(p[0], p[1]);
     else if (drag.kind === 'floor') {
-      const c = cellAt(Math.max(X0, Math.min(X0 + NX * CELL - 0.01, p[0])), Math.max(Z0, Math.min(Z0 + NZ * CELL - 0.01, p[1])));
+      const hs = shellOf(S());
+      const c = cellAt(Math.max(hs.x0, Math.min(hs.x1 - 0.01, p[0])), Math.max(hs.z0, Math.min(hs.z1 - 0.01, p[1])));
       if (c) drag.b = c;
       if (Math.hypot(e.clientX - drag.px, e.clientY - drag.py) > 8) drag.moved = true;
     }
@@ -740,7 +794,8 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     const p = point(e);
     if (!p) return;
     if (tool === 'window') {
-      const side = Math.abs(p[1] - -10) < 3 && p[0] > 4 && p[0] < 14 ? 'n' : p[0] < -11 && p[1] > -9 && p[1] < 1 ? 'w' : p[0] > 11 && p[1] > -9 && p[1] < 1 ? 'e' : null;
+      const hs = shellOf(S());
+      const side = Math.abs(p[1] - -10) < 3 && p[0] > 4 && p[0] < 14 ? 'n' : p[0] < hs.x0 + 3 && p[1] > -9 && p[1] < 1 ? 'w' : p[0] > hs.x1 - 3 && p[1] > -9 && p[1] < 1 ? 'e' : null;
       if (side) fitWindow(side); else game.say('點外牆上灰色的窗洞。');
       return;
     }
@@ -761,13 +816,13 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   window.addEventListener('pointercancel', () => { drag = null; pan = null; clearGhosts(); });
 
   // the grid lines show while building
-  const lines = new THREE.GridHelper(28, 14, '#8f887a', '#8f887a');
-  lines.scale.set(1, 1, 20 / 28);
+  const lines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#8f887a', transparent: true, opacity: 0.7 }));
   lines.position.set(H, 0.03, 0);
-  lines.material.transparent = true;
-  lines.material.opacity = 0.7;
   lines.visible = false;
   scene.add(lines);
+  // (over the layout's own room, on the real 2-unit squares)
+  function fitLines() { const sh = shellOf(S()); lines.geometry.dispose(); lines.geometry = floorGrid(sh.x0, sh.x1, sh.z0, sh.z1, CELL); }
+  fitLines();
 
   render();
 
@@ -783,7 +838,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     setConfirm(f) { confirmAsk = f; },
     startDraft, confirmDraft, cancelDraft, draftInfo,
     get drafting() { return !!draft; },
-    reload() { loadSets(); undoStack.length = 0; clearGhosts(); drag = null; render(); hooks.onChange?.(); },
+    reload() { loadSets(); undoStack.length = 0; clearGhosts(); drag = null; fitLines(); render(); hooks.onChange?.(); },
     canUndo: () => undoStack.length > 0,
     mats: () => M(),
     has, costText,
@@ -794,14 +849,28 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
       for (const k of walls) { if (doors.has(k)) out.push(...postRects(k)); else out.push(edgeRect(k)); }
       return out;
     },
+    // take down any partition standing in a rect (a doorway to a new room goes there); the
+    // materials come back in full
+    clearRect(rect) {
+      const hit = [...walls].filter((k) => !fixed.has(k) && overlap(edgeRect(k), rect));
+      if (!hit.length) return 0;
+      const back = {};
+      for (const k of hit) { if (doors.has(k)) { doors.delete(k); addCost(back, BUILD_COST.door); } walls.delete(k); addCost(back, BUILD_COST.wall); }
+      realSpend(back, 1);
+      undoStack.length = 0;
+      render();
+      persist();
+      return hit.length;
+    },
     // does a furniture footprint run into a wall?
     blocks(r) { return this.blockRects().some((b) => overlap(r, b)); },
     stats() {
       const f = S().floor;
+      const rc = roomCells();
       let pts = 0;
       let done = 0;
-      for (const ch of f) { const t = CODE_FLOOR[ch]; if (t !== 'raw') { done++; pts += STYLES.floor[t]?.points || 8; } }
-      return { floorPts: Math.round(pts / f.length), floored: done, cells: f.length, walls: S().walls.length - S().doors.length, doors: S().doors.length, windows: S().windows.length, painted: S().painted };
+      for (const c of rc) { const t = CODE_FLOOR[f[c]] || 'raw'; if (t !== 'raw') { done++; pts += STYLES.floor[t]?.points || 8; } }
+      return { floorPts: Math.round(pts / rc.length), floored: done, cells: rc.length, walls: S().walls.length - S().doors.length, doors: S().doors.length, windows: S().windows.length, painted: S().painted };
     },
     // for tests
     debug: { buildWalls, makeDoor, demolish, fitWindow, paintFloor, roomOf, run, wallProblem, render },

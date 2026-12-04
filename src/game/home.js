@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CATALOG, STYLES, COMFORT_REWARDS, STARTER, rotPoint, footprint } from './furniture.js';
 import { HOME } from './world.js';
 import { onTouchReset } from './input.js';
-import { ENTRY, WINDOWS, freshHouse, FIXED_WALLS, FIXED_DOORS } from './build.js';
+import { ENTRY, WINDOWS, freshHouse, FIXED_WALLS, FIXED_DOORS, windowSpec, shellOf, exitRect, EXIT_HALF, floorGrid } from './build.js';
 
 // Decorating the flat, the way home-design games do it (Animal Crossing, The Sims build mode,
 // Unpacking): 布置 switches to an overhead room view with a grid; you tap a piece to pick it,
@@ -15,6 +15,7 @@ import { ENTRY, WINDOWS, freshHouse, FIXED_WALLS, FIXED_DOORS } from './build.js
 const H = HOME.x;
 const ROOM = { x0: -13.9, x1: 13.9, z0: -9.9, z1: 9.9 };
 const BOUNDS = { x0: -15, x1: 15, z0: -11, z1: 11.2 };
+let bounds = BOUNDS;
 // nothing is built in any more (the flat starts as a bare shell, James 2026-12-04): only the
 // space by the door has to stay clear
 // the 正身's own wall between the 大房間 and the 客廳 (a doorway in it): x = -4
@@ -29,6 +30,19 @@ const WALLS = {
   w: { axis: 'z', at: -14, min: -9.8, max: 9.8, q: 1, blocked: win('w') },
   e: { axis: 'z', at: 14, min: -9.8, max: 9.8, q: 3, blocked: win('e') },
 };
+// The layout in the save may be a smaller room of the house (the 護龍 wings, James 2026-12-04), and
+// may have doorways to other rooms in its side walls: where furniture fits, where things hang and
+// the outline for the camera all follow it.
+function applyRoom(h) {
+  const sh = shellOf(h);
+  Object.assign(ROOM, { x0: sh.x0 + 0.1, x1: sh.x1 - 0.1, z0: sh.z0 + 0.1, z1: sh.z1 - 0.1 });
+  const ws = windowSpec(h);
+  const cut = (k) => [...(ws[k] ? [[ws[k][0] - 0.4, ws[k][1] + 0.4]] : []), ...(h?.exits || []).filter((e) => e.wall === k).map((e) => [e.at - EXIT_HALF, e.at + EXIT_HALF])];
+  Object.assign(WALLS.n, { min: sh.x0 + 0.2, max: sh.x1 - 0.2, blocked: [[-2.8, 2.8], ...cut('n')] });
+  Object.assign(WALLS.w, { at: sh.x0, max: sh.z1 - 0.2, blocked: cut('w') });
+  Object.assign(WALLS.e, { at: sh.x1, max: sh.z1 - 0.2, blocked: cut('e') });
+  bounds = h?.room ? { x0: sh.x0 - 1, x1: sh.x1 + 1, z0: -11, z1: sh.z1 + 1.2 } : BOUNDS;
+}
 // the bare concrete of a shell's walls, before they're painted
 const RAW_WALL = () => canvasTex(32, 32, (g) => { g.fillStyle = '#b4b2ac'; g.fillRect(0, 0, 32, 32); for (let i = 0; i < 30; i++) { g.fillStyle = i % 2 ? '#aaa8a2' : '#bdbbb5'; g.fillRect((i * 13) % 32, (i * 7) % 32, 2, 1); } }, 3, 2);
 const SNAP = 0.5;
@@ -139,7 +153,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       const off = it.wallOff ?? it.d / 2; // from the wall face to the piece's origin
       if (W.axis === 'x') { out.x = along; out.z = W.at + off; } else { out.z = along; out.x = W.at + (key === 'w' ? off : -off); }
       const span = [along - half, along + half];
-      if (W.blocked.some(([a, b]) => span[0] < b && span[1] > a)) { out.ok = false; out.why = key === 'n' && span[0] < 2.8 && span[1] > -2.8 ? '大門上面不能掛東西' : '窗戶的位置不能掛東西（不管窗戶裝了沒）'; }
+      if (W.blocked.some(([a, b]) => span[0] < b && span[1] > a)) { out.ok = false; out.why = key === 'n' && span[0] < 2.8 && span[1] > -2.8 ? '大門上面不能掛東西' : (save.data.house?.exits || []).some((e) => e.wall === key && span[0] < e.at + EXIT_HALF && span[1] > e.at - EXIT_HALF) ? '通往別間的門不能掛東西' : '窗戶的位置不能掛東西（不管窗戶裝了沒）'; }
       for (const p of placed) {
         if (skip(p) || p.rec.wall !== key) continue;
         const o = CATALOG[p.rec.id];
@@ -172,6 +186,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       if (overlap(r, ENTRY)) { ok = false; why = '大門口要留一塊空地進出（地上有斜線的範圍）'; }
       else if (FIXED.some((f) => overlap(r, f))) { ok = false; why = '那裡是牆'; }
       if (save.data.house?.stair && overlap(r, save.data.house.stair)) { ok = false; why = '樓梯口要留空'; }
+      if ((save.data.house?.exits || []).some((e) => overlap(r, exitRect(save.data.house, e)))) { ok = false; why = '通往別間的門口要留空'; }
       if (ok && blockers && blockers(r)) { ok = false; why = '被隔間牆擋住了'; }
       if (ok) for (const p of placed) {
         if (skip(p) || p.rec.wall || p.rec.parent || CATALOG[p.rec.id].flat) continue;
@@ -287,6 +302,8 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   // a different house's layout is in the save now (real estate): rebuild the furniture
   function reload() {
     FIXED = save.data.house?.noFixed ? [ENTRY] : FIXED_3HY;
+    applyRoom(save.data.house);
+    fitGrid();
     select(null);
     for (const p of [...placed]) take(p);
     undoStack.length = 0;
@@ -365,13 +382,13 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   outline.renderOrder = 3;
   outline.visible = false;
   scene.add(outline);
-  const grid = new THREE.GridHelper(28, 28, '#b9b2a4', '#cfc8ba');
-  grid.scale.set(1, 1, 20 / 28);
+  const grid = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#c4bdaf', transparent: true, opacity: 0.55 }));
   grid.position.set(H, 0.02, 0);
-  grid.material.transparent = true;
-  grid.material.opacity = 0.55;
   grid.visible = false;
   scene.add(grid);
+  // (over the layout's own room, a line every unit)
+  function fitGrid() { const sh = shellOf(save.data.house); grid.geometry.dispose(); grid.geometry = floorGrid(sh.x0, sh.x1, sh.z0, sh.z1, 1); }
+  fitGrid();
   // the patch by the front door that has to stay clear: hatched on the floor while 布置, so it is
   // plain why nothing goes there (it can still be tiled)
   const keep = new THREE.Mesh(
@@ -685,8 +702,8 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     if (!on) { select(null); drag = null; pan = null; }
     if (on) {
       const aspect = dom.clientWidth / Math.max(1, dom.clientHeight);
-      editCam.x = 0;
-      editCam.z = 1;
+      editCam.x = (bounds.x0 + bounds.x1) / 2;
+      editCam.z = (bounds.z0 + bounds.z1) / 2 + 0.9;
       editCam.dist = Math.min(72, Math.max(34, 29 / Math.max(0.35, aspect)));
     }
     hooks.onChange?.();
@@ -745,6 +762,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     }
   }
   FIXED = save.data.house?.noFixed ? [ENTRY] : FIXED_3HY;
+  applyRoom(save.data.house);
   applyStyles();
 
   return {
@@ -767,6 +785,21 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       if (n) persist();
       return n;
     },
+    // take down whatever hangs on a stretch of an outside wall (a doorway is going in there)
+    clearWallSpan(side, a, b) {
+      let n = 0;
+      for (const p of [...placed]) {
+        if (p.rec.wall !== side) continue;
+        const at = WALLS[side].axis === 'x' ? p.rec.x : p.rec.z;
+        const w = CATALOG[p.rec.id].w;
+        if (at + w / 2 <= a || at - w / 2 >= b) continue;
+        take(p);
+        save.data.storage[p.rec.id] = (save.data.storage[p.rec.id] || 0) + 1;
+        n++;
+      }
+      if (n) persist();
+      return n;
+    },
     randomCheap() { const ids = Object.keys(CATALOG).filter((id) => (CATALOG[id].sold || []).length && CATALOG[id].price <= 20); return ids[Math.floor(Math.random() * ids.length)] || null; },
     get editing() { return editing; },
     setEditing,
@@ -780,8 +813,8 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       if (m === 'build') {
         // the whole flat in view, sitting above the 施工 toolbar
         const aspect = dom.clientWidth / Math.max(1, dom.clientHeight);
-        editCam.x = 0;
-        editCam.z = aspect < 1 ? 6 : 3;
+        editCam.x = (bounds.x0 + bounds.x1) / 2;
+        editCam.z = (bounds.z0 + bounds.z1) / 2 - 0.1 + (aspect < 1 ? 6 : 3);
         editCam.dist = Math.min(84, Math.max(40, 36 / Math.max(0.35, aspect)));
       }
       hooks.onChange?.();
@@ -791,7 +824,9 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     // the house's outline on the ground, outside walls included (relative to the set's origin).
     // The far view, its centre and the walls it takes away all follow this, so a house that grows
     // (the 護龍 wings, a bigger house) still fits the picture (James 2026-12-04).
-    bounds: () => save.data.house?.bounds || BOUNDS,
+    bounds: () => bounds,
+    // the house in the save changed shape without a reload (a doorway to a new room)
+    applyRoom: () => applyRoom(save.data.house),
     setExtraComfort(f) { extraComfort = f; },
     setBedBusy(f) { bedBusy = f; },
     setReward(f) { reward = f; },

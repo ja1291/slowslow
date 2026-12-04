@@ -68,7 +68,18 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   const R = () => save.data.realty;
   const owned = (id) => id === 'home' || !!R().owned[id];
   const built = (id) => id === 'home' || (id === 'basement' ? !!save.data.basement?.room : id === 'garage' ? !!save.data.basement?.garage : !!R().owned[id]?.built);
-  const nameOf = (id) => (id === 'home' ? '三合院' : id === 'basement' ? '地下室' : id === 'garage' ? '地下停車場' : props.find((p) => p.id === id)?.name || id);
+  // Rooms added to a house (James 2026-12-04: the 護龍 wings of the 三合院, the extra rooms of a
+  // bought house) are layouts of their own, shown in the same interior set: the id of one is
+  // `${house}:${room}`, e.g. 'home:kitchen'. Its data lives in R().rooms[house][room].
+  const baseOf = (id) => String(id).split(':')[0];
+  const roomOf = (id) => String(id).split(':')[1] || null;
+  const roomNames = {};
+  const nameOf = (id) => {
+    const b = baseOf(id);
+    const n = b === 'home' ? '三合院' : b === 'basement' ? '地下室' : b === 'garage' ? '地下停車場' : props.find((p) => p.id === b)?.name || b;
+    const r = roomOf(id);
+    return r ? `${n}・${roomNames[r] || r}` : n;
+  };
 
   // ---- the buildings ----
   for (const p of props) {
@@ -169,12 +180,13 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   function stash() {
     const id = R().active;
     const data = { house: save.data.house, homeItems: save.data.homeItems, wall: save.data.styles?.wall };
-    if (id === 'home') R().homeData = data;
+    if (roomOf(id)) R().rooms[baseOf(id)][roomOf(id)] = data;
+    else if (id === 'home') R().homeData = data;
     else if (id === 'basement') save.data.basement.roomData = data;
     else R().owned[id].data = data;
   }
   function loadInto(id) {
-    const d = id === 'home' ? R().homeData : id === 'basement' ? save.data.basement?.roomData : R().owned[id].data;
+    const d = roomOf(id) ? R().rooms?.[baseOf(id)]?.[roomOf(id)] : id === 'home' ? R().homeData : id === 'basement' ? save.data.basement?.roomData : R().owned[id].data;
     if (!d) return;
     save.data.house = d.house;
     save.data.homeItems = d.homeItems || [];
@@ -183,6 +195,7 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   const hooks = { onSwitch: null };
   function switchTo(id) {
     if (R().active === id) return;
+    if (roomOf(id) && !R().rooms?.[baseOf(id)]?.[roomOf(id)]) return;
     stash();
     loadInto(id);
     R().active = id;
@@ -197,6 +210,16 @@ export function createRealty(scene, { city, world, save, game, home, build, play
     world.places.lobbyOut = p ? { pos: p.inside.clone(), heading: p.group.rotation.y } : homeOut;
     game.travel('flat', id === R().family ? '回家囉。' : `${nameOf(id)}。`);
   }
+  // a room of the house the cat is in: built (its layout made), walked into, walked back out of
+  function addRoom(base, room, data) {
+    if (!R().rooms) R().rooms = {};
+    if (!R().rooms[base]) R().rooms[base] = {};
+    if (!R().rooms[base][room]) R().rooms[base][room] = data;
+    save.update({ realty: R() });
+  }
+  const hasRoom = (base, room) => !!R().rooms?.[base]?.[room];
+  // a house's main layout, wherever it is right now (in the interior, or put away)
+  const houseOf = (base) => (R().active === base ? save.data.house : base === 'home' ? R().homeData?.house : base === 'basement' ? save.data.basement?.roomData?.house : R().owned[base]?.data?.house);
   const homeOut = { ...world.places.lobbyOut };
   // the 三合院's own door: swap it back in first
   const lobbyIn = world.interactables.find((i) => i.name === 'lobbyIn');
@@ -276,13 +299,17 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   // restore after a reload: the right layout is already in save.data.house; the door out leads
   // to wherever the cat came in
   {
-    const p = props.find((q) => q.id === R().active);
+    const p = props.find((q) => q.id === baseOf(R().active));
     if (p) world.places.lobbyOut = { pos: p.inside.clone(), heading: p.group.rotation.y };
   }
 
   return {
     props, buy, moveFamily, setPark, applyPark, switchTo, hooks, parkHooks, nameOf, owned, built,
+    addRoom, hasRoom, houseOf, roomNames,
     get active() { return R().active; },
+    // the house the cat is in (whichever of its rooms), and the room, if it is not the main one
+    get base() { return baseOf(R().active); },
+    get room() { return roomOf(R().active); },
     get family() { return R().family; },
     get park() { return R().park; },
     ownedList: () => ['home', ...Object.keys(R().owned)],

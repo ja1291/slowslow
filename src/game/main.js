@@ -35,6 +35,7 @@ import { createStalls } from './stalls.js';
 import { createParks } from './parks.js';
 import { createRealty } from './realty.js';
 import { createBasement } from './basement.js';
+import { createExpand } from './expand.js';
 import { CLOTHES, CAT_WEAR, PERSON_SLOTS, CAT_SLOTS, SLOT_NAMES, STYLE_NAMES, catWear } from './wardrobe.js';
 import { thumbOf } from './shop.js';
 import { LALA_FOOD, MATERIALS, STYLES } from './furniture.js';
@@ -1732,16 +1733,18 @@ for (const p of realty.props) {
   realty.buy = (id) => { const ok = was(id); if (ok && id === p.id) box.visible = true; return ok; };
 }
 shop.setRealty(realty);
-atFamilyHome = () => realty.active === realty.family || (realty.active === 'basement' && realty.family === 'home');
+atFamilyHome = () => realty.base === realty.family || (realty.active === 'basement' && realty.family === 'home');
 const elevator = world.interactables.find((i) => i.name === 'elevatorDown');
 function onHouse() {
   const here = realty.active === realty.family;
   lala.setPresent(here);
   gao.setPresent(here);
-  if (elevator) elevator.label = realty.active === 'home' ? '出門到埕' : `出門（${realty.nameOf(realty.active)}）`;
+  if (elevator) elevator.label = realty.room ? (realty.base === 'home' ? '回客廳' : '回屋裡') : realty.active === 'home' ? '出門到埕' : `出門（${realty.nameOf(realty.active)}）`;
   basementRef?.drawStairs();
+  expandRef?.redraw();
 }
 let basementRef = null;
+let expandRef = null;
 if (elevator) elevator.enabled = () => realty.active !== 'basement';
 realty.hooks.onSwitch = onHouse;
 onHouse();
@@ -1749,7 +1752,7 @@ onHouse();
 world.interactables.push({
   name: 'moveFamily', x: HOME.x + 4, z: -8.6, y: 0, r: 2.6,
   get label() { return `請拉拉和高市長搬來${realty.nameOf(realty.active)}住`; },
-  enabled: () => world.isFlat(player.pos) && realty.active !== realty.family && realty.active !== 'basement',
+  enabled: () => world.isFlat(player.pos) && realty.active !== realty.family && realty.active !== 'basement' && !realty.room,
   run: () => { realty.moveFamily(realty.active); thoughts.say('拉拉和高市長搬過來了！'); setTimeout(() => phone.receive('lala', pick2(['新家好漂亮！謝謝小咪❤️', '搬家完成～我們的新家！', '市長說他要睡靠窗那邊😂'])), 2500); },
 });
 const pick2 = (a) => a[Math.floor(Math.random() * a.length)];
@@ -1763,6 +1766,18 @@ realty.parkHooks.onPark = (id, spot) => {
 // ---- the basement (James 2026-12-04): a crew digs a room or a garage under the 三合院 ----
 const basement = createBasement(scene, { world, city, save, game, thoughts, realty, home, build, player, clock, dom: { panel: $('basement-pick') } });
 basementRef = basement;
+// ---- rooms added to a house (James 2026-12-04): the 護龍 wings, paid for in 小魚乾 ----
+const expansion = createExpand(scene, { world, save, game, thoughts, realty, home, build, player, clock, dom: { panel: $('basement-pick') } });
+expandRef = expansion;
+if (elevator) { const out = elevator.run; elevator.run = (g) => (realty.room ? expansion.leave() : out(g)); }
+{
+  // 布置 → 施工 → 擴建: the same offer without walking up to the wall
+  const b = document.createElement('button');
+  b.className = 'chip';
+  b.textContent = '擴建';
+  b.onclick = () => expansion.openQuote();
+  $('build-tools').appendChild(b);
+}
 realty.applyPark();
 function renderParkPick() {
   const box = $('park-pick');
@@ -1935,6 +1950,7 @@ function frame(now) {
   fuel.update(player.isDriving() ? ride : null);
   stalls.update(dt, catState);
   basement.update(dt);
+  expansion.update(dt);
   // walked away from them: the menu closes
   if (familyWho && Math.hypot(familyWho.item.x - player.pos.x, familyWho.item.z - player.pos.z) > 5) { familyPick.classList.remove('show'); familyWho = null; }
   if (home.editing && home.selected) {
@@ -2109,4 +2125,4 @@ $('btn-side').onclick = () => {
 };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { gains, sideJobs, THREE, scene, renderer, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { gains, sideJobs, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

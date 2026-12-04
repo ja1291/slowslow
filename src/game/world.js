@@ -103,15 +103,17 @@ export function createWorld(scene, home) {
     m.receiveShadow = true;
     root.add(m);
     let col = null;
+    let occ = null;
     const min = new THREE.Vector3(x - w / 2, y, z - d / 2);
     const max = new THREE.Vector3(x + w / 2, y + h, z + d / 2);
     if (opts.solid !== false) {
       col = { min, max, occluder: !!opts.occluder, mesh: m, enabled: true, name: opts.name };
       colliders.push(col);
     } else if (opts.occluder) {
-      colliders.push({ min, max, occluder: true, mesh: m, enabled: false });
+      occ = { min, max, occluder: true, mesh: m, enabled: false };
+      colliders.push(occ);
     }
-    return { mesh: m, col };
+    return { mesh: m, col, occ };
   }
 
   function floor(x, z, w, d, material, y = 0) {
@@ -181,14 +183,33 @@ export function createWorld(scene, home) {
   const flatWallMat = new THREE.MeshLambertMaterial({ color: C.wall });
   rect(-60, 60, -50, 50, '#d9d4ca', -0.05); // the building's floor slab around the flat
   const wall = (x, z, w, d, h, opts = {}) => box(x, z, w, d, h, C.wall, { occluder: true, material: flatWallMat, ...opts });
-  wall(-14.5, 0, 1, 21, 9);
-  wall(14.5, 0, 1, 21, 9);
-  wall(-8.5, -10.5, 12, 1, 9);
-  wall(8.5, -10.5, 12, 1, 9);
+  const shellW = wall(-14.5, 0, 1, 21, 9);
+  const shellE = wall(14.5, 0, 1, 21, 9);
+  const shellNL = wall(-8.5, -10.5, 12, 1, 9);
+  const shellNR = wall(8.5, -10.5, 12, 1, 9);
   wall(0, -10.5, 5, 1, 3, { y: 6 });
   // the back wall (James 2026-12-04: the room is fully 3D now, the camera can look this way too);
   // cut away like the others whenever it stands between the camera and the cat
-  wall(0, 10.7, 30, 1, 9, { solid: false });
+  const shellBack = wall(0, 10.7, 30, 1, 9, { solid: false });
+  // A smaller room in the same set (James 2026-12-04: the 護龍 wings, rooms added to a house):
+  // `room` = { x0, x1, z1 }, from the front door wall (z = -10) back to z1. The side and back walls
+  // of the big shell go away (build.js draws the room's own in their place) and the front wall is
+  // only as wide as the room. null puts the full shell back.
+  function setFlatRoom(room) {
+    for (const s of [shellW, shellE, shellBack]) {
+      const c = s.col || s.occ;
+      s.mesh.visible = !room;
+      if (s.col) s.col.enabled = !room;
+      const i = colliders.indexOf(c);
+      if (room && i >= 0) colliders.splice(i, 1);
+      if (!room && i < 0) colliders.push(c);
+    }
+    const spans = [[shellNL, room ? room.x0 - 1 : -14.5, -2.5], [shellNR, 2.5, room ? room.x1 + 1 : 14.5]];
+    for (const [s, a, b] of spans) {
+      s.mesh.scale.x = (b - a) / 12;
+      s.mesh.position.x = HOME.x + (a + b) / 2;
+    }
+  }
   const flatDoorBox = box(0, -10.4, 5, 0.6, 6, C.door, { occluder: true, name: 'flatDoor' });
   // (a bare shell since James 2026-12-04: windows, rooms, floors and furniture are all the
   // player's, see build.js and home.js)
@@ -502,7 +523,7 @@ export function createWorld(scene, home) {
   const motoAt = at(-1.5, edge + 4);
   return {
     root, colliders, interactables, zones, homeSolid, shopSolid: world2.shopSolid, rowSolids: [...(world2.homeExtra || []), ...world2.rowSolids], dealers: world2.dealers, farm: world2.farm,
-    flat: { floor: flatFloor, wallMat: flatWallMat },
+    flat: { floor: flatFloor, wallMat: flatWallMat, setRoom: setFlatRoom },
     flatOrigin: HOME.x,
     isFlat: (p) => Math.abs(p.x - HOME.x) < 200,
     spawn: flatSpawn,
