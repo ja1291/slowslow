@@ -114,8 +114,14 @@ export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }
   const pts = new Map();
   let pinchD = 0;
   let twistA = null;
+  let twistSum = 0;
+  let twisting = false;
   let mouseLook = null;
-  onTouchReset(() => { pts.clear(); pinchD = 0; twistA = null; mouseLook = null; });
+  // after two fingers (a pinch), one finger left on the glass does nothing until it lifts too:
+  // the fingers never leave at the same moment, and the last one sliding off used to turn and
+  // tilt the view a little with every pinch
+  let wasMulti = false;
+  onTouchReset(() => { pts.clear(); pinchD = 0; twistA = null; mouseLook = null; wasMulti = false; });
   zoomTarget.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse') {
       // (the left button turns the view as well: nothing else uses a drag on the open view)
@@ -124,8 +130,11 @@ export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }
       return;
     }
     pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size > 1) wasMulti = true;
     pinchD = 0;
     twistA = null;
+    twistSum = 0;
+    twisting = false;
   });
   zoomTarget.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'mouse') {
@@ -141,6 +150,7 @@ export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }
     const cur = [e.clientX, e.clientY];
     pts.set(e.pointerId, cur);
     if (pts.size === 1) {
+      if (wasMulti) return;
       lookX += (cur[0] - prev[0]) * 0.008;
       lookY += (cur[1] - prev[1]) * 0.005;
     } else if (pts.size === 2) {
@@ -152,7 +162,9 @@ export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }
       if (twistA !== null) {
         let dA = ang - twistA;
         dA = Math.atan2(Math.sin(dA), Math.cos(dA));
-        lookX -= dA;
+        // (a pinch always wobbles a little: it only counts as a twist once it clearly is one)
+        twistSum += dA;
+        if (twisting || Math.abs(twistSum) > 0.2) { twisting = true; lookX -= dA; }
       }
       twistA = ang;
     }
@@ -160,8 +172,11 @@ export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }
   const lift = (e) => {
     if (e.pointerType === 'mouse') { if (!(e.buttons & 3)) mouseLook = null; return; }
     pts.delete(e.pointerId);
+    if (!pts.size) wasMulti = false;
     pinchD = 0;
     twistA = null;
+    twistSum = 0;
+    twisting = false;
   };
   zoomTarget.addEventListener('pointerup', lift);
   zoomTarget.addEventListener('pointercancel', lift);

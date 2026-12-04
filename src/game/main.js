@@ -1308,9 +1308,14 @@ let camIndoors = false;
 function turnView(dx, dy) {
   view.easing = false;
   view.yaw = view.yawShown - dx;
-  view.pitch = Math.min(camIndoors ? PITCH_MAX_IN : PITCH_MAX, Math.max(camIndoors ? PITCH_MIN_IN : PITCH_MIN, view.pitchShown + dy));
+  // Pulled back at home, the tilt belongs to the zoom (see farView): a drag there must not carry
+  // the raised angle into the tilt the player chose, or the view stays top-down, flat, after
+  // coming back in (James 2026-12-04: 縮放幾次後整個畫面被壓成扁平).
+  const far = farT > 0;
+  const tilt = far ? dy * Math.max(0, 1 - farT * 5) : dy;
+  view.pitch = Math.min(camIndoors ? PITCH_MAX_IN : PITCH_MAX, Math.max(camIndoors ? PITCH_MIN_IN : PITCH_MIN, (far ? view.pitch : view.pitchShown) + tilt));
   view.yawShown = view.yaw;
-  view.pitchShown = view.pitch;
+  if (!far) view.pitchShown = view.pitch;
 }
 function resetView() { view.yaw = Math.round(view.yawShown / (Math.PI * 2)) * Math.PI * 2; view.pitch = PITCH0; view.easing = true; }
 // stick input is relative to the screen: turn it into world directions for the current view
@@ -1379,8 +1384,9 @@ function roomAlong(o, d, len, camY) {
 // walls, so the house is always seen from where its front is open. The pivot slides from the cat
 // to the middle of the house on the way. Walls: the outside walls on the camera's side are taken
 // away (a doll's house); the rest stay solid, low enough from up there to hide very little.
-const FAR_FROM = 1.2;
+const FAR_FROM = 1;
 let farT = 0;
+let wasFar = false;
 const FAR_YAW = 0.2; // how far either side of the front the far view still turns
 const FAR_PITCH = 1.02;
 const fitCam = new THREE.PerspectiveCamera();
@@ -1390,7 +1396,8 @@ const flatFit = { key: '', z: 1.6 };
 // screen size): every corner of the house inside the picture, clear of the bars at the top and
 // most of the buttons at the bottom, at both ends of the turn that is left
 function flatZoomMax() {
-  const key = `${innerWidth}x${innerHeight}x${camera.fov}`;
+  const B = home.bounds();
+  const key = `${innerWidth}x${innerHeight}x${camera.fov}x${B.x0},${B.x1},${B.z0},${B.z1}`;
   if (flatFit.key === key) return flatFit.z;
   fitCam.fov = camera.fov;
   fitCam.aspect = camera.aspect;
@@ -1400,10 +1407,12 @@ function flatZoomMax() {
   const top = 1 - (2 * 100) / Math.max(300, innerHeight);
   const fits = (d) => {
     for (const yaw of [-FAR_YAW, 0, FAR_YAW]) {
-      fitCam.position.set(Math.sin(yaw) * Math.cos(FAR_PITCH) * d, Math.sin(FAR_PITCH) * d, 0.5 + Math.cos(yaw) * Math.cos(FAR_PITCH) * d);
-      fitCam.lookAt(0, LOOK_OFFSET.y, 0.5);
+      const cx = (B.x0 + B.x1) / 2;
+      const cz = (B.z0 + B.z1) / 2 + 0.4;
+      fitCam.position.set(cx + Math.sin(yaw) * Math.cos(FAR_PITCH) * d, Math.sin(FAR_PITCH) * d, cz + Math.cos(yaw) * Math.cos(FAR_PITCH) * d);
+      fitCam.lookAt(cx, LOOK_OFFSET.y, cz);
       fitCam.updateMatrixWorld(true);
-      for (const x of [-15, 15]) for (const z of [-11, 11.2]) for (const y of [0, 5]) {
+      for (const x of [B.x0, B.x1]) for (const z of [B.z0, B.z1]) for (const y of [0, 5]) {
         fitV.set(x, y, z).project(fitCam);
         if (Math.abs(fitV.x) > 0.96 || fitV.y > top || fitV.y < -0.9) return false;
       }
@@ -1411,10 +1420,11 @@ function flatZoomMax() {
     return true;
   };
   let lo = 30;
-  let hi = CAM_DIST * ZOOM_MAX;
-  for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+  let hi = 400; // (no fixed ceiling: a bigger house is seen from further away)
+  for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
   flatFit.key = key;
-  flatFit.z = Math.max(1.6, hi / CAM_DIST);
+  // (a quarter further than the snug fit, so there is room round the house)
+  flatFit.z = Math.max(1.6, (hi / CAM_DIST) * 1.25);
   return flatFit.z;
 }
 function farView() {
@@ -1424,7 +1434,8 @@ function farView() {
     const d = Math.max(-lim, Math.min(lim, y)) - y;
     if (d) { view.yawShown += d; view.yaw = view.yawShown; }
   }
-  const low = PITCH_MIN_IN + (FAR_PITCH - PITCH_MIN_IN) * Math.min(1, farT * 2.5);
+  // (up over the walls straight away: pulling back must never end with the camera stuck against a wall)
+  const low = PITCH_MIN_IN + (FAR_PITCH - PITCH_MIN_IN) * Math.min(1, farT * 5);
   // (only what is shown is held up: the tilt the player chose comes back on the way in)
   if (!view.easing) view.pitchShown = Math.max(view.pitch, low);
   else if (view.pitchShown < low) view.pitchShown = low;
@@ -1446,7 +1457,7 @@ function placeCamera(dt, snap = false) {
   driveMul += (speedPull - driveMul) * (snap ? 1 : 1 - Math.exp(-dt * 1.5));
   // 討摸摸: the camera comes in close for a while
   if (focusT > 0) focusT -= dt;
-  const want = focusT > 0 ? 0.42 : Math.min(zoom * driveMul, 5.5);
+  const want = focusT > 0 ? 0.42 : Math.min(zoom * driveMul, Math.max(5.5, maxZ));
   zoomShown += (want - zoomShown) * (snap ? 1 : 1 - Math.exp(-dt * 8));
   if (view.easing || snap) {
     const kv = snap ? 1 : 1 - Math.exp(-dt * 8);
@@ -1456,7 +1467,7 @@ function placeCamera(dt, snap = false) {
   }
   // at home, pulled right back: the whole house in view (see farView)
   farT = inFlat && !home.editing && focusT <= 0 ? Math.max(0, Math.min(1, (zoomShown - FAR_FROM) / (maxZ - FAR_FROM))) : 0;
-  if (farT > 0) farView();
+  if (farT > 0) { farView(); wasFar = true; } else if (wasFar) { wasFar = false; if (Math.abs(view.pitchShown - view.pitch) > 1e-3) view.easing = true; } // (back in: the last of the raised tilt eases away)
   const dist = CAM_DIST * zoomShown;
   offset.set(
     Math.sin(view.yawShown) * Math.cos(view.pitchShown) * dist,
@@ -1477,7 +1488,7 @@ function placeCamera(dt, snap = false) {
   } else {
     // the pivot follows the cat smoothly; the camera sits on the orbit around it exactly
     camTarget.copy(player.pos).add(lead);
-    if (farT > 0) camTarget.lerp(seatTmp.set(HOME.x, 0, HOME.z + 0.5), farT * farT);
+    if (farT > 0) { const B = home.bounds(); camTarget.lerp(seatTmp.set(HOME.x + (B.x0 + B.x1) / 2, 0, HOME.z + (B.z0 + B.z1) / 2 + 0.4), farT * farT); }
     if (snap || !pivotSet) { pivot.copy(camTarget); pivotSet = true; } else pivot.lerp(camTarget, k);
     if (indoors) {
       // stay on this side of the walls: shorten the arm to just before the first wall in the way
@@ -1496,10 +1507,10 @@ function placeCamera(dt, snap = false) {
         // too close to see the cat: stay on this side of the wall and rise straight up along it
         // instead, looking down over the cat's shoulder
         const flat = Math.hypot(rayD.x, rayD.z) * wallRoom;
-        // (the tighter the spot, the higher: from 5 away at the edge of "too close" to about 9
-        // straight overhead with the cat's back against the wall)
-        const N = Math.min(5, len);
-        if (wallRoom < N) { const far = N + (N - wallRoom) * 0.8; camTarget.y = Math.max(camTarget.y, rayO.y + Math.sqrt(Math.max(0, far * far - flat * flat))); }
+        // (only when it is really tight, under 2.2: up to that the camera just comes closer along
+        // its own line, as it always did, so zooming in near a wall does not tip the view over)
+        const N = Math.min(2.2, len);
+        if (wallRoom < N) { const far = N + (N - wallRoom) * 1.6; camTarget.y = Math.max(camTarget.y, rayO.y + Math.sqrt(Math.max(0, far * far - flat * flat))); }
       } else camTarget.copy(pivot).add(offset);
       if (camTarget.y < 0.9) camTarget.y = 0.9;
     } else {
@@ -1514,7 +1525,7 @@ function placeCamera(dt, snap = false) {
     look.copy(pivot);
     look.y += LOOK_OFFSET.y;
     // (pulled in against a wall: look at the cat itself, or it slides off the bottom of the screen)
-    const ahead = (indoors && wallRoom < 9 ? 3 * Math.max(0.1, wallRoom / 9) : 3) * (1 - farT);
+    const ahead = (indoors && wallRoom < 6 ? 3 * Math.max(0.1, wallRoom / 6) : 3) * (1 - farT);
     look.x -= Math.sin(view.yawShown) * ahead;
     look.z -= Math.cos(view.yawShown) * ahead;
     if (camFree < 1) editLook.lerp(look, k);
@@ -1532,7 +1543,7 @@ function placeCamera(dt, snap = false) {
   sun.position.copy(player.pos).add(lead).add(new THREE.Vector3(-8, 20, 10).multiplyScalar(Math.max(1.5, zoomShown)));
   sun.target.position.copy(player.pos).add(lead);
 }
-function setZoom(z) { zoom = Math.min(ZOOM_MAX, Math.max(camIndoors ? ZOOM_MIN_IN : ZOOM_MIN, z)); }
+function setZoom(z) { zoom = Math.min(Math.max(ZOOM_MAX, flatFit.z), Math.max(camIndoors ? ZOOM_MIN_IN : ZOOM_MIN, z)); }
 $('btn-zoom-in').onclick = () => setZoom(zoom - 0.75);
 $('btn-zoom-out').onclick = () => setZoom(zoom + 0.75);
 
@@ -1578,13 +1589,16 @@ function ghostWalls(on) {
 function openFront(yaw, showRest = false) {
   const sx = Math.sin(yaw);
   const sz = Math.cos(yaw);
+  const B = home.bounds();
+  const cx = (B.x0 + B.x1) / 2;
+  const cz = (B.z0 + B.z1) / 2;
   for (const c of world.colliders) {
     if (!c.occluder || !c.mesh) continue;
     const x = (c.min.x + c.max.x) / 2 - HOME.x;
     const z = (c.min.z + c.max.z) / 2 - HOME.z;
-    if (Math.abs(x) > 40 || Math.abs(z) > 40) continue;
-    const outer = Math.abs(x) > 14 || Math.abs(z) > 10;
-    if (outer && x * sx + z * sz >= 2) c.mesh.visible = false;
+    if (x < B.x0 - 20 || x > B.x1 + 20 || z < B.z0 - 20 || z > B.z1 + 20) continue;
+    const outer = x < B.x0 + 1 || x > B.x1 - 1 || z < B.z0 + 1 || z > B.z1 - 1;
+    if (outer && (x - cx) * sx + (z - cz) * sz >= 2) c.mesh.visible = false;
     else if (showRest) c.mesh.visible = true;
   }
 }

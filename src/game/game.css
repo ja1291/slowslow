@@ -331,6 +331,9 @@ body.editing .edit-top, body.editing .edit-bar { display: flex; }
 .edit-top { top: calc(10px + env(safe-area-inset-top)); gap: 10px; align-items: center; background: rgba(255,253,248,0.94); border: 1px solid rgba(43,45,51,0.15); border-radius: 999px; padding: 6px 14px; font-size: 13px; }
 .edit-bar { bottom: calc(18px + env(safe-area-inset-bottom)); gap: 8px; }
 .edit-bar .chip { font-size: 15px; padding: 10px 16px; }
+/* six buttons have to fit a phone's width */
+@media (max-width: 460px) { .edit-bar { gap: 5px; } .edit-bar .chip { font-size: 14px; padding: 9px 11px; } }
+@media (max-width: 380px) { .edit-bar { gap: 4px; } .edit-bar .chip { font-size: 13px; padding: 8px 8px; } }
 .sel-bar { left: 0; top: 0; transform: translate(-50%, -100%); gap: 6px; align-items: center; background: rgba(255,253,248,0.95); border: 1px solid rgba(43,45,51,0.18); border-radius: 12px; padding: 5px 6px 5px 10px; font-size: 13px; box-shadow: 0 2px 8px rgba(43,45,51,0.15); }
 .sel-bar.show { display: flex; }
 body.editing .hud, body.editing .top, body.editing .minimap, body.editing .deco-btn, body.editing .act, body.editing .stamina, body.editing .os, body.editing .hint { display: none !important; }

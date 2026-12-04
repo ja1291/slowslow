@@ -14,6 +14,7 @@ import { ENTRY, WINDOWS, freshHouse, FIXED_WALLS, FIXED_DOORS } from './build.js
 
 const H = HOME.x;
 const ROOM = { x0: -13.9, x1: 13.9, z0: -9.9, z1: 9.9 };
+const BOUNDS = { x0: -15, x1: 15, z0: -11, z1: 11.2 };
 // nothing is built in any more (the flat starts as a bare shell, James 2026-12-04): only the
 // space by the door has to stay clear
 // the 正身's own wall between the 大房間 and the 客廳 (a doorway in it): x = -4
@@ -138,12 +139,12 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       const off = it.wallOff ?? it.d / 2; // from the wall face to the piece's origin
       if (W.axis === 'x') { out.x = along; out.z = W.at + off; } else { out.z = along; out.x = W.at + (key === 'w' ? off : -off); }
       const span = [along - half, along + half];
-      if (W.blocked.some(([a, b]) => span[0] < b && span[1] > a)) out.ok = false;
+      if (W.blocked.some(([a, b]) => span[0] < b && span[1] > a)) { out.ok = false; out.why = key === 'n' && span[0] < 2.8 && span[1] > -2.8 ? '大門上面不能掛東西' : '窗戶的位置不能掛東西（不管窗戶裝了沒）'; }
       for (const p of placed) {
         if (skip(p) || p.rec.wall !== key) continue;
         const o = CATALOG[p.rec.id];
         const pa = W.axis === 'x' ? p.rec.x : p.rec.z;
-        if (Math.abs(p.rec.y - it.wallY) < 1.4 && span[0] < pa + o.w / 2 && span[1] > pa - o.w / 2) out.ok = false;
+        if (Math.abs(p.rec.y - it.wallY) < 1.4 && span[0] < pa + o.w / 2 && span[1] > pa - o.w / 2) { out.ok = false; out.why = `和牆上的「${o.name}」重疊`; }
       }
       return out;
     }
@@ -161,20 +162,23 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
           if (skip(o) || o.rec.parent !== p.rec.uid) continue;
           if (overlap(r, rectOf(o.rec.id, o.rec.x, o.rec.z, o.rec.q))) ok = false;
         }
-        return { x, z, q, y: CATALOG[p.rec.id].surface.y + (p.rec.y || 0), parent: p.rec.uid, ok };
+        return { x, z, q, y: CATALOG[p.rec.id].surface.y + (p.rec.y || 0), parent: p.rec.uid, ok, why: ok ? '' : `「${CATALOG[p.rec.id].name}」上面放不下了` };
       }
     }
     let ok = !(r[0] < ROOM.x0 || r[1] > ROOM.x1 || r[2] < ROOM.z0 || r[3] > ROOM.z1);
+    // (the reason goes to the player, James 2026-12-04: "why can I tile here but not put things?")
+    let why = ok ? '' : '超出房間了';
     if (ok && !it.flat) {
-      if (FIXED.some((f) => overlap(r, f))) ok = false;
-      if (save.data.house?.stair && overlap(r, save.data.house.stair)) ok = false;
-      if (blockers && blockers(r)) ok = false;
-      for (const p of placed) {
+      if (overlap(r, ENTRY)) { ok = false; why = '大門口要留一塊空地進出（地上有斜線的範圍）'; }
+      else if (FIXED.some((f) => overlap(r, f))) { ok = false; why = '那裡是牆'; }
+      if (save.data.house?.stair && overlap(r, save.data.house.stair)) { ok = false; why = '樓梯口要留空'; }
+      if (ok && blockers && blockers(r)) { ok = false; why = '被隔間牆擋住了'; }
+      if (ok) for (const p of placed) {
         if (skip(p) || p.rec.wall || p.rec.parent || CATALOG[p.rec.id].flat) continue;
-        if (overlap(r, rectOf(p.rec.id, p.rec.x, p.rec.z, p.rec.q))) { ok = false; break; }
+        if (overlap(r, rectOf(p.rec.id, p.rec.x, p.rec.z, p.rec.q))) { ok = false; why = `和「${CATALOG[p.rec.id].name}」重疊`; break; }
       }
     }
-    return { x, z, q, y: 0, ok };
+    return { x, z, q, y: 0, ok, why };
   }
 
   // ---------------------------------------------------------------- pieces in the scene
@@ -368,6 +372,19 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   grid.material.opacity = 0.55;
   grid.visible = false;
   scene.add(grid);
+  // the patch by the front door that has to stay clear: hatched on the floor while 布置, so it is
+  // plain why nothing goes there (it can still be tiled)
+  const keep = new THREE.Mesh(
+    new THREE.PlaneGeometry(ENTRY[1] - ENTRY[0], ENTRY[3] - ENTRY[2]),
+    new THREE.MeshBasicMaterial({
+      map: canvasTex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.strokeStyle = 'rgba(214, 96, 62, 0.75)'; g.lineWidth = 5; for (let i = -64; i < 128; i += 16) { g.beginPath(); g.moveTo(i, 64); g.lineTo(i + 64, 0); g.stroke(); } }, 5, 3),
+      transparent: true, opacity: 0.55, depthWrite: false,
+    }),
+  );
+  keep.rotation.x = -Math.PI / 2;
+  keep.position.set(H + (ENTRY[0] + ENTRY[1]) / 2, 0.03, (ENTRY[2] + ENTRY[3]) / 2);
+  keep.visible = false;
+  scene.add(keep);
 
   function markOutline(p, ok) {
     if (!p) { outline.visible = false; return; }
@@ -464,6 +481,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       const res = resolve(drag.p.rec.id, fp[0] - drag.grab[0], fp[1] - drag.grab[1], drag.p.rec.q, drag.p);
       moveTo(drag.p, res);
       drag.ok = res.ok;
+      drag.why = res.why;
       markOutline(drag.p, res.ok);
     } else if (pan) {
       panTo(pan, e.clientX, e.clientY);
@@ -475,7 +493,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     if (multi) { if (!fingers.size) multi = false; return; }
     if (!editing || mode !== 'furniture') return;
     if (drag) {
-      const { p, start, kids, moved, ok } = drag;
+      const { p, start, kids, moved, ok, why } = drag;
       drag = null;
       if (!moved) return;
       if (ok) {
@@ -488,7 +506,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
         p.rec = { ...start };
         show(p);
         for (const { c, rec } of kids) { c.rec = { ...rec }; show(c); }
-        game.say('那裡放不下……');
+        game.say(why ? `那裡放不下：${why}。` : '那裡放不下……');
       }
       markOutline(p, true);
     } else if (pan) {
@@ -663,6 +681,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   function setEditing(on) {
     editing = on;
     grid.visible = on;
+    keep.visible = on;
     if (!on) { select(null); drag = null; pan = null; }
     if (on) {
       const aspect = dom.clientWidth / Math.max(1, dom.clientHeight);
@@ -768,6 +787,11 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       hooks.onChange?.();
     },
     setBlockers(f) { blockers = f; },
+    debug: { resolve },
+    // the house's outline on the ground, outside walls included (relative to the set's origin).
+    // The far view, its centre and the walls it takes away all follow this, so a house that grows
+    // (the 護龍 wings, a bigger house) still fits the picture (James 2026-12-04).
+    bounds: () => save.data.house?.bounds || BOUNDS,
     setExtraComfort(f) { extraComfort = f; },
     setBedBusy(f) { bedBusy = f; },
     setReward(f) { reward = f; },
