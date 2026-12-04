@@ -540,8 +540,15 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     return out;
   }
   function hint(text) { hooks.onHint?.(text); }
+  // fingers on the screen (James 2026-12-04: pinching to zoom kept knocking walls down): a second
+  // finger cancels what the first one started, and nothing happens until they're all lifted
+  const fingers = new Set();
+  let multi = false;
   function onDown(e) {
     if (!active() || e.button > 0) return;
+    fingers.add(e.pointerId);
+    if (fingers.size > 1) { multi = true; drag = null; pan = null; clearGhosts(); return; }
+    if (multi) return;
     const p = point(e);
     if (tool === 'look' || !p) { pan = { px: e.clientX, py: e.clientY, x: home.editCam.x, z: home.editCam.z }; return; }
     if (tool === 'wall') { drag = { kind: 'wall', a: vertex(p[0], p[1]), b: vertex(p[0], p[1]) }; preview(); return; }
@@ -549,7 +556,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     drag = { kind: 'tap', px: e.clientX, py: e.clientY };
   }
   function onMove(e) {
-    if (!active()) return;
+    if (!active() || multi) return;
     if (pan) {
       const k = home.editCam.dist / 650;
       home.editCam.x = Math.min(14, Math.max(-14, pan.x - (e.clientX - pan.px) * k));
@@ -591,6 +598,8 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     }
   }
   function onUp(e) {
+    fingers.delete(e.pointerId);
+    if (multi) { if (!fingers.size) multi = false; drag = null; pan = null; return; }
     if (!active()) return;
     if (pan) { pan = null; return; }
     if (!drag) return;
@@ -598,7 +607,12 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     drag = null;
     clearGhosts();
     if (d.kind === 'wall') { buildWalls(run(d.a, d.b)); return; }
-    if (d.kind === 'floor') { paintFloor(d.moved ? rectCells(d.a, d.b) : roomOf(d.a[0], d.a[1]), floorType); return; }
+    if (d.kind === 'floor') {
+      const cells = d.moved ? rectCells(d.a, d.b) : roomOf(d.a[0], d.a[1]);
+      if (floorType === 'raw') { confirmAsk?.(`把這 ${cells.length} 格地板拆回水泥？鋪的材料不會退。`, () => paintFloor(cells, 'raw')); return; }
+      paintFloor(cells, floorType);
+      return;
+    }
     if (Math.hypot(e.clientX - d.px, e.clientY - d.py) > 10) return;
     const p = point(e);
     if (!p) return;
@@ -609,11 +623,18 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     }
     const k = nearestEdge(p[0], p[1]);
     if (!k || !walls.has(k)) { game.say(tool === 'door' ? '點一段牆，把它變成門。' : '點要拆的牆或門。'); return; }
-    if (tool === 'door') makeDoor(k); else if (tool === 'demolish') demolish(k);
+    if (tool === 'door') makeDoor(k);
+    else if (tool === 'demolish') {
+      if (fixed.has(k)) { game.say('這是正身的老牆，不能拆。'); return; }
+      ghostEdge(k, false);
+      confirmAsk?.(`拆掉這段${doors.has(k) ? '門' : '牆'}？會收回一半材料。`, () => { clearGhosts(); demolish(k); }, () => clearGhosts());
+    }
   }
   dom.addEventListener('pointerdown', onDown);
   dom.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+  let confirmAsk = null;
   window.addEventListener('pointercancel', () => { drag = null; pan = null; clearGhosts(); });
 
   // the grid lines show while building
@@ -636,6 +657,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     setActive(on) { lines.visible = on; if (!on) { clearGhosts(); drag = null; pan = null; } },
     paintWalls, undo, give,
     // another house's layout was swapped into save.data.house (real estate): show it
+    setConfirm(f) { confirmAsk = f; },
     reload() { loadSets(); undoStack.length = 0; clearGhosts(); drag = null; render(); hooks.onChange?.(); },
     canUndo: () => undoStack.length > 0,
     mats: () => M(),

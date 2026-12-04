@@ -400,8 +400,20 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     const hits = ray.intersectObjects(placed.map((p) => p.group), true);
     return hits.length ? hits[0].object.userData.owner : null;
   }
+  // a second finger cancels whatever the first started (no accidental drags while pinching)
+  const fingers = new Set();
+  let multi = false;
   function onDown(e) {
     if (!editing || mode !== 'furniture' || e.button > 0) return;
+    fingers.add(e.pointerId);
+    if (fingers.size > 1) {
+      multi = true;
+      if (drag?.moved) { undoStack.pop(); drag.p.rec = { ...drag.start }; show(drag.p); for (const { c, rec } of drag.kids) { c.rec = { ...rec }; show(c); } markOutline(drag.p, true); }
+      drag = null;
+      pan = null;
+      return;
+    }
+    if (multi) return;
     const p = pick(e);
     if (p) {
       const fp = floorPoint(e, 0) || [p.rec.x, p.rec.z];
@@ -415,7 +427,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     }
   }
   function onMove(e) {
-    if (!editing || mode !== 'furniture') return;
+    if (!editing || mode !== 'furniture' || multi) return;
     if (drag) {
       if (!drag.moved && Math.hypot(e.clientX - drag.px, e.clientY - drag.py) < 6) return;
       if (!drag.moved) pushUndo();
@@ -433,7 +445,9 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       if (Math.hypot(e.clientX - pan.px, e.clientY - pan.py) > 6) pan.moved = true;
     }
   }
-  function onUp() {
+  function onUp(e) {
+    fingers.delete(e?.pointerId);
+    if (multi) { if (!fingers.size) multi = false; return; }
     if (!editing || mode !== 'furniture') return;
     if (drag) {
       const { p, start, kids, moved, ok } = drag;

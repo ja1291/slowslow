@@ -643,6 +643,18 @@ function buildHud() {
 build.hooks.onChange = () => { buildHud(); hud(); };
 build.hooks.onHint = (t) => { $('build-hint').textContent = t; };
 $('edit-build').onclick = () => setBuildMode(home.mode !== 'build');
+// zoom while editing: buttons, not pinching (James 2026-12-04)
+$('edit-zoom-in').onclick = () => home.zoomEdit(-1);
+$('edit-zoom-out').onclick = () => home.zoomEdit(1);
+// 拆除 asks first
+function confirmCard(text, yes, no) {
+  const c = $('confirm-card');
+  c.innerHTML = `<p>${text}</p><div class="bc-row"><button class="chip" data-n>取消</button><button class="chip buy danger" data-y>確定拆除</button></div>`;
+  c.classList.add('show');
+  c.querySelector('[data-y]').onclick = () => { c.classList.remove('show'); yes(); };
+  c.querySelector('[data-n]').onclick = () => { c.classList.remove('show'); no?.(); };
+}
+build.setConfirm(confirmCard);
 $('build-paint').onclick = () => build.paintWalls();
 decoBtn.onclick = () => setEditing(true);
 $('edit-done').onclick = () => setEditing(false);
@@ -1436,7 +1448,7 @@ renderer.setAnimationLoop((now) => {
   const dt = Math.min(timer.getDelta(), 1 / 20);
   const t = timer.getElapsed();
   const inp = input.poll();
-  if (inp.zoom) { if (home.editing) home.zoomEdit(inp.zoom); else setZoom(zoom + inp.zoom); }
+  if (inp.zoom && !home.editing) setZoom(zoom + inp.zoom); // while 布置/施工: the + / − buttons only
   if (!home.editing && (inp.lookX || inp.lookY)) turnView(inp.lookX, inp.lookY);
   if (inp.resetView) resetView();
   toWorld(inp);
