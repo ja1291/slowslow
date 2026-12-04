@@ -135,11 +135,34 @@ export function createShop({ panel, list, title, balance, close, save, home, say
       for (const [k, c] of Object.entries(CROPS)) {
         if (farmShop === 'veg' && c.kind !== 'veg') continue;
         const n = save.data.bag[seedName(k)] || 0;
-        const out = c.kind === 'veg' ? `收成 3 份，一份賣 ${c.sell} 條` : '收成一盆盆栽，可以擺在家裡';
+        const out = c.kind === 'veg' ? `收成 3 份，一份賣 ${c.sell} 條` : `收成一盆盆栽，可以擺在家裡，或賣給植栽店一盆 ${c.buy} 條`;
         row(seedName(k), `${c.days} 天長好，每天要澆水・${out}${n ? `・持有 ${n}` : ''}`, c.seed, fish >= c.seed, `售價 ${c.seed} 條`, () => buyBag(seedName(k), c.seed), iconOf('seed', k));
       }
       const nf = save.data.bag[FERTILIZER.name] || 0;
       row(FERTILIZER.name, `${FERTILIZER.desc}${nf ? `・持有 ${nf}` : ''}`, FERTILIZER.price, fish >= FERTILIZER.price, `售價 ${FERTILIZER.price} 條`, () => buyBag(FERTILIZER.name, FERTILIZER.price), iconOf('fert'));
+      if (farmShop === 'plants') {
+        // 植栽店 buys the flowers the cat grew (James 2026-12-04): potted ones in the 倉庫, not the ones set out
+        const flowers = Object.entries(CROPS).filter(([, c]) => c.kind === 'flower' && (save.data.storage?.[c.pot] || 0) > 0);
+        head('賣自己種的花給老闆娘');
+        if (!flowers.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = '倉庫裡沒有花的盆栽。種好了再拿來，擺在家裡的要先收回倉庫。'; list.appendChild(li); }
+        for (const [ck2, c] of flowers) {
+          const n = save.data.storage[c.pot];
+          const li = document.createElement('li');
+          li.className = 'shop-item with-thumb wrap';
+          li.innerHTML = `${img(iconOf('crop', ck2))}<div><b>${CATALOG[c.pot]?.name || c.name}</b><small>倉庫裡 ${n} 盆・收購價一盆 ${c.buy} 條</small></div>`;
+          const box = document.createElement('span');
+          box.className = 'btns';
+          for (const [label, q] of [['賣 1', 1], [`全賣（${n * c.buy}）`, n]]) {
+            const b = document.createElement('button');
+            b.className = 'chip buy';
+            b.textContent = label;
+            b.onclick = () => sellFlower(c, q);
+            box.appendChild(b);
+          }
+          li.appendChild(box);
+          list.appendChild(li);
+        }
+      }
       if (farmShop === 'veg') {
         const crops = Object.values(CROPS).filter((c) => c.kind === 'veg' && (save.data.bag[c.name] || 0) > 0);
         head('賣自己種的菜給阿嬤');
@@ -235,6 +258,18 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     save.addItem(name, 1);
     save.flush();
     say(`買了${name}，放進背包。`);
+    render();
+  }
+  function sellFlower(c, q) {
+    const st = save.data.storage;
+    const n = Math.min(q, st[c.pot] || 0);
+    if (!n) return;
+    st[c.pot] -= n;
+    if (st[c.pot] <= 0) delete st[c.pot];
+    save.update({ storage: st });
+    save.addFish(n * c.buy);
+    save.flush();
+    say(n > 1 ? `賣了 ${n} 盆${c.name}，拿到 ${n * c.buy} 條小魚乾。老闆娘說照顧得很好。` : `賣了一盆${c.name}，${c.buy} 條小魚乾。`);
     render();
   }
   function sellCrop(c, q) {

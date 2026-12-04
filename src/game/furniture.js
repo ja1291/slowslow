@@ -728,7 +728,9 @@ function screen(group, w, h, x, y, z, ry) {
 // ---- the vegetable garden (James 2026-12-04) ----
 // seeds and 肥料 are bought at the 植栽店 / 蔬果行 or found in the parks; a crop takes 1–3 game
 // days and must be watered every day it grows. Vegetables sell at the 蔬果行; flowers come up as a
-// potted plant for the house.
+// potted plant for the house, and the 植栽店 buys the pots back (`buy`, James 2026-12-04: about
+// 8/10 of the pot's value, well above the 倉庫's half price, so per plot and day it earns about
+// what vegetables do).
 export const CROPS = {
   bokchoy: { name: '小白菜', days: 1, seed: 1, sell: 2, kind: 'veg', color: '#8cc063' },
   scallion: { name: '青蔥', days: 1, seed: 1, sell: 2, kind: 'veg', color: '#5f9e4b' },
@@ -736,9 +738,9 @@ export const CROPS = {
   sweetpotato: { name: '地瓜', days: 2, seed: 2, sell: 4, kind: 'veg', color: '#a3554a' },
   cabbage: { name: '高麗菜', days: 3, seed: 2, sell: 6, kind: 'veg', color: '#b9d98c' },
   strawberry: { name: '草莓', days: 3, seed: 3, sell: 8, kind: 'veg', color: '#e0383e' },
-  marigold: { name: '萬壽菊', days: 1, seed: 2, kind: 'flower', pot: 'potMarigold', color: '#f0a020' },
-  sunflower: { name: '向日葵', days: 2, seed: 3, kind: 'flower', pot: 'potSunflower', color: '#f6cf2a' },
-  rose: { name: '玫瑰', days: 3, seed: 5, kind: 'flower', pot: 'potRose', color: '#d9304a' },
+  marigold: { name: '萬壽菊', days: 1, seed: 2, buy: 8, kind: 'flower', pot: 'potMarigold', color: '#f0a020' },
+  sunflower: { name: '向日葵', days: 2, seed: 3, buy: 11, kind: 'flower', pot: 'potSunflower', color: '#f6cf2a' },
+  rose: { name: '玫瑰', days: 3, seed: 5, buy: 16, kind: 'flower', pot: 'potRose', color: '#d9304a' },
   // more to find in the parks and the shops (James 2026-12-04)
   basil: { name: '九層塔', days: 1, seed: 1, sell: 2, kind: 'veg', color: '#3f8f3a' },
   cucumber: { name: '小黃瓜', days: 1, seed: 1, sell: 3, kind: 'veg', color: '#4e8a3c' },
@@ -747,8 +749,8 @@ export const CROPS = {
   corn: { name: '玉米', days: 2, seed: 2, sell: 5, kind: 'veg', color: '#f2cf4a' },
   pumpkin: { name: '南瓜', days: 3, seed: 3, sell: 9, kind: 'veg', color: '#e58a2a' },
   watermelon: { name: '西瓜', days: 3, seed: 4, sell: 12, kind: 'veg', color: '#3f7f3a' },
-  tulip: { name: '鬱金香', days: 2, seed: 4, kind: 'flower', pot: 'potTulip', color: '#ef6f9a' },
-  hydrangea: { name: '繡球花', days: 3, seed: 5, kind: 'flower', pot: 'potHydrangea', color: '#7d9be0' },
+  tulip: { name: '鬱金香', days: 2, seed: 4, buy: 13, kind: 'flower', pot: 'potTulip', color: '#ef6f9a' },
+  hydrangea: { name: '繡球花', days: 3, seed: 5, buy: 18, kind: 'flower', pot: 'potHydrangea', color: '#7d9be0' },
 };
 export const seedName = (key) => `${CROPS[key].name}種子`;
 export const FERTILIZER = { name: '肥料', price: 2, desc: '撒在菜圃：快一天長好，收成多一份。' };
@@ -895,7 +897,7 @@ export const SHOPS = {
   floorwall: { name: '大遠百・地板牆紙', greet: '換地板和牆紙，整個家都變了。' },
   motoShop: { name: '慢慢機車行', greet: '老闆：貓咪騎車喔？那要挑一台好騎的。', vehicles: 'moto' },
   carShop: { name: '汽車展示中心', greet: '業務：歡迎參觀，每台都可以換你喜歡的顏色。', vehicles: 'car' },
-  plants: { name: '花花植栽店', greet: '老闆娘：種子、肥料、盆栽都有，種不起來再來問我。', farm: 'plants' },
+  plants: { name: '花花植栽店', greet: '老闆娘：種子、肥料、盆栽都有，自己種的花也可以拿來賣我。', farm: 'plants' },
   veg: { name: '阿嬤蔬果行', greet: '阿嬤：自己種的菜拿來，阿嬤收！種子也有賣喔。', farm: 'veg' },
   kitchen: { name: '大遠百・廚具設備行', greet: '店員：瓦斯爐、流理台、冰箱都有，家裡要開伙就從這裡開始！' },
   wafu: { name: '大遠百 2F・和風生活館', greet: '店員：歡迎光臨（鞠躬）。和室的東西都在這裡。' },
