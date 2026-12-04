@@ -3,7 +3,10 @@
 
 export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }) {
   const keys = new Set();
-  const state = { x: 0, y: 0, jump: false, act: false, run: false, zoom: 0 };
+  const state = { x: 0, y: 0, jump: false, act: false, run: false, zoom: 0, lookX: 0, lookY: 0, resetView: false };
+  let lookX = 0; // camera turn, accumulated between polls (radians-ish units, see main)
+  let lookY = 0;
+  let resetEdge = false;
   let runToggle = false;
   let zoomDelta = 0;
   let jumpEdge = false;
@@ -21,6 +24,9 @@ export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }
     if (e.code === 'Space') { jumpEdge = true; e.preventDefault(); }
     if (e.code === 'KeyE' || e.code === 'Enter') actEdge = true;
     if (e.code === 'KeyR') setRun(!runToggle);
+    if (e.code === 'KeyC') resetEdge = true;
+    if (e.code === 'KeyQ') lookX -= 0.35;
+    if (e.code === 'KeyZ') lookX += 0.35;
     if (e.code === 'Equal' || e.code === 'NumpadAdd') zoomDelta -= 0.5;
     if (e.code === 'Minus' || e.code === 'NumpadSubtract') zoomDelta += 0.5;
   });
@@ -75,22 +81,60 @@ export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }
   }
   runBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); setRun(!runToggle); });
 
-  // zoom: mouse wheel, or pinch with two fingers anywhere on the game view
+  // camera: on a computer, hold the right mouse button and drag to turn the view (up/down tilts);
+  // on a phone, drag one finger on the open view (not the joystick or buttons) to turn it, and
+  // with two fingers pinch to zoom or twist to turn. Wheel zooms.
   zoomTarget.addEventListener('wheel', (e) => { zoomDelta += Math.sign(e.deltaY) * 0.25; e.preventDefault(); }, { passive: false });
+  zoomTarget.addEventListener('contextmenu', (e) => e.preventDefault());
   const pts = new Map();
   let pinchD = 0;
-  zoomTarget.addEventListener('pointerdown', (e) => { pts.set(e.pointerId, [e.clientX, e.clientY]); });
-  zoomTarget.addEventListener('pointermove', (e) => {
-    if (!pts.has(e.pointerId)) return;
+  let twistA = null;
+  let mouseLook = null;
+  zoomTarget.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') {
+      if (e.button === 2) { mouseLook = [e.clientX, e.clientY]; zoomTarget.setPointerCapture?.(e.pointerId); }
+      return;
+    }
     pts.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pts.size === 2) {
+    pinchD = 0;
+    twistA = null;
+  });
+  zoomTarget.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') {
+      if (mouseLook && e.buttons & 2) {
+        lookX += (e.clientX - mouseLook[0]) * 0.006;
+        lookY += (e.clientY - mouseLook[1]) * 0.004;
+        mouseLook = [e.clientX, e.clientY];
+      }
+      return;
+    }
+    const prev = pts.get(e.pointerId);
+    if (!prev) return;
+    const cur = [e.clientX, e.clientY];
+    pts.set(e.pointerId, cur);
+    if (pts.size === 1) {
+      lookX += (cur[0] - prev[0]) * 0.008;
+      lookY += (cur[1] - prev[1]) * 0.005;
+    } else if (pts.size === 2) {
       const [a, b] = [...pts.values()];
       const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
       if (pinchD) zoomDelta += (pinchD - d) * 0.01;
       pinchD = d;
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      if (twistA !== null) {
+        let dA = ang - twistA;
+        dA = Math.atan2(Math.sin(dA), Math.cos(dA));
+        lookX -= dA;
+      }
+      twistA = ang;
     }
   });
-  const lift = (e) => { pts.delete(e.pointerId); pinchD = 0; };
+  const lift = (e) => {
+    if (e.pointerType === 'mouse') { if (!(e.buttons & 2)) mouseLook = null; return; }
+    pts.delete(e.pointerId);
+    pinchD = 0;
+    twistA = null;
+  };
   zoomTarget.addEventListener('pointerup', lift);
   zoomTarget.addEventListener('pointercancel', lift);
   actBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); actEdge = true; });
@@ -116,6 +160,12 @@ export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }
     state.act = actEdge;
     state.run = runToggle || keys.has('run');
     state.zoom = zoomDelta;
+    state.lookX = lookX;
+    state.lookY = lookY;
+    state.resetView = resetEdge;
+    lookX = 0;
+    lookY = 0;
+    resetEdge = false;
     jumpEdge = false;
     actEdge = false;
     zoomDelta = 0;
@@ -127,9 +177,10 @@ export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }
     set(x, y) { sx = x; sy = y; },
     run(on) { setRun(on); },
     zoom(d) { zoomDelta += d; },
+    look(dx, dy = 0) { lookX += dx; lookY += dy; },
     jump() { jumpEdge = true; },
     act() { actEdge = true; },
   };
 
-  return { poll, setRun };
+  return { poll, setRun, resetView() { resetEdge = true; } };
 }

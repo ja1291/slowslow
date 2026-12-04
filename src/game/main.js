@@ -11,6 +11,7 @@ import { createTraffic } from './traffic.js';
 import { createPeople, createBubbles } from './npc.js';
 import { createPickups } from './pickups.js';
 import { createSave } from './save.js';
+import { createCloud } from './cloud.js';
 import { createMinimap } from './minimap.js';
 import { createEvents } from './events.js';
 import { createHome } from './home.js';
@@ -68,6 +69,16 @@ Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, n
 scene.add(sun, sun.target);
 
 const save = createSave();
+// cloud saves (Google sign-in); the menu shows the state
+const cloud = createCloud({ save, onStatus: () => cloudUi() });
+function cloudUi() {
+  const el = document.getElementById('cloud-status');
+  if (!el) return;
+  el.textContent = cloud.user ? `${cloud.user.displayName || cloud.user.email}・${cloud.status}` : cloud.status;
+  document.getElementById('cloud-login').style.display = cloud.enabled && !cloud.user ? '' : 'none';
+  document.getElementById('cloud-sync').style.display = cloud.user ? '' : 'none';
+  document.getElementById('cloud-logout').style.display = cloud.user ? '' : 'none';
+}
 const city = createCity(scene);
 const world = createWorld(scene, city.home);
 city.addColliders(world.colliders);
@@ -145,6 +156,8 @@ const game = {
 };
 const player = createPlayer(cat, env, game);
 game.openShop = (key) => shop.open(key);
+game.inspect = (kind, key) => shop.inspect(kind, key);
+const buyCard = $('buy-card');
 
 // ---- the car and the scooter -------------------------------------------------------
 const car = createCar(env, scene, HATCH);
@@ -485,6 +498,11 @@ function hud() {
 bagBtn.onclick = () => bagPanel.classList.toggle('show');
 $('bag-close').onclick = () => bagPanel.classList.remove('show');
 $('btn-menu').onclick = () => $('menu').classList.toggle('show');
+$('cloud-login').onclick = () => cloud.login();
+$('cloud-sync').onclick = () => cloud.upload();
+$('cloud-logout').onclick = () => cloud.logout();
+cloudUi();
+$('btn-view-reset').onclick = () => { input.resetView(); $('menu').classList.remove('show'); };
 $('menu-close').onclick = () => $('menu').classList.remove('show');
 $('btn-reset').onclick = () => {
   if (!confirm('要從頭開始嗎？目前的存檔會被清掉。')) return;
@@ -497,6 +515,25 @@ hud();
 // ---- camera: A Short Hike style, fixed angle, eased follow -----------------------
 const CAM_OFFSET = new THREE.Vector3(0, 15, 19);
 const LOOK_OFFSET = new THREE.Vector3(0, 1.2, -3);
+// the view can be turned (yaw) and tilted (pitch); default is the original fixed angle
+const CAM_DIST = CAM_OFFSET.length();
+const PITCH0 = Math.atan2(CAM_OFFSET.y, CAM_OFFSET.z);
+const view = { yaw: 0, pitch: PITCH0, yawShown: 0, pitchShown: PITCH0 };
+function turnView(dx, dy) {
+  view.yaw -= dx;
+  view.pitch = Math.min(1.35, Math.max(0.32, view.pitch + dy));
+}
+function resetView() { view.yaw = Math.round(view.yawShown / (Math.PI * 2)) * Math.PI * 2; view.pitch = PITCH0; }
+// stick input is relative to the screen: turn it into world directions for the current view
+function toWorld(inp) {
+  const c = Math.cos(view.yawShown);
+  const s = Math.sin(view.yawShown);
+  const x = inp.x;
+  const y = inp.y;
+  inp.x = c * x - s * y;
+  inp.y = s * x + c * y;
+  return inp;
+}
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 4;
 let zoom = Number(q.get('zoom')) || 1;
@@ -518,7 +555,15 @@ function placeCamera(dt, snap = false) {
   driveMul += (speedPull - driveMul) * (snap ? 1 : 1 - Math.exp(-dt * 1.5));
   const want = Math.min(zoom * driveMul, 5.5);
   zoomShown += (want - zoomShown) * (snap ? 1 : 1 - Math.exp(-dt * 8));
-  offset.copy(CAM_OFFSET).multiplyScalar(zoomShown);
+  const kv = snap ? 1 : 1 - Math.exp(-dt * 10);
+  view.yawShown += (view.yaw - view.yawShown) * kv;
+  view.pitchShown += (view.pitch - view.pitchShown) * kv;
+  const dist = CAM_DIST * zoomShown;
+  offset.set(
+    Math.sin(view.yawShown) * Math.cos(view.pitchShown) * dist,
+    Math.sin(view.pitchShown) * dist,
+    Math.cos(view.yawShown) * Math.cos(view.pitchShown) * dist,
+  );
   const ls = R ? Math.max(-6, Math.min(12, R.speed * 0.3)) : 0;
   const lh = R ? R.heading : 0;
   lead.lerp(seatTmp.set(Math.sin(lh) * ls, 0, Math.cos(lh) * ls), snap ? 1 : 1 - Math.exp(-dt * 2));
@@ -532,7 +577,11 @@ function placeCamera(dt, snap = false) {
   } else {
     camTarget.copy(player.pos).add(lead).add(offset);
     camera.position.lerp(camTarget, k);
-    look.copy(camera.position).sub(offset).add(LOOK_OFFSET);
+    // look a little ahead of the cat, in the direction the camera faces
+    look.copy(camera.position).sub(offset);
+    look.y += LOOK_OFFSET.y;
+    look.x -= Math.sin(view.yawShown) * 3;
+    look.z -= Math.cos(view.yawShown) * 3;
     editLook.copy(look);
     camera.lookAt(look);
   }
@@ -552,11 +601,21 @@ $('btn-zoom-in').onclick = () => setZoom(zoom - 0.75);
 $('btn-zoom-out').onclick = () => setZoom(zoom + 0.75);
 
 // walls of the flat that stand between the camera and the cat
+// walls (flat, mall) that stand between the camera and the cat, from any direction
 function updateFlatOccluders() {
+  const ax = player.pos.x;
+  const az = player.pos.z;
+  const bx = camera.position.x;
+  const bz = camera.position.z;
+  const L = Math.hypot(bx - ax, bz - az) || 1;
   for (const c of world.colliders) {
     if (!c.occluder || !c.mesh) continue;
-    const between = c.max.z > player.pos.z + 0.8 && c.min.z < camera.position.z
-      && c.max.x > Math.min(player.pos.x, camera.position.x) - 6 && c.min.x < Math.max(player.pos.x, camera.position.x) + 6;
+    let between = false;
+    for (let t = 1.2; t < L; t += 1.5) {
+      const x = ax + ((bx - ax) * t) / L;
+      const z = az + ((bz - az) * t) / L;
+      if (x > c.min.x - 1.5 && x < c.max.x + 1.5 && z > c.min.z - 1.5 && z < c.max.z + 1.5) { between = true; break; }
+    }
     c.mesh.visible = !between;
   }
 }
@@ -661,10 +720,15 @@ renderer.setAnimationLoop((now) => {
   const t = timer.getElapsed();
   const inp = input.poll();
   if (inp.zoom) { if (home.editing) home.zoomEdit(inp.zoom); else setZoom(zoom + inp.zoom); }
+  if (!home.editing && (inp.lookX || inp.lookY)) turnView(inp.lookX, inp.lookY);
+  if (inp.resetView) resetView();
+  toWorld(inp);
   if (home.editing) { inp.x = 0; inp.y = 0; inp.jump = false; inp.act = false; }
   if (fading) { inp.x = 0; inp.y = 0; inp.jump = false; inp.act = false; }
 
   current = nearestInteractable();
+  // walking away from a piece closes its card
+  if (buyCard.classList.contains('show') && (!current || current.name !== 'goods')) buyCard.classList.remove('show');
   if (current) {
     actBtn.textContent = current.label;
     actBtn.classList.add('show');

@@ -819,15 +819,29 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const tmpO = [];
   function updateOccluders(target, cam) {
+    // whatever crosses the line of sight from the cat to the camera (any direction now that the
+    // view can turn): three parallel sight lines, sampled every 2 units
     const want = new Set();
-    // only what crosses the thin slice of view between the camera (south, above) and the cat
-    const x0 = Math.min(target.x, cam.x) - 2.5;
-    const x1 = Math.max(target.x, cam.x) + 2.5;
-    for (const s of solids.query(x0, target.z + 1, x1, cam.z, tmpO)) {
-      if (!s.occluder) continue;
-      if (s.max.z < target.z + 2 || s.max.y < 4) continue;
-      if (s.poly && !sliceHits(s.poly, x0, x1, target.z + 2)) continue;
-      want.add(s);
+    const ax = target.x;
+    const az = target.z;
+    const bx = cam.x;
+    const bz = cam.z;
+    const L = Math.hypot(bx - ax, bz - az) || 1;
+    const ux = (bx - ax) / L;
+    const uz = (bz - az) / L;
+    const cands = solids.query(Math.min(ax, bx) - 4, Math.min(az, bz) - 4, Math.max(ax, bx) + 4, Math.max(az, bz) + 4, tmpO);
+    for (const s of cands) {
+      if (!s.occluder || s.max.y < 4) continue;
+      let hitIt = false;
+      for (let t = 2; t < L && !hitIt; t += 2) {
+        for (const o of [-1.8, 0, 1.8]) {
+          const x = ax + ux * t - uz * o;
+          const z = az + uz * t + ux * o;
+          if (x < s.min.x || x > s.max.x || z < s.min.z || z > s.max.z) continue;
+          if (!s.poly || pointInPoly(x, z, s.poly)) { hitIt = true; break; }
+        }
+      }
+      if (hitIt) want.add(s);
     }
     for (const s of hidden) {
       if (want.has(s)) continue;

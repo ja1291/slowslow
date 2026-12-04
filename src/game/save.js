@@ -54,6 +54,8 @@ export function createSave(store = localStore) {
       return store.save(data);
     },
     reset() { store.clear(); data = fresh(); listeners.forEach((f) => f(data)); },
+    // take a whole save from elsewhere (the cloud): written locally, the page then reloads it
+    replace(next) { store.save({ ...fresh(), ...next }); },
     onChange(f) { listeners.add(f); },
   };
 }

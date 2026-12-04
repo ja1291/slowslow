@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { toon } from '../parts.js';
-import { CATALOG, SHOPS, STYLES } from './furniture.js';
+import { CATALOG, SHOPS, STYLES, FOOD } from './furniture.js';
 import { makePerson } from './npc.js';
 import { mulberry } from './city.js';
 
@@ -11,8 +11,8 @@ import { mulberry } from './city.js';
 // own shop list. A few shoppers wander about and notice the cat.
 
 export const MALL = new THREE.Vector3(-12000, 0, 0);
-const W = 140; // x
-const D = 90; // z
+const W = 150; // x
+const D = 96; // z
 
 function signTex(text, bg, fg = '#ffffff') {
   const c = document.createElement('canvas');
@@ -32,13 +32,13 @@ function signTex(text, bg, fg = '#ffffff') {
 }
 
 const COUNTERS = [
-  { key: 'furniture', name: '家具館', color: '#8a6a4a', floor: '#e7dccb', x: -48, z: -26 },
-  { key: 'textile', name: '布織寢具', color: '#c27a8a', floor: '#f1e2e2', x: -16, z: -26 },
-  { key: 'light', name: '燈飾', color: '#d9a441', floor: '#f6ecd2', x: 16, z: -26 },
-  { key: 'green', name: '綠植花藝', color: '#5f9a58', floor: '#e2eedb', x: 48, z: -26 },
-  { key: 'deco', name: '家飾雜貨', color: '#5b7fa6', floor: '#dfe7f0', x: -40, z: 12 },
-  { key: 'pet', name: '寵物用品', color: '#e8945a', floor: '#f6e4d6', x: 0, z: 12 },
-  { key: 'floorwall', name: '地板牆紙', color: '#7a6fa6', floor: '#e6e2f0', x: 40, z: 12 },
+  { key: 'furniture', name: '家具館', color: '#8a6a4a', floor: '#e7dccb', x: -52, z: -26 },
+  { key: 'textile', name: '布織寢具', color: '#c27a8a', floor: '#f1e2e2', x: -17.5, z: -26 },
+  { key: 'light', name: '燈飾', color: '#d9a441', floor: '#f6ecd2', x: 17.5, z: -26 },
+  { key: 'green', name: '綠植花藝', color: '#5f9a58', floor: '#e2eedb', x: 52, z: -26 },
+  { key: 'deco', name: '家飾雜貨', color: '#5b7fa6', floor: '#dfe7f0', x: -42, z: 14 },
+  { key: 'pet', name: '寵物用品', color: '#e8945a', floor: '#f6e4d6', x: 0, z: 14 },
+  { key: 'floorwall', name: '地板牆紙', color: '#7a6fa6', floor: '#e6e2f0', x: 42, z: 14 },
 ];
 
 export function createMall(scene, { world, bubbles, game }) {
@@ -108,60 +108,135 @@ export function createMall(scene, { world, bubbles, game }) {
     root.add(t);
   }
 
-  // ---- the counters ----
+  // ---- the counters: walk in, walk up to a piece, look at it, buy it ----
   const interactables = [];
-  for (const c of COUNTERS) {
-    const bw = 26;
-    const bd = 18;
-    const tile = new THREE.Mesh(new THREE.PlaneGeometry(bw, bd).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: c.floor }));
-    tile.position.set(X + c.x, 0.01, Z + c.z);
-    root.add(tile);
-    // back panel with the counter's name
-    solidBox(c.x, c.z - bd / 2 + 0.3, bw, 0.6, 7, toon('#f6f3ec'));
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.4), new THREE.MeshBasicMaterial({ map: signTex(c.name, c.color) }));
-    sign.position.set(X + c.x, 5.6, Z + c.z - bd / 2 + 0.65);
-    root.add(sign);
-    // the till, a clerk behind it
-    solidBox(c.x + bw / 2 - 4, c.z - bd / 2 + 4, 5, 1.6, 2.4, toon(c.color));
-    const clerk = makePerson(rand, false);
-    clerk.group.position.set(X + c.x + bw / 2 - 4, 0, Z + c.z - bd / 2 + 2);
-    root.add(clerk.group);
-    // a few of its goods on display stands
-    const goods = c.key === 'floorwall'
-      ? []
-      : Object.entries(CATALOG).filter(([, it]) => (it.sold || []).includes(c.key) && !it.wall).slice(0, 3);
-    goods.forEach(([id], i) => {
-      const sx = c.x - bw / 2 + 5 + i * 7;
-      const sz = c.z + 1.5;
-      solidBox(sx, sz, 5.6, 4.4, 0.4, toon('#ffffff'));
-      const g = new THREE.Group();
-      CATALOG[id].build(g);
-      const size = Math.max(CATALOG[id].w, CATALOG[id].d);
-      const k = Math.min(1, 4.4 / size);
-      g.scale.setScalar(k);
-      g.position.set(X + sx, 0.4, Z + sz);
-      g.rotation.y = 0.35;
-      g.traverse((o) => { if (o.isLight) o.intensity = 0; });
-      root.add(g);
-      colliders.push({ min: new THREE.Vector3(X + sx - 2.8, 0, Z + sz - 2.2), max: new THREE.Vector3(X + sx + 2.8, 2.5, Z + sz + 2.2), enabled: true });
-    });
-    if (c.key === 'floorwall') {
-      // sample boards for floors and wallpaper
-      const samples = [...Object.keys(STYLES.floor), ...Object.keys(STYLES.wall)].slice(1, 9);
-      samples.forEach((k, i) => {
-        const col = ['#d8b48a', '#c9c98a', '#b9b8b4', '#2f3036', '#e3cdb0', '#cfe3d6', '#c9d6e3', '#b8614a'][i] || '#ccc';
-        const panel = new THREE.Mesh(new THREE.BoxGeometry(2.4, 4, 0.3), toon(col));
-        panel.position.set(X + c.x - bw / 2 + 3 + i * 2.8, 2, Z + c.z - bd / 2 + 1.2);
-        panel.castShadow = true;
-        root.add(panel);
-      });
+  function priceTag(text, x, y, z) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 64;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(255,253,248,0.95)';
+    g.fillRect(0, 0, 256, 64);
+    g.strokeStyle = '#2b2d33';
+    g.lineWidth = 3;
+    g.strokeRect(2, 2, 252, 60);
+    g.fillStyle = '#2b2d33';
+    g.font = 'bold 28px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, 128, 34);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t }));
+    sp.scale.set(4.4, 1.1, 1);
+    sp.position.set(x, y, z);
+    root.add(sp);
+    return sp;
+  }
+  // stand in front of a piece to look at it (the nearest one wins)
+  function look(kind, key, label, x, z, r = 2.6) {
+    interactables.push({ name: 'goods', label: `看看${label}`, x, z, y: 0, r, run: (g) => g.inspect(kind, key) });
+  }
+  function heightOf(obj) {
+    const box = new THREE.Box3().setFromObject(obj);
+    return box.max.y - box.min.y;
+  }
+  // little food packets for the pet counter's shelf
+  function foodModel(key) {
+    const g = new THREE.Group();
+    const col = { kibble: '#d9a441', can: '#c0504d', treat: '#c27ab0' }[key];
+    for (let i = 0; i < 3; i++) {
+      const m = key === 'can'
+        ? new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.6, 12), toon(col))
+        : new THREE.Mesh(new THREE.BoxGeometry(0.9, key === 'kibble' ? 1.3 : 0.5, 0.5), toon(col));
+      m.position.set(-1 + i, key === 'kibble' ? 0.65 : 0.3, 0);
+      m.castShadow = true;
+      g.add(m);
     }
-    // walking onto the counter's floor offers its shop
-    interactables.push({
-      name: 'counter', label: `逛${c.name}`, x: X + c.x, z: Z + c.z, y: 0,
-      rect: [X + c.x - bw / 2, X + c.x + bw / 2, Z + c.z - bd / 2, Z + c.z + bd / 2],
-      run: (g) => g.openShop(c.key),
-    });
+    return g;
+  }
+
+  for (const c of COUNTERS) {
+    const bw = 30;
+    const bd = 22;
+    const cx = c.x;
+    const cz = c.z;
+    const tile = new THREE.Mesh(new THREE.PlaneGeometry(bw, bd).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: c.floor }));
+    tile.position.set(X + cx, 0.01, Z + cz);
+    root.add(tile);
+    // back panel with the counter's name; the till on the right with a clerk behind it
+    solidBox(cx, cz - bd / 2 + 0.3, bw, 0.6, 8, toon('#f6f3ec'), { occluder: true });
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.4), new THREE.MeshBasicMaterial({ map: signTex(c.name, c.color) }));
+    sign.position.set(X + cx, 6.6, Z + cz - bd / 2 + 0.65);
+    root.add(sign);
+    solidBox(cx + 10.5, cz - 6.5, 5, 1.6, 2.4, toon(c.color));
+    const clerk = makePerson(rand, false);
+    clerk.group.position.set(X + cx + 10.5, 0, Z + cz - 8.6);
+    root.add(clerk.group);
+    const SLOTS = [[-12, -1.5], [-6, -1.5], [0, -1.5], [6, -1.5], [12, -0.5], [-12, 6.5], [-6, 6.5], [0, 6.5], [6, 6.5], [12, 6.5]];
+    let slot = 0;
+    const place = (obj, w, d, kind, key, label, tag) => {
+      if (slot >= SLOTS.length) return;
+      const [sx, sz] = SLOTS[slot++];
+      solidBox(cx + sx, cz + sz, 5.6, 5.0, 0.4, toon('#ffffff'));
+      const k = Math.min(1, 5.0 / Math.max(w, d));
+      obj.scale.setScalar(k);
+      obj.position.set(X + cx + sx, 0.4, Z + cz + sz);
+      obj.rotation.y = 0.3;
+      obj.traverse((o) => { if (o.isLight) o.intensity = 0; });
+      root.add(obj);
+      colliders.push({ min: new THREE.Vector3(X + cx + sx - 2.8, 0, Z + cz + sz - 2.5), max: new THREE.Vector3(X + cx + sx + 2.8, 2.2, Z + cz + sz + 2.5), enabled: true });
+      priceTag(tag, X + cx + sx, Math.min(9, 0.4 + heightOf(obj) + 1.2), Z + cz + sz);
+      look(kind, key, label, X + cx + sx, Z + cz + sz + 3.4);
+    };
+
+    if (c.key === 'floorwall') {
+      // floor samples laid on stands, wallpaper samples standing up
+      for (const [key, st] of Object.entries(STYLES.floor)) {
+        if (!st.sold) continue;
+        const g = new THREE.Group();
+        const col = { wood: '#d8b48a', tatami: '#c9c98a', cement: '#b9b8b4', check: '#2f3036' }[key];
+        const m = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.2, 3.8), toon(col));
+        m.position.y = 0.1;
+        g.add(m);
+        place(g, 4.6, 3.8, 'floor', key, st.name, `${st.name} ${st.price}條`);
+      }
+      for (const [key, st] of Object.entries(STYLES.wall)) {
+        if (!st.sold) continue;
+        const g = new THREE.Group();
+        const col = { milktea: '#e3cdb0', mint: '#cfe3d6', mist: '#c9d6e3', brick: '#b8614a', woodpanel: '#cfa97d' }[key];
+        const m = new THREE.Mesh(new THREE.BoxGeometry(3.6, 4.4, 0.3), toon(col));
+        m.position.y = 2.2;
+        m.castShadow = true;
+        g.add(m);
+        place(g, 3.6, 0.3, 'wall', key, st.name, `${st.name} ${st.price}條`);
+      }
+    } else {
+      const goods = Object.entries(CATALOG).filter(([, it]) => (it.sold || []).includes(c.key));
+      // wall pieces hang on the back panel, left of the till
+      let wx = -11;
+      for (const [id, it] of goods.filter(([, it2]) => it2.wall)) {
+        const g = new THREE.Group();
+        it.build(g);
+        g.position.set(X + cx + wx, it.wallY, Z + cz - bd / 2 + 0.6);
+        root.add(g);
+        priceTag(`${it.name} ${it.price}條`, X + cx + wx, it.wallY + 2.2, Z + cz - bd / 2 + 1.2);
+        look('item', id, it.name, X + cx + wx, Z + cz - bd / 2 + 3.2, 2.4);
+        wx += 6;
+      }
+      for (const [id, it] of goods.filter(([, it2]) => !it2.wall)) {
+        const g = new THREE.Group();
+        it.build(g);
+        place(g, it.w, it.d, 'item', id, it.name, `${it.name} ${it.price}條`);
+      }
+      // the pet counter also has a food shelf
+      if (c.key === 'pet') {
+        for (const [key, f] of Object.entries(FOOD)) {
+          if (!f.sold.includes('pet')) continue;
+          place(foodModel(key), 3.4, 1, 'food', key, f.name, `${f.name} ${f.price}條`);
+        }
+      }
+    }
   }
   interactables.push({
     name: 'mallExit', label: '離開大遠百', x: X, z: Z + D / 2 - 3, y: 0, r: 6,

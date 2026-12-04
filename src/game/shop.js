@@ -92,6 +92,49 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     render();
   }
 
+  // ---- the buy card: looking at one piece in a store ----
+  function inspect(kind, key) {
+    const card = document.getElementById('buy-card');
+    const fish = save.data.fish;
+    let name; let desc; let price; let note = ''; let can = true; let label;
+    if (kind === 'item') {
+      const it = CATALOG[key];
+      name = it.name; desc = it.desc; price = it.price;
+      const n = home.count(key);
+      note = `舒適度 +${it.points || 0}${n ? `・家裡有 ${n} 個` : ''}`;
+      label = `買（${price} 條）`;
+    } else if (kind === 'food') {
+      const f = FOOD[key];
+      name = f.name; desc = f.desc; price = f.price;
+      const n = save.data.bag[f.name] || 0;
+      note = n ? `背包裡有 ${n} 份` : '買了放進背包，回家在碗那邊吃';
+      label = `買一份（${price} 條）`;
+    } else {
+      const st = STYLES[kind][key];
+      name = st.name; desc = st.desc; price = st.price;
+      const have = owned(kind, key);
+      note = `${kind === 'floor' ? '地板' : '牆紙'}・舒適度 +${st.points || 0}`;
+      label = have ? '已擁有' : `買（${price} 條）`;
+      can = !have;
+    }
+    can = can && fish >= price;
+    card.querySelector('#bc-name').textContent = name;
+    card.querySelector('#bc-desc').textContent = desc;
+    card.querySelector('#bc-note').textContent = note;
+    card.querySelector('#bc-fish').textContent = `小魚乾 ${fish}`;
+    const buyBtn = card.querySelector('#bc-buy');
+    buyBtn.textContent = fish < price && label !== '已擁有' ? `小魚乾不夠（${price} 條）` : label;
+    buyBtn.disabled = !can;
+    buyBtn.onclick = () => {
+      if (kind === 'item') buy(key);
+      else if (kind === 'food') buyFood(key);
+      else buyStyle(kind, key);
+      inspect(kind, key); // refresh counts / balance
+    };
+    card.querySelector('#bc-close').onclick = () => card.classList.remove('show');
+    card.classList.add('show');
+  }
+
   function open(key) {
     current = key;
     render();
@@ -101,7 +144,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
   close.onclick = () => { panel.classList.remove('show'); current = null; };
   save.onChange(render);
 
-  return { open, isOpen: () => !!current };
+  return { open, inspect, isOpen: () => !!current };
 }
 
 // The 布置 drawer: storage by category (put out / sell back), floors and wallpaper you own.

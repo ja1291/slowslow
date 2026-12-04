@@ -29,8 +29,14 @@
       <header><b>選單</b><button id="menu-close" class="chip">關閉</button></header>
       <div class="rows">
         <button id="btn-pixel" class="chip">像素 2</button>
+        <button id="btn-view-reset" class="chip">視角回正</button>
         <a class="chip" href="./viewer.html">角色檢視</a>
         <button id="btn-reset" class="chip">從頭開始</button>
+      </div>
+      <div class="cloud">
+        <p>雲端存檔</p>
+        <div class="cloud-row"><span id="cloud-status">未登入</span></div>
+        <div class="cloud-row"><button id="cloud-login" class="chip buy">用 Google 登入</button><button id="cloud-sync" class="chip">立即同步</button><button id="cloud-logout" class="chip">登出</button></div>
       </div>
       <div class="paint">
         <p>車子顏色</p>
@@ -65,6 +71,13 @@
         <button id="bigmap-close" class="chip">關閉</button>
       </div>
       <p class="bigmap-legend"><i class="lg-route"></i>去東吳的路 <i class="lg-home"></i>家 <i class="lg-me"></i>我</p>
+    </section>
+
+    <section id="buy-card" class="buy-card">
+      <b id="bc-name"></b>
+      <p id="bc-desc"></p>
+      <small id="bc-note"></small>
+      <div class="bc-row"><span id="bc-fish" class="chip fish"></span><button id="bc-close" class="chip">再看看</button><button id="bc-buy" class="chip buy"></button></div>
     </section>
 
     <section id="shop" class="panel shop">
@@ -124,7 +137,7 @@
       </div>
     </div>
     <p class="osm">地圖資料 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 貢獻者</p>
-    <p class="hint">WASD 移動・按住 Shift 跑・空白鍵跳（開車時按喇叭）・E 互動／上下車・滾輪或 +／- 縮放</p>
+    <p class="hint">WASD 移動・Shift 跑・空白鍵跳／喇叭・E 互動・滾輪縮放・按住右鍵拖曳轉視角（C 回正）</p>
 
     <script type="module" src="/src/game/main.js"></script>
   </body>

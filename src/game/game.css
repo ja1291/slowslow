@@ -355,3 +355,20 @@ body.editing .hud, body.editing .top, body.editing .minimap, body.editing .deco-
 .status .row small { width: 34px; text-align: right; opacity: 0.7; }
 .status .meta { font-size: 13px; line-height: 1.7; margin-top: 8px; }
 .status .tips { font-size: 12px; opacity: 0.8; margin-top: 6px; line-height: 1.6; }
+
+/* looking at one piece in a store */
+.buy-card { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(330px, 88vw); background: var(--paper); border: 1px solid rgba(43,45,51,0.15); border-radius: 14px; box-shadow: 0 6px 24px rgba(43,45,51,0.2); padding: 12px 14px; display: none; z-index: 6; }
+.buy-card.show { display: block; }
+.buy-card b { font-size: 16px; }
+.buy-card p { margin: 6px 0 4px; font-size: 13px; line-height: 1.5; }
+.buy-card small { font-size: 12px; opacity: 0.7; }
+.bc-row { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 10px; }
+.bc-row .fish { margin-right: auto; }
+.bc-row .buy { background: #f2c230; font-weight: 700; }
+.bc-row .buy:disabled { background: #e8e4da; color: #9a958c; font-weight: 400; }
+.osm { left: auto; right: 8px; transform: none; }
+
+.cloud { margin-top: 14px; }
+.cloud p { margin: 10px 0 6px; font-size: 13px; font-weight: 700; }
+.cloud-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
+.cloud-row .buy { background: #f2c230; font-weight: 700; }
