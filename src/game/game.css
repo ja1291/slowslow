@@ -542,3 +542,10 @@ body.building #edit-drawer, body.building #edit-styles { display: none; }
 .bigmap-pick.show { display: flex; }
 .bigmap-pick p { margin: 0 0 2px; font-size: 12px; font-weight: 700; }
 .bigmap-pick button { text-align: left; }
+
+.bigmap-pick .fav-scroll { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
+.bigmap-pick .fav-row { display: flex; gap: 6px; align-items: center; }
+.bigmap-pick .fav-row .buy { flex: 1; }
+.bigmap-pick .fav-tools { display: flex; gap: 6px; justify-content: flex-end; }
+.bigmap-pick .round.on { background: #f2c230; }
+.fav-btn { font-size: 15px; }

@@ -809,7 +809,7 @@ $('auto-cancel').onclick = () => { if (walkPilot.active) { walkPilot.stop(); inp
 autopilot.hooks.onArrive = (d) => { thoughts.say(d.id === 'scu' ? '到學校了！下車就能進愛徒樓上班。' : `到了，${d.name}！`); player.setMood('smile', 3); if (d.id === 'scu') lala.notice('arrive'); };
 autopilot.hooks.onFail = () => thoughts.say('咦，找不到路過去……');
 // ---- tap a place on the big map (James 2026-12-04): go there however the cat is travelling ----
-const walkPilot = createWalkPilot({ planner: summonPilot });
+const walkPilot = createWalkPilot({ planner: summonPilot, city });
 walkPilot.hooks.onArrive = (d) => { thoughts.say(`走到了，${d.name}！`); player.setMood('smile', 2.5); input.setRun(false); };
 walkPilot.hooks.onFail = () => thoughts.say('這裡走不過去耶……');
 function goByMap(d) {
@@ -1256,6 +1256,12 @@ function checkZones(dt) {
 // ---- minimap ---------------------------------------------------------------------
 const minimap = createMinimap($('minimap'), city, world);
 minimap.onPick((d) => goByMap(d)); // tap the big map to go somewhere
+// 我的最愛 on the map (James 2026-12-04)
+minimap.setFavs({
+  list: () => save.data.favs || [],
+  add: (p) => { const f = save.data.favs || []; if (!f.some((q) => q.name === p.name)) f.push(p); save.update({ favs: f }); },
+  remove: (name) => save.update({ favs: (save.data.favs || []).filter((q) => q.name !== name) }),
+});
 // fuel and the two gas stations (James 2026-12-04)
 const fuel = createFuel(scene, { city, save, game, garage: { current: (kind) => save.data.garage[kind].use }, thoughts, dom: { gauge: $('fuel'), fill: $('fuel-fill'), text: $('fuel-text') } });
 extraPlaces.push(...fuel.places());

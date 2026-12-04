@@ -330,6 +330,46 @@ export function createMinimap(canvas, city, world) {
       };
     });
   }
+  // ---- 我的最愛 (James 2026-12-04): a heart on the map opens the list; + adds any of the
+  // places the map knows (so new shops, stalls, houses show up there by themselves), − removes ----
+  let favStore = null;
+  const favBox = document.getElementById('bigmap-pick');
+  const clean = (n) => n.replace(/^🏠 |^售 | 🌱$/g, '');
+  function placeNow(f) {
+    // the place as the map has it now (it may have moved or been renamed); else where it was
+    const all = placesFn();
+    return all.find((p) => clean(p.name) === f.name) || f;
+  }
+  function openFavs(mode = 'list') {
+    if (!favStore) return;
+    const favs = favStore.list();
+    const w = bc.clientWidth;
+    favBox.style.left = `${Math.max(8, w - 260)}px`;
+    favBox.style.top = '60px';
+    let html = '';
+    if (mode === 'add') {
+      const have = new Set(favs.map((f) => f.name));
+      const all = [];
+      const seen = new Set();
+      for (const p of placesFn()) { const n = clean(p.name); if (!seen.has(n)) { seen.add(n); all.push({ ...p, name: n }); } }
+      const left = all.filter((p) => !have.has(p.name));
+      html = `<p>＋ 加入我的最愛</p><div class="fav-scroll">${left.length ? left.map((p, i) => `<button class="chip" data-add="${i}">${p.name}</button>`).join('') : '<small>地圖上的地點都加過了</small>'}</div><button class="chip" data-back>返回</button>`;
+      favBox.innerHTML = html;
+      favBox.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => { const p = left[+b.dataset.add]; favStore.add({ name: p.name, x: p.x, z: p.z }); openFavs('add'); }; });
+    } else {
+      html = `<p>❤️ 我的最愛</p><div class="fav-scroll">${favs.length ? favs.map((f, i) => `<div class="fav-row"><button class="chip buy" data-go="${i}">${f.name}</button>${mode === 'remove' ? `<button class="chip round" data-del="${i}">－</button>` : ''}</div>`).join('') : '<small>還沒有最愛的地點，按＋加進來。</small>'}</div><div class="fav-tools"><button class="chip round" data-plus>＋</button><button class="chip round ${mode === 'remove' ? 'on' : ''}" data-minus>－</button><button class="chip" data-x>關閉</button></div>`;
+      favBox.innerHTML = html;
+      favBox.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { const f = placeNow(favs[+b.dataset.go]); favBox.classList.remove('show'); big.classList.remove('show'); onPick?.({ name: clean(f.name), x: f.x, z: f.z }); }; });
+      favBox.querySelectorAll('[data-del]').forEach((b) => { b.onclick = () => { favStore.remove(favs[+b.dataset.del].name); openFavs('remove'); }; });
+      favBox.querySelector('[data-plus]').onclick = () => openFavs('add');
+      favBox.querySelector('[data-minus]').onclick = () => openFavs(mode === 'remove' ? 'list' : 'remove');
+      favBox.querySelector('[data-x]').onclick = () => favBox.classList.remove('show');
+    }
+    const back = favBox.querySelector('[data-back]');
+    if (back) back.onclick = () => openFavs('list');
+    favBox.classList.add('show');
+  }
+  document.getElementById('bigmap-fav').onclick = () => (favBox.classList.contains('show') && favBox.querySelector('[data-plus]') ? favBox.classList.remove('show') : openFavs('list'));
   const lift = (e) => {
     if (tap && pts.size === 1 && tap.moved < 8 && performance.now() - tap.t < 450) choose(e.clientX, e.clientY);
     tap = null;
@@ -350,6 +390,7 @@ export function createMinimap(canvas, city, world) {
     isOpen: () => big.classList.contains('show'),
     setPlaces(f) { placesFn = f; },
     onPick(f) { onPick = f; },
+    setFavs(store) { favStore = store; },
     setPath(p) { path = p; autoPath = p; },
     // [{ kind: 'car' | 'moto', x, z, color, label }]: the ones not being ridden
     setVehicles(list) {
