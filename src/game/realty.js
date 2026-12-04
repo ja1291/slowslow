@@ -17,7 +17,17 @@ export const BUILD_SHELL = { cost: 400, mats: { brick: 120, cement: 80, wood: 60
 const HOUSE_NAMES = ['文化路透天', '民生路兩層樓', '中山路紅磚屋', '新海路小透天', '四維路邊間', '環河路河景屋'];
 const LAND_NAMES = ['重陽路空地', '承德路空地', '中正路空地', '溪崑空地'];
 const HOUSE_COL = ['#e8d9c0', '#d9c4a8', '#c97a5a', '#e6e2d6', '#cfd8d2', '#e9d2c2'];
-const HOUSE_PRICE = [3200, 3800, 4500, 2900, 5200, 6400];
+// How well fitted a house comes (James 2026-12-04: "內部的格局依照該房子的高級程度，有的需要自行擴建
+// 廚房、儲藏室、收藏間、客廳，有的是已經全部預設好，但是相對價格就會比較高"). The rooms a house
+// does not come with can be added later like the 三合院's wings (expand.js: about 1600 + 1500 + 900 +
+// 1400 條 for the four, and days of waiting), so a house that has them costs about that much more.
+export const HOUSE_GRADES = {
+  basic: { name: '基本款', rooms: [], text: '只有主屋，廚房、客廳、儲藏室、收藏室都要自己請工人擴建' },
+  mid: { name: '附廚房客廳', rooms: ['kitchen', 'living'], text: '附廚房和客廳，儲藏室、收藏室可以自己請工人擴建' },
+  full: { name: '全配', rooms: ['kitchen', 'living', 'storage', 'collection'], text: '廚房、客廳、儲藏室、收藏室全部蓋好' },
+};
+const HOUSE_GRADE = ['basic', 'mid', 'mid', 'basic', 'full', 'full'];
+const HOUSE_PRICE = [3200, 4800, 5500, 2900, 7400, 8600];
 const LAND_PRICE = [1500, 1800, 1300, 2200];
 
 function signTex(text, bg, fg = '#fff') {
@@ -56,8 +66,8 @@ function readyHouse() {
 export function createRealty(scene, { city, world, save, game, home, build, player, thoughts }) {
   const props = [];
   const lots = city.lots;
-  lots.filter((l) => /^house\d$/.test(l.purpose)).forEach((l) => { const i = +l.purpose.slice(5); props.push({ id: l.purpose, lot: l, type: 'house', name: HOUSE_NAMES[i], price: HOUSE_PRICE[i], color: HOUSE_COL[i] }); });
-  lots.filter((l) => /^land\d$/.test(l.purpose)).forEach((l) => { const i = +l.purpose.slice(4); props.push({ id: l.purpose, lot: l, type: 'land', name: LAND_NAMES[i], price: LAND_PRICE[i], color: '#e6e2d6' }); });
+  lots.filter((l) => /^house\d$/.test(l.purpose)).forEach((l) => { const i = +l.purpose.slice(5); props.push({ id: l.purpose, lot: l, type: 'house', name: HOUSE_NAMES[i], price: HOUSE_PRICE[i], color: HOUSE_COL[i], grade: HOUSE_GRADE[i] }); });
+  lots.filter((l) => /^land\d$/.test(l.purpose)).forEach((l) => { const i = +l.purpose.slice(4); props.push({ id: l.purpose, lot: l, type: 'land', name: LAND_NAMES[i], price: LAND_PRICE[i], color: '#e6e2d6', grade: 'basic' }); });
   const agency = { x: 0, z: 0 };
   const homeSpot = world.carSpot.pos.clone();
   const homeHeading = world.carSpot.heading;

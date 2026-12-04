@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { HOME } from './world.js';
 import { freshHouse, GRID, shellOf, exitRect, EXIT_HALF } from './build.js';
+import { HOUSE_GRADES } from './realty.js';
 
 // Adding rooms to a house (James 2026-12-04). The 三合院's two 護龍 wings are not handed to the
 // player: the cat pays a crew in 小魚乾 to fit one out, and a few days later there is a doorway in
@@ -35,6 +36,30 @@ export const EXPANSIONS = {
     },
   },
 };
+// The houses bought at 慢慢房屋 (and the ones built on bought land) take the same four rooms. A
+// better house comes with some or all of them already built (realty.js HOUSE_GRADES).
+const houseRooms = () => ({
+  kitchen: {
+    name: '廚房', where: '屋子右側前段', from: '屋裡', fish: 1600, days: 2,
+    exit: { wall: 'e', at: 2 }, room: { x0: -6, x1: 6, z1: 4 }, floor: 't', windows: ['w', 'e'],
+    desc: '在屋子右邊加蓋一間廚房，從右邊的牆開一扇門進去。大約 10 坪，鋪好磁磚、刷好牆、裝好窗，瓦斯爐、流理台、冰箱要自己去廚具設備行買。',
+  },
+  living: {
+    name: '客廳', where: '屋子右側後段', from: '屋裡', fish: 1500, days: 2,
+    exit: { wall: 'e', at: 7 }, room: { x0: -6, x1: 6, z1: 4 }, floor: 'w', windows: ['w', 'e'],
+    desc: '在屋子右邊再加蓋一間客廳，和廚房隔一道牆。大約 10 坪，鋪木地板、刷好牆、裝好窗，沙發電視自己擺。',
+  },
+  storage: {
+    name: '儲藏室', where: '屋子左側前段', from: '屋裡', fish: 900, days: 1,
+    exit: { wall: 'w', at: 3 }, room: { x0: -4, x1: 4, z1: 0 }, floor: 'c', noWindows: true, decor: 'storage',
+    desc: '在屋子左邊加蓋一間儲藏室。大約 5 坪，沒有窗，牆上釘好三層置物架：收起來的家具越多，架上的紙箱越多。',
+  },
+  collection: {
+    name: '收藏室', where: '屋子左側後段', from: '屋裡', fish: 1400, days: 2,
+    exit: { wall: 'w', at: 7 }, room: { x0: -6, x1: 6, z1: 2 }, floor: 'w', noWindows: true, decor: 'collection',
+    desc: '在屋子左邊加蓋一間收藏室，和儲藏室隔一道牆。大約 8 坪，鋪木地板。一面牆是圖鑑展示板，另一面是獎盃架，每達成一個成就多一座獎盃。',
+  },
+});
 const H = HOME.x;
 export const RUSH_FISH = 10; // 小魚乾 for each game hour the crew makes up
 
@@ -70,6 +95,8 @@ function stripeTex() {
 export function createExpand(scene, { world, save, game, thoughts, realty, home, build, player, clock, dom, album = () => null }) {
   if (!save.data.expand) save.update({ expand: {} });
   const E = () => save.data.expand;
+  for (const p of realty.props) if (!EXPANSIONS[p.id]) EXPANSIONS[p.id] = houseRooms();
+  const comesWith = (base) => HOUSE_GRADES[realty.props.find((p) => p.id === base)?.grade]?.rooms || [];
   const list = (base) => Object.entries(EXPANSIONS[base] || {});
   for (const rooms of Object.values(EXPANSIONS)) for (const [k, x] of Object.entries(rooms)) realty.roomNames[k] = x.name;
   // 'none' | 'busy' | 'built'
@@ -99,7 +126,21 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
   const marks = new THREE.Group();
   scene.add(marks);
   const stripes = stripeTex();
+  // the rooms a house was sold with: there from the first time the cat walks in (and for a house
+  // bought before houses had grades, the next time)
+  let fitting = false;
+  function fitOut() {
+    const base = realty.active;
+    if (fitting || !EXPANSIONS[base] || !realty.built?.(base) || !realty.houseOf(base)) return;
+    const todo = comesWith(base).filter((k) => stateOf(base, k) !== 'built');
+    if (!todo.length) return;
+    fitting = true;
+    for (const k of todo) finish(base, k, true);
+    fitting = false;
+    thoughts.say(`這間房子買來就附${todo.map((k) => EXPANSIONS[base][k].name).join('、')}，牆上的門可以直接走進去。`);
+  }
   function redraw() {
+    fitOut();
     drawDecor();
     for (const c of [...marks.children]) { marks.remove(c); c.traverse?.((o) => { o.geometry?.dispose(); o.material?.map?.dispose?.(); }); }
     const base = realty.active; // the main layout of a house only (a room's id has a ':' in it)
@@ -339,7 +380,7 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     redraw();
     thoughts.say(`工人開工了！${x.name}第 ${clock.day + x.days} 天早上 7 點完成。${moved ? `門口那邊的 ${moved} 樣東西先收起來了。` : ''}`);
   }
-  function finish(base, k) {
+  function finish(base, k, quiet = false) {
     const x = EXPANSIONS[base][k];
     reserve(base, k);
     const h = freshHouse();
@@ -348,9 +389,10 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     for (let j = 0; j < (x.room.z1 - GRID.z0) / GRID.cell; j++) for (let i = (x.room.x0 - GRID.x0) / GRID.cell; i < (x.room.x1 - GRID.x0) / GRID.cell; i++) f[j * GRID.nx + i] = x.floor || 'r';
     h.floor = f.join('');
     realty.addRoom(base, k, { house: h, homeItems: [], wall: 'plain' });
-    delete E()[base][k];
+    if (E()[base]) delete E()[base][k];
     save.update({ expand: E() });
     save.flush();
+    if (quiet) return;
     redraw();
     thoughts.say(`${x.where}的${x.name}蓋好了！從${x.from || '屋裡'}牆上的新門進去，裡面可以自己布置。`);
   }
