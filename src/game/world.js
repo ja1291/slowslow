@@ -241,6 +241,7 @@ export function createWorld(scene, home) {
   const front = edge + 9;            // where the 埕 starts
   const angle = Math.atan2(n[0], n[1]);
   const homeGroup = new THREE.Group();
+  homeGroup.name = 'sanheyuan';
   root.add(homeGroup);
   // a local frame for the compound: x along the street, z away from it
   const [ox, oz] = at(0, front);

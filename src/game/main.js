@@ -996,7 +996,7 @@ function openDest() {
     const li = document.createElement('li');
     li.className = 'shop-item dest-item';
     const straight = Math.hypot(d.x - p.x, d.z - p.z);
-    li.innerHTML = `<div><b>${d.name}</b><small>${d.desc}・直線 ${km(straight)} 公里</small></div>`;
+    li.innerHTML = `<div><b>${d.name}</b></div>`; // (James 2026-12-05: just the place and the button, no description)
     const b = document.createElement('button');
     b.className = 'chip buy';
     b.textContent = '出發';
