@@ -15,6 +15,7 @@ const ITEMS = [
   // (no more 小魚乾 lying about: James 2026-12-04, the cat earns every one of them)
   { name: '小石頭', color: '#a9a8a2', size: [0.6, 0.35, 0.5], w: 5 },
 ];
+export const FINDS = ITEMS;
 const TOTAL_W = ITEMS.reduce((a, b) => a + b.w, 0);
 
 export function createPickups(scene, city, save, { count = 900 } = {}) {

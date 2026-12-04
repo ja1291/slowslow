@@ -14,6 +14,7 @@ import { createSave, fresh, describe, when, SNAP_NAMES } from './save.js';
 import { createCloud } from './cloud.js';
 import { createReporter } from './report.js';
 import { createCooking } from './cooking.js';
+import { createAlbum } from './album.js';
 import { createMinimap } from './minimap.js';
 import { createEvents } from './events.js';
 import { createHome } from './home.js';
@@ -756,6 +757,9 @@ const mail = createMail({
   onChange: (n) => { $('mail-badge').textContent = n ? String(n) : ''; mailFlags.forEach((f) => { f.rotation.z = n ? 0 : -Math.PI / 2; }); },
 });
 $('btn-mail').onclick = () => { $('menu').classList.remove('show'); mail.show(); };
+// ---- 圖鑑與成就 (James 2026-12-04): see album.js ----
+const album = createAlbum({ save, clock, home, say: (t) => thoughts.say(t), sfx, panel: $('album'), badge: $('album-badge') });
+$('btn-album').onclick = () => { $('menu').classList.remove('show'); album.show(); };
 // a mailbox by the front door of every home: the 三合院, and the houses the cat buys
 const mailFlags = [];
 function mailboxAt(x, z, ang) {
@@ -1908,4 +1912,4 @@ setInterval(() => { const n = mail.unread(); if (n > lastUnread) sfx.mail(); las
 function soundUi() { $('btn-sound').textContent = sfx.on ? '🔊 音效：開' : '🔇 音效：關'; }
 $('btn-sound').onclick = () => { sfx.setOn(!sfx.on); save.update({ settings: { ...(save.data.settings || {}), sound: sfx.on } }); soundUi(); };
 soundUi();
-window.__game = { walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { album, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
