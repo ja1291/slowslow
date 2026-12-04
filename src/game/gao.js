@@ -195,7 +195,7 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
     for (const [at, name, weekday] of MEALS) {
       if (!weekday && isWorkday(clock.day)) continue;
       if (m >= at && m < at + 180 && !g.meals.done.includes(name) && !g.want && state.kind !== 'away') {
-        const keys = Object.keys(LALA_FOOD);
+        const keys = Object.keys(LALA_FOOD).filter((k) => LALA_FOOD[k].fill >= 35);
         g.want = keys[Math.floor(Math.random() * keys.length)];
         g.meal = name;
         g.asked = clock.total;

@@ -67,7 +67,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     const vk = SHOPS[current].vehicles;
     const farmShopFoot = (k) => (SHOPS[k].farm ? '種子和肥料放進背包；公園每天也撿得到幾包。菜圃在三合院右邊。' : '');
     const foot = document.getElementById('shop-foot');
-    if (foot) foot.textContent = (SHOPS[current].clothes ? (SHOPS[current].clothes === 'cat' ? '在選單的「換衣服」幫小咪戴上。' : '回家走到拉拉或高市長旁邊，選「換衣服」幫他們換上。') : '') || farmShopFoot(current) || (vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。');
+    if (foot) foot.textContent = (SHOPS[current].stall ? '家人肚子餓時會傳訊息點餐，買回家走到他們旁邊就能一起吃。' : '') || (SHOPS[current].clothes ? (SHOPS[current].clothes === 'cat' ? '在選單的「換衣服」幫小咪戴上。' : '回家走到拉拉或高市長旁邊，選「換衣服」幫他們換上。') : '') || farmShopFoot(current) || (vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。');
     if (vk && garage) {
       head(vk === 'car' ? '汽車（買了直接停在門口，舊的收進車庫，隨時可以換回來）' : '機車（買了直接停在門口，舊的收進車庫，隨時可以換回來）');
       const base = MODELS[vk][0];
@@ -179,7 +179,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     }
     const human = Object.entries(LALA_FOOD).filter(([, f]) => f.sold.includes(current));
     if (human.length) {
-      head('幫拉拉買吃的（放進背包，回家拿給她）');
+      head(SHOPS[current].stall ? '外帶（放進背包，回家拿給拉拉或高市長，也可以一起吃）' : '幫拉拉買吃的（放進背包，回家拿給她）');
       for (const [key, f] of human) {
         const n = save.data.bag[f.name] || 0;
         row(f.name, `${f.desc}${n ? `・持有 ${n}` : ''}`, f.price, fish >= f.price, `售價 ${f.price} 條`, () => buyLalaFood(key));

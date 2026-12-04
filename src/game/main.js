@@ -21,6 +21,8 @@ import { createGao } from './gao.js';
 import { startUpdateCheck } from './update-check.js';
 import { createTrips, drawPhoto } from './trips.js';
 import { createFuel } from './fuel.js';
+import { createStalls } from './stalls.js';
+import { createParks } from './parks.js';
 import { CLOTHES, CAT_WEAR, PERSON_SLOTS, CAT_SLOTS, SLOT_NAMES, STYLE_NAMES, catWear } from './wardrobe.js';
 import { thumbOf } from './shop.js';
 import { LALA_FOOD, MATERIALS, STYLES } from './furniture.js';
@@ -1223,6 +1225,10 @@ const minimap = createMinimap($('minimap'), city, world);
 // fuel and the two gas stations (James 2026-12-04)
 const fuel = createFuel(scene, { city, save, game, garage: { current: (kind) => save.data.garage[kind].use }, thoughts, dom: { gauge: $('fuel'), fill: $('fuel-fill'), text: $('fuel-text') } });
 extraPlaces.push(...fuel.places());
+// food stalls and the parks (James 2026-12-04)
+const stalls = createStalls(scene, { city, world });
+extraPlaces.push(...stalls.places());
+const parks = createParks(scene, { city, world, home: world.carSpot.pos });
 // the map's names: only places with something to do
 {
   const at = (n) => world.interactables.find((i) => i.name === n);
@@ -1359,6 +1365,7 @@ renderer.setAnimationLoop((now) => {
   gao.update(dt, t);
   trips.update(dt);
   fuel.update(player.isDriving() ? ride : null);
+  stalls.update(dt, catState);
   // walked away from them: the menu closes
   if (familyWho && Math.hypot(familyWho.item.x - player.pos.x, familyWho.item.z - player.pos.z) > 5) { familyPick.classList.remove('show'); familyWho = null; }
   if (home.editing && home.selected) {
@@ -1439,4 +1446,4 @@ renderer.setAnimationLoop((now) => {
 });
 
 startUpdateCheck({ banner: $('update-banner'), button: $('update-go'), later: $('update-later'), beforeReload: async () => { persist(true); save.flush?.(); try { await cloud.upload?.(); } catch { /* local save is enough */ } } });
-window.__game = { fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

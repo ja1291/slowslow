@@ -498,7 +498,7 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
   let lastMin = clock.total;
   function ask() {
     const st = S();
-    const keys = Object.keys(LALA_FOOD);
+    const keys = Object.keys(LALA_FOOD).filter((k) => LALA_FOOD[k].fill >= 35);
     st.want = keys[Math.floor(Math.random() * keys.length)];
     st.asked = 1;
     st.lastAsk = clock.total;

@@ -820,6 +820,13 @@ export const SHOPS = {
   fashionTw: { name: '大遠百 2F・台式服飾', greet: '阿姨：來來來，便宜又好穿，三件算你便宜！', clothes: 'tw' },
   shoes: { name: '大遠百 2F・鞋店', greet: '店員：鞋子都可以試穿喔。', clothes: 'shoes' },
   catWear: { name: '大遠百 2F・小咪的衣櫥', greet: '店員：專門給貓咪的小配件，這邊請～', clothes: 'cat' },
+  stallRoast: { name: '阿明燒臘', greet: '老闆：三寶飯？叉燒多一點喔！', stall: true },
+  stallDrum: { name: '大雞腿飯', greet: '老闆娘：雞腿剛炸好，要不要？', stall: true },
+  stallBuffet: { name: '家常自助餐', greet: '阿姨：自己夾，夾多少算多少。', stall: true },
+  stallTako: { name: '章魚燒小丸子', greet: '老闆：一盒八顆，醬要多嗎？', stall: true },
+  stallMisua: { name: '老街蚵仔麵線', greet: '老闆：大腸蚵仔都有，香菜要嗎？', stall: true },
+  stallFried: { name: '快炒炒飯炒麵', greet: '老闆：炒飯炒麵現點現炒！', stall: true },
+  stallDrink: { name: '慢慢茶飲', greet: '店員：甜度冰塊？貓咪也可以點喔。', stall: true },
   hardware: { name: '巷口五金行', greet: '蓋房子要的東西這裡都有，老闆說貓咪也可以賒帳（騙你的）。' },
 };
 
@@ -832,9 +839,20 @@ export const FOOD = {
 
 // food for 拉拉 (the cat's human): bought at 巷口居家雜貨 into the backpack, handed to her at home
 export const LALA_FOOD = {
+  // 小吃攤和飲料店 (James 2026-12-04). Prices from real ones at 1 條 ≈ NT$45.
+  roastBento: { name: '燒臘便當', price: 3, sold: ['stallRoast'], fill: 75, desc: '三寶飯：叉燒、油雞、燒肉，淋醬。' },
+  drumstick: { name: '雞腿飯', price: 3, sold: ['stallDrum'], fill: 75, desc: '炸得酥酥的大雞腿，配三樣菜。' },
+  buffet: { name: '自助餐便當', price: 2, sold: ['stallBuffet'], fill: 65, desc: '自己夾三菜一肉，老闆看一眼就算好價錢。' },
+  takoyaki: { name: '章魚燒', price: 2, sold: ['stallTako'], fill: 35, desc: '八顆，柴魚片在上面跳舞。' },
+  oysterMisua: { name: '蚵仔麵線', price: 2, sold: ['stallMisua'], fill: 40, desc: '大腸加蚵仔，加蒜泥和辣油。' },
+  friedRice: { name: '蝦仁炒飯', price: 2, sold: ['stallFried'], fill: 60, desc: '粒粒分明，大火炒的鍋氣。' },
+  friedNoodles: { name: '肉絲炒麵', price: 2, sold: ['stallFried'], fill: 55, desc: '油麵炒高麗菜和肉絲，加一點黑醋。' },
+  greenTea: { name: '綠茶', price: 1, sold: ['stallDrink'], fill: 10, desc: '無糖去冰，解膩。' },
+  wintermelon: { name: '冬瓜檸檬', price: 1, sold: ['stallDrink'], fill: 15, desc: '酸酸甜甜，夏天必點。' },
+  yakult: { name: '多多綠', price: 1, sold: ['stallDrink'], fill: 15, desc: '養樂多加綠茶，半糖。' },
   bento: { name: '便當', price: 8, sold: ['shop'], fill: 70, desc: '排骨便當，拉拉的最愛。' },
   onigiri: { name: '飯糰', price: 3, sold: ['shop'], fill: 30, desc: '鮪魚飯糰，墊墊肚子。' },
-  bubbletea: { name: '珍珠奶茶', price: 5, sold: ['shop'], fill: 25, desc: '半糖少冰。' },
+  bubbletea: { name: '珍珠奶茶', price: 5, sold: ['shop', 'stallDrink'], fill: 25, desc: '半糖少冰。' },
   chicken: { name: '雞排', price: 6, sold: ['shop'], fill: 50, desc: '不要切，要辣。' },
   dumplings: { name: '鍋貼', price: 6, sold: ['shop'], fill: 55, desc: '十顆，加一碗酸辣湯。' },
 };

@@ -875,6 +875,10 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   // two gas stations on the commute: one just out of 金門街, one near 東吳
   findLot(...alongRoute(Math.min(220, routeLen * 0.1)), 30, 24, { purpose: 'gasHome' });
   findLot(...alongRoute(routeLen - Math.min(260, routeLen * 0.1)), 30, 24, { purpose: 'gasSchool' });
+  // food stalls round the corner from home, and a few near the school for lunch (James 2026-12-04)
+  for (const k of ['stallRoast', 'stallDrum', 'stallBuffet', 'stallTako', 'stallMisua', 'stallFried', 'stallDrink']) findLot(home.x + home.nx * 40 - home.ux * 10, home.z + home.nz * 40 - home.uz * 10, 12, 10, { search: 420, purpose: k });
+  const sc = alongRoute(routeLen - 120);
+  for (const k of ['stallBuffet2', 'stallDrum2', 'stallDrink2']) findLot(sc[0], sc[1], 12, 10, { search: 360, purpose: k });
 
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);

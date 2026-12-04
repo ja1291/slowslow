@@ -195,7 +195,7 @@ export function createMinimap(canvas, city, world) {
       const y = sz(l.z);
       if (x < -60 || x > w + 60 || y < -20 || y > h + 20) continue;
       if (view.span > 2600 && !l.major) continue;
-      bx.fillStyle = l.kind === 'park' ? '#6f9a55' : l.kind === 'work' ? '#3f86d8' : '#c0504d';
+      bx.fillStyle = l.kind === 'park' ? '#6f9a55' : l.kind === 'work' ? '#3f86d8' : l.kind === 'food' ? '#e08a2a' : '#c0504d';
       bx.beginPath();
       bx.arc(x, y + 6, 3.5, 0, Math.PI * 2);
       bx.fill();
