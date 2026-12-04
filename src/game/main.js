@@ -63,13 +63,10 @@ import { expand, accordion, popIn, popOut, confirmBox } from './ui.js';
 import { createGains } from './gains.js';
 import { createSideJobs } from './sidejob.js';
 import { createLuck } from './luck.js';
-<<<<<<< HEAD
 import { createCinema, createGachaCounter } from './mallplus.js';
 import { createAffinity } from './affinity.js';
-=======
 import { createStocks } from './stocks.js';
 import { createLandlord } from './landlord.js';
->>>>>>> 4f80ead (貓咪股市 and 當房東)
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -1225,11 +1222,7 @@ $('bag-close').onclick = () => bagPanel.classList.remove('show');
 // rows are an accordion, a second tap folds the open one back
 const menuEl = $('menu');
 const menuScrim = $('menu-scrim');
-<<<<<<< HEAD
-const menuBoxes = ['work-pick', 'side-pick', 'luck-pick', 'aff-pick', 'park-pick', 'install-help'].map($);
-=======
-const menuBoxes = ['work-pick', 'side-pick', 'luck-pick', 'stock-pick', 'park-pick', 'install-help'].map($);
->>>>>>> 4f80ead (貓咪股市 and 當房東)
+const menuBoxes = ['work-pick', 'side-pick', 'luck-pick', 'aff-pick', 'stock-pick', 'park-pick', 'install-help'].map($);
 const menuFold = accordion(menuBoxes);
 const closeMenu = () => popOut(menuEl);
 $('btn-menu').onclick = () => { if (menuEl.classList.contains('show')) closeMenu(); else popIn(menuEl); };
@@ -2350,7 +2343,6 @@ $('btn-luck').onclick = () => {
   if (on) luck.render(box);
   menuFold(box, on);
 };
-<<<<<<< HEAD
 // ---- 好感度 (James 2026-12-04): 拉拉 and 高市長, ten hearts each (affinity.js) ----
 const affinity = createAffinity({ save, clock, needs, thoughts, mail, give: giveGift });
 function openAffinity() {
@@ -2370,10 +2362,6 @@ $('btn-aff').onclick = () => {
 const cinema = createCinema({ save, clock, needs, thoughts, affinity });
 const gachaCounter = createGachaCounter({ save, clock, thoughts });
 game.special = (k) => (k === 'cinema' ? cinema.open() : gachaCounter.open());
-// ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
-const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
-=======
 // ---- 貓咪股市 (James 2026-12-05): see stocks.js ----
 const stocks = createStocks({ save, clock, thoughts, onChange: () => hud() });
 $('btn-stock').onclick = () => {
@@ -2388,5 +2376,4 @@ shop.setLandlord(landlord);
 moneyRef = { stocks, landlord };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
->>>>>>> 4f80ead (貓咪股市 and 當房東)
+window.__game = { stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

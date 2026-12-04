@@ -830,7 +830,6 @@ button, input, select, textarea { font-family: inherit; }
 .view-row.off { opacity: 0.45; }
 body.editing .view-pop, body.building .view-pop { display: none; }
 
-<<<<<<< HEAD
 /* ---- 好感度, 慢慢影城, 扭蛋區 (James 2026-12-04) ---- */
 .aff-pick .aff-card { width: 100%; background: #fffdf8; border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; box-shadow: inset 0 0 0 1px rgba(43,45,51,0.08); }
 .aff-top { display: flex; align-items: center; gap: 6px; }
@@ -857,7 +856,6 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .gacha-stage .prize { font-size: 56px; line-height: 1; }
 .gacha-stage .prize.r3 { filter: drop-shadow(0 0 12px #f2c230); }
 .gacha-stage small { font-size: 12px; opacity: 0.75; }
-=======
 /* ---- 貓咪股市 (James 2026-12-05) ---- */
 .stock-pick { max-height: min(70dvh, 560px); overflow-y: auto; }
 .stock-pick .st-sum { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: 12px; }
@@ -881,4 +879,3 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .stock-pick .st-trade small { font-size: 11px; opacity: 0.75; }
 .stock-pick .st-trade span { display: flex; gap: 6px; }
 .stock-pick .st-trade .chip { flex: 1; padding: 8px 4px; font-size: 13px; }
->>>>>>> 4f80ead (貓咪股市 and 當房東)
