@@ -26,16 +26,18 @@ const PIG_COLOURS = [
   { name: '灰', fur: '#9a9592', snout: '#b3aeab' },
   { name: '奶茶', fur: '#e6cfb0', snout: '#d9b994' },
 ];
-// the six are all 輔導老師, the same job as the cat (James 2026-12-04); the 主任 is an old pig
+// the six are all 輔導老師, the same job as the cat (James 2026-12-04); the 主任 is an old pig.
+// Names (James 2026-12-04): 鴻境 (white Shiba), 怡侃 (red Shiba), the pigs 討人厭的同事A–D, and the
+// 主任 社交大王老豬任.
 // with a desk of their own
 export const STAFF = [
-  { id: 'mianhua', name: '棉花', role: '輔導老師', species: 'shiba', white: true, cloth: '#7d93b4', she: true },
-  { id: 'achai', name: '阿柴', role: '輔導老師', species: 'shiba', white: false, cloth: '#5f8a6e', she: false },
-  { id: 'duoduo', name: '朵朵', role: '輔導老師', species: 'pig', she: true, cloth: '#e3a7b7' },
-  { id: 'yuyuan', name: '芋圓', role: '輔導老師', species: 'pig', she: true, cloth: '#b6a3d4' },
-  { id: 'mantou', name: '饅頭', role: '輔導老師', species: 'pig', she: false, cloth: '#d6b25e' },
-  { id: 'dabao', name: '大寶', role: '輔導老師', species: 'pig', she: false, cloth: '#6f9fc0' },
-  { id: 'zhuren', name: '主任', role: '健諮中心主任', species: 'pig', old: true, cloth: '#8a6a4a', look: { fur: '#d9b8b2', snout: '#c99c95' } },
+  { id: 'mianhua', name: '鴻境', role: '輔導老師', species: 'shiba', white: true, cloth: '#7d93b4', she: true },
+  { id: 'achai', name: '怡侃', role: '輔導老師', species: 'shiba', white: false, cloth: '#5f8a6e', she: false },
+  { id: 'duoduo', name: '討人厭的同事A', role: '輔導老師', species: 'pig', she: true, cloth: '#e3a7b7' },
+  { id: 'yuyuan', name: '討人厭的同事B', role: '輔導老師', species: 'pig', she: true, cloth: '#b6a3d4' },
+  { id: 'mantou', name: '討人厭的同事C', role: '輔導老師', species: 'pig', she: false, cloth: '#d6b25e' },
+  { id: 'dabao', name: '討人厭的同事D', role: '輔導老師', species: 'pig', she: false, cloth: '#6f9fc0' },
+  { id: 'zhuren', name: '社交大王老豬任', role: '健諮中心主任', species: 'pig', old: true, cloth: '#8a6a4a', look: { fur: '#d9b8b2', snout: '#c99c95' } },
 ];
 
 // what they get up to: where, how, how long (s), and what they say about it
@@ -284,7 +286,7 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
     box(1.2, 0.5, 1.2, x + 1.5, 2.0, z, '#fbfbf5', false, false);
     box(1.6, 1.4, 1.5, x, 0, z - 2.3, '#5a3f2c', false, false);
     box(1.6, 2.0, 0.3, x, 1.4, z - 3.0, '#5a3f2c', false, false);
-    sign('主任', '#8a6a4a', 1.4, 0.45, x, 2.35, z + 1.31);
+    sign('老豬任', '#8a6a4a', 1.4, 0.45, x, 2.35, z + 1.31);
     desks.push({ x, z, seat: { x, y: 1.2, z: z - 2.3 }, face: 0, row: -1, boss: true });
   }
   // the cat's own desk (the one by the window), a nameplate on it
@@ -531,14 +533,14 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
     name: 'colleague', y: 0, r: 3,
     get x() { return c.x + X; },
     get z() { return c.z + Z; },
-    get label() { return c.old ? '跟主任打招呼' : `跟${c.name}打招呼`; },
+    get label() { return `跟${c.name}打招呼`; },
     enabled: () => c.v.group.visible && c.hello <= 0,
     run: () => {
       c.hello = 20;
       const s = c.state;
       const first = !c.met;
       c.met = true;
-      const intro = c.old ? '我是健諮中心主任，叫我主任就好。' : `我是${c.name}，也是輔導老師。`;
+      const intro = c.old ? '我是健諮中心主任，大家都叫我社交大王老豬任。' : `我是${c.name}，也是輔導老師。`;
       const line = first ? `${intro}${s.kind === 'do' ? HELLO[s.task] : '我去拿個東西。'}` : s.kind === 'do' ? HELLO[s.task] : pick(['小咪早～', '辛苦了！', '今天學生多嗎？']);
       bubbles.show(c.sp, line, headY(c) + 0.9, 3.5);
       needs?.bump('fun', 3);
