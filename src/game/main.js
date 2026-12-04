@@ -513,8 +513,8 @@ function goToWork(v) {
   } else startDrive();
 }
 $('btn-work').onclick = () => {
-  const done = classroom.today.done >= 2;
-  $('work-pick').innerHTML = `<p>${done ? '今天的課上完了，還是要去學校？' : `今天第 ${classroom.today.done + 1} 節課，怎麼去？`}</p><button class="chip" data-v="car">🚗 開車</button><button class="chip" data-v="moto">🛵 騎機車</button>`;
+  const done = classroom.today.paid;
+  $('work-pick').innerHTML = `<p>${done ? '今天的工作做完了，還是要去學校？' : `上班時間 08:00～18:00（現在 ${String(clock.hour).padStart(2, '0')}:${String(clock.minute).padStart(2, '0')}），怎麼去？`}</p><button class="chip" data-v="car">🚗 開車</button><button class="chip" data-v="moto">🛵 騎機車</button>`;
   $('work-pick').classList.add('show');
   $('work-pick').querySelectorAll('button').forEach((b) => { b.onclick = () => goToWork(b.dataset.v === 'moto' ? moto : car); });
 };
