@@ -33,6 +33,7 @@ export const styleTag = (o) => (o.style ? `${{ ...STYLE_NAMES, eu: '歐式' }[o.
 export function createShop({ panel, list, title, balance, close, save, home, say, garage = null }) {
   let current = null;
   let realty = null; // set once the real estate is up (James 2026-12-04)
+  let landlord = null; // 當房東 (James 2026-12-05)
   const owned = (kind, key) => (kind === 'floor' ? save.data.styles.ownedFloor : save.data.styles.ownedWall).includes(key);
 
   function row(name, desc, price, can, label, onBuy, thumb = null) {
@@ -104,6 +105,17 @@ export function createShop({ panel, list, title, balance, close, save, home, say
           const far = Math.round(Math.hypot(p.door.x - here.x, p.door.z - here.z) / GEO / 10) * 10; // map units → metres
           row(p.name, `${type === 'house' ? `兩層樓透天・${HOUSE_GRADES[p.grade].name}：${HOUSE_GRADES[p.grade].text}` : '空地'}・離三合院約 ${far} 公尺${mine ? '・已經是你的了' : ''}`, p.price, !mine && fish >= p.price, mine ? '已購買' : `售價 ${p.price} 條`, () => { if (realty.buy(p.id)) { say(type === 'house' ? `買下${p.name}了！走到門口就能進去，選單裡可以設定停車的家。` : `買下${p.name}了！到現場請施工隊蓋房子。`); render(); } });
         }
+      }
+    }
+    // 當房東 (James 2026-12-05): the houses nobody lives in can be let from here
+    if (SHOPS[current].realty && realty && landlord) {
+      head('當房東（沒住的房子可以租出去，每天早上 7 點收租；大約每 10 天要付一次修繕費 20～60 條）');
+      for (const id of landlord.all()) {
+        const rent = landlord.rentOf(id);
+        const let2 = landlord.isLet(id);
+        const no = landlord.why(id);
+        row(realty.nameOf(id), let2 ? (landlord.ending(id) ? '房客明天早上 7 點搬走' : `出租中・日租 ${rent} 條`) : no ? `日租 ${rent} 條・${no}` : `日租 ${rent} 條・出租中不能進屋，收回要等到隔天早上`, rent,
+          let2 ? !landlord.ending(id) : !no, let2 ? (landlord.ending(id) ? '收回中' : '收回房子') : '出租', () => { if (let2 ? landlord.end(id) : landlord.start(id)) render(); });
       }
     }
     const ck = SHOPS[current].clothes;
@@ -398,7 +410,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
   close.onclick = () => { panel.classList.remove('show'); current = null; };
   save.onChange(render);
 
-  return { open, inspect, isOpen: () => !!current, setRealty: (r) => { realty = r; } };
+  return { open, inspect, isOpen: () => !!current, setRealty: (r) => { realty = r; }, setLandlord: (l) => { landlord = l; } };
 }
 
 // The 布置 drawer: storage by category (put out / sell back), floors and wallpaper you own.

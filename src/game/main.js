@@ -63,8 +63,13 @@ import { expand, accordion, popIn, popOut, confirmBox } from './ui.js';
 import { createGains } from './gains.js';
 import { createSideJobs } from './sidejob.js';
 import { createLuck } from './luck.js';
+<<<<<<< HEAD
 import { createCinema, createGachaCounter } from './mallplus.js';
 import { createAffinity } from './affinity.js';
+=======
+import { createStocks } from './stocks.js';
+import { createLandlord } from './landlord.js';
+>>>>>>> 4f80ead (貓咪股市 and 當房東)
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -1220,7 +1225,11 @@ $('bag-close').onclick = () => bagPanel.classList.remove('show');
 // rows are an accordion, a second tap folds the open one back
 const menuEl = $('menu');
 const menuScrim = $('menu-scrim');
+<<<<<<< HEAD
 const menuBoxes = ['work-pick', 'side-pick', 'luck-pick', 'aff-pick', 'park-pick', 'install-help'].map($);
+=======
+const menuBoxes = ['work-pick', 'side-pick', 'luck-pick', 'stock-pick', 'park-pick', 'install-help'].map($);
+>>>>>>> 4f80ead (貓咪股市 and 當房東)
 const menuFold = accordion(menuBoxes);
 const closeMenu = () => popOut(menuEl);
 $('btn-menu').onclick = () => { if (menuEl.classList.contains('show')) closeMenu(); else popIn(menuEl); };
@@ -1931,6 +1940,7 @@ function onHouse() {
 }
 let basementRef = null;
 let expandRef = null;
+let moneyRef = null; // { stocks, landlord }, made further down
 if (elevator) elevator.enabled = () => realty.active !== 'basement';
 realty.hooks.onSwitch = onHouse;
 onHouse();
@@ -2155,6 +2165,8 @@ function frame(now) {
   stalls.update(dt, catState);
   basement.update(dt);
   expansion.update(dt);
+  moneyRef?.stocks.update(dt);
+  moneyRef?.landlord.update(dt);
   // walked away from them: the menu closes
   if (familyWho && Math.hypot(familyWho.item.x - player.pos.x, familyWho.item.z - player.pos.z) > 5) { familyPick.classList.remove('show'); familyWho = null; }
   if (home.editing && home.selected) {
@@ -2338,6 +2350,7 @@ $('btn-luck').onclick = () => {
   if (on) luck.render(box);
   menuFold(box, on);
 };
+<<<<<<< HEAD
 // ---- 好感度 (James 2026-12-04): 拉拉 and 高市長, ten hearts each (affinity.js) ----
 const affinity = createAffinity({ save, clock, needs, thoughts, mail, give: giveGift });
 function openAffinity() {
@@ -2360,3 +2373,20 @@ game.special = (k) => (k === 'cinema' ? cinema.open() : gachaCounter.open());
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
 window.__game = { courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+=======
+// ---- 貓咪股市 (James 2026-12-05): see stocks.js ----
+const stocks = createStocks({ save, clock, thoughts, onChange: () => hud() });
+$('btn-stock').onclick = () => {
+  const box = $('stock-pick');
+  const on = !box.classList.contains('show') || box._folding;
+  if (on) stocks.render(box);
+  menuFold(box, on);
+};
+// ---- 當房東 (James 2026-12-05): see landlord.js; let and taken back at 慢慢房屋 or at the door ----
+const landlord = createLandlord({ save, clock, realty, world, thoughts, onChange: () => { hud(); realty.redraw?.(); } });
+shop.setLandlord(landlord);
+moneyRef = { stocks, landlord };
+// ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
+const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
+window.__game = { stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+>>>>>>> 4f80ead (貓咪股市 and 當房東)

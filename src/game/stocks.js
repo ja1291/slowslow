@@ -1,0 +1,236 @@
+// 貓咪股市 (James 2026-12-04/05): a small stock market in the menu. The mechanic is the board-game
+// kind (prices jump once a day, news pushes one share for a few days, payouts come round often),
+// the names are the cat world's own, and the numbers are set so it never beats going to work:
+//
+//   * 8 shares, 20–120 條 a share. One price a game day, set at 09:00: usually within ±3%,
+//     never more than ±10% (漲跌停). Prices come from the save's own seed and the day number,
+//     so reloading the page cannot reroll them.
+//   * Each share drifts back toward its own fair value, which grows 0.1% a day. News (a new item
+//     on about two days in five) moves one share 4–7% on the day it breaks and usually a little
+//     more for a day or two; by the time it is in the paper most of the move is done.
+//   * 配息 every 7 days, 0.5–1.2% of the price (by share). 配股 every 28 days: the two shares that
+//     have done best give 2% in stock and the price is marked down to match (除權), so it is not
+//     free money. Odd lots are paid in cash.
+//   * 1% fee on every buy and every sell. Total holdings are capped at CAP 條 when buying.
+//
+// What that comes to (sim over many seeds, see docs/DESIGN.md): fully invested and just holding,
+// about 12 條 a game day on average with losing weeks; buying dips carefully, about twice that.
+// A day at work is about 50.
+
+export const STOCKS = [
+  { id: 'tjd', name: '台雞電', what: '晶片', base: 100, vol: 0.022, div: 0.006 },
+  { id: 'hh', name: '紅海', what: '代工', base: 40, vol: 0.024, div: 0.008 },
+  { id: 'lhk', name: '聯花科', what: '手機晶片', base: 90, vol: 0.03, div: 0.005 },
+  { id: 'tdd', name: '台達店', what: '電源', base: 60, vol: 0.022, div: 0.007 },
+  { id: 'fbj', name: '富幫金', what: '金融', base: 30, vol: 0.015, div: 0.01 },
+  { id: 'chd', name: '中花電', what: '電信', base: 50, vol: 0.012, div: 0.012 },
+  { id: 'cr', name: '常榮', what: '航運', base: 45, vol: 0.034, div: 0.006 },
+  { id: 'ty', name: '桶一', what: '食品', base: 35, vol: 0.014, div: 0.01 },
+];
+export const RULES = { cap: 5000, fee: 0.01, limit: 0.1, growth: 0.001, pull: 0.02, divEvery: 7, splitEvery: 28, split: 0.02, newsChance: 0.4, open: 9 * 60 };
+
+const GOOD = [
+  (n) => `${n}的新產品大賣，訂單排到明年`,
+  (n) => `${n}接到大遠百的大訂單`,
+  (n) => `${n}上一季賺得比預期多`,
+  (n) => `高市長參觀${n}，說要大力支持`,
+  (n) => `${n}宣布加薪，員工士氣大振`,
+  (n) => `傳出${n}要蓋新廠，買盤湧進`,
+];
+const BAD = [
+  (n) => `${n}的工廠被貓毛卡住，停工檢修`,
+  (n) => `${n}上一季賺得比預期少`,
+  (n) => `${n}的貨櫃在港口塞住了`,
+  (n) => `傳出${n}的大客戶砍單`,
+  (n) => `${n}的總經理請長假去釣魚`,
+  (n) => `颱風打亂${n}的出貨`,
+];
+
+// ---- the engine: no DOM, no clock, no Math.random (so it can be run in a test) ----
+// a number in [0, 1) from the seed and a few integers
+export function rnd(seed, a, b = 0, c = 0) {
+  let h = (seed ^ 0x9e3779b9) >>> 0;
+  for (const v of [a, b, c]) {
+    h = Math.imul(h ^ (v + 0x7f4a7c15), 0x85ebca6b) >>> 0;
+    h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35) >>> 0;
+    h ^= h >>> 16;
+  }
+  return (h >>> 0) / 4294967296;
+}
+const fair = (s, m) => s.base * (1 + RULES.growth) ** m;
+const round1 = (v) => Math.round(v * 10) / 10;
+
+export function freshMarket(seed, m = 0) {
+  const px = {};
+  const hist = {};
+  STOCKS.forEach((s, i) => { px[s.id] = round1(s.base * (0.92 + 0.16 * rnd(seed, 7, i))); hist[s.id] = [px[s.id]]; });
+  return { seed, m, px, hist, hold: {}, news: [], paper: [] };
+}
+// one market day forward. Returns what happened to the holder: { cash, lines }
+export function stepMarket(S, m) {
+  const out = { cash: 0, lines: [] };
+  // news: what is already running carries on (usually), then maybe something new breaks
+  const push = {};
+  S.news = (S.news || []).filter((n) => n.left > 0);
+  for (const n of S.news) {
+    n.left -= 1;
+    if (rnd(S.seed, m, 31, n.k) < 0.7) push[n.id] = (push[n.id] || 0) + n.sign * (0.01 + 0.02 * rnd(S.seed, m, 32, n.k));
+  }
+  if (S.news.length < 2 && rnd(S.seed, m, 11) < RULES.newsChance) {
+    const i = Math.floor(rnd(S.seed, m, 12) * STOCKS.length);
+    const s = STOCKS[i];
+    const sign = rnd(S.seed, m, 13) < 0.5 ? 1 : -1;
+    const list = sign > 0 ? GOOD : BAD;
+    const text = list[Math.floor(rnd(S.seed, m, 14) * list.length)](s.name);
+    const n = { id: s.id, sign, left: 1 + Math.floor(rnd(S.seed, m, 15) * 2), k: m, text };
+    S.news.push(n);
+    push[s.id] = (push[s.id] || 0) + sign * (0.04 + 0.03 * rnd(S.seed, m, 16));
+    S.paper = [{ m, text, sign, id: s.id }, ...(S.paper || [])].slice(0, 6);
+  }
+  STOCKS.forEach((s, i) => {
+    const p0 = S.px[s.id];
+    // (three uniforms make a bell near enough; its width is `vol`)
+    const z = (rnd(S.seed, m, 1, i) + rnd(S.seed, m, 2, i) + rnd(S.seed, m, 3, i) - 1.5) * 2;
+    let r = s.vol * z - RULES.pull * Math.log(p0 / fair(s, m)) + RULES.growth + (push[s.id] || 0);
+    r = Math.max(-RULES.limit, Math.min(RULES.limit, r));
+    S.px[s.id] = Math.max(1, round1(p0 * (1 + r)));
+  });
+  // 配息
+  if (m > 0 && m % RULES.divEvery === 0) {
+    let sum = 0;
+    for (const s of STOCKS) { const n = S.hold[s.id]?.n || 0; if (n) sum += n * S.px[s.id] * s.div; }
+    sum = Math.round(sum);
+    if (sum > 0) { out.cash += sum; out.lines.push(`股市配息：收到 ${sum} 條小魚乾。`); }
+  }
+  // 配股: the two furthest above their fair value; the price is marked down to match
+  if (m > 0 && m % RULES.splitEvery === 0) {
+    const best = [...STOCKS].sort((a, b) => S.px[b.id] / fair(b, m) - S.px[a.id] / fair(a, m)).slice(0, 2);
+    for (const s of best) {
+      S.px[s.id] = round1(S.px[s.id] / (1 + RULES.split));
+      S.hist[s.id] = (S.hist[s.id] || []).map((v) => round1(v / (1 + RULES.split)));
+      const h = S.hold[s.id];
+      if (!h?.n) continue;
+      const extra = h.n * RULES.split;
+      const whole = Math.floor(extra);
+      const odd = Math.round((extra - whole) * S.px[s.id]);
+      h.n += whole;
+      out.cash += odd;
+      out.lines.push(`${s.name}配股：多了 ${whole} 股${odd ? `，零股換成 ${odd} 條` : ''}。`);
+    }
+  }
+  for (const s of STOCKS) S.hist[s.id] = [...(S.hist[s.id] || []), S.px[s.id]].slice(-15);
+  S.m = m;
+  return out;
+}
+export const worth = (S) => STOCKS.reduce((a, s) => a + (S.hold[s.id]?.n || 0) * S.px[s.id], 0);
+export const feeOf = (amount) => Math.max(1, Math.round(amount * RULES.fee));
+// how many more of this share the cap (and the purse) allows
+export function room(S, id, fish) {
+  const p = S.px[id];
+  const byCap = Math.floor((RULES.cap - worth(S)) / p);
+  let n = Math.max(0, Math.min(byCap, Math.floor(fish / (p * (1 + RULES.fee)))));
+  while (n > 0 && Math.round(n * p) + feeOf(n * p) > fish) n -= 1;
+  return n;
+}
+// buying and selling: return the 小魚乾 that change hands (negative = paid), or null
+export function buy(S, id, n, fish) {
+  n = Math.min(Math.floor(n), room(S, id, fish));
+  if (!(n > 0)) return null;
+  const cost = Math.round(n * S.px[id]);
+  const fee = feeOf(cost);
+  const h = S.hold[id] || (S.hold[id] = { n: 0, cost: 0 });
+  h.n += n;
+  h.cost += cost + fee;
+  return { n, fish: -(cost + fee), fee };
+}
+export function sell(S, id, n) {
+  const h = S.hold[id];
+  n = Math.min(Math.floor(n), h?.n || 0);
+  if (!(n > 0)) return null;
+  const got = Math.round(n * S.px[id]);
+  const fee = feeOf(got);
+  const part = (h.cost * n) / h.n;
+  h.cost -= part;
+  h.n -= n;
+  if (!h.n) delete S.hold[id];
+  return { n, fish: got - fee, fee, gain: Math.round(got - fee - part) };
+}
+
+// ---- the menu box ----
+export function createStocks({ save, clock, thoughts, onChange }) {
+  const dayNow = () => Math.floor((clock.total - RULES.open) / 1440);
+  const S = () => {
+    if (!save.data.stocks) save.update({ stocks: freshMarket((Math.random() * 2 ** 31) | 0, dayNow()) });
+    return save.data.stocks;
+  };
+  let box = null;
+  let open = null; // the share whose buttons are showing
+  function persist() { save.update({ stocks: S() }); save.flush(); onChange?.(); if (box?.classList.contains('show')) render(box); }
+  // catch up to today (a market that was never looked at has still been trading)
+  function tick() {
+    const s = S();
+    const m = dayNow();
+    if (m <= s.m) return;
+    const lines = [];
+    let cash = 0;
+    for (let d = Math.max(s.m + 1, m - 60); d <= m; d++) { const o = stepMarket(s, d); cash += o.cash; lines.push(...o.lines); }
+    if (cash) save.addFish(cash);
+    persist();
+    if (lines.length) thoughts.say(lines.slice(-2).join(' '));
+  }
+  const spark = (h, up) => {
+    if (!h || h.length < 2) return '';
+    const lo = Math.min(...h);
+    const hi = Math.max(...h);
+    const pts = h.map((v, i) => `${((i / (h.length - 1)) * 58 + 1).toFixed(1)},${(19 - ((v - lo) / (hi - lo || 1)) * 18).toFixed(1)}`).join(' ');
+    return `<svg class="st-spark" viewBox="0 0 60 20" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${up ? '#d0402f' : '#2f8f5b'}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  };
+  function render(el) {
+    box = el;
+    tick();
+    const s = S();
+    const fish = save.data.fish;
+    const total = Math.round(worth(s));
+    const paid = Math.round(Object.values(s.hold).reduce((a, h) => a + h.cost, 0));
+    const rows = STOCKS.map((k) => {
+      const p = s.px[k.id];
+      const h = s.hist[k.id] || [];
+      const prev = h.length > 1 ? h[h.length - 2] : p;
+      const ch = prev ? ((p - prev) / prev) * 100 : 0;
+      const up = ch >= 0;
+      const mine = s.hold[k.id];
+      const can = room(s, k.id, fish);
+      const isOpen = open === k.id;
+      return `<div class="st-row${isOpen ? ' on' : ''}" data-id="${k.id}">
+        <button class="st-head" data-open="${k.id}"><span class="st-name"><b>${k.name}</b><small>${k.what}${mine ? `・持有 ${mine.n} 股` : ''}</small></span>${spark(h, h.length > 1 ? p >= h[0] : true)}<span class="st-px ${up ? 'up' : 'down'}"><b>${p.toFixed(1)}</b><small>${up ? '▲' : '▼'}${Math.abs(ch).toFixed(1)}%</small></span></button>
+        ${isOpen ? `<div class="st-trade">${mine ? `<small>平均成本 ${(mine.cost / mine.n).toFixed(1)}・現值 ${Math.round(mine.n * p)} 條（${Math.round(mine.n * p - mine.cost) >= 0 ? '+' : ''}${Math.round(mine.n * p - mine.cost)}）</small>` : `<small>每 7 天配息約 ${(k.div * 100).toFixed(1)}%・買賣各收 1% 手續費</small>`}
+          <span>${[1, 10].map((n) => `<button class="chip" data-buy="${n}" ${can >= n ? '' : 'disabled'}>買 ${n}</button>`).join('')}<button class="chip" data-buy="${can}" ${can > 0 ? '' : 'disabled'}>買到滿${can > 0 ? `（${can}）` : ''}</button></span>
+          <span>${[1, 10].map((n) => `<button class="chip" data-sell="${n}" ${(mine?.n || 0) >= n ? '' : 'disabled'}>賣 ${n}</button>`).join('')}<button class="chip" data-sell="${mine?.n || 0}" ${mine?.n ? '' : 'disabled'}>全賣</button></span></div>` : ''}
+      </div>`;
+    }).join('');
+    const nextDiv = RULES.divEvery - (((s.m % RULES.divEvery) + RULES.divEvery) % RULES.divEvery);
+    el.innerHTML = `<p class="side-head"><b>貓咪股市</b><small>每天早上 9 點開盤跳一次價。有賺有賠，別把飯錢都放進來。</small></p>
+      <p class="st-sum"><span>持股市值 <b>${total}</b> / ${RULES.cap}</span><span>未實現 <b class="${total - paid >= 0 ? 'up' : 'down'}">${total - paid >= 0 ? '+' : ''}${total - paid}</b></span><span>再 ${nextDiv} 天配息</span></p>
+      ${(s.paper || []).slice(0, 2).map((n) => `<p class="st-news ${n.sign > 0 ? 'up' : 'down'}">${n.sign > 0 ? '📈' : '📉'} ${n.text}<small>${s.m - n.m === 0 ? '今天' : `${s.m - n.m} 天前`}</small></p>`).join('') || '<p class="st-news">📰 今天沒有什麼大新聞。</p>'}
+      ${rows}`;
+    el.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => { open = open === b.dataset.open ? null : b.dataset.open; render(el); }; });
+    el.querySelectorAll('[data-buy]').forEach((b) => { b.onclick = () => trade('buy', b.closest('.st-row').dataset.id, Number(b.dataset.buy)); });
+    el.querySelectorAll('[data-sell]').forEach((b) => { b.onclick = () => trade('sell', b.closest('.st-row').dataset.id, Number(b.dataset.sell)); });
+  }
+  function trade(kind, id, n) {
+    const s = S();
+    const name = STOCKS.find((k) => k.id === id).name;
+    const r = kind === 'buy' ? buy(s, id, n, save.data.fish) : sell(s, id, n);
+    if (!r) return;
+    save.addFish(r.fish);
+    persist();
+    thoughts.say(kind === 'buy' ? `買進${name} ${r.n} 股，花了 ${-r.fish} 條（含手續費 ${r.fee}）。` : `賣出${name} ${r.n} 股，拿回 ${r.fish} 條（${r.gain >= 0 ? `賺 ${r.gain}` : `賠 ${-r.gain}`}）。`);
+  }
+  let wait = 0;
+  return {
+    render,
+    update(dt) { wait -= dt; if (wait > 0) return; wait = 3; if (save.data.stocks) tick(); },
+    get state() { return S(); },
+  };
+}

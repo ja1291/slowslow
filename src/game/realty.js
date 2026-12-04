@@ -153,7 +153,7 @@ export function createRealty(scene, { city, world, save, game, home, build, play
       }
     }
     // the sign: 售 (for sale) or whose it is
-    const label = mine ? (p.id === R().family ? '我們家' : '小咪的家') : p.type === 'house' ? `售 ${p.price}條` : `售 空地 ${p.price}條`;
+    const label = mine ? (R().rent?.[p.id] ? '出租中' : p.id === R().family ? '我們家' : '小咪的家') : p.type === 'house' ? `售 ${p.price}條` : `售 空地 ${p.price}條`;
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.6), new THREE.MeshBasicMaterial({ map: signTex(label, mine ? '#5fa86a' : '#c0392b'), side: THREE.DoubleSide }));
     sign.position.set(l.w / 2 - 3, 3.6, l.d / 2 - 1);
     g.add(sign);
@@ -314,6 +314,7 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   }
 
   return {
+    redraw: () => props.forEach(draw),
     props, buy, moveFamily, setPark, applyPark, switchTo, hooks, parkHooks, nameOf, owned, built,
     addRoom, hasRoom, houseOf, roomNames,
     get active() { return R().active; },
