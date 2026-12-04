@@ -23,7 +23,22 @@ export function createMail({ save, give, onChange, dom }) {
     if (!save.data.mail) save.data.mail = { read: [], claimed: [] };
     return save.data.mail;
   };
-  const unread = () => mails.filter((m) => !M().read.includes(m.id) || (m.gifts?.length && !M().claimed.includes(m.id))).length;
+  // letters written to this player alone (a student's thank-you, a neighbour's return gift) live
+  // in the save, newest first, above the ones sent to everybody
+  let sent = [];
+  const own = () => M().own || [];
+  const all = () => [...own(), ...sent];
+  const unread = () => all().filter((m) => !M().read.includes(m.id) || (m.gifts?.length && !M().claimed.includes(m.id))).length;
+  function post(letter) {
+    const m = M();
+    m.own = [letter, ...(m.own || []).filter((x) => x.id !== letter.id)];
+    // keep the last 40; older ones that are read and emptied go first
+    if (m.own.length > 40) { const i = m.own.findLastIndex((x) => m.read.includes(x.id) && (!x.gifts?.length || m.claimed.includes(x.id))); m.own.splice(i >= 0 ? i : m.own.length - 1, 1); }
+    save.update({ mail: m });
+    mails = all();
+    onChange?.(unread());
+    if (dom.panel.classList.contains('show')) render();
+  }
   async function fetchMail() {
     if (!navigator.onLine) return;
     try {
@@ -31,7 +46,8 @@ export function createMail({ save, give, onChange, dom }) {
       if (!r.ok) return;
       const j = await r.json();
       const today = new Date().toISOString().slice(0, 10);
-      mails = (j.mails || []).filter((m) => m.id && (!m.until || m.until >= today) && (!m.since || m.since <= today)).sort((a, b) => (a.date < b.date ? 1 : -1));
+      sent = (j.mails || []).filter((m) => m.id && (!m.until || m.until >= today) && (!m.since || m.since <= today)).sort((a, b) => (a.date < b.date ? 1 : -1));
+      mails = all();
       onChange?.(unread());
     } catch { /* offline: keep what we had */ }
   }
@@ -70,8 +86,10 @@ export function createMail({ save, give, onChange, dom }) {
   }
   function show() { render(); dom.panel.classList.add('show'); fetchMail().then(render); }
   dom.close.onclick = () => dom.panel.classList.remove('show');
+  mails = all();
+  setTimeout(() => onChange?.(unread()), 0);
   fetchMail();
   setInterval(fetchMail, 5 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchMail(); });
-  return { show, unread, refresh: fetchMail, get mails() { return mails; } };
+  return { show, unread, post, refresh: fetchMail, get mails() { return mails; } };
 }

@@ -15,6 +15,7 @@ import { createCloud } from './cloud.js';
 import { createReporter } from './report.js';
 import { createCooking } from './cooking.js';
 import { createAlbum } from './album.js';
+import { createAlumni } from './alumni.js';
 import { createMinimap } from './minimap.js';
 import { createEvents } from './events.js';
 import { createHome } from './home.js';
@@ -523,7 +524,8 @@ world.places.mall1Esc = mallInside.escalator;
 const inMallAny = (p) => mallInside.inside(p) || mall2.inside(p);
 world.places.mallOut = { pos: world.carSpot.pos.clone(), heading: 0 };
 // 東吳: the cat's workplace (classroom + 晤談室), entered through 愛徒樓
-const classroom = createClassroom(scene, { save, bubbles, game, player, needs, clock, phone, atWork: () => atWorkNow(), onEvent: (e) => { lala.notice(e); if (e === 'paid') payMaterials(); if (e === 'paid') setTimeout(() => { persist('quiet'); cloud.pushSnap(save.snapshot('mark', '領薪水後')); }, 500); }, dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
+let alumniRef = null; // the students who may write back one day (alumni.js)
+const classroom = createClassroom(scene, { save, bubbles, game, player, needs, clock, phone, atWork: () => atWorkNow(), onTalk: (script, score, crisis) => alumniRef?.met(script, score, crisis), onEvent: (e) => { lala.notice(e); if (e === 'paid') payMaterials(); if (e === 'paid') setTimeout(() => { persist('quiet'); cloud.pushSnap(save.snapshot('mark', '領薪水後')); }, 500); }, dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
 city.addColliders(classroom.colliders);
 world.colliders.push(...classroom.colliders);
 world.interactables.push(...classroom.items);
@@ -757,6 +759,8 @@ const mail = createMail({
   onChange: (n) => { $('mail-badge').textContent = n ? String(n) : ''; mailFlags.forEach((f) => { f.rotation.z = n ? 0 : -Math.PI / 2; }); },
 });
 $('btn-mail').onclick = () => { $('menu').classList.remove('show'); mail.show(); };
+// ---- 學生的感謝信 (James 2026-12-04): see alumni.js ----
+alumniRef = createAlumni({ save, clock, mail, say: (t) => thoughts.say(t) });
 // ---- 圖鑑與成就 (James 2026-12-04): see album.js ----
 const album = createAlbum({ save, clock, home, say: (t) => thoughts.say(t), sfx, panel: $('album'), badge: $('album-badge') });
 $('btn-album').onclick = () => { $('menu').classList.remove('show'); album.show(); };
@@ -1912,4 +1916,4 @@ setInterval(() => { const n = mail.unread(); if (n > lastUnread) sfx.mail(); las
 function soundUi() { $('btn-sound').textContent = sfx.on ? '🔊 音效：開' : '🔇 音效：關'; }
 $('btn-sound').onclick = () => { sfx.setOn(!sfx.on); save.update({ settings: { ...(save.data.settings || {}), sound: sfx.on } }); soundUi(); };
 soundUi();
-window.__game = { album, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

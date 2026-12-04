@@ -67,7 +67,7 @@ const today = () => {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 };
 
-export function createClassroom(scene, { save, bubbles, game, player, needs, dom, clock, phone, atWork, onEvent = () => {} }) {
+export function createClassroom(scene, { save, bubbles, game, player, needs, dom, clock, phone, atWork, onEvent = () => {}, onTalk = null }) {
   const root = new THREE.Group();
   scene.add(root);
   const X = CLASS.x;
@@ -276,6 +276,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
         if (reward) save.addFish(reward);
         needs.bump('energy', -12);
         if (good) needs.love?.(2);
+        onTalk?.(c.script, good ? 'good' : ok ? 'ok' : 'poor', true);
         const j = job();
         save.update({ job: { ...j, crisisDay: clock.day + 2 + Math.floor(rand() * 2) } });
         showSummary(`<h3>突發事件：${c.script.topic}</h3>
@@ -295,6 +296,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
       const jj = job();
       save.update({ job: { ...jj, sessions: jj.sessions + 1, talk: jj.talk + pts } });
       needs.bump('energy', -5);
+      onTalk?.(script, pts >= 10 ? 'good' : pts >= 5 ? 'ok' : 'poor', false);
       const pay = payday();
       showSummary(`<h3>晤談結束：${script.topic}</h3><p>${pts >= 10 ? '學生帶著一點力氣離開了，約了下週再談。' : pts >= 5 ? '學生說好一點了。' : '學生好像沒被接住……下次先聽完再說。'}</p><p class="muted">晤談表現 +${pts}</p>${pay}${pay ? '' : `<p class="muted">還有 ${SESSIONS_PER_DAY - job().sessions} 位學生預約。</p>`}`);
     });

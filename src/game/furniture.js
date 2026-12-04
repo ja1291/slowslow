@@ -290,6 +290,19 @@ export const CATALOG = {
     solids: [],
     use: null,
   },
+  // a thank-you card from a student the cat once counselled (alumni.js): never sold, only sent
+  thanksCard: {
+    name: '學生的感謝卡', price: 0, sold: [], cat: 'wall', wall: true, wallY: 4.6, points: 8, w: 1.4, d: 0.2, desc: '以前來晤談的學生寄的卡片，上面寫著「謝謝老師」。',
+    build(g) {
+      add(g, B(1.4, 1.0, 0.08), M('#f7e9c8'), 0, 0, 0);
+      add(g, B(1.2, 0.8, 0.03), M('#fffdf6'), 0, 0, 0.05);
+      for (const [y, w] of [[0.18, 0.8], [0.02, 0.9], [-0.14, 0.6]]) add(g, B(w, 0.05, 0.02), M('#8a8f9a'), -0.05, y, 0.07);
+      const heart = add(g, new THREE.SphereGeometry(0.11, 10, 8), M('#e0706a'), 0.42, -0.26, 0.07);
+      heart.scale.set(1, 1, 0.3);
+    },
+    solids: [],
+    use: null,
+  },
   clock: {
     name: '時鐘', price: 10, sold: ['shop', 'deco'], cat: 'wall', wall: true, wallY: 6.2, points: 5, w: 1.6, d: 0.2, desc: '指針真的會走的掛鐘。',
     build(g) {
