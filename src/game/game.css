@@ -536,3 +536,9 @@ body.building #edit-drawer, body.building #edit-styles { display: none; }
 .basement-pick .quote small { font-size: 11px; opacity: 0.75; }
 .basement-pick .quote small.warn { color: #c0392b; opacity: 1; }
 .basement-pick .quote button { align-self: flex-end; }
+
+/* tap on the big map: where to go */
+.bigmap-pick { position: absolute; z-index: 2; width: 220px; display: none; flex-direction: column; gap: 6px; padding: 10px; border-radius: 14px; background: rgba(255,253,248,0.97); box-shadow: 0 6px 20px rgba(0,0,0,0.2); }
+.bigmap-pick.show { display: flex; }
+.bigmap-pick p { margin: 0 0 2px; font-size: 12px; font-weight: 700; }
+.bigmap-pick button { text-align: left; }

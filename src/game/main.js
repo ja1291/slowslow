@@ -20,6 +20,7 @@ import { createLala } from './lala.js';
 import { createGao } from './gao.js';
 import { startUpdateCheck } from './update-check.js';
 import { setupInstall } from './install.js';
+import { createWalkPilot } from './walkpilot.js';
 import { createTrips, drawPhoto } from './trips.js';
 import { createFuel } from './fuel.js';
 import { createStalls } from './stalls.js';
@@ -804,9 +805,34 @@ function openDest() {
 }
 autoBtn.onclick = openDest;
 $('dest-close').onclick = () => destPanel.classList.remove('show');
-$('auto-cancel').onclick = () => { autopilot.stop(); thoughts.say('好，我自己開。'); };
+$('auto-cancel').onclick = () => { if (walkPilot.active) { walkPilot.stop(); input.setRun(false); thoughts.say('好，我自己走。'); return; } autopilot.stop(); thoughts.say('好，我自己開。'); };
 autopilot.hooks.onArrive = (d) => { thoughts.say(d.id === 'scu' ? '到學校了！下車就能進愛徒樓上班。' : `到了，${d.name}！`); player.setMood('smile', 3); if (d.id === 'scu') lala.notice('arrive'); };
 autopilot.hooks.onFail = () => thoughts.say('咦，找不到路過去……');
+// ---- tap a place on the big map (James 2026-12-04): go there however the cat is travelling ----
+const walkPilot = createWalkPilot({ planner: summonPilot });
+walkPilot.hooks.onArrive = (d) => { thoughts.say(`走到了，${d.name}！`); player.setMood('smile', 2.5); input.setRun(false); };
+walkPilot.hooks.onFail = () => thoughts.say('這裡走不過去耶……');
+function goByMap(d) {
+  const dest = { id: 'map', name: d.name, desc: '', x: d.x, z: d.z, park: true };
+  const begin = () => {
+    if (ride) {
+      if (Math.hypot(d.x - ride.object.position.x, d.z - ride.object.position.z) < 25) { thoughts.say('已經在這裡了啦。'); return; }
+      walkPilot.stop();
+      if (autopilot.start(dest, ride)) thoughts.say(ride === moto ? `自動騎乘，目的地：${d.name}。` : `自動駕駛，目的地：${d.name}。`);
+      return;
+    }
+    if (Math.hypot(d.x - player.pos.x, d.z - player.pos.z) < 6) { thoughts.say('已經在這裡了啦。'); return; }
+    if (walkPilot.start(dest, player.pos, cat.object.rotation.y)) {
+      const far = walkPilot.path() ? walkPilot.path().reduce((a, p, i, arr) => a + (i ? Math.hypot(p.x - arr[i - 1].x, p.z - arr[i - 1].z) : 0), 0) : 0;
+      thoughts.say(far > 1500 ? `走路去${d.name}……有點遠喔，要不要騎車？（推一下搖桿就停）` : `走路去${d.name}。`);
+    }
+  };
+  // inside somewhere: out of the door first
+  if (world.isIndoors(player.pos) && !ride) {
+    const out = inMallAny(player.pos) ? world.places.mallOut : world.places.lobbyOut;
+    fade(() => { player.teleport(out.pos, out.heading); placeCamera(0, true); begin(); });
+  } else begin();
+}
 // boxed in on the way (James 2026-12-04): say what's going on while it sorts itself out
 autopilot.hooks.onStuck = (lvl) => thoughts.say(lvl === 1 ? '前面卡住了，叭一下請他們讓讓。' : '這條路過不去，換一條走。');
 autopilot.hooks.onHop = () => thoughts.say('塞死了……我從旁邊鑽過去。');
@@ -1229,6 +1255,7 @@ function checkZones(dt) {
 
 // ---- minimap ---------------------------------------------------------------------
 const minimap = createMinimap($('minimap'), city, world);
+minimap.onPick((d) => goByMap(d)); // tap the big map to go somewhere
 // fuel and the two gas stations (James 2026-12-04)
 const fuel = createFuel(scene, { city, save, game, garage: { current: (kind) => save.data.garage[kind].use }, thoughts, dom: { gauge: $('fuel'), fill: $('fuel-fill'), text: $('fuel-text') } });
 extraPlaces.push(...fuel.places());
@@ -1372,6 +1399,13 @@ renderer.setAnimationLoop((now) => {
     player.update(dt, NO_INPUT);
   } else {
     for (const v of rides) v.update(dt, v === summon?.v ? summonDrive(dt) : NO_INPUT);
+    if (walkPilot.active) {
+      // pushing the stick yourself takes over
+      if (Math.hypot(inp.x, inp.y) > 0.35 || home.editing) { walkPilot.stop(); input.setRun(false); thoughts.say('好，我自己走。'); } else {
+        const w = walkPilot.update(dt, player.pos);
+        if (w) { inp.x = w.x; inp.y = w.y; inp.run = w.run && !player.stamina().exhausted; }
+      }
+    }
     player.update(dt, inp);
   }
   summonUi(dt);
@@ -1405,9 +1439,10 @@ renderer.setAnimationLoop((now) => {
   if (!indoors) pickups.update(dt, catState);
   updateLights();
   autoBtn.classList.toggle('show', !!ride && !autopilot.active);
-  autoStatus.classList.toggle('show', autopilot.active);
+  autoStatus.classList.toggle('show', autopilot.active || walkPilot.active);
   if (autopilot.active) autoText.textContent = `${autopilot.vehicle === moto ? '🛵' : '🚗'} 往${autopilot.dest.name.replace(/（.*）/, '')}・${km(autopilot.remaining())} 公里`;
-  minimap.setPath(autopilot.active ? autopilot.route.pts : null);
+  else if (walkPilot.active) autoText.textContent = `🐾 走去${walkPilot.dest.name}`;
+  minimap.setPath(autopilot.active ? autopilot.route.pts : walkPilot.active ? walkPilot.path() : null);
   home.animate(t);
   clock.update(dt, { sleeping: ['sleep', 'deepsleep', 'cuddle'].includes(player.restKind()) });
   clockEl.textContent = clock.label();
@@ -1498,4 +1533,4 @@ renderer.setAnimationLoop((now) => {
 
 setupInstall({ button: $('btn-install'), help: $('install-help') });
 startUpdateCheck({ banner: $('update-banner'), button: $('update-go'), later: $('update-later'), beforeReload: async () => { persist(true); save.flush?.(); try { await cloud.upload?.(); } catch { /* local save is enough */ } } });
-window.__game = { basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

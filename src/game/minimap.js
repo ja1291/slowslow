@@ -241,7 +241,7 @@ export function createMinimap(canvas, city, world) {
     big.classList.add('show');
     draw();
   };
-  document.getElementById('bigmap-close').onclick = () => big.classList.remove('show');
+  document.getElementById('bigmap-close').onclick = () => { big.classList.remove('show'); document.getElementById('bigmap-pick').classList.remove('show'); };
   document.getElementById('bigmap-in').onclick = () => zoomBy(0.6);
   document.getElementById('bigmap-out').onclick = () => zoomBy(1 / 0.6);
   document.getElementById('bigmap-me').onclick = () => { view.x = me.x; view.z = me.z; draw(); };
@@ -263,12 +263,22 @@ export function createMinimap(canvas, city, world) {
   bc.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(e.deltaY > 0 ? 1.15 : 1 / 1.15); }, { passive: false });
   const pts = new Map();
   let pinch = 0;
-  bc.addEventListener('pointerdown', (e) => { bc.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); });
+  // a tap (not a drag) picks somewhere to go (James 2026-12-04): every named place close to the
+  // finger is offered, plus the spot itself
+  let tap = null;
+  let onPick = null;
+  const pickBox = document.getElementById('bigmap-pick');
+  bc.addEventListener('pointerdown', (e) => {
+    bc.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    tap = pts.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 } : null;
+  });
   bc.addEventListener('pointermove', (e) => {
     const prev = pts.get(e.pointerId);
     if (!prev) return;
     const cur = [e.clientX, e.clientY];
     pts.set(e.pointerId, cur);
+    if (tap) tap.moved = Math.max(tap.moved, Math.hypot(cur[0] - tap.x, cur[1] - tap.y));
     const k = Math.min(bc.clientWidth, bc.clientHeight) / view.span;
     if (pts.size === 1) {
       view.x -= (cur[0] - prev[0]) / k;
@@ -281,7 +291,51 @@ export function createMinimap(canvas, city, world) {
       pinch = d;
     }
   });
-  const lift = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; };
+  function choose(cx, cy) {
+    const r = bc.getBoundingClientRect();
+    const w = bc.clientWidth;
+    const h = bc.clientHeight;
+    const k = Math.min(w, h) / view.span;
+    const px = cx - r.left;
+    const py = cy - r.top;
+    const wx = view.x + (px - w / 2) / k;
+    const wz = view.z + (py - h / 2) / k;
+    const near = placesFn()
+      .map((p) => ({ ...p, d: Math.hypot((p.x - view.x) * k + w / 2 - px, (p.z - view.z) * k + h / 2 - py) }))
+      .filter((p) => p.d < 50)
+      .sort((a, b) => a.d - b.d);
+    const seen = new Set();
+    const list = near.filter((p) => (seen.has(p.name) ? false : seen.add(p.name))).slice(0, 8);
+    pickBox.innerHTML = `<p>${list.length ? '請選擇要前往的地方' : '要去這裡嗎？'}</p>${list.map((p, i) => `<button class="chip buy" data-i="${i}">${p.name}</button>`).join('')}<button class="chip" data-i="spot">${list.length ? '就去我點的位置' : '前往這個位置'}</button><button class="chip" data-i="x">取消</button>`;
+    pickBox.style.left = `${Math.min(w - 230, Math.max(8, px - 110))}px`;
+    pickBox.style.top = `${Math.min(h - 60 - (list.length + 2) * 40, Math.max(60, py + 14))}px`;
+    pickBox.classList.add('show');
+    // a marker where the finger went
+    draw();
+    bx.save();
+    bx.strokeStyle = '#e0533a';
+    bx.lineWidth = 3;
+    bx.beginPath();
+    bx.arc(px, py, 10, 0, Math.PI * 2);
+    bx.stroke();
+    bx.restore();
+    pickBox.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        pickBox.classList.remove('show');
+        const i = b.dataset.i;
+        if (i === 'x') { draw(); return; }
+        const dest = i === 'spot' ? { name: '地圖上的點', x: wx, z: wz } : { name: list[+i].name.replace(/^🏠 |^售 | 🌱$/g, ''), x: list[+i].x, z: list[+i].z };
+        big.classList.remove('show');
+        onPick?.(dest);
+      };
+    });
+  }
+  const lift = (e) => {
+    if (tap && pts.size === 1 && tap.moved < 8 && performance.now() - tap.t < 450) choose(e.clientX, e.clientY);
+    tap = null;
+    pts.delete(e.pointerId);
+    if (pts.size < 2) pinch = 0;
+  };
   bc.addEventListener('pointerup', lift);
   bc.addEventListener('pointercancel', lift);
   window.addEventListener('resize', () => { if (big.classList.contains('show')) draw(); });
@@ -295,6 +349,7 @@ export function createMinimap(canvas, city, world) {
     },
     isOpen: () => big.classList.contains('show'),
     setPlaces(f) { placesFn = f; },
+    onPick(f) { onPick = f; },
     setPath(p) { path = p; autoPath = p; },
     // [{ kind: 'car' | 'moto', x, z, color, label }]: the ones not being ridden
     setVehicles(list) {
