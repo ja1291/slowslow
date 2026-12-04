@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { HOME } from './world.js';
 import { CATALOG, LALA_FOOD, rotPoint } from './furniture.js';
-import { buildPerson, findPath, G, X0, Z0, NX, NZ, drawTv, screenOff } from './lala.js';
+import { buildPerson, restyle, findPath, G, X0, Z0, NX, NZ, drawTv, screenOff } from './lala.js';
+import { dressLook } from './wardrobe.js';
 
 // 高市長 (James 2026-12-04): 拉拉's husband, the cat's other human. Same chunky style as 拉拉,
 // from his photos: short thick messy black hair, clear-framed glasses, a loose light grey tee,
@@ -451,6 +452,7 @@ export function createGao(scene, { home, bubbles, needs, player, game, save, pho
 
   return {
     update, item, solid, group: L.group, options, petMe, goSleep, eatWith,
+    dress: (wear) => restyle(L, dressLook(LOOK, wear)),
     get activity() { return state.kind === 'do' ? state.act : state.kind; },
     get asleep() { return state.kind === 'do' && state.act === 'sleep'; },
     get away() { return state.kind === 'away'; },

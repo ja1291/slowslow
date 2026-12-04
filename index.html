@@ -59,6 +59,7 @@
       <div class="rows">
         <button id="btn-work" class="chip buy work-btn">🏫 上班</button>
         <div id="work-pick" class="work-pick"></div>
+        <button id="btn-dress" class="chip buy">👗 換衣服</button>
         <button id="btn-pixel" class="chip">像素 2</button>
         <button id="btn-view-reset" class="chip">視角回正</button>
         <a class="chip" href="./viewer.html">角色檢視</a>
@@ -120,11 +121,21 @@
     <div id="class-hud" class="class-hud"></div>
     <div id="quiz" class="quiz"></div>
     <div id="class-sum" class="class-sum"></div>
+    <div id="update-banner" class="update-banner"><span>有新版本了！重新整理就能玩到（進度會先存好）。</span><button id="update-go" class="chip buy">重新整理</button><button id="update-later" class="chip">等一下</button></div>
+
     <section id="buy-card" class="buy-card">
+      <div id="bc-img"></div>
       <b id="bc-name"></b>
       <p id="bc-desc"></p>
       <small id="bc-note"></small>
       <div class="bc-row"><span id="bc-fish" class="chip fish"></span><button id="bc-close" class="chip">再看看</button><button id="bc-buy" class="chip buy"></button></div>
+    </section>
+
+    <section id="dress" class="panel shop dress">
+      <header><b>換衣服</b><button id="dress-close" class="chip">好了</button></header>
+      <div id="dress-tabs" class="tabs"></div>
+      <ul id="dress-list" class="shop-list"></ul>
+      <footer>衣服在大遠百 2F 買（美式、日式、台式、鞋店、小咪的衣櫥）。一件衣服同時只能一個人穿。</footer>
     </section>
 
     <section id="shop" class="panel shop">

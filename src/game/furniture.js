@@ -304,6 +304,211 @@ export const CATALOG = {
   },
 
 
+  // ---- 和風生活館 (日式, mid-priced) and 歐風精品館 (歐式, high-priced) on the 2F of 大遠百
+  // (James 2026-12-04): style lines so a room can be done in one look, and the nice pieces take
+  // a while to save for. `style` + `tier` show in the shop.
+  chabudai: {
+    name: '和室圓矮桌', price: 75, sold: ['wafu'], style: 'jp', tier: 2, cat: 'furniture', points: 10, w: 3.2, d: 3.2, desc: '折疊腳的圓矮桌，吃飯喝茶都在這。',
+    surface: { y: 1.1, w: 2.4, d: 2.4 },
+    build(g) {
+      add(g, new THREE.CylinderGeometry(1.6, 1.6, 0.18, 26), M('#8a5a36'), 0, 1.0, 0);
+      add(g, new THREE.CylinderGeometry(1.5, 1.5, 0.04, 26), M('#a06c42'), 0, 1.1, 0);
+      for (const [x, z] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) add(g, B(0.18, 0.92, 0.18), M('#6e4628'), x, 0.46, z);
+    },
+    solids: [[-1.6, 1.6, -1.6, 1.6, 0.9, 1.1]],
+    use: { label: '跳上矮桌', kind: 'rest', y: 1.1, action: 'loaf', mood: 'smile', line: '矮桌上曬太陽，很日本。', hop: true },
+  },
+  zabuton: {
+    name: '座布團', price: 35, sold: ['wafu'], style: 'jp', tier: 2, cat: 'furniture', points: 5, w: 1.8, d: 1.8, desc: '厚厚的方坐墊，深藍色。',
+    build(g) {
+      const c = add(g, B(1.7, 0.32, 1.7), M('#2f4a6e'), 0, 0.16, 0);
+      void c;
+      add(g, new THREE.SphereGeometry(0.06, 6, 5), M('#e8dcc6'), 0, 0.33, 0);
+    },
+    solids: [],
+    use: { label: '坐座布團', kind: 'rest', y: 0.35, action: 'loaf', mood: 'smile', line: '正座。（貓版）' },
+  },
+  shoji: {
+    name: '障子屏風', price: 110, sold: ['wafu'], style: 'jp', tier: 2, cat: 'furniture', points: 12, w: 4.6, d: 0.6, desc: '木框配和紙，光線透進來很柔。',
+    build(g) {
+      const wood = M('#b08458');
+      const paper = new THREE.MeshLambertMaterial({ color: '#f4efe2', transparent: true, opacity: 0.88 });
+      for (let k = 0; k < 3; k++) {
+        const x = -1.5 + k * 1.5;
+        const panel = new THREE.Group();
+        panel.position.set(x, 0, 0);
+        panel.rotation.y = (k - 1) * 0.25;
+        g.add(panel);
+        add(panel, B(1.4, 4.4, 0.06), paper, 0, 2.4, 0);
+        for (const sx of [-0.7, 0.7]) add(panel, B(0.08, 4.6, 0.12), wood, sx, 2.3, 0);
+        for (const y of [0.15, 1.3, 2.4, 3.5, 4.6]) add(panel, B(1.48, 0.08, 0.12), wood, 0, y, 0);
+        add(panel, B(0.04, 4.4, 0.1), wood, 0, 2.4, 0);
+      }
+    },
+    solids: [[-2.3, 2.3, -0.3, 0.3, 0, 4.7]],
+    use: null,
+  },
+  andon: {
+    name: '紙燈籠落地燈', price: 85, sold: ['wafu'], style: 'jp', tier: 2, cat: 'furniture', points: 9, w: 1.4, d: 1.4, desc: '木框方燈籠，晚上像月亮。',
+    build(g) {
+      const wood = M('#6e4628');
+      add(g, B(1.2, 0.12, 1.2), wood, 0, 0.06, 0);
+      for (const [x, z] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) add(g, B(0.1, 2.6, 0.1), wood, x, 1.3, z);
+      const paper = add(g, B(0.9, 1.6, 0.9), new THREE.MeshLambertMaterial({ color: '#fbf3dc', emissive: '#000000' }), 0, 1.7, 0);
+      g.userData.glow = paper;
+      const light = new THREE.PointLight('#ffd7a0', 0, 16, 1.5);
+      light.position.set(0, 1.8, 0);
+      g.add(light);
+      g.userData.light = light;
+    },
+    solids: [[-0.6, 0.6, -0.6, 0.6, 0, 2.7]],
+    use: { label: '開關燈籠', toggle: true },
+  },
+  bonsai: {
+    name: '黑松盆栽', price: 140, sold: ['wafu'], style: 'jp', tier: 3, cat: 'small', small: true, points: 8, w: 1.2, d: 1.0, desc: '養了二十年的黑松。不能抓。',
+    build(g) {
+      add(g, B(1.0, 0.25, 0.7), M('#3b3e46'), 0, 0.13, 0);
+      const trunk = add(g, new THREE.CylinderGeometry(0.06, 0.1, 0.7, 6), M('#6b4f38'), 0.05, 0.55, 0);
+      trunk.rotation.z = 0.35;
+      for (const [x, y, z, r] of [[-0.15, 0.9, 0, 0.28], [0.25, 0.8, 0.05, 0.22], [-0.05, 1.05, -0.05, 0.2]]) {
+        const p = add(g, new THREE.SphereGeometry(r, 8, 6), M('#3f6b3a'), x, y, z);
+        p.scale.y = 0.55;
+      }
+    },
+    solids: [],
+    use: null,
+  },
+  kakejiku: {
+    name: '掛軸', price: 95, sold: ['wafu'], style: 'jp', tier: 2, cat: 'wall', wall: true, wallY: 4.6, points: 8, w: 1.4, d: 0.2, desc: '一幅水墨畫，畫的是一條魚。',
+    build(g) {
+      add(g, B(1.3, 3.4, 0.04), M('#e9e1cc'), 0, 0, 0);
+      add(g, B(1.0, 2.4, 0.02), M('#f6f1e2'), 0, 0.1, 0.03);
+      add(g, B(0.5, 0.12, 0.02), M('#2f3036'), -0.05, 0.3, 0.05);
+      add(g, B(0.12, 0.12, 0.02), M('#b8473a'), 0.3, -0.8, 0.05);
+      for (const y of [1.75, -1.75]) { const r = add(g, new THREE.CylinderGeometry(0.06, 0.06, 1.5, 8), M('#6e4628'), 0, y, 0.02); r.rotation.z = Math.PI / 2; }
+    },
+    solids: [],
+    use: null,
+  },
+  velvetChair: {
+    name: '絲絨單人沙發', price: 360, sold: ['euro'], style: 'eu', tier: 4, cat: 'furniture', points: 22, w: 3.0, d: 2.8, desc: '酒紅絲絨配金色椅腳，坐下去整個人陷進去。',
+    build(g) {
+      const v = M('#7a1f2e');
+      const v2 = M('#8e2a3a');
+      const gold = M('#d4a63a');
+      add(g, B(2.6, 0.8, 2.4), v, 0, 0.9, 0.1);
+      add(g, B(2.2, 0.35, 2.0), v2, 0, 1.45, 0.25);
+      const back = add(g, new THREE.CylinderGeometry(1.35, 1.35, 0.5, 20, 1, false, 0, Math.PI), v, 0, 2.4, -0.9);
+      back.rotation.set(Math.PI / 2, Math.PI / 2, 0);
+      back.scale.set(1, 1, 1.1);
+      for (const sx of [-1.2, 1.2]) add(g, new THREE.CylinderGeometry(0.3, 0.3, 2.2, 12), v, sx, 1.5, 0.1).rotation.x = Math.PI / 2;
+      for (const [x, z] of [[-1.1, -0.9], [1.1, -0.9], [-1.1, 1.1], [1.1, 1.1]]) add(g, new THREE.CylinderGeometry(0.08, 0.05, 0.5, 8), gold, x, 0.25, z);
+      for (let k = 0; k < 5; k++) add(g, new THREE.SphereGeometry(0.06, 6, 5), gold, -1 + k * 0.5, 3.15, -0.95);
+    },
+    solids: [[-1.5, 1.5, -0.8, 1.4, 0, 1.6], [-1.5, 1.5, -1.4, -0.7, 0, 3.6]],
+    use: { label: '窩進絲絨沙發', kind: 'sleep', y: 1.62, action: 'loaf', mood: 'smile', line: '好軟……這就是有錢貓的生活嗎。', hop: true, at: [0, 0.5] },
+  },
+  marbleTable: {
+    name: '大理石邊桌', price: 280, sold: ['euro'], style: 'eu', tier: 4, cat: 'furniture', points: 16, w: 2.2, d: 2.2, desc: '白色大理石桌面，金色細腳。',
+    surface: { y: 2.0, w: 1.8, d: 1.8 },
+    build(g) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const x = c.getContext('2d');
+      x.fillStyle = '#f2f0ec'; x.fillRect(0, 0, 64, 64);
+      x.strokeStyle = '#b9b6b0'; x.lineWidth = 1;
+      for (let k = 0; k < 5; k++) { x.beginPath(); x.moveTo(0, k * 14 + 3); x.bezierCurveTo(20, k * 14 + 12, 40, k * 14 - 6, 64, k * 14 + 8); x.stroke(); }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      add(g, new THREE.CylinderGeometry(1.05, 1.05, 0.16, 28), M(t), 0, 1.92, 0);
+      const gold = M('#d4a63a');
+      for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; const l = add(g, new THREE.CylinderGeometry(0.04, 0.04, 1.9, 6), gold, Math.cos(a) * 0.6, 0.95, Math.sin(a) * 0.6); l.rotation.set(Math.sin(a) * 0.15, 0, -Math.cos(a) * 0.15); }
+      add(g, new THREE.TorusGeometry(0.62, 0.03, 6, 20), gold, 0, 0.6, 0).rotation.x = Math.PI / 2;
+    },
+    solids: [[-1.05, 1.05, -1.05, 1.05, 1.84, 2.0]],
+    use: { label: '跳上大理石桌', kind: 'rest', y: 2.0, action: 'sit', mood: 'smile', line: '冰冰涼涼的，夏天的王座。', hop: true },
+  },
+  candelabra: {
+    name: '古典燭台落地燈', price: 300, sold: ['euro'], style: 'eu', tier: 4, cat: 'furniture', points: 15, w: 1.4, d: 1.4, desc: '五支燭台造型的燈，點起來像城堡。',
+    build(g) {
+      const gold = M('#d4a63a');
+      add(g, new THREE.CylinderGeometry(0.55, 0.65, 0.16, 16), gold, 0, 0.08, 0);
+      add(g, new THREE.CylinderGeometry(0.07, 0.09, 4.2, 8), gold, 0, 2.2, 0);
+      for (const y of [1.2, 2.6]) add(g, new THREE.SphereGeometry(0.16, 10, 8), gold, 0, y, 0);
+      add(g, new THREE.TorusGeometry(0.7, 0.04, 6, 24, Math.PI), gold, 0, 4.2, 0).rotation.z = Math.PI;
+      const flames = [];
+      for (const x of [-0.7, -0.35, 0, 0.35, 0.7]) {
+        const h = x === 0 ? 4.6 : 4.2 - Math.abs(x) * 0.2 + 0.25;
+        add(g, new THREE.CylinderGeometry(0.06, 0.06, 0.4, 8), M('#f6f1e2'), x, h, 0);
+        flames.push(add(g, new THREE.ConeGeometry(0.06, 0.18, 8), new THREE.MeshBasicMaterial({ color: '#ffcf6a' }), x, h + 0.3, 0));
+      }
+      const light = new THREE.PointLight('#ffcf8a', 0, 18, 1.5);
+      light.position.set(0, 4.5, 0);
+      g.add(light);
+      g.userData.light = light;
+    },
+    solids: [[-0.4, 0.4, -0.4, 0.4, 0, 4.8]],
+    use: { label: '點燈', toggle: true },
+  },
+  goldMirror: {
+    name: '金框鏡', price: 420, sold: ['euro'], style: 'eu', tier: 4, cat: 'wall', wall: true, wallY: 4.6, points: 18, w: 2.2, d: 0.2, desc: '雕花金框的大鏡子。小咪看到自己會嚇一跳。',
+    build(g) {
+      const gold = M('#d4a63a');
+      const glass = add(g, new THREE.CircleGeometry(1.0, 28), new THREE.MeshLambertMaterial({ color: '#cfe0e8', emissive: '#22313a' }), 0, 0, 0.06);
+      glass.scale.y = 1.35;
+      const rim = add(g, new THREE.TorusGeometry(1.05, 0.12, 8, 30), gold, 0, 0, 0.05);
+      rim.scale.y = 1.35;
+      for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; add(g, new THREE.SphereGeometry(0.11, 8, 6), gold, Math.cos(a) * 1.1, Math.sin(a) * 1.45, 0.1); }
+      add(g, new THREE.ConeGeometry(0.25, 0.4, 5), gold, 0, 1.65, 0.05);
+    },
+    solids: [],
+    use: null,
+  },
+  crystalLamp: {
+    name: '水晶桌燈', price: 480, sold: ['euro'], style: 'eu', tier: 5, cat: 'small', small: true, points: 14, w: 1.0, d: 1.0, desc: '燈罩下垂著一圈水晶，一開就閃閃發光。',
+    build(g) {
+      const gold = M('#d4a63a');
+      add(g, new THREE.CylinderGeometry(0.32, 0.38, 0.1, 14), gold, 0, 0.05, 0);
+      const glassMat = new THREE.MeshLambertMaterial({ color: '#e6f2fa', transparent: true, opacity: 0.75, emissive: '#223' });
+      add(g, new THREE.CylinderGeometry(0.12, 0.2, 0.9, 10), glassMat, 0, 0.55, 0);
+      const shade = add(g, new THREE.CylinderGeometry(0.3, 0.5, 0.5, 16, 1, true), M('#f6f1e2'), 0, 1.25, 0);
+      shade.material.side = THREE.DoubleSide;
+      for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; add(g, new THREE.OctahedronGeometry(0.06), glassMat, Math.cos(a) * 0.5, 0.92, Math.sin(a) * 0.5); }
+      const light = new THREE.PointLight('#fff0d0', 0, 12, 1.5);
+      light.position.set(0, 1.1, 0);
+      g.add(light);
+      g.userData.light = light;
+    },
+    solids: [],
+    use: { label: '開關水晶燈', toggle: true, near: 1.4 },
+  },
+  canopyBed: {
+    name: '天鵝絨貓公主床', price: 650, sold: ['euro'], style: 'eu', tier: 5, cat: 'furniture', points: 28, w: 2.8, d: 2.8, desc: '有紗帳的四柱小床，貓的皇宮。睡這裡精神回得最快。',
+    build(g) {
+      const gold = M('#d4a63a');
+      add(g, B(2.6, 0.5, 2.6), M('#f1e6d8'), 0, 0.25, 0);
+      add(g, B(2.2, 0.35, 2.2), M('#5b3a7a'), 0, 0.65, 0);
+      const pill = add(g, new THREE.SphereGeometry(0.4, 10, 8), M('#e8dcc6'), 0, 0.85, -0.7);
+      pill.scale.set(1.4, 0.5, 0.8);
+      for (const [x, z] of [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]]) { add(g, new THREE.CylinderGeometry(0.07, 0.07, 3.2, 8), gold, x, 1.6, z); add(g, new THREE.SphereGeometry(0.12, 8, 6), gold, x, 3.25, z); }
+      const veil = add(g, new THREE.CylinderGeometry(1.6, 1.9, 2.4, 16, 1, true), new THREE.MeshLambertMaterial({ color: '#f6eaf2', transparent: true, opacity: 0.35, side: THREE.DoubleSide }), 0, 2.0, 0);
+      veil.castShadow = false;
+      add(g, new THREE.ConeGeometry(1.7, 0.6, 16), M('#5b3a7a'), 0, 3.5, 0);
+    },
+    solids: [[-1.3, 1.3, -1.3, 1.3, 0, 0.8]],
+    use: { label: '鑽進公主床', kind: 'deepsleep', y: 0.85, action: 'loaf', mood: 'asleep', line: '紗帳裡面，世界好安靜。晚安。' },
+  },
+  stoneSculpture: {
+    name: '抽象石雕', price: 540, sold: ['euro'], style: 'eu', tier: 5, cat: 'furniture', points: 20, w: 1.6, d: 1.6, desc: '白色大理石的抽象雕塑，藝術家說像一隻在睡覺的貓。',
+    build(g) {
+      add(g, B(1.4, 1.6, 1.4), M('#e8e4dc'), 0, 0.8, 0);
+      const s = add(g, new THREE.TorusKnotGeometry(0.42, 0.16, 48, 8, 2, 3), M('#f4f2ee'), 0, 2.3, 0);
+      s.rotation.x = 0.4;
+    },
+    solids: [[-0.7, 0.7, -0.7, 0.7, 0, 1.6]],
+    use: { label: '跳上石雕底座', kind: 'rest', y: 1.6, action: 'sit', mood: 'curious', line: '我也是藝術品。', hop: true },
+  },
+
   // ---- what used to be built into the flat (James 2026-12-04: the home starts as a bare shell
   // and everything is placed by the player). Not sold: everyone has one of each. `lala` says
   // where 拉拉 stands and sits to use it (item-local, before rotation); `bed` marks the bed she
@@ -510,7 +715,7 @@ export const BUILD_COST = {
   door: { wood: 4 },
   window: { glass: 3, wood: 2 },
   paint: { paint: 8 },
-  floor: { tile: { cement: 1 }, wood: { wood: 1 }, tatami: { wood: 1 }, cement: { cement: 1 }, check: { cement: 1 } },
+  floor: { tile: { cement: 1 }, wood: { wood: 1 }, tatami: { wood: 1 }, cement: { cement: 1 }, check: { cement: 1 }, terrazzo: { cement: 1 }, hinoki: { wood: 2 }, herring: { wood: 2 }, marble: { cement: 2 } },
 };
 
 // floors and wallpaper: bought once, then switch any time in 布置
@@ -521,6 +726,11 @@ export const STYLES = {
     tatami: { name: '榻榻米', price: 25, sold: ['floorwall'], desc: '貓咪最愛抓的那種', points: 14 },
     cement: { name: '水泥粉光', price: 15, sold: ['shop', 'floorwall'], desc: '冷冷的灰，夏天很涼', points: 10 },
     check: { name: '黑白格', price: 18, sold: ['shop', 'floorwall'], desc: '復古咖啡廳的地板', points: 11 },
+    // graded finishes at the 五金行 (James 2026-12-04): style sets the price band, ★ the grade
+    terrazzo: { name: '磨石子地板', price: 45, sold: ['hardware'], style: 'tw', tier: 1, desc: '阿嬤家的地板，冰冰涼涼。每格水泥 1', points: 13 },
+    hinoki: { name: '檜木地板', price: 120, sold: ['hardware'], style: 'jp', tier: 2, desc: '淡淡的檜木香，赤腳走最舒服。每格木板 2', points: 18 },
+    herring: { name: '人字拼木地板', price: 280, sold: ['hardware'], style: 'eu', tier: 4, desc: '巴黎公寓的魚骨拼。每格木板 2', points: 24 },
+    marble: { name: '大理石地板', price: 460, sold: ['hardware'], style: 'eu', tier: 5, desc: '白色大理石，亮到可以照鏡子。每格水泥 2', points: 30 },
   },
   wall: {
     plain: { name: '米白牆', price: 0, desc: '原本的牆' },
@@ -529,6 +739,10 @@ export const STYLES = {
     mist: { name: '霧藍牆', price: 8, sold: ['shop', 'floorwall'], desc: '安靜的霧藍色', points: 6 },
     brick: { name: '紅磚牆', price: 20, sold: ['floorwall'], desc: '老公寓的紅磚', points: 10 },
     woodpanel: { name: '木牆板', price: 22, sold: ['floorwall'], desc: '直條木紋牆板', points: 11 },
+    retroTile: { name: '復古馬賽克磚牆', price: 38, sold: ['hardware'], style: 'tw', tier: 1, desc: '老浴室那種小方磚，綠白相間。', points: 9 },
+    washi: { name: '和紙牆', price: 95, sold: ['hardware'], style: 'jp', tier: 2, desc: '帶纖維的米白和紙，光線變很柔。', points: 13 },
+    molding: { name: '歐式線板牆', price: 260, sold: ['hardware'], style: 'eu', tier: 4, desc: '奶油白配古典線板框。', points: 20 },
+    marbleWall: { name: '大理石牆', price: 400, sold: ['hardware'], style: 'eu', tier: 5, desc: '整面大理石，飯店大廳等級。', points: 26 },
   },
 };
 
@@ -548,6 +762,13 @@ export const SHOPS = {
   carShop: { name: '汽車展示中心', greet: '業務：歡迎參觀，每台都可以換你喜歡的顏色。', vehicles: 'car' },
   plants: { name: '花花植栽店', greet: '老闆娘：種子、肥料、盆栽都有，種不起來再來問我。', farm: 'plants' },
   veg: { name: '阿嬤蔬果行', greet: '阿嬤：自己種的菜拿來，阿嬤收！種子也有賣喔。', farm: 'veg' },
+  wafu: { name: '大遠百 2F・和風生活館', greet: '店員：歡迎光臨（鞠躬）。和室的東西都在這裡。' },
+  euro: { name: '大遠百 2F・歐風精品館', greet: '店員：每一件都是精品，請慢慢欣賞。（貓也可以刷卡嗎？）' },
+  fashionUs: { name: '大遠百 2F・美式服飾', greet: '店員：Hey！寬鬆就是正義。', clothes: 'us' },
+  fashionJp: { name: '大遠百 2F・日式服飾', greet: '店員：いらっしゃいませ～質感款都在這。', clothes: 'jp' },
+  fashionTw: { name: '大遠百 2F・台式服飾', greet: '阿姨：來來來，便宜又好穿，三件算你便宜！', clothes: 'tw' },
+  shoes: { name: '大遠百 2F・鞋店', greet: '店員：鞋子都可以試穿喔。', clothes: 'shoes' },
+  catWear: { name: '大遠百 2F・小咪的衣櫥', greet: '店員：專門給貓咪的小配件，這邊請～', clothes: 'cat' },
   hardware: { name: '巷口五金行', greet: '蓋房子要的東西這裡都有，老闆說貓咪也可以賒帳（騙你的）。' },
 };
 

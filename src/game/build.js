@@ -25,7 +25,7 @@ const T = 0.5;
 export const ENTRY = [-3.2, 3.2, -10, -6.4];
 // window openings in the outside walls: side, from, to (along the wall)
 export const WINDOWS = { n: [6, 12], w: [-7, -1], e: [-7, -1] };
-export const FLOOR_TYPES = ['tile', 'wood', 'tatami', 'cement', 'check'];
+export const FLOOR_TYPES = ['tile', 'wood', 'tatami', 'cement', 'check', 'terrazzo', 'hinoki', 'herring', 'marble'];
 // the 三合院's 正身 (James 2026-12-04): a fixed wall splits it into the 大房間 (west) and the
 // 客廳 (east, with the front door), a doorway between them. These can't be taken down.
 export const FIXED_WALLS = Array.from({ length: 10 }, (_, j) => `v,5,${j}`);
@@ -35,7 +35,7 @@ export const MAT_KEYS = Object.keys(MATERIALS);
 export function freshHouse() {
   return { v: 1, walls: [], doors: [], windows: [], floor: 'r'.repeat(NX * NZ), painted: false };
 }
-const FLOOR_CODE = { raw: 'r', tile: 't', wood: 'w', tatami: 'm', cement: 'c', check: 'k' };
+const FLOOR_CODE = { raw: 'r', tile: 't', wood: 'w', tatami: 'm', cement: 'c', check: 'k', terrazzo: 'z', hinoki: 'h', herring: 'e', marble: 'b' };
 const CODE_FLOOR = Object.fromEntries(Object.entries(FLOOR_CODE).map(([k, v]) => [v, k]));
 
 // ---- floor patterns, drawn square by square into one canvas (32 px a square) ----
@@ -91,6 +91,55 @@ const DRAW = {
     g.fillStyle = '#2f3036';
     g.fillRect(x, y, PX / 2, PX / 2);
     g.fillRect(x + PX / 2, y + PX / 2, PX / 2, PX / 2);
+  },
+  // graded finishes from the 五金行 (James 2026-12-04)
+  terrazzo(g, x, y, i, j) {
+    g.fillStyle = '#d9d3c7';
+    g.fillRect(x, y, PX, PX);
+    const cols = ['#8a7f70', '#b7a58a', '#f4f0e8', '#6f7a6a', '#c7826a'];
+    for (let k = 0; k < 26; k++) {
+      g.fillStyle = cols[(k + i * 3 + j) % cols.length];
+      g.fillRect(x + ((k * 17 + i * 9) % (PX - 2)), y + ((k * 11 + j * 7) % (PX - 2)), 2 + (k % 2), 2);
+    }
+    g.fillStyle = '#bfb8aa';
+    g.fillRect(x, y, PX, 1);
+    g.fillRect(x, y, 1, PX);
+  },
+  hinoki(g, x, y, i, j) {
+    const tones = ['#ecd9b4', '#e6d1a8', '#f0dfbe', '#e2cba0'];
+    for (let r = 0; r < 2; r++) {
+      g.fillStyle = tones[(r + j * 2 + i) % 4];
+      g.fillRect(x, y + r * 16, PX, 16);
+      g.fillStyle = '#d4bc8e';
+      g.fillRect(x, y + r * 16, PX, 1);
+      g.fillRect(x + ((r * 19 + i * 11) % PX), y + r * 16 + 6, 6, 1);
+    }
+  },
+  herring(g, x, y) {
+    const tones = ['#b07a4a', '#c08a58', '#a26e40', '#ba8452'];
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        g.fillStyle = tones[(r + c) % 4];
+        if ((r + c) % 2) g.fillRect(x + c * 8, y + r * 8, 8, 4), g.fillRect(x + c * 8, y + r * 8 + 4, 8, 4);
+        else g.fillRect(x + c * 8, y + r * 8, 4, 8), g.fillRect(x + c * 8 + 4, y + r * 8, 4, 8);
+        g.fillStyle = '#8a5a32';
+        g.fillRect(x + c * 8, y + r * 8, 8, 1);
+        g.fillRect(x + c * 8, y + r * 8, 1, 8);
+      }
+    }
+  },
+  marble(g, x, y, i, j) {
+    g.fillStyle = '#f3f1ed';
+    g.fillRect(x, y, PX, PX);
+    g.strokeStyle = '#c3bfb8';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(x, y + ((i * 7 + j * 3) % PX));
+    g.bezierCurveTo(x + 10, y + 4, x + 20, y + 28, x + PX, y + ((i * 5 + j * 11) % PX));
+    g.stroke();
+    g.fillStyle = '#d8d4cc';
+    g.fillRect(x, y, PX, 1);
+    g.fillRect(x, y, 1, PX);
   },
 };
 

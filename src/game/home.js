@@ -29,7 +29,8 @@ const WALLS = {
 const RAW_WALL = () => canvasTex(32, 32, (g) => { g.fillStyle = '#b4b2ac'; g.fillRect(0, 0, 32, 32); for (let i = 0; i < 30; i++) { g.fillStyle = i % 2 ? '#aaa8a2' : '#bdbbb5'; g.fillRect((i * 13) % 32, (i * 7) % 32, 2, 1); } }, 3, 2);
 const SNAP = 0.5;
 const snap = (v) => Math.round(v / SNAP) * SNAP;
-const lightOn = (id) => (id === 'deskLamp' ? 25 : 60);
+const lightOn = (id) => (id === 'deskLamp' || id === 'crystalLamp' ? 25 : 60);
+const glow = (g, on) => { g.userData.glow?.material.emissive.set(on ? '#8a6a30' : '#000000'); };
 
 // ---- floor & wallpaper textures ----
 function canvasTex(w, h, draw, rx, ry) {
@@ -61,6 +62,10 @@ const WALL_STYLE = {
   mist: { color: '#c9d6e3' },
   brick: { color: '#ffffff', tex: () => canvasTex(32, 32, (g) => { g.fillStyle = '#b8614a'; g.fillRect(0, 0, 32, 32); g.fillStyle = '#d8c8b8'; for (let r = 0; r < 4; r++) { g.fillRect(0, r * 8, 32, 1); g.fillRect(r % 2 ? 8 : 24, r * 8, 1, 8); } }, 2, 2) },
   woodpanel: { color: '#ffffff', tex: () => canvasTex(32, 32, (g) => { g.fillStyle = '#cfa97d'; g.fillRect(0, 0, 32, 32); g.fillStyle = '#b48c62'; for (let x = 0; x < 32; x += 6) g.fillRect(x, 0, 1, 32); }, 3, 1) },
+  retroTile: { color: '#ffffff', tex: () => canvasTex(32, 32, (g) => { g.fillStyle = '#f2f1ea'; g.fillRect(0, 0, 32, 32); for (let y = 0; y < 32; y += 4) for (let x = 0; x < 32; x += 4) { g.fillStyle = (x + y) % 8 ? '#8fbfa6' : '#f2f1ea'; g.fillRect(x, y, 3, 3); } }, 6, 4) },
+  washi: { color: '#ffffff', tex: () => canvasTex(32, 32, (g) => { g.fillStyle = '#f2ecdd'; g.fillRect(0, 0, 32, 32); g.fillStyle = '#e2d9c4'; for (let k = 0; k < 18; k++) g.fillRect((k * 13) % 32, (k * 7) % 32, 5, 1); }, 4, 3) },
+  molding: { color: '#ffffff', tex: () => canvasTex(64, 64, (g) => { g.fillStyle = '#f5efe2'; g.fillRect(0, 0, 64, 64); g.strokeStyle = '#d8ccb4'; g.lineWidth = 2; g.strokeRect(8, 14, 48, 42); g.strokeRect(12, 18, 40, 34); g.fillStyle = '#e6dcc8'; g.fillRect(0, 4, 64, 3); }, 4, 1) },
+  marbleWall: { color: '#ffffff', tex: () => canvasTex(64, 64, (g) => { g.fillStyle = '#f1efea'; g.fillRect(0, 0, 64, 64); g.strokeStyle = '#bdb8b0'; g.lineWidth = 1; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(0, k * 18 + 4); g.bezierCurveTo(22, k * 18 + 16, 40, k * 18 - 8, 64, k * 18 + 10); g.stroke(); } }, 3, 1) },
 };
 
 export function createHome(scene, { city, world, save, game, camera, dom }) {
@@ -185,6 +190,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
         if (u.toggle) {
           p.rec.on = !p.rec.on;
           p.group.userData.light.intensity = p.rec.on ? lightOn(p.rec.id) : 0;
+          glow(p.group, p.rec.on);
           g.say(p.rec.on ? '開燈了，暖暖的。' : '關燈。');
           persist();
           return;
@@ -209,7 +215,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   function put(rec) {
     const p = { rec: { ...rec }, group: build(rec.id) };
     p.group.traverse((o) => { o.userData.owner = p; });
-    if (p.group.userData.light) p.group.userData.light.intensity = rec.on ? lightOn(rec.id) : 0;
+    if (p.group.userData.light) { p.group.userData.light.intensity = rec.on ? lightOn(rec.id) : 0; glow(p.group, rec.on); }
     show(p);
     scene.add(p.group);
     p.solids = solidsOf(p.rec);

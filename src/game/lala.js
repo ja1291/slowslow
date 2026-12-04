@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { printTexture, personHat, dressLook } from './wardrobe.js';
 import { toon, withOutline } from '../parts.js';
 import { HOME } from './world.js';
 import { LALA_FOOD, CATALOG, MATERIALS, rotPoint } from './furniture.js';
@@ -27,7 +28,11 @@ const C = {
 // bracelet and a forearm tattoo; James 2026-12-04, from his photos)
 export function buildPerson(look = {}) {
   const m = (c) => toon(c);
-  const mats = Object.fromEntries(Object.entries({ ...C, ...(look.colors || {}) }).map(([k, v]) => [k, m(v)]));
+  const colors = { ...C, ...(look.colors || {}) };
+  const mats = Object.fromEntries(Object.entries(colors).map(([k, v]) => [k, m(v)]));
+  // clothes with a print (stripes, checks, flowers …): the pattern as a texture
+  if (look.topPrint) mats.top = m(printTexture(colors.top, look.topPrint));
+  if (look.bottomPrint && !look.pants) mats.skirt = m(printTexture(colors.skirt, look.bottomPrint));
   const mesh = (geo, mat, x, y, z, parent, outline = 0.03) => {
     const o = new THREE.Mesh(geo, mat);
     o.position.set(x, y, z);
@@ -55,13 +60,18 @@ export function buildPerson(look = {}) {
   for (const [lg, sx] of [[legL, -0.2], [legR, 0.2]]) {
     lg.position.x = sx;
     legs.add(lg);
-    if (look.pants) mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.95, 10), mats.skirt, 0, 0.3, 0, lg, 0.025);
+    if (look.shorts) {
+      mesh(new THREE.CylinderGeometry(0.21, 0.2, 0.42, 10), mats.skirt, 0, 0.56, 0, lg, 0.025);
+      mesh(new THREE.CylinderGeometry(0.12, 0.11, 0.7, 8), mats.skin, 0, 0.02, 0, lg, 0.02);
+    } else if (look.pants) mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.95, 10), mats.skirt, 0, 0.3, 0, lg, 0.025);
     else mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.36, 8), mats.sock, 0, -0.18, 0, lg, 0.02);
-    const shoe = mesh(new THREE.CapsuleGeometry(0.15, 0.3, 4, 8), mats.shoe, 0, -0.42, 0.08, lg, 0.025);
+    const kind = look.shoeKind || 'sneaker';
+    const shoe = mesh(new THREE.CapsuleGeometry(0.15, 0.3, 4, 8), mats.shoe, 0, kind === 'slipper' ? -0.48 : -0.42, 0.08, lg, 0.025);
     shoe.rotation.x = Math.PI / 2;
-    shoe.scale.set(1.05, 1, 0.75);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.06, 0.2), mats.shoeAccent);
-    stripe.position.set(0, -0.4, 0.02);
+    shoe.scale.set(1.05, 1, kind === 'slipper' ? 0.35 : 0.75);
+    if (kind === 'boot') mesh(new THREE.CylinderGeometry(0.17, 0.16, 0.45, 10), mats.shoe, 0, -0.18, 0, lg, 0.025);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(kind === 'slipper' ? 0.3 : 0.33, 0.06, 0.2), mats.shoeAccent);
+    stripe.position.set(0, kind === 'slipper' ? -0.42 : -0.4, kind === 'slipper' ? 0.12 : 0.02);
     lg.add(stripe);
   }
 
@@ -100,7 +110,7 @@ export function buildPerson(look = {}) {
     cap.scale.set(1.1, 1.05, 1.03);
     const backHair = mesh(new THREE.SphereGeometry(0.88, 24, 12, Math.PI - 0.9, Math.PI + 1.8, 0.9, 0.9), mats.hair, 0, 0.02, -0.03, head, 0.03);
     backHair.scale.set(1.08, 1, 1);
-    for (const [x, y, z, r, rx, rz] of [[0, 0.85, 0.15, 0.32, 0.3, 0], [-0.35, 0.78, 0.05, 0.28, 0.2, 0.4], [0.38, 0.8, 0.0, 0.3, 0.1, -0.35], [0.05, 0.75, -0.4, 0.3, -0.4, 0.1], [-0.2, 0.62, 0.55, 0.22, 0.9, 0.2], [0.25, 0.6, 0.55, 0.2, 0.9, -0.3]]) {
+    for (const [x, y, z, r, rx, rz] of (look.hat ? [] : [[0, 0.85, 0.15, 0.32, 0.3, 0], [-0.35, 0.78, 0.05, 0.28, 0.2, 0.4], [0.38, 0.8, 0.0, 0.3, 0.1, -0.35], [0.05, 0.75, -0.4, 0.3, -0.4, 0.1], [-0.2, 0.62, 0.55, 0.22, 0.9, 0.2], [0.25, 0.6, 0.55, 0.2, 0.9, -0.3]])) {
       const tuft = mesh(new THREE.ConeGeometry(r, 0.55, 6), mats.hair, x, y, z, head, 0.025);
       tuft.rotation.set(rx, 0, rz);
     }
@@ -155,6 +165,7 @@ export function buildPerson(look = {}) {
     bridge.position.set(0, 0.02, 0.84);
     head.add(bridge);
   }
+  if (look.hat) head.add(personHat(look.hat));
   const mouth = new THREE.Mesh(new THREE.TorusGeometry(look.grin ? 0.11 : 0.06, 0.016, 4, 10, Math.PI), mats.mouth);
   mouth.rotation.z = Math.PI;
   mouth.position.set(0, -0.27, 0.79);
@@ -182,6 +193,20 @@ export function buildPerson(look = {}) {
   blanket.visible = false;
 
   return { group, model, waist, skirt, legs, legL, legR, torso, arms, head, eyes, mouth, phone, blanket };
+}
+
+// change someone's clothes: rebuild the model inside the same group, keep the rig references fresh
+export function restyle(L, look) {
+  const n = buildPerson(look);
+  const phoneOn = L.phone.visible;
+  const blanketOn = L.blanket.visible;
+  L.group.remove(L.model);
+  L.model.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+  n.group.remove(n.model);
+  L.group.add(n.model);
+  for (const k of ['model', 'waist', 'skirt', 'legs', 'legL', 'legR', 'torso', 'arms', 'head', 'eyes', 'mouth', 'phone', 'blanket']) L[k] = n[k];
+  L.phone.visible = phoneOn;
+  L.blanket.visible = blanketOn;
 }
 
 // ------------------------------------------------------------------ her furniture
@@ -981,6 +1006,7 @@ export function createLala(scene, { city, home, bubbles, needs, player, game, sa
 
   return {
     update, item, solid, group: L.group, options, petMe, goSleep, eatWith,
+    dress: (wear) => restyle(L, dressLook({}, wear)),
     get activity() { return state.kind === 'do' ? state.act : state.kind; },
     get asleep() { return state.kind === 'do' && state.act === 'sleep'; },
     get hunger() { return S().hunger; },

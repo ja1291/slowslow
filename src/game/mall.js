@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { CATALOG, SHOPS, STYLES, FOOD } from './furniture.js';
 import { makePerson } from './npc.js';
+import { CLOTHES, CAT_WEAR, dressLook, catWear, MANNEQUIN } from './wardrobe.js';
+import { buildPerson } from './lala.js';
 import { mulberry } from './city.js';
 
 // Inside 大遠百: walk in through the front doors (an interaction at the building outside), and
@@ -11,6 +13,9 @@ import { mulberry } from './city.js';
 // own shop list. A few shoppers wander about and notice the cat.
 
 export const MALL = new THREE.Vector3(-12000, 0, 0);
+// 2F (James 2026-12-04): clothing (美式 / 日式 / 台式), shoes, the cat's own shop, and the 日式 /
+// 歐式 decor lines. Up the escalator in the front-right corner of 1F.
+export const MALL2 = new THREE.Vector3(-12000, 0, 400);
 const W = 150; // x
 const D = 96; // z
 
@@ -31,6 +36,15 @@ function signTex(text, bg, fg = '#ffffff') {
   return t;
 }
 
+const COUNTERS_2F = [
+  { key: 'fashionUs', name: '美式服飾', color: '#2c3a58', floor: '#e4e8f0', x: -52, z: -26, clothes: 'us' },
+  { key: 'fashionJp', name: '日式服飾', color: '#8a7a5a', floor: '#f1ece0', x: -17.5, z: -26, clothes: 'jp' },
+  { key: 'fashionTw', name: '台式服飾', color: '#c0504d', floor: '#f6e2dc', x: 17.5, z: -26, clothes: 'tw' },
+  { key: 'shoes', name: '鞋店', color: '#3b3e46', floor: '#e8e6e0', x: 52, z: -26, clothes: 'shoes' },
+  { key: 'catWear', name: '小咪的衣櫥', color: '#e8945a', floor: '#f8e6d8', x: -42, z: 14, clothes: 'cat' },
+  { key: 'wafu', name: '和風生活館', color: '#6e4628', floor: '#efe6d2', x: 0, z: 14 },
+  { key: 'euro', name: '歐風精品館', color: '#7a1f2e', floor: '#f4ecea', x: 42, z: 14 },
+];
 const COUNTERS = [
   { key: 'furniture', name: '家具館', color: '#8a6a4a', floor: '#e7dccb', x: -52, z: -26 },
   { key: 'textile', name: '布織寢具', color: '#c27a8a', floor: '#f1e2e2', x: -17.5, z: -26 },
@@ -41,11 +55,13 @@ const COUNTERS = [
   { key: 'floorwall', name: '地板牆紙', color: '#7a6fa6', floor: '#e6e2f0', x: 42, z: 14 },
 ];
 
-export function createMall(scene, { world, bubbles, game }) {
+export function createMall(scene, { world, bubbles, game, floor: level = '1F' }) {
   const root = new THREE.Group();
   scene.add(root);
-  const X = MALL.x;
-  const Z = MALL.z;
+  const up = level === '2F';
+  const X = up ? MALL2.x : MALL.x;
+  const Z = up ? MALL2.z : MALL.z;
+  const counters = up ? COUNTERS_2F : COUNTERS;
   const rand = mulberry(77);
   const colliders = []; // also added to the city's collision grid by the caller
 
@@ -96,7 +112,7 @@ export function createMall(scene, { world, bubbles, game }) {
   colliders.push({ min: new THREE.Vector3(X - 10, 0, Z + D / 2 + 1), max: new THREE.Vector3(X + 10, 12, Z + D / 2 + 2), enabled: true });
 
   // big sign over the atrium
-  const big = new THREE.Mesh(new THREE.PlaneGeometry(30, 6), new THREE.MeshBasicMaterial({ map: signTex('大遠百 生活家居樓層', '#b8473a') }));
+  const big = new THREE.Mesh(new THREE.PlaneGeometry(30, 6), new THREE.MeshBasicMaterial({ map: signTex(up ? '大遠百 2F 服飾・精品' : '大遠百 生活家居樓層', up ? '#5b3a7a' : '#b8473a') }));
   big.position.set(X, 10, Z - D / 2 + 0.2);
   root.add(big);
   // atrium planter
@@ -156,7 +172,7 @@ export function createMall(scene, { world, bubbles, game }) {
     return g;
   }
 
-  for (const c of COUNTERS) {
+  for (const c of counters) {
     const bw = 30;
     const bd = 22;
     const cx = c.x;
@@ -173,6 +189,8 @@ export function createMall(scene, { world, bubbles, game }) {
     const clerk = makePerson(rand, false);
     clerk.group.position.set(X + cx + 10.5, 0, Z + cz - 8.6);
     root.add(clerk.group);
+    // the till: the whole list, with pictures
+    interactables.push({ name: 'till', label: `${c.name}：看全部商品`, x: X + cx + 10.5, z: Z + cz - 4.3, y: 0, r: 2.4, run: (g) => g.openShop(c.key) });
     const SLOTS = [[-12, -1.5], [-6, -1.5], [0, -1.5], [6, -1.5], [12, -0.5], [-12, 6.5], [-6, 6.5], [0, 6.5], [6, 6.5], [12, 6.5]];
     let slot = 0;
     const place = (obj, w, d, kind, key, label, tag) => {
@@ -190,7 +208,33 @@ export function createMall(scene, { world, bubbles, game }) {
       look(kind, key, label, X + cx + sx, Z + cz + sz + 3.4);
     };
 
-    if (c.key === 'floorwall') {
+    if (c.clothes === 'cat') {
+      // the cat's things on little grey heads on stands
+      for (const [id, it] of Object.entries(CAT_WEAR)) {
+        const g = new THREE.Group();
+        const head = new THREE.Group();
+        head.position.y = 1.6;
+        g.add(head);
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), toon('#d8d4cc'));
+        ball.scale.set(0.56, 0.47, 0.46);
+        head.add(ball);
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.2, 8), toon('#3b3e46'));
+        stem.position.y = 0.6;
+        g.add(stem);
+        catWear(head).set({ [it.slot]: id });
+        g.scale.setScalar(1.6);
+        place(g, 1.5, 1.5, 'clothes', id, it.name, `${it.name} ${it.price}條`);
+      }
+    } else if (c.clothes) {
+      // mannequins wearing one piece each
+      const items = Object.entries(CLOTHES).filter(([, it]) => (c.clothes === 'shoes' ? it.shop === 'shoes' : it.style === c.clothes && it.shop !== 'shoes'));
+      for (const [id, it] of items) {
+        const L = buildPerson(dressLook(MANNEQUIN, { [it.slot]: id }));
+        L.eyes.forEach((e) => { e.visible = false; });
+        L.mouth.visible = false;
+        place(L.group, 2.5, 2.5, 'clothes', id, it.name, `${it.name} ${it.price}條`);
+      }
+    } else if (c.key === 'floorwall') {
       // floor samples laid on stands, wallpaper samples standing up
       for (const [key, st] of Object.entries(STYLES.floor)) {
         if (!st.sold) continue;
@@ -238,12 +282,38 @@ export function createMall(scene, { world, bubbles, game }) {
       }
     }
   }
-  interactables.push({
-    name: 'mallExit', label: '離開大遠百', x: X, z: Z + D / 2 - 3, y: 0, r: 6,
-    run: (g) => g.travel('mallOut', '外面好熱。'),
-  });
+  if (!up) {
+    interactables.push({
+      name: 'mallExit', label: '離開大遠百', x: X, z: Z + D / 2 - 3, y: 0, r: 6,
+      run: (g) => g.travel('mallOut', '外面好熱。'),
+    });
+  }
+  // the escalator, front-right corner: up to 2F / down to 1F
+  const EX = 63;
+  const EZ = 34;
+  {
+    const steel = toon('#b9bcc2');
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(4, 0.6, 14), toon('#9a9ea6'));
+    ramp.position.set(X + EX, up ? 3 : 3, Z + EZ - 4);
+    ramp.rotation.x = up ? 0.42 : -0.42;
+    root.add(ramp);
+    for (const sx of [-2.1, 2.1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.4, 14.5), steel);
+      rail.position.set(X + EX + sx, up ? 3.9 : 3.9, Z + EZ - 4);
+      rail.rotation.x = ramp.rotation.x;
+      root.add(rail);
+    }
+    colliders.push({ min: new THREE.Vector3(X + EX - 2.4, 0, Z + EZ - 11), max: new THREE.Vector3(X + EX + 2.4, 8, Z + EZ + 1.2), enabled: true });
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.4), new THREE.MeshBasicMaterial({ map: signTex(up ? '⬇ 往 1F' : '⬆ 往 2F 服飾', '#2b2d33') }));
+    sg.position.set(X + EX, 8.4, Z + EZ + 1.3);
+    root.add(sg);
+    interactables.push({
+      name: 'escalator', label: up ? '搭手扶梯下 1F' : '搭手扶梯上 2F（服飾・精品）', x: X + EX, z: Z + EZ + 3.2, y: 0, r: 3.4,
+      run: (g) => g.travel(up ? 'mall1Esc' : 'mall2In', up ? '回到 1F 家居樓層。' : '2F 是衣服跟精品，好多漂亮的東西。'),
+    });
+  }
   world.interactables.push(...interactables);
-  world.zones.push({ name: 'mallInside', x0: X - W / 2, x1: X + W / 2, z0: Z - D / 2, z1: Z + D / 2, line: '大遠百裡面冷氣好強。家居樓層的專櫃好多。', seen: false });
+  world.zones.push({ name: up ? 'mall2F' : 'mallInside', x0: X - W / 2, x1: X + W / 2, z0: Z - D / 2, z1: Z + D / 2, line: up ? '2F 有衣服、鞋子，還有給貓的衣櫥！' : '大遠百裡面冷氣好強。家居樓層的專櫃好多。', seen: false });
 
   // ---- shoppers ----
   const shoppers = [];
@@ -255,7 +325,7 @@ export function createMall(scene, { world, bubbles, game }) {
     root.add(p.group);
     shoppers.push(s);
   }
-  const LINES = ['貓咪也來逛家具？', '牠在看沙發耶！', '好可愛，是誰家的？', '欸，牠好像真的在比價。', '（偷拍）'];
+  const LINES = up ? ['貓咪也來買衣服？', '牠在看那頂小皇冠耶！', '好可愛，要幫牠戴帽子嗎？', '欸，牠好像在幫家人挑衣服。', '（偷拍）'] : ['貓咪也來逛家具？', '牠在看沙發耶！', '好可愛，是誰家的？', '欸，牠好像真的在比價。', '（偷拍）'];
   function update(dt, cat) {
     if (Math.abs(cat.x - X) > W) return; // only when the cat is here
     for (const s of shoppers) {
@@ -295,5 +365,6 @@ export function createMall(scene, { world, bubbles, game }) {
     update, colliders,
     inside: (p) => Math.abs(p.x - X) < W && Math.abs(p.z - Z) < D,
     entrance: { pos: new THREE.Vector3(X, 0, Z + D / 2 - 5), heading: Math.PI },
+    escalator: { pos: new THREE.Vector3(X + EX - 5, 0, Z + EZ + 5), heading: Math.PI },
   };
 }

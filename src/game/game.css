@@ -505,3 +505,22 @@ body.building #edit-drawer, body.building #edit-styles { display: none; }
 .phone-tabs .chip.on { background: #f2c230; font-weight: 700; }
 .phone-tabs .chip i { position: absolute; top: -4px; right: -4px; background: #e5675b; color: #fff; font-style: normal; font-size: 10px; border-radius: 999px; padding: 0 5px; }
 .phone .photo.card img { width: 100%; border-radius: 8px; display: block; }
+
+/* thumbnails */
+.shop-item.with-thumb { justify-content: flex-start; }
+.shop-item.with-thumb > div { flex: 1; min-width: 0; }
+.thumb { width: 52px; height: 52px; flex: none; border-radius: 10px; background: #f3efe6; object-fit: contain; }
+.thumb.none { display: inline-block; }
+.thumb.big { width: 96px; height: 96px; display: block; margin: 0 auto 6px; }
+#bc-img:empty { display: none; }
+.dress .dress-slot { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 10px; border-bottom: 1px dashed rgba(43,45,51,0.15); }
+.dress .dress-slot p { width: 100%; margin: 0; font-size: 12px; opacity: 0.7; }
+.dress .dress-slot button { display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; }
+.dress .dress-slot button .thumb { width: 36px; height: 36px; border-radius: 8px; }
+.dress .dress-slot button.on { background: #f2c230; font-weight: 700; }
+
+/* new version reminder */
+.update-banner { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 96px); transform: translate(-50%, -20px); z-index: 60; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: min(92vw, 420px); padding: 10px 12px; border-radius: 16px; background: #fffdf8; box-shadow: 0 6px 24px rgba(0,0,0,0.18); font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; }
+.update-banner.show { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+.update-banner span { flex: 1 1 100%; text-align: center; }
+.update-banner .buy { background: #f2c230; font-weight: 700; }

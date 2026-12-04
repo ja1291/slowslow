@@ -18,6 +18,9 @@ import { createHome } from './home.js';
 import { createNeeds } from './needs.js';
 import { createLala } from './lala.js';
 import { createGao } from './gao.js';
+import { startUpdateCheck } from './update-check.js';
+import { CLOTHES, CAT_WEAR, PERSON_SLOTS, CAT_SLOTS, SLOT_NAMES, STYLE_NAMES, catWear } from './wardrobe.js';
+import { thumbOf } from './shop.js';
 import { LALA_FOOD, MATERIALS, STYLES } from './furniture.js';
 import { createBuild, MAT_KEYS, FLOOR_TYPES } from './build.js';
 import { HOME } from './world.js';
@@ -363,12 +366,74 @@ const familyPick = $('family-pick');
 let familyWho = null;
 function openFamily(who) {
   const opts = who.options();
+  if (!who.asleep && !who.away) opts.push({ label: `幫${who === lala ? '拉拉' : '高市長'}換衣服`, run: () => openDress(who === lala ? 'lala' : 'gao') });
   if (!opts.length) return;
   familyWho = who;
   familyPick.innerHTML = `<p>${who === lala ? '拉拉' : '高市長'}</p>` + opts.map((o, i) => `<button class="chip ${i === 0 ? 'buy' : ''}" data-i="${i}" ${o.disabled ? 'disabled' : ''}>${o.label}</button>`).join('') + '<button class="chip" data-i="x">算了</button>';
   familyPick.classList.add('show');
   familyPick.querySelectorAll('button').forEach((b) => { b.onclick = () => { familyPick.classList.remove('show'); familyWho = null; if (b.dataset.i !== 'x') opts[Number(b.dataset.i)].run(); }; });
 }
+// ---- clothes (James 2026-12-04): what everyone's wearing, and the dress-up panel ----
+const catWearer = catWear(cat.head);
+const WARD = () => {
+  const w = save.data.wardrobe || (save.data.wardrobe = {});
+  w.owned = w.owned || [];
+  w.wear = { lala: {}, gao: {}, cat: {}, ...(w.wear || {}) };
+  return w;
+};
+function applyWear() {
+  const w = WARD().wear;
+  lala.dress(w.lala);
+  gao.dress(w.gao);
+  catWearer.set(w.cat);
+}
+applyWear();
+const WHO = { cat: '小咪', lala: '拉拉', gao: '高市長' };
+let dressWho = 'cat';
+function renderDress() {
+  const w = WARD();
+  $('dress-tabs').innerHTML = Object.entries(WHO).map(([k, n]) => `<button class="chip tab${k === dressWho ? ' on' : ''}" data-w="${k}">${n}</button>`).join('');
+  $('dress-tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { dressWho = b.dataset.w; renderDress(); }; });
+  const list = $('dress-list');
+  list.innerHTML = '';
+  const isCat = dressWho === 'cat';
+  for (const slot of isCat ? CAT_SLOTS : PERSON_SLOTS) {
+    const owned = w.owned.filter((id) => (isCat ? CAT_WEAR[id]?.slot === slot : CLOTHES[id]?.slot === slot && !(CLOTHES[id].fit === 'f' && dressWho !== 'lala')));
+    const cur = w.wear[dressWho][slot] || null;
+    const li = document.createElement('li');
+    li.className = 'dress-slot';
+    const btn = (id, label, thumb) => `<button class="chip${cur === id ? ' on' : ''}" data-id="${id || ''}">${thumb ? `<img class="thumb" src="${thumb}" alt="">` : ''}${label}</button>`;
+    let html = `<p>${SLOT_NAMES[slot]}</p>` + btn(null, isCat ? '不戴' : '原本的', null);
+    for (const id of owned) {
+      const it = isCat ? CAT_WEAR[id] : CLOTHES[id];
+      const other = !isCat && Object.entries(w.wear).find(([k, v]) => k !== dressWho && k !== 'cat' && v[slot] === id);
+      html += btn(id, `${it.name}${other ? `（${WHO[other[0]]}穿著）` : isCat ? '' : `・${STYLE_NAMES[it.style]}`}`, thumbOf(isCat ? 'catWear' : 'clothes', id));
+    }
+    if (!owned.length) html += '<small class="muted">還沒有，去大遠百 2F 買。</small>';
+    li.innerHTML = html;
+    li.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        const id = b.dataset.id || null;
+        // one piece, one person at a time
+        if (id && !isCat) for (const [k, v] of Object.entries(w.wear)) if (k !== 'cat' && v[slot] === id) delete v[slot];
+        if (id) w.wear[dressWho][slot] = id; else delete w.wear[dressWho][slot];
+        save.update({ wardrobe: w });
+        applyWear();
+        renderDress();
+        if (dressWho !== 'cat' && id) bubbles.show(dressWho === 'lala' ? lala.item : gao.item, dressWho === 'lala' ? ['好看嗎？', '小咪眼光不錯喔！', '這件好舒服～'][Math.floor(Math.random() * 3)] : ['還行，市長穿什麼都帥。', '嗯，可以。', '這件我喜歡。'][Math.floor(Math.random() * 3)], 5.2, 3);
+        else if (dressWho === 'cat' && id) player.setMood('smile', 2);
+      };
+    });
+    list.appendChild(li);
+  }
+}
+function openDress(who) {
+  dressWho = who;
+  renderDress();
+  $('dress').classList.add('show');
+}
+$('btn-dress').onclick = () => { $('menu').classList.remove('show'); openDress('cat'); };
+$('dress-close').onclick = () => $('dress').classList.remove('show');
 lala.item.run = () => openFamily(lala);
 gao.item.run = () => openFamily(gao);
 // while 拉拉 sleeps in the bed, the bed is hers: the cat gets in with her (her item)
@@ -378,6 +443,11 @@ game.cleanLitter = () => needs.cleanLitter();
 const mallInside = createMall(scene, { world, bubbles, game });
 city.addColliders(mallInside.colliders);
 world.places.mallIn = mallInside.entrance;
+const mall2 = createMall(scene, { world, bubbles, game, floor: '2F' });
+city.addColliders(mall2.colliders);
+world.places.mall2In = mall2.escalator;
+world.places.mall1Esc = mallInside.escalator;
+const inMallAny = (p) => mallInside.inside(p) || mall2.inside(p);
 world.places.mallOut = { pos: world.carSpot.pos.clone(), heading: 0 };
 // 東吳: the cat's workplace (classroom + 晤談室), entered through 愛徒樓
 const classroom = createClassroom(scene, { save, bubbles, game, player, needs, clock, phone, atWork: () => atWorkNow(), onEvent: (e) => { lala.notice(e); if (e === 'paid') payMaterials(); if (e === 'paid') setTimeout(() => { persist('quiet'); cloud.pushSnap(save.snapshot('mark', '領薪水後')); }, 500); }, dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
@@ -676,7 +746,7 @@ function goToWork(v) {
   };
   if (world.isIndoors(player.pos)) {
     // out of the flat / the mall first, to where the vehicle can pick the cat up
-    const out = mallInside.inside(player.pos) ? world.places.mallOut : world.places.lobbyOut;
+    const out = inMallAny(player.pos) ? world.places.mallOut : world.places.lobbyOut;
     fade(() => {
       player.teleport(out.pos, out.heading);
       placeCamera(0, true);
@@ -780,7 +850,7 @@ const savedEl = $('saved');
 function persist(now = false) {
   const indoors = world.isIndoors(player.pos);
   const inClass = classroom.inside(player.pos) || office.inside(player.pos);
-  const inMall = mallInside.inside(player.pos) || inClass;
+  const inMall = inMallAny(player.pos) || inClass;
   const out = (inClass ? world.places.classOut : world.places.mallOut).pos;
   save.update({
     place: indoors && !inMall ? 'flat' : 'city',
@@ -1270,6 +1340,7 @@ renderer.setAnimationLoop((now) => {
   }
   decoBtn.classList.toggle('show', world.isFlat(player.pos));
   mallInside.update(dt, catState);
+  mall2.update(dt, catState);
   classroom.update(dt, t);
   office.update(dt, t);
   farm.update(dt);
@@ -1295,6 +1366,7 @@ renderer.setAnimationLoop((now) => {
   const onMoto = ride === moto && player.isDriving();
   cat.setWind(onMoto ? Math.min(1, Math.max(0, (Math.abs(moto.speed) - 6) / 16)) : 0);
   cat.setHelmet(onMoto); // a white helmet with the ears out (James 2026-12-04)
+  catWearer.hideHat(onMoto);
   // in bed: the duvet goes over the cat (only its head peeks out)
   for (const b of home.placedOf('bigBed')) {
     const cv = b.group.userData.cover;
@@ -1339,4 +1411,5 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
-window.__game = { gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+startUpdateCheck({ banner: $('update-banner'), button: $('update-go'), later: $('update-later'), beforeReload: async () => { persist(true); save.flush?.(); try { await cloud.upload?.(); } catch { /* local save is enough */ } } });
+window.__game = { mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
