@@ -86,6 +86,51 @@ export function createCat() {
     ears.push({ ear, side });
   });
 
+  // the scooter helmet (James 2026-12-04): white, open-face, with the ears poking out through two
+  // holes on top so they still blow about in the wind. Only on while riding the scooter.
+  const helmet = new THREE.Group();
+  helmet.visible = false;
+  head.add(helmet);
+  {
+    const shellMat = toon('#f7f6f2');
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), shellMat);
+    shell.scale.set(0.62, 0.55, 0.56);
+    shell.position.set(0, 0.05, -0.03);
+    shell.rotation.x = -0.18;
+    shell.castShadow = true;
+    withOutline(shell, 0.03);
+    helmet.add(shell);
+    // the rim and a short peak over the eyes
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 28), toon('#d9d7d0'));
+    rim.scale.set(0.61, 0.55, 1);
+    rim.rotation.x = Math.PI / 2 - 0.18;
+    rim.position.set(0, 0.06, -0.03);
+    helmet.add(rim);
+    const peak = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 6, -0.9, 1.8, Math.PI * 0.45, Math.PI * 0.1), shellMat);
+    peak.scale.set(0.66, 0.4, 0.66);
+    peak.position.set(0, 0.16, 0.02);
+    helmet.add(peak);
+    // the ear holes: dark rings round each ear's base
+    for (const side of [-1, 1]) {
+      const hole = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.035, 6, 16), toon('#5c5c5c'));
+      hole.position.set(0.32 * side, 0.4, -0.04);
+      hole.rotation.set(Math.PI / 2 - 0.1, 0, -0.42 * side);
+      helmet.add(hole);
+    }
+    // a little stripe and the chin strap
+    const stripe = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8, -0.15, 0.3, 0, Math.PI * 0.5), toon('#9cc3de'));
+    stripe.scale.set(0.63, 0.56, 0.57);
+    stripe.position.set(0, 0.05, -0.03);
+    stripe.rotation.x = -0.18;
+    helmet.add(stripe);
+    for (const side of [-1, 1]) {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.42, 0.05), toon('#3a3a3a'));
+      strap.position.set(0.5 * side, -0.16, 0.0);
+      strap.rotation.z = side * 0.25;
+      helmet.add(strap);
+    }
+  }
+
   // eyes: painted decals that follow the reference photos (see eyes.js)
   const eyes = [];
   [-1, 1].forEach((side) => {
@@ -211,6 +256,6 @@ export function createCat() {
   return {
     object: cat, update, setOutline, setMood, moods: Object.keys(MOODS),
     setAction: rig.setAction, getAction: rig.getAction, groundSpeed: rig.groundSpeed,
-    setMove: rig.setMove, setAir: rig.setAir, setReach: rig.setReach, setFoot: rig.setFoot, reachInfo: rig.reachInfo, setWind: (w) => { wind = w; }, actions: ACTIONS, getMood: () => mood,
+    setMove: rig.setMove, setAir: rig.setAir, setReach: rig.setReach, setFoot: rig.setFoot, reachInfo: rig.reachInfo, setWind: (w) => { wind = w; }, setHelmet: (on) => { helmet.visible = on; }, actions: ACTIONS, getMood: () => mood,
   };
 }

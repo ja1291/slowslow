@@ -25,6 +25,7 @@ import { createPhone } from './phone.js';
 import { createClock } from './clock.js';
 import { createMall } from './mall.js';
 import { createClassroom } from './classroom.js';
+import { createFarm } from './farm.js';
 import { createOffice } from './office.js';
 import { inCampus } from './campus.js';
 import { CATALOG } from './furniture.js';
@@ -339,6 +340,7 @@ const drawer = createDrawer({ panel: $('drawer'), tabs: $('drawer-tabs'), list: 
 const build = createBuild(scene, { city, world, save, game, camera, dom: renderer.domElement, home, player, lalaPos: () => (lala ? { x: lala.group.position.x - HOME.x, z: lala.group.position.z } : null) });
 home.setBlockers((r) => build.blocks(r));
 home.setExtraComfort(() => { const st = build.stats(); return st.floorPts + st.doors * 2 + st.windows * 3 + (st.painted ? 5 : 0); });
+home.setReward((v) => { const got = { wood: Math.ceil(v / 5), cement: Math.ceil(v / 10), paint: Math.max(1, Math.floor(v / 30)) }; build.give(got); return build.costText(got); });
 home.recheck();
 // ---- 林慢慢's needs (tamagotchi) and 大遠百's inside -------------------------------------
 const needs = createNeeds({ save, player, cat, home, world, scene, game, isHome: () => world.isFlat(player.pos) });
@@ -362,6 +364,9 @@ city.addColliders(classroom.colliders);
 world.colliders.push(...classroom.colliders);
 world.interactables.push(...classroom.items);
 world.places.classIn = classroom.entrance;
+// the vegetable garden by the 三合院
+const farm = createFarm(scene, { world, city, save, clock, game, player, dom: { panel: $('farm-pick') } });
+world.interactables.push(...farm.items);
 // 健諮中心辦公室: through 愛徒樓's door you're here first; the classroom and 晤談室 are next door
 const office = createOffice(scene, { save, bubbles, game, player, clock, needs });
 city.addColliders(office.colliders);
@@ -503,7 +508,7 @@ $('sel-stow').onclick = () => home.stowSelected();
 function editHud() {
   const c = home.comfort();
   const next = home.nextReward();
-  $('edit-comfort').textContent = next ? `舒適度 ${c}・到 ${next[0]} 可領 ${next[1]} 條小魚乾` : `舒適度 ${c}・全部獎勵都領完了`;
+  $('edit-comfort').textContent = next ? `舒適度 ${c}・到 ${next[0]} 拉拉會送材料` : `舒適度 ${c}・全部獎勵都領完了`;
 }
 home.hooks.onChange = editHud;
 home.hooks.onSelect = (p) => {
@@ -963,6 +968,7 @@ const lead = new THREE.Vector3();
 const editLook = new THREE.Vector3();
 const pivot = new THREE.Vector3();
 let pivotSet = false;
+const coverTmp = new THREE.Vector3();
 const footTmp = new THREE.Vector3();
 let saidShortLegs = false;
 let camFree = 1;
@@ -1239,6 +1245,7 @@ renderer.setAnimationLoop((now) => {
   mallInside.update(dt, catState);
   classroom.update(dt, t);
   office.update(dt, t);
+  farm.update(dt);
   needs.update(dt, { running: inp.run && Math.hypot(inp.x, inp.y) > 0.3 && !ride, driving: !!ride, outside: !indoors });
   needsT += dt;
   if (needsT > 0.5) { needsT = 0; needsHud(); }
@@ -1260,6 +1267,14 @@ renderer.setAnimationLoop((now) => {
   // the road (it doesn't get there: the side stand holds the scooter up)
   const onMoto = ride === moto && player.isDriving();
   cat.setWind(onMoto ? Math.min(1, Math.max(0, (Math.abs(moto.speed) - 6) / 16)) : 0);
+  cat.setHelmet(onMoto); // a white helmet with the ears out (James 2026-12-04)
+  // in bed: the duvet goes over the cat (only its head peeks out)
+  for (const b of home.placedOf('bigBed')) {
+    const cv = b.group.userData.cover;
+    if (!cv) continue;
+    const at = cv.getWorldPosition(coverTmp);
+    cv.visible = player.isBusy() && Math.hypot(player.pos.x - at.x, player.pos.z - at.z) < 2.2 && Math.abs(player.pos.y - 2.75) < 0.6;
+  }
   if (onMoto && moto.stand > 0.6) {
     cat.setFoot(3, footTmp.set(0.42, -0.18 + Math.sin(t * 2.6) * 0.05, -0.12 + Math.sin(t * 1.3) * 0.06));
     if (!saidShortLegs && Math.abs(moto.speed) < 0.1 && t > 8) { saidShortLegs = true; thoughts.say('腳搆不到地……還好側柱會自己放下來。'); }
@@ -1297,4 +1312,4 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
-window.__game = { office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

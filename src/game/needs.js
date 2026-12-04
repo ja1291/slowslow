@@ -69,9 +69,9 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
     const lv = LEVELS.filter((x) => N.love >= x).length;
     if (lv > N.level) {
       N.level = lv;
-      const fish = 10 + lv * 5;
-      save.addFish(fish);
-      game.say(`親密度升級：${TITLES[lv - 1]}！主人多給了 ${fish} 條小魚乾。`);
+      // (no free 小魚乾 any more, James 2026-12-04: a treat instead)
+      save.addItem(FOOD.treat.name, 2);
+      game.say(`親密度升級：${TITLES[lv - 1]}！拉拉給了兩包${FOOD.treat.name}。`);
     }
   }
 

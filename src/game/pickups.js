@@ -12,7 +12,8 @@ const ITEMS = [
   { name: '落葉', color: '#d9a441', size: [0.9, 0.1, 0.7], w: 6 },
   { name: '毛線球', color: '#c27ab0', size: [0.8, 0.8, 0.8], w: 3 },
   { name: '彈珠', color: '#6fb4d8', size: [0.4, 0.4, 0.4], w: 3 },
-  { name: '小魚乾', color: '#c9cdd1', size: [1.0, 0.25, 0.4], w: 5, fish: true },
+  // (no more 小魚乾 lying about: James 2026-12-04, the cat earns every one of them)
+  { name: '小石頭', color: '#a9a8a2', size: [0.6, 0.35, 0.5], w: 5 },
 ];
 const TOTAL_W = ITEMS.reduce((a, b) => a + b.w, 0);
 

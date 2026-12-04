@@ -192,10 +192,10 @@ export function createWorld(scene, home) {
   bound(-15, 15, 10.2, 11.5);
   bound(-15, 15, -11.5, -10.2);
 
-  zone('home', -14, 14, -10, 10, '我們家。現在還是毛胚屋，要一點一點蓋起來。');
+  zone('home', -14, 14, -10, 10, '我們家，三合院的正身。左邊是大房間，右邊是客廳。');
   add({
-    name: 'elevatorDown', x: 0, z: -9.2, r: 3, label: '搭電梯下樓',
-    run: (g) => g.travel('lobbyOut', '電梯好安靜，按鈕好高。'),
+    name: 'elevatorDown', x: 0, z: -9.2, r: 3, label: '出門到埕',
+    run: (g) => g.travel('lobbyOut', '出門囉，埕上的太陽好曬。'),
   });
   const flatSpawn = new THREE.Vector3(H + 1, 0, 3);
   const flatDoorInside = new THREE.Vector3(H, 0, -7.5);
@@ -203,54 +203,164 @@ export function createWorld(scene, home) {
   OZ = 0;
 
 
-  // ======================= HOME BLOCK IN THE CITY =======================
-  // An elevator apartment block next to the street near 金門街 (placed by the city, which keeps
-  // the spot free). Lobby doors face the street; the cat's car is parked on the apron in front.
+  // ======================= HOME IN THE CITY: a 三合院 =======================
+  // James 2026-12-04: the apartment block is gone; home is a 三合院 on the same lot. The 正身
+  // (main hall, the door into the house) at the back, a 護龍 wing either side, the 埕 (brick
+  // courtyard) between them open to the street, and three vegetable plots behind a bamboo fence
+  // on the right. The car parks on the apron in front, as before.
   const H2 = home;
   const world2 = {};
   const u = [H2.ux, H2.uz];          // along the street
-  const n = [H2.nx, H2.nz];          // from the street toward the building
+  const n = [H2.nx, H2.nz];          // from the street toward the house
   const at = (a, b) => [H2.x + u[0] * a + n[0] * b, H2.z + u[1] * a + n[1] * b];
   const edge = H2.half + 3.2;        // street centre to the back of the pavement
-  const front = edge + 9;            // building face
-  const depth = 24;
-  const width = 30;
-  const poly = [at(-width / 2, front), at(width / 2, front), at(width / 2, front + depth), at(-width / 2, front + depth)];
+  const front = edge + 9;            // where the 埕 starts
   const angle = Math.atan2(n[0], n[1]);
-  const [bcx, bcz] = at(0, front + depth / 2);
-  const bm = new THREE.Mesh(new THREE.BoxGeometry(width, 55, depth), new THREE.MeshLambertMaterial({ color: '#e4ddd0', map: facadeTexture(width, 55) }));
-  bm.position.set(bcx, 27.5, bcz);
-  bm.rotation.y = angle;
-  bm.castShadow = true;
-  root.add(bm);
-  const homeSolid = { poly, min: { x: Math.min(...poly.map((p) => p[0])), y: 0, z: Math.min(...poly.map((p) => p[1])) }, max: { x: Math.max(...poly.map((p) => p[0])), y: 55, z: Math.max(...poly.map((p) => p[1])) }, enabled: true, occluder: true, mesh: bm };
-  // apron (driveway) and lobby glass, canopy, sign
-  const apron = new THREE.Mesh(new THREE.PlaneGeometry(width, front - edge).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#d9d4cb' }));
+  const homeGroup = new THREE.Group();
+  root.add(homeGroup);
+  // a local frame for the compound: x along the street, z away from it
+  const [ox, oz] = at(0, front);
+  homeGroup.position.set(ox, 0, oz);
+  // (local x = along u, local z = along n): build the basis by hand. Depending on the street it
+  // can come out mirrored; three.js copes with that (it flips the face winding), only text needs
+  // turning back round
+  homeGroup.matrixAutoUpdate = false;
+  homeGroup.matrix.set(u[0], 0, n[0], ox, 0, 1, 0, 0, u[1], 0, n[1], oz, 0, 0, 0, 1);
+  const mirrored = u[0] * n[1] - n[0] * u[1] < 0;
+  const hm = (c) => toon(c);
+  const brick = hm('#b8614a');
+  const plaster = hm('#efe6d6');
+  const tile = hm('#a5492f');
+  const tileDark = hm('#7e3523');
+  const wood = hm('#8a5a3a');
+  const lattice = hm('#5e3b25');
+  const part = (geo, mat, x, y, z, parent = homeGroup) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+  const Bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  // a gabled building: brick walls with a plaster band, a tiled roof, swallowtail ridge ends;
+  // x0..x1 along the street, z0..z1 away from it, the ridge along `ridge` ('x' or 'z')
+  function hall(x0, x1, z0, z1, h, ridge, doors) {
+    const g = new THREE.Group();
+    homeGroup.add(g);
+    const w = x1 - x0;
+    const d = z1 - z0;
+    const cx = (x0 + x1) / 2;
+    const cz = (z0 + z1) / 2;
+    part(Bx(w, h, d), brick, cx, h / 2, cz, g);
+    part(Bx(w + 0.1, 0.9, d + 0.1), plaster, cx, 0.45, cz, g);
+    // roof: two slopes and a ridge
+    const span = ridge === 'x' ? d : w;
+    const len = (ridge === 'x' ? w : d) + 1.2;
+    const rise = 2.2;
+    const slope = Math.hypot(span / 2 + 0.8, rise);
+    const tilt = Math.atan2(rise, span / 2 + 0.8);
+    for (const sd of [-1, 1]) {
+      const r = part(ridge === 'x' ? Bx(len, 0.3, slope) : Bx(slope, 0.3, len), tile, 0, 0, 0, g);
+      if (ridge === 'x') { r.position.set(cx, h + rise / 2, cz + sd * (span / 4 + 0.2)); r.rotation.x = sd * tilt; } else { r.position.set(cx + sd * (span / 4 + 0.2), h + rise / 2, cz); r.rotation.z = -sd * tilt; }
+    }
+    const ridgeBar = part(ridge === 'x' ? Bx(len + 0.4, 0.4, 0.5) : Bx(0.5, 0.4, len + 0.4), tileDark, cx, h + rise + 0.05, cz, g);
+    void ridgeBar;
+    // swallowtail ends (燕尾): the ridge sweeps up at both ends
+    for (const sd of [-1, 1]) {
+      const tail = part(new THREE.ConeGeometry(0.35, 1.6, 4), tileDark, 0, 0, 0, g);
+      if (ridge === 'x') { tail.position.set(cx + sd * (len / 2 + 0.3), h + rise + 0.5, cz); tail.rotation.z = -sd * 0.9; } else { tail.position.set(cx, h + rise + 0.5, cz + sd * (len / 2 + 0.3)); tail.rotation.x = sd * 0.9; }
+    }
+    // doors and lattice windows on the side facing the 埕
+    for (const dd of doors) {
+      const [px, pz, face, kind] = dd;
+      const ww = kind === 'door' ? 2.6 : 2.2;
+      const hh = kind === 'door' ? 3.4 : 1.6;
+      const y = kind === 'door' ? hh / 2 : 2.4;
+      const piece = part(face === 'x' ? Bx(0.2, hh, ww) : Bx(ww, hh, 0.2), kind === 'door' ? wood : lattice, px, y, pz, g);
+      void piece;
+      if (kind === 'window') for (let k = -1; k <= 1; k++) part(face === 'x' ? Bx(0.24, hh - 0.2, 0.08) : Bx(0.08, hh - 0.2, 0.24), plaster, px + (face === 'x' ? 0 : k * 0.55), y, pz + (face === 'x' ? k * 0.55 : 0), g);
+    }
+    return g;
+  }
+  // 正身 at the back, the two 護龍 wings
+  const MAIN = [-14, 14, 12, 20];
+  const WL = [-14, -8, 0, 12];
+  const WR = [8, 14, 0, 12];
+  const mainG = hall(...MAIN, 4.6, 'x', [[0, 11.9, 'z', 'door'], [-6, 11.9, 'z', 'window'], [6, 11.9, 'z', 'window']]);
+  const leftG = hall(...WL, 4.0, 'z', [[-7.9, 4, 'x', 'window'], [-7.9, 9, 'x', 'door']]);
+  const rightG = hall(...WR, 4.0, 'z', [[7.9, 4, 'x', 'window'], [7.9, 9, 'x', 'door']]);
+  // couplets by the main door and the house sign
+  for (const sd of [-1, 1]) part(Bx(0.6, 2.6, 0.08), hm('#c8352c'), sd * 1.9, 2.2, 11.85, mainG);
+  const signM = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.1), new THREE.MeshBasicMaterial({ map: signTexture('林慢慢的家', '#8a3a2a') }));
+  signM.position.set(0, 4.0, 11.84);
+  signM.rotation.y = Math.PI;
+  if (mirrored) signM.scale.x = -1;
+  mainG.add(signM);
+  // the 埕: brick paving between the wings, open to the street
+  const yardTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const g2 = c.getContext('2d');
+    g2.fillStyle = '#c98466';
+    g2.fillRect(0, 0, 64, 64);
+    g2.fillStyle = '#b06f53';
+    for (let r = 0; r < 4; r++) { g2.fillRect(0, r * 16, 64, 1); for (let k = 0; k < 4; k++) g2.fillRect(((k * 16 + (r % 2) * 8) % 64), r * 16, 1, 16); }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(7, 3);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  const yard = part(new THREE.PlaneGeometry(28, 12).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: yardTex }), 0, 0.035, 6);
+  yard.castShadow = false;
+  // a water jar and a bench in the 埕
+  part(new THREE.CylinderGeometry(0.8, 0.6, 1.4, 12), hm('#6b5545'), -5.5, 0.7, 9);
+  part(Bx(3, 0.25, 0.9), wood, 4.5, 1.0, 9.5);
+  for (const x of [3.3, 5.7]) part(Bx(0.25, 1.0, 0.8), wood, x, 0.5, 9.5);
+  // the vegetable garden on the right: a bamboo fence round three plots and a tap
+  const FARM = { x0: 16.5, x1: 27.5, z0: -1, z1: 16 };
+  const bamboo = hm('#c9b26a');
+  for (const [x0, z0, x1, z1] of [[FARM.x0, FARM.z0, FARM.x1, FARM.z0], [FARM.x1, FARM.z0, FARM.x1, FARM.z1], [FARM.x0, FARM.z1, FARM.x1, FARM.z1], [FARM.x0, FARM.z0 + 3, FARM.x0, FARM.z1]]) {
+    const L = Math.hypot(x1 - x0, z1 - z0);
+    const rail = part(Bx(x0 === x1 ? 0.15 : L, 0.15, x0 === x1 ? L : 0.15), bamboo, (x0 + x1) / 2, 1.0, (z0 + z1) / 2);
+    void rail;
+    for (let t = 0; t <= L; t += 1.4) part(new THREE.CylinderGeometry(0.1, 0.1, 1.4, 6), bamboo, x0 + ((x1 - x0) * t) / L, 0.7, z0 + ((z1 - z0) * t) / L);
+  }
+  part(new THREE.CylinderGeometry(0.12, 0.12, 1.3, 6), hm('#9aa3ab'), 17.6, 0.65, 15.2);
+  part(Bx(0.6, 0.15, 0.15), hm('#9aa3ab'), 17.8, 1.3, 15.2);
+  world2.farm = {
+    // plot centres (world), each 9 along the street by 3.6 deep, and the frame to draw them in
+    plots: [2.5, 7.5, 12.5].map((z) => { const [x, zz] = at(22, front + z); return { x, z: zz, w: 9, d: 3.6, angle: Math.atan2(u[0], u[1]) }; }),
+    u, n,
+  };
+  homeGroup.updateMatrixWorld(true);
+  // solids: the 正身 and the two wings (the 埕 and the garden stay open)
+  const solidOf = ([x0, x1, z0, z1], h, mesh) => {
+    const pp = [at(x0, front + z0), at(x1, front + z0), at(x1, front + z1), at(x0, front + z1)];
+    return { poly: pp, min: { x: Math.min(...pp.map((q) => q[0])), y: 0, z: Math.min(...pp.map((q) => q[1])) }, max: { x: Math.max(...pp.map((q) => q[0])), y: h, z: Math.max(...pp.map((q) => q[1])) }, enabled: true, occluder: true, mesh };
+  };
+  const homeSolid = solidOf(MAIN, 7, mainG);
+  world2.homeExtra = [solidOf(WL, 6.2, leftG), solidOf(WR, 6.2, rightG)];
+  const poly = homeSolid.poly;
+  void poly;
+  // apron (driveway) in front with the parking box
+  const apron = new THREE.Mesh(new THREE.PlaneGeometry(30, front - edge).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#d9d4cb' }));
   apron.rotation.y = angle;
   const [ax, az] = at(0, (edge + front) / 2);
   apron.position.set(ax, 0.03, az);
   root.add(apron);
-  const glass = new THREE.Mesh(new THREE.BoxGeometry(9, 6, 0.4), new THREE.MeshLambertMaterial({ color: C.lobbyGlass, transparent: true, opacity: 0.35, depthWrite: false }));
-  const [gx, gz] = at(-6, front - 0.1);
-  glass.position.set(gx, 3, gz);
-  glass.rotation.y = angle;
-  root.add(glass);
-  const signM = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.8), new THREE.MeshBasicMaterial({ map: signTexture('林慢慢的家', '#3b3e46') }));
-  const [sx, sz] = at(-6, front - 0.35);
-  signM.position.set(sx, 7.6, sz);
-  signM.rotation.y = angle + Math.PI;
-  root.add(signM);
-  // parking box painted on the apron
-  for (const a of [-1, 1]) {
+  for (const a2 of [-1, 1]) {
     const line = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f2f2ee' }));
     line.rotation.y = angle;
-    const [lx, lz] = at(8 + a * 6.5, (edge + front) / 2);
+    const [lx, lz] = at(8 + a2 * 6.5, (edge + front) / 2);
     line.position.set(lx, 0.04, lz);
     root.add(line);
   }
 
   add({
-    name: 'lobbyIn', x: at(-6, front - 2)[0], z: at(-6, front - 2)[1], r: 3.6, label: '搭電梯回家',
+    name: 'lobbyIn', x: at(0, front + 10)[0], z: at(0, front + 10)[1], r: 3.4, label: '進屋',
     run: (g) => g.travel('flat', '回家囉。'),
   });
 
@@ -347,11 +457,48 @@ export function createWorld(scene, home) {
     const [ix, iz] = at(X, sf - 1.2);
     add({ name: 'carShop', x: ix, z: iz, r: 5, label: '逛汽車展示中心', run: (g) => g.openShop('carShop') });
   }
-  const lobbyOut = at(-6, front - 3.5);
+
+  {
+    // 阿嬤蔬果行: crates of vegetables out front
+    const X = -94;
+    const sf = edge + 2;
+    world2.rowSolids.push(storefront({ X, sw: 14, sd: 12, sf, h: 7, color: '#f1e7d2', awning: '#3f8a4f', sign: '阿嬤蔬果行', inside: '#6f6a58' }));
+    [['#8cc063', -4.5], ['#d8432f', -1.5], ['#e9b04a', 1.5], ['#b9d98c', 4.5]].forEach(([c, dx]) => {
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.9, 1.4), toon('#b48c62'));
+      const [cx, cz] = at(X + dx, sf - 1.6);
+      crate.position.set(cx, 0.45, cz);
+      crate.rotation.y = angle;
+      root.add(crate);
+      const heap = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 6), toon(c));
+      heap.scale.set(1.2, 0.35, 0.65);
+      heap.position.set(cx, 0.95, cz);
+      root.add(heap);
+    });
+    const [ix, iz] = at(X, sf - 2.6);
+    add({ name: 'vegShop', x: ix, z: iz, r: 4.5, label: '逛阿嬤蔬果行', run: (g) => g.openShop('veg') });
+  }
+  {
+    // 花花植栽店: pots on shelves out front
+    const X = -113;
+    const sf = edge + 2;
+    world2.rowSolids.push(storefront({ X, sw: 13, sd: 12, sf, h: 7, color: '#eef3e6', awning: '#d77fa1', sign: '花花植栽店', inside: '#55704a', glass: true }));
+    for (let k = 0; k < 6; k++) {
+      const [px, pz] = at(X - 5 + k * 2, sf - 1.4);
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.35, 0.7, 10), toon('#b8674a'));
+      pot.position.set(px, 0.35, pz);
+      root.add(pot);
+      const leaves = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), toon(['#6f9a55', '#e58fae', '#f0a020'][k % 3]));
+      leaves.position.set(px, 1.0, pz);
+      root.add(leaves);
+    }
+    const [ix, iz] = at(X, sf - 2.6);
+    add({ name: 'plantShop', x: ix, z: iz, r: 4.5, label: '逛花花植栽店', run: (g) => g.openShop('plants') });
+  }
+  const lobbyOut = at(0, front + 8.5);
   const carAt = at(8, (edge + front) / 2);
   const motoAt = at(-1.5, edge + 4);
   return {
-    root, colliders, interactables, zones, homeSolid, shopSolid: world2.shopSolid, rowSolids: world2.rowSolids, dealers: world2.dealers,
+    root, colliders, interactables, zones, homeSolid, shopSolid: world2.shopSolid, rowSolids: [...(world2.homeExtra || []), ...world2.rowSolids], dealers: world2.dealers, farm: world2.farm,
     flat: { floor: flatFloor, wallMat: flatWallMat },
     flatOrigin: HOME.x,
     isFlat: (p) => Math.abs(p.x - HOME.x) < 200,

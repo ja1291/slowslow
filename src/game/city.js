@@ -817,7 +817,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   const homeKeep = { x: home.x + home.nx * (home.half + 22), z: home.z + home.nz * (home.half + 22), r: 30 };
   const shopKeep = { x: home.x + home.ux * 36 + home.nx * (home.half + 18), z: home.z + home.uz * 36 + home.nz * (home.half + 18), r: 16 };
   // the row of shops down the street the other way (五金行, 機車行, 汽車展示中心; James 2026-12-04)
-  const rowKeeps = [-30, -47, -70].map((a) => ({ x: home.x + home.ux * a + home.nx * (home.half + 13), z: home.z + home.uz * a + home.nz * (home.half + 13), r: a === -70 ? 18 : 13 }));
+  const rowKeeps = [-30, -47, -70, -94, -113].map((a) => ({ x: home.x + home.ux * a + home.nx * (home.half + 13), z: home.z + home.uz * a + home.nz * (home.half + 13), r: a === -70 ? 18 : 13 }));
 
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);

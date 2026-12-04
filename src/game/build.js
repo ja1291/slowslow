@@ -26,6 +26,10 @@ export const ENTRY = [-3.2, 3.2, -10, -6.4];
 // window openings in the outside walls: side, from, to (along the wall)
 export const WINDOWS = { n: [6, 12], w: [-7, -1], e: [-7, -1] };
 export const FLOOR_TYPES = ['tile', 'wood', 'tatami', 'cement', 'check'];
+// the 三合院's 正身 (James 2026-12-04): a fixed wall splits it into the 大房間 (west) and the
+// 客廳 (east, with the front door), a doorway between them. These can't be taken down.
+export const FIXED_WALLS = Array.from({ length: 10 }, (_, j) => `v,5,${j}`);
+export const FIXED_DOORS = ['v,5,6'];
 export const MAT_KEYS = Object.keys(MATERIALS);
 
 export function freshHouse() {
@@ -125,8 +129,9 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   if (!save.data.mats) save.update({ mats: {} });
   const S = () => save.data.house;
   const M = () => save.data.mats;
-  let walls = new Set(S().walls);
-  let doors = new Set(S().doors);
+  const fixed = new Set(FIXED_WALLS);
+  let walls = new Set([...S().walls, ...FIXED_WALLS]);
+  let doors = new Set([...S().doors.filter((k) => !fixed.has(k)), ...FIXED_DOORS]);
   let tool = 'look';
   let floorType = 'tile';
   const undoStack = [];
@@ -250,8 +255,8 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
 
   // ---------------------------------------------------------------- state, undo
   function persist() {
-    S().walls = [...walls];
-    S().doors = [...doors];
+    S().walls = [...walls].filter((k) => !fixed.has(k));
+    S().doors = [...doors].filter((k) => !fixed.has(k));
     save.update({ house: S(), mats: M() });
     save.flush();
     hooks.onChange?.();
@@ -266,8 +271,8 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     const s = JSON.parse(undoStack.pop());
     save.data.house = s.house;
     save.data.mats = s.mats;
-    walls = new Set(s.house.walls);
-    doors = new Set(s.house.doors);
+    walls = new Set([...s.house.walls, ...FIXED_WALLS]);
+    doors = new Set([...s.house.doors, ...FIXED_DOORS]);
     render();
     persist();
   }
@@ -355,6 +360,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   function makeDoor(k) {
     if (!walls.has(k)) { game.say('門要開在牆上，先砌一段牆。'); return; }
     if (doors.has(k)) { game.say('這裡已經是門了。'); return; }
+    if (fixed.has(k)) { game.say('這是正身的老牆，不能動。'); return; }
     const cost = BUILD_COST.door;
     if (!has(cost)) { notEnough(cost); return; }
     pushUndo();
@@ -366,6 +372,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   }
   function demolish(k) {
     if (!walls.has(k)) return;
+    if (fixed.has(k)) { game.say('這是正身的老牆，不能拆。'); return; }
     pushUndo();
     if (doors.has(k)) { doors.delete(k); spend(refund(BUILD_COST.door), 1); }
     walls.delete(k);
@@ -587,7 +594,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
       let pts = 0;
       let done = 0;
       for (const ch of f) { const t = CODE_FLOOR[ch]; if (t !== 'raw') { done++; pts += STYLES.floor[t]?.points || 8; } }
-      return { floorPts: Math.round(pts / f.length), floored: done, cells: f.length, walls: walls.size - doors.size, doors: doors.size, windows: S().windows.length, painted: S().painted };
+      return { floorPts: Math.round(pts / f.length), floored: done, cells: f.length, walls: S().walls.length - S().doors.length, doors: S().doors.length, windows: S().windows.length, painted: S().painted };
     },
     // for tests
     debug: { buildWalls, makeDoor, demolish, fitWindow, paintFloor, roomOf, run, wallProblem, render },

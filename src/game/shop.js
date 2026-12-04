@@ -1,4 +1,4 @@
-import { CATALOG, SHOPS, STYLES, FOOD, LALA_FOOD, MATERIALS } from './furniture.js';
+import { CATALOG, SHOPS, STYLES, FOOD, LALA_FOOD, MATERIALS, CROPS, seedName, FERTILIZER } from './furniture.js';
 import { MODELS } from './vehicles.js';
 
 // The shop panel: buy furniture, floors and wallpaper with 小魚乾. Furniture is delivered home
@@ -44,8 +44,9 @@ export function createShop({ panel, list, title, balance, close, save, home, say
       }
     }
     const vk = SHOPS[current].vehicles;
+    const farmShopFoot = (k) => (SHOPS[k].farm ? '種子和肥料放進背包；公園每天也撿得到幾包。菜圃在三合院右邊。' : '');
     const foot = document.getElementById('shop-foot');
-    if (foot) foot.textContent = vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。';
+    if (foot) foot.textContent = farmShopFoot(current) || (vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。');
     if (vk && garage) {
       head(vk === 'car' ? '汽車（買了直接停在門口，舊的收進車庫，隨時可以換回來）' : '機車（買了直接停在門口，舊的收進車庫，隨時可以換回來）');
       const base = MODELS[vk][0];
@@ -65,6 +66,40 @@ export function createShop({ panel, list, title, balance, close, save, home, say
         }
         li.appendChild(b);
         list.appendChild(li);
+      }
+    }
+    const farmShop = SHOPS[current].farm;
+    if (farmShop) {
+      head('種子（放進背包，到三合院旁的菜圃種）');
+      for (const [k, c] of Object.entries(CROPS)) {
+        if (farmShop === 'veg' && c.kind !== 'veg') continue;
+        const n = save.data.bag[seedName(k)] || 0;
+        const out = c.kind === 'veg' ? `收成 3 份，一份賣 ${c.sell} 條` : '收成一盆盆栽，可以擺在家裡';
+        row(seedName(k), `${c.days} 天長好，每天要澆水・${out}${n ? `（背包有 ${n}）` : ''}`, c.seed, fish >= c.seed, `${c.seed} 條`, () => buyBag(seedName(k), c.seed));
+      }
+      const nf = save.data.bag[FERTILIZER.name] || 0;
+      row(FERTILIZER.name, `${FERTILIZER.desc}${nf ? `（背包有 ${nf}）` : ''}`, FERTILIZER.price, fish >= FERTILIZER.price, `${FERTILIZER.price} 條`, () => buyBag(FERTILIZER.name, FERTILIZER.price));
+      if (farmShop === 'veg') {
+        const crops = Object.values(CROPS).filter((c) => c.kind === 'veg' && (save.data.bag[c.name] || 0) > 0);
+        head('賣自己種的菜給阿嬤');
+        if (!crops.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = '背包裡沒有菜。種好了再拿來，阿嬤都收。'; list.appendChild(li); }
+        for (const c of crops) {
+          const n = save.data.bag[c.name];
+          const li = document.createElement('li');
+          li.className = 'shop-item';
+          li.innerHTML = `<div><b>${c.name}</b><small>背包 ${n} 份・一份 ${c.sell} 條</small></div>`;
+          const box = document.createElement('span');
+          box.className = 'btns';
+          for (const [label, q] of [['賣 1', 1], [`全賣（${n * c.sell}）`, n]]) {
+            const b = document.createElement('button');
+            b.className = 'chip buy';
+            b.textContent = label;
+            b.onclick = () => sellCrop(c, q);
+            box.appendChild(b);
+          }
+          li.appendChild(box);
+          list.appendChild(li);
+        }
       }
     }
     if (current === 'hardware') {
@@ -116,6 +151,24 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     }
   }
 
+  function buyBag(name, price) {
+    if (save.data.fish < price) return;
+    save.addFish(-price);
+    save.addItem(name, 1);
+    save.flush();
+    say(`買了${name}，放進背包。`);
+    render();
+  }
+  function sellCrop(c, q) {
+    const n = Math.min(q, save.data.bag[c.name] || 0);
+    if (!n) return;
+    save.data.bag[c.name] -= n;
+    if (save.data.bag[c.name] <= 0) delete save.data.bag[c.name];
+    save.addFish(n * c.sell);
+    save.flush();
+    say(n > 1 ? `賣了 ${n} 份${c.name}，拿到 ${n * c.sell} 條小魚乾。阿嬤說菜很漂亮。` : `賣了一份${c.name}，${c.sell} 條小魚乾。`);
+    render();
+  }
   function buyMat(key, q, price) {
     if (save.data.fish < price) return;
     save.addFish(-price);

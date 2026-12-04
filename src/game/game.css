@@ -492,3 +492,9 @@ body.building #edit-drawer, body.building #edit-styles { display: none; }
 
 /* panels over the floating buttons */
 #shop, #dest, #drawer, #bag, #status, #menu { z-index: 25; }
+
+/* 菜圃 */
+.farm-pick { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(360px, 92vw); background: #fffaf0; border-radius: 16px; padding: 12px; box-shadow: 0 6px 24px rgba(0,0,0,0.2); z-index: 24; flex-direction: column; gap: 6px; }
+.farm-pick p { margin: 0; font-size: 14px; }
+.farm-pick .muted { color: #777; font-size: 12px; }
+.farm-pick .chip { text-align: left; }

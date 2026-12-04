@@ -63,7 +63,7 @@ export const CATALOG = {
     use: null,
   },
   plant: {
-    name: '盆栽', price: 10, sold: ['shop', 'green'], cat: 'furniture', points: 5, w: 1.4, d: 1.4, desc: '龜背芋，葉子很大片。（不能咬）',
+    name: '盆栽', price: 10, sold: ['shop', 'green', 'plants'], cat: 'furniture', points: 5, w: 1.4, d: 1.4, desc: '龜背芋，葉子很大片。（不能咬）',
     build(g) {
       add(g, new THREE.CylinderGeometry(0.6, 0.48, 1.1, 10), M('#d9d4ca'), 0, 0.55, 0);
       const leaf = M('#5f9a58');
@@ -206,7 +206,7 @@ export const CATALOG = {
     use: { label: '開關檯燈', toggle: true, near: 1.4 },
   },
   succulent: {
-    name: '多肉盆栽', price: 4, sold: ['shop', 'green'], cat: 'small', small: true, points: 3, w: 0.8, d: 0.8, desc: '小小一盆，不太需要照顧。',
+    name: '多肉盆栽', price: 4, sold: ['shop', 'green', 'plants'], cat: 'small', small: true, points: 3, w: 0.8, d: 0.8, desc: '小小一盆，不太需要照顧。',
     build(g) {
       add(g, new THREE.CylinderGeometry(0.32, 0.26, 0.4, 10), M('#c96f4a'), 0, 0.2, 0);
       for (let i = 0; i < 5; i++) {
@@ -311,14 +311,38 @@ export const CATALOG = {
   bigBed: {
     name: '雙人床', price: 0, sold: [], cat: 'furniture', points: 10, w: 10, d: 9, starter: true, desc: '拉拉和小咪的床。',
     build(g) {
-      add(g, B(10, 2.6, 9), M('#b78f6a'), 0, 1.3, 0);
-      add(g, B(9.6, 0.7, 8.2), M('#f3efe6'), 0, 2.95, -0.2);
-      add(g, B(9.6, 1.2, 1.4), M('#f3efe6'), 0, 3.2, -4.0);
-      add(g, B(10, 1.6, 0.4), M('#9b7656'), 0, 3.4, -4.4);
+      // frame, white sheet, two pillows, and a thick blue duvet folded back at the top
+      // (James 2026-12-04: the duvet has to be there so the cat can get under it)
+      add(g, B(10, 2.2, 9), M('#b78f6a'), 0, 1.1, 0);
+      add(g, B(9.7, 0.45, 8.7), M('#f6f4ee'), 0, 2.4, 0);
+      for (const x of [-2.3, 2.3]) { const p = add(g, new THREE.SphereGeometry(1, 14, 8), M('#ffffff'), x, 2.95, -3.5); p.scale.set(1.9, 0.38, 0.75); }
+      const duvetMat = M('#9cc3de');
+      const duvet = add(g, new THREE.BoxGeometry(9.9, 0.55, 6.2, 1, 1, 1), duvetMat, 0, 2.9, 1.15);
+      void duvet;
+      const fold = add(g, B(9.9, 0.4, 1.0), M('#f6f4ee'), 0, 3.05, -1.85); // the sheet folded over its top edge
+      void fold;
+      for (const x of [-4.95, 4.95]) add(g, B(0.12, 1.1, 6.2), duvetMat, x, 2.5, 1.15); // hanging down the sides
+      for (let i = -3; i <= 3; i++) add(g, B(0.12, 0.04, 6.0), M('#b6d4e8'), i * 1.3, 3.19, 1.15);
+      add(g, B(10, 1.8, 0.4), M('#9b7656'), 0, 3.0, -4.4);
+      // the cat-shaped bump under the duvet, shown while the cat sleeps in the bed
+      const cover = new THREE.Group();
+      const lump = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), duvetMat);
+      lump.scale.set(1.25, 0.62, 1.45);
+      lump.castShadow = true;
+      cover.add(lump);
+      const edge = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.16, 6, 14, Math.PI), M('#f6f4ee'));
+      edge.position.set(0, 0.05, -1.05);
+      edge.rotation.set(-Math.PI / 2 + 0.4, 0, 0);
+      cover.add(edge);
+      cover.position.set(0, 3.0, 1.15);
+      cover.visible = false;
+      g.add(cover);
+      g.userData.cover = cover;
     },
     solids: [[-5, 5, -4.5, 4.5, 0, 3.3]],
     bed: true,
-    use: { label: '鑽進被子', kind: 'sleep', y: 3.3, action: 'loaf', mood: 'asleep', line: '被窩是世界上最安全的地方。', at: [0, 0.2] },
+    // under the duvet: the cat lies on the sheet, head toward the pillows, the duvet bump over it
+    use: { label: '鑽進被子', kind: 'sleep', y: 2.75, action: 'loaf', mood: 'asleep', line: '被窩是世界上最安全的地方。', at: [0, 0.3], face: Math.PI },
     lala: { sleep: { at: [6.2, 0.6], seat: [-1.9, 3.3, -0.4], face: 0 }, phone: { at: [6.2, 1.6], seat: [-1.9, 3.3, -0.4], face: 0 }, cuddle: [-0.4, 3.3, -2.2, Math.PI] },
   },
   catBowl: {
@@ -428,6 +452,48 @@ function screen(group, w, h, x, y, z, ry) {
   tex.needsUpdate = true;
   return { c, g, tex };
 }
+// ---- the vegetable garden (James 2026-12-04) ----
+// seeds and 肥料 are bought at the 植栽店 / 蔬果行 or found in the parks; a crop takes 1–3 game
+// days and must be watered every day it grows. Vegetables sell at the 蔬果行; flowers come up as a
+// potted plant for the house.
+export const CROPS = {
+  bokchoy: { name: '小白菜', days: 1, seed: 2, sell: 6, kind: 'veg', color: '#8cc063' },
+  scallion: { name: '青蔥', days: 1, seed: 2, sell: 5, kind: 'veg', color: '#5f9e4b' },
+  tomato: { name: '番茄', days: 2, seed: 3, sell: 10, kind: 'veg', color: '#d8432f' },
+  sweetpotato: { name: '地瓜', days: 2, seed: 3, sell: 11, kind: 'veg', color: '#a3554a' },
+  cabbage: { name: '高麗菜', days: 3, seed: 4, sell: 16, kind: 'veg', color: '#b9d98c' },
+  strawberry: { name: '草莓', days: 3, seed: 6, sell: 22, kind: 'veg', color: '#e0383e' },
+  marigold: { name: '萬壽菊', days: 1, seed: 3, kind: 'flower', pot: 'potMarigold', color: '#f0a020' },
+  sunflower: { name: '向日葵', days: 2, seed: 4, kind: 'flower', pot: 'potSunflower', color: '#f6cf2a' },
+  rose: { name: '玫瑰', days: 3, seed: 6, kind: 'flower', pot: 'potRose', color: '#d9304a' },
+};
+export const seedName = (key) => `${CROPS[key].name}種子`;
+export const FERTILIZER = { name: '肥料', price: 4, desc: '撒在菜圃：快一天長好，收成多一份。' };
+const potBase = (g, color, h) => {
+  add(g, new THREE.CylinderGeometry(0.55, 0.42, 0.8, 12), M('#b8674a'), 0, 0.4, 0);
+  add(g, new THREE.CylinderGeometry(0.5, 0.5, 0.08, 12), M('#5a3f2c'), 0, 0.78, 0);
+  add(g, new THREE.CylinderGeometry(0.05, 0.05, h, 6), M('#4f8a3a'), 0, 0.8 + h / 2, 0);
+  for (const a of [0, 2.1, 4.2]) { const l = add(g, new THREE.SphereGeometry(0.22, 8, 6), M('#5f9e4b'), Math.cos(a) * 0.25, 0.9 + h * 0.4, Math.sin(a) * 0.25); l.scale.set(1, 0.4, 1.4); }
+  return 0.8 + h;
+};
+Object.assign(CATALOG, {
+  potMarigold: {
+    name: '萬壽菊盆栽', price: 10, sold: [], cat: 'furniture', points: 5, w: 1.2, d: 1.2, desc: '自己種的，橘橘的很有精神。',
+    build(g) { const top = potBase(g, '#f0a020', 0.5); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; add(g, new THREE.SphereGeometry(0.2, 8, 6), M('#f0a020'), Math.cos(a) * 0.25, top, Math.sin(a) * 0.25); } },
+    solids: [[-0.55, 0.55, -0.55, 0.55, 0, 1.4]],
+  },
+  potSunflower: {
+    name: '向日葵盆栽', price: 14, sold: [], cat: 'furniture', points: 7, w: 1.2, d: 1.2, desc: '自己種的，永遠朝著窗戶。',
+    build(g) { const top = potBase(g, '#f6cf2a', 1.6); const f = add(g, new THREE.CylinderGeometry(0.5, 0.5, 0.12, 16), M('#f6cf2a'), 0, top, 0.1); f.rotation.x = Math.PI / 2.4; const c = add(g, new THREE.CylinderGeometry(0.25, 0.25, 0.14, 12), M('#6b4423'), 0, top, 0.14); c.rotation.x = Math.PI / 2.4; },
+    solids: [[-0.55, 0.55, -0.55, 0.55, 0, 2.6]],
+  },
+  potRose: {
+    name: '玫瑰盆栽', price: 20, sold: [], cat: 'furniture', points: 9, w: 1.2, d: 1.2, desc: '自己種的，花了三天，香香的。',
+    build(g) { const top = potBase(g, '#d9304a', 0.8); for (const [x, z, y] of [[0, 0, 0], [0.25, 0.1, -0.15], [-0.22, -0.1, -0.1]]) add(g, new THREE.SphereGeometry(0.2, 10, 8), M('#d9304a'), x, top + y, z); },
+    solids: [[-0.55, 0.55, -0.55, 0.55, 0, 1.8]],
+  },
+});
+
 export const STARTER = ['bigBed', 'catBowl', 'paperBag', 'tallCab', 'hammock', 'lalaDesk', 'tvStand', 'beanbag'];
 
 // building materials (James 2026-12-04): bought at the 五金行, or given out on payday and by 拉拉
@@ -480,6 +546,8 @@ export const SHOPS = {
   floorwall: { name: '大遠百・地板牆紙', greet: '換地板和牆紙，整個家都變了。' },
   motoShop: { name: '慢慢機車行', greet: '老闆：貓咪騎車喔？那要挑一台好騎的。', vehicles: 'moto' },
   carShop: { name: '汽車展示中心', greet: '業務：歡迎參觀，每台都可以換你喜歡的顏色。', vehicles: 'car' },
+  plants: { name: '花花植栽店', greet: '老闆娘：種子、肥料、盆栽都有，種不起來再來問我。', farm: 'plants' },
+  veg: { name: '阿嬤蔬果行', greet: '阿嬤：自己種的菜拿來，阿嬤收！種子也有賣喔。', farm: 'veg' },
   hardware: { name: '巷口五金行', greet: '蓋房子要的東西這裡都有，老闆說貓咪也可以賒帳（騙你的）。' },
 };
 

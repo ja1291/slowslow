@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CATALOG, STYLES, COMFORT_REWARDS, STARTER, rotPoint, footprint } from './furniture.js';
 import { HOME } from './world.js';
-import { ENTRY, WINDOWS, freshHouse } from './build.js';
+import { ENTRY, WINDOWS, freshHouse, FIXED_WALLS, FIXED_DOORS } from './build.js';
 
 // Decorating the flat, the way home-design games do it (Animal Crossing, The Sims build mode,
 // Unpacking): 布置 switches to an overhead room view with a grid; you tap a piece to pick it,
@@ -15,7 +15,9 @@ const H = HOME.x;
 const ROOM = { x0: -13.9, x1: 13.9, z0: -9.9, z1: 9.9 };
 // nothing is built in any more (the flat starts as a bare shell, James 2026-12-04): only the
 // space by the door has to stay clear
-const FIXED = [ENTRY];
+// the 正身's own wall between the 大房間 and the 客廳 (a doorway in it): x = -4
+const WALL_X = -4;
+const FIXED = [ENTRY, ...FIXED_WALLS.filter((k) => !FIXED_DOORS.includes(k)).map((k) => { const j = +k.split(',')[2]; return [WALL_X - 0.3, WALL_X + 0.3, -10 + j * 2 - 0.3, -10 + j * 2 + 2.3]; }), ...FIXED_DOORS.flatMap((k) => { const j = +k.split(',')[2]; return [[WALL_X - 0.3, WALL_X + 0.3, -10 + j * 2 - 0.3, -10 + j * 2 + 0.2], [WALL_X - 0.3, WALL_X + 0.3, -10 + j * 2 + 1.8, -10 + j * 2 + 2.3]]; })];
 const win = (k) => [[WINDOWS[k][0] - 0.4, WINDOWS[k][1] + 0.4]];
 // wall spans for hanging things: north (door and window cut out), west, east (windows cut out)
 const WALLS = {
@@ -71,7 +73,8 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   let mode = 'furniture'; // or 'build' (施工)
   let blockers = null; // walls built in the flat (from the build module)
   let extraComfort = () => 0;
-  let bedBusy = () => false; // 拉拉 asleep in the bed: the cat gets in with her instead
+  let bedBusy = () => false;
+  let reward = null; // what a comfort milestone gives (building materials; never 小魚乾) // 拉拉 asleep in the bed: the cat gets in with her instead
   save.data.styles = { floor: 'tile', wall: 'plain', ownedFloor: ['tile'], ownedWall: ['plain'], ...(save.data.styles || {}) };
   save.data.comfortPaid = save.data.comfortPaid || [];
 
@@ -187,7 +190,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
           return;
         }
         const [wx, wz] = u.wallUse ? wallFront(p.rec, 0.65) : [p.rec.x + ax, p.rec.z + az];
-        g.rest({ x: H + wx, y: (p.rec.y || 0) + u.y, z: wz, action: u.action, mood: u.mood, line: u.line, hop: !!u.hop, kind: u.kind });
+        g.rest({ x: H + wx, y: (p.rec.y || 0) + u.y, z: wz, action: u.action, mood: u.mood, line: u.line, hop: !!u.hop, kind: u.kind, face: u.face !== undefined ? u.face + (p.rec.q * Math.PI) / 2 : undefined });
       },
     });
     world.interactables.push(...p.items);
@@ -270,9 +273,10 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     for (const [need, fish] of COMFORT_REWARDS) {
       if (c >= need && !save.data.comfortPaid.includes(need)) {
         save.data.comfortPaid.push(need);
-        save.addFish(fish);
         save.update({ comfortPaid: save.data.comfortPaid });
-        game.say(`家裡越來越舒服了（舒適度 ${need}）。主人給了 ${fish} 條小魚乾！`);
+        // 小魚乾 only come from the cat's own work (James 2026-12-04): building materials instead
+        const got = reward?.(fish);
+        game.say(`家裡越來越舒服了（舒適度 ${need}）。${got ? `拉拉送了一些材料：${got}。` : ''}`);
       }
     }
   }
@@ -545,7 +549,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       n++;
     }
     for (const id of STARTER) save.data.storage[id] = (save.data.storage[id] || 0) + 1;
-    const out = [['bigBed', -8.5, -5.2, 0], ['catBowl', 11.5, 6.5, 0]];
+    const out = [['bigBed', -9, -4.5, 3], ['catBowl', 11.5, 6.5, 0]];
     const recs = [];
     for (const [id, x, z, q] of out) {
       save.data.storage[id] -= 1;
@@ -556,7 +560,28 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     save.update({ house: freshHouse(), homeItems: recs, storage: save.data.storage, styles: save.data.styles });
     setTimeout(() => game.say(n ? `家變成毛胚屋了！原本的 ${n} 件家具收進倉庫，床和貓碗先幫你擺好。按「布置」→「施工」開始蓋。` : '這是毛胚屋，什麼都要自己來。床和貓碗先擺好了，按「布置」→「施工」開始蓋房子。'), 4500);
   }
-  for (const r of (save.data.homeItems || []).filter((x) => CATALOG[x.id])) put({ q: 0, y: 0, ...r });
+  // (the 三合院, James 2026-12-04: anything standing where the 正身's fixed wall now is goes into
+  // storage; the bed moves over into the 大房間)
+  {
+    const recs = (save.data.homeItems || []).filter((x) => CATALOG[x.id]);
+    const moved = new Set();
+    for (const r of recs) {
+      if (r.wall || r.parent || CATALOG[r.id].flat) continue;
+      const rect = rectOf(r.id, r.x, r.z, r.q || 0);
+      if (!FIXED.slice(1).some((f) => overlap(rect, f))) continue;
+      if (r.id === 'bigBed') Object.assign(r, { x: -9, z: -4.5, q: 3 });
+      else moved.add(r.uid);
+    }
+    for (const r of recs) if (r.parent && moved.has(r.parent)) moved.add(r.uid);
+    for (const r of recs) {
+      if (moved.has(r.uid)) save.data.storage[r.id] = (save.data.storage[r.id] || 0) + 1;
+      else put({ q: 0, y: 0, ...r });
+    }
+    if (moved.size) {
+      save.update({ homeItems: placed.map((p) => ({ ...p.rec })), storage: save.data.storage });
+      setTimeout(() => game.say(`搬進三合院了！有 ${moved.size} 件家具擋到大房間和客廳中間的牆，先收進倉庫。`), 5000);
+    }
+  }
   applyStyles();
 
   return {
@@ -581,6 +606,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     setBlockers(f) { blockers = f; },
     setExtraComfort(f) { extraComfort = f; },
     setBedBusy(f) { bedBusy = f; },
+    setReward(f) { reward = f; },
     applyStyles,
     recheck() { checkComfort(); hooks.onChange?.(); },
     // footprints (flat-local) of everything standing on the floor, rugs included
