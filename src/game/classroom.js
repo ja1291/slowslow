@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { makePerson } from './npc.js';
 import { mulberry } from './city.js';
+import { SESSIONS, CRISES, runTalk } from './counsel.js';
 
 // 林慢慢's job (James 2026-12-04): a contract lecturer at 東吳大學, paid by the day.
 // Walk into 第二教研大樓 and you're in the classroom (a set of its own, like the flat and the
@@ -17,8 +18,13 @@ const W = 52; // x
 const D = 40; // z
 export const DAY_WAGE = 40;
 const CLASS_LEN = 45; // short and busy (James 2026-12-04: 80 s felt long)
-const CLASSES_PER_DAY = 2;
-const COURSE = ['通識：貓咪行為學', '通識：慢活的藝術'];
+// a workday (James 2026-12-04: the cat is a 輔導老師): one 班級輔導 class, then two
+// individual sessions in the 晤談室 corner; every 2–3 game days a crisis on top
+const CLASSES_PER_DAY = 1;
+const SESSIONS_PER_DAY = 2;
+const WORK_FROM = 8 * 60;
+const WORK_TO = 18 * 60;
+const COURSE = ['班級輔導：壓力調適', '班級輔導：生涯探索', '班級輔導：人際溝通', '班級輔導：情緒照顧'];
 
 // a student's question: one right answer of three
 const QUESTIONS = [
@@ -61,7 +67,7 @@ const today = () => {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 };
 
-export function createClassroom(scene, { save, bubbles, game, player, needs, dom }) {
+export function createClassroom(scene, { save, bubbles, game, player, needs, dom, clock, phone, atWork }) {
   const root = new THREE.Group();
   scene.add(root);
   const X = CLASS.x;
@@ -129,6 +135,29 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
   exitSign.position.set(X - W / 2 + 7, 7.8, Z + D / 2 - 0.6);
   root.add(exitSign);
 
+  // ---- 晤談室: a quiet corner at the back, two armchairs and a little table, a screen ----
+  const CX = W / 2 - 8;
+  const CZ = D / 2 - 8;
+  box(0.4, 5, 12, CX - 7, 0, CZ, '#d9cdb8', false); // screen
+  box(3, 1.2, 3, CX, 0, CZ, '#a37b55'); // table
+  box(3.2, 1.6, 3.2, CX + 4, 0, CZ, '#7fa39a'); // armchair (the student's)
+  box(3.2, 1.6, 3.2, CX - 4, 0, CZ, '#e0a458', false); // armchair (the cat's)
+  const plant = new THREE.Mesh(new THREE.SphereGeometry(1.2, 10, 8), toon('#6f9a55'));
+  plant.position.set(X + CX + 5.5, 2.4, Z + CZ - 4.5);
+  root.add(plant);
+  const corner = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex('晤談室', '#7fa39a', '#ffffff', 192, 64).t }));
+  corner.scale.set(3.6, 1.2, 1);
+  corner.position.set(X + CX, 6.4, Z + CZ - 5.5);
+  root.add(corner);
+  // the student who's come to talk (hidden when nobody's waiting)
+  const visitor = makePerson(mulberry(5), false);
+  visitor.group.position.set(X + CX + 4, -0.3, Z + CZ);
+  visitor.group.rotation.y = -Math.PI / 2;
+  for (const l of visitor.legs) l.rotation.x = Math.PI / 2.2;
+  visitor.group.visible = false;
+  root.add(visitor.group);
+  const visitorSp = { x: X + CX + 4, z: Z + CZ };
+
   // ---- desks and students ----
   const seats = [];
   for (let row = 0; row < 4; row++) {
@@ -169,8 +198,20 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
   };
 
   // ---- the day and the class ----
-  if (!save.data.job || save.data.job.day !== today()) save.update({ job: { day: today(), done: 0, stars: 0, paid: false, days: save.data.job?.days || 0 } });
-  const job = () => save.data.job;
+  function newDay() {
+    const old = save.data.job || {};
+    save.update({ job: {
+      day: clock.day, done: 0, sessions: 0, stars: 0, talk: 0, paid: false, days: old.days || 0,
+      // the next crisis: two or three days on from the last one
+      crisisDay: old.crisisDay && old.crisisDay >= clock.day ? old.crisisDay : clock.day + 2 + Math.floor(rand() * 2),
+      crisisAt: 9 * 60 + 30 + Math.floor(rand() * 7 * 60),
+    } });
+  }
+  if (!save.data.job || save.data.job.day !== clock.day) newDay();
+  const job = () => { if (save.data.job.day !== clock.day) newDay(); return save.data.job; };
+  const working = () => clock.dayMin >= WORK_FROM && clock.dayMin < WORK_TO;
+  let talking = false;
+  let crisis = null; // { script, due }
   let cls = null; // the class in progress
   const hud = dom.hud;
   const quiz = dom.quiz;
@@ -178,10 +219,10 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
 
   function startClass() {
     const n = job().done;
-    cls = { t: 0, score: 0, handled: 0, missed: 0, combo: 0, best: 0, spawn: 1.5, boardDue: 12 + rand() * 8, boardOn: false, lines: [COURSE[n % COURSE.length]], n };
+    cls = { t: 0, score: 0, handled: 0, missed: 0, combo: 0, best: 0, spawn: 1.5, boardDue: 12 + rand() * 8, boardOn: false, lines: [COURSE[clock.day % COURSE.length]], n };
     drawBoard(cls.lines);
     hud.classList.add('show');
-    game.say(n === 0 ? '上課囉。今天也慢慢來。' : '第二節，再撐一下。');
+    game.say('上課囉。今天也慢慢來。');
     for (const st of students.slice(0, 6)) bubbles.show(st.sp, '到！', 6.5, 1.2);
   }
   function endClass() {
@@ -194,22 +235,68 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     save.update({ job: { ...j, done: j.done + 1, stars: j.stars + stars } });
     needs.bump('energy', -10);
     if (stars === 3) needs.bump('fun', 8);
-    const last = job().done >= CLASSES_PER_DAY;
-    let pay = '';
-    if (last && !job().paid) {
-      const bonus = job().stars * 5;
-      const total = DAY_WAGE + bonus;
-      save.addFish(total);
-      save.update({ job: { ...job(), paid: true, days: (job().days || 0) + 1 } });
-      pay = `<p class="pay">今日薪資 <b>${DAY_WAGE}</b> ＋ 獎金 <b>${bonus}</b> ＝ <b>${total}</b> 條小魚乾</p>`;
-    }
+    const pay = payday();
     summary.innerHTML = `<h3>${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}　下課！</h3>
       <p>處理了 ${c.handled} 件事，漏掉 ${c.missed} 件，最高連擊 ${c.best}，得分 ${c.score}</p>${pay}
-      <p class="muted">${last ? '今天的課上完了，明天見。' : '休息一下，再到講台開始下一節。'}</p><button class="chip buy" id="sum-ok">好</button>`;
+      <p class="muted">${pay ? '今天的工作完成了，辛苦了。' : '接下來去後面的晤談室，有學生預約了。'}</p><button class="chip buy" id="sum-ok">好</button>`;
     summary.classList.add('show');
     summary.querySelector('#sum-ok').onclick = () => summary.classList.remove('show');
     game.say(stars === 3 ? '學生都好認真。今天很順。' : stars === 2 ? '還可以。下次更好。' : '好累……學生比貓還難管。');
   }
+  // everything for the day done (class + sessions): the day's pay
+  function payday() {
+    const j = job();
+    if (j.paid || j.done < CLASSES_PER_DAY || j.sessions < SESSIONS_PER_DAY) return '';
+    const bonus = j.stars * 5 + j.talk;
+    const total = DAY_WAGE + bonus;
+    save.addFish(total);
+    save.update({ job: { ...j, paid: true, days: (j.days || 0) + 1 } });
+    return `<p class="pay">今日薪資 <b>${DAY_WAGE}</b> ＋ 獎金 <b>${bonus}</b> ＝ <b>${total}</b> 條小魚乾</p>`;
+  }
+  function showSummary(html) {
+    summary.innerHTML = `${html}<button class="chip buy" id="sum-ok">好</button>`;
+    summary.classList.add('show');
+    summary.querySelector('#sum-ok').onclick = () => summary.classList.remove('show');
+  }
+  // who's waiting in the 晤談室 right now
+  const sessionDue = () => !crisis && job().done >= CLASSES_PER_DAY && job().sessions < SESSIONS_PER_DAY && working();
+  function startTalk() {
+    talking = true;
+    if (crisis) {
+      const c = crisis;
+      runTalk(quiz, c.script, (score, max) => {
+        talking = false;
+        crisis = null;
+        visitor.group.visible = false;
+        const good = score >= max * 0.75;
+        const ok = score >= max * 0.4;
+        const reward = good ? 25 : ok ? 12 : 0;
+        if (reward) save.addFish(reward);
+        needs.bump('energy', -12);
+        if (good) needs.love?.(2);
+        const j = job();
+        save.update({ job: { ...j, crisisDay: clock.day + 2 + Math.floor(rand() * 2) } });
+        showSummary(`<h3>突發事件：${c.script.topic}</h3>
+          <p>${good ? '你穩穩地接住了這位學生，心理師也到了。之後會持續追蹤關懷。' : ok ? '學生安全了，心理師接手後續。有幾句話可以說得更好。' : '校安和心理師趕到接手，學生安全了。下次記得：先陪伴、直接問、不保密、找人一起幫忙。'}</p>
+          ${reward ? `<p class="pay">危機處理加給 <b>${reward}</b> 條小魚乾</p>` : ''}<p class="muted">${c.script.note}</p>`);
+        game.say(good ? '……呼。還好有趕到。' : '心跳好快。學生沒事就好。');
+      });
+      return;
+    }
+    const j = job();
+    const script = SESSIONS[(clock.day * 2 + j.sessions) % SESSIONS.length];
+    runTalk(quiz, script, (score, max) => {
+      talking = false;
+      visitor.group.visible = false;
+      const pts = score >= max * 0.8 ? 10 : score >= max * 0.5 ? 5 : 1;
+      const jj = job();
+      save.update({ job: { ...jj, sessions: jj.sessions + 1, talk: jj.talk + pts } });
+      needs.bump('energy', -5);
+      const pay = payday();
+      showSummary(`<h3>晤談結束：${script.topic}</h3><p>${pts >= 10 ? '學生帶著一點力氣離開了，約了下週再談。' : pts >= 5 ? '學生說好一點了。' : '學生好像沒被接住……下次先聽完再說。'}</p><p class="muted">晤談表現 +${pts}</p>${pay}${pay ? '' : `<p class="muted">還有 ${SESSIONS_PER_DAY - job().sessions} 位學生預約。</p>`}`);
+    });
+  }
+
   function spawnEvent() {
     const free = students.filter((s) => !s.ev);
     if (!free.length) return;
@@ -263,12 +350,14 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     name: 'lectern', x: X, z: Z - D / 2 + 8.5, y: 0, r: 3.5,
     get label() {
       if (cls) return '上課中…';
-      if (job().done >= CLASSES_PER_DAY) return '今天的課上完了';
-      return `開始上課（第 ${job().done + 1} 節，共 ${CLASSES_PER_DAY} 節）`;
+      if (job().done >= CLASSES_PER_DAY) return job().paid ? '今天的工作完成了' : '課上完了，去晤談室';
+      if (!working()) return '上班時間是 08:00～18:00';
+      return `開始${COURSE[clock.day % COURSE.length]}`;
     },
-    enabled: () => !cls,
+    enabled: () => !cls && !talking,
     run: () => {
-      if (job().done >= CLASSES_PER_DAY) { game.say('今天的課都上完了，薪水也領了。明天再來。'); return; }
+      if (job().done >= CLASSES_PER_DAY) { game.say(job().paid ? '今天的工作都做完了，明天見。' : '後面晤談室有學生在等。'); return; }
+      if (!working()) { game.say('現在不是上班時間。'); return; }
       startClass();
     },
   });
@@ -302,9 +391,32 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
       },
     });
   }
+  items.push({
+    name: 'counsel', x: X + CX - 4, z: Z + CZ, y: 0, r: 4.5,
+    get label() { return crisis ? `緊急晤談（${crisis.script.topic}）` : '開始晤談'; },
+    enabled: () => !cls && !talking && (!!crisis || sessionDue()),
+    run: () => startTalk(),
+  });
   items.push({ name: 'classExit', x: X - W / 2 + 7, z: Z + D / 2 - 3, y: 0, r: 3.5, label: '離開教室', enabled: () => !cls, run: () => game.travel('classOut', '下課了，出去走走。') });
 
   function update(dt, t) {
+    // the 晤談室: someone waiting?
+    visitor.group.visible = talking || !!crisis || sessionDue();
+    // a crisis today, at its time, if the cat's at work (on campus or in here)
+    const j = job();
+    if (!crisis && !talking && clock.day >= j.crisisDay && clock.dayMin >= j.crisisAt && working() && atWork()) {
+      const script = CRISES[(j.days + clock.day) % CRISES.length];
+      crisis = { script, due: clock.total + 60 };
+      phone.ring('safety', script.call, () => game.say('馬上去晤談室！'));
+    }
+    if (crisis && !talking && clock.total > crisis.due) {
+      // too late: colleagues took over; the student is safe
+      const c = crisis;
+      crisis = null;
+      save.update({ job: { ...job(), crisisDay: clock.day + 2 + Math.floor(rand() * 2) } });
+      phone.receive('safety', `校安中心：${c.script.topic}的同學已由心理師接手，人很安全。之後請老師一起追蹤關懷。`);
+    }
+    if (!crisis && clock.day > j.crisisDay && !working()) save.update({ job: { ...j, crisisDay: clock.day } }); // missed the day: next workday
     // students fidget
     for (const st of students) {
       const b = st.ev === 'sleep' ? -0.35 : st.ev === 'phone' ? -0.2 : 0;
@@ -315,7 +427,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     if (!cls) return;
     cls.t += dt;
     const left = Math.max(0, CLASS_LEN - cls.t);
-    hud.innerHTML = `<b>第 ${cls.n + 1} 節</b><span>⏱ ${Math.ceil(left)}</span><span>⭐ ${cls.score}</span>${cls.combo > 1 ? `<span class="combo">連擊 ${cls.combo}</span>` : ''}`;
+    hud.innerHTML = `<b>${COURSE[clock.day % COURSE.length].replace('班級輔導：', '')}</b><span>⏱ ${Math.ceil(left)}</span><span>⭐ ${cls.score}</span>${cls.combo > 1 ? `<span class="combo">連擊 ${cls.combo}</span>` : ''}`;
     cls.spawn -= dt;
     if (cls.spawn <= 0 && cls.t < CLASS_LEN - 5) {
       spawnEvent();
@@ -344,5 +456,8 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     entrance: { pos: new THREE.Vector3(X - W / 2 + 7, 0, Z + D / 2 - 4), heading: Math.PI },
     get busy() { return !!cls; },
     get today() { return job(); },
+    get crisis() { return crisis; },
+    // testing: a crisis now
+    debugCrisis: () => { const j = job(); save.update({ job: { ...j, crisisDay: clock.day, crisisAt: 0 } }); },
   };
 }

@@ -4,13 +4,21 @@
 
 const MAX = 40;
 
-export function createPhone({ save, dom, onOpen }) {
+export function createPhone({ save, dom, onOpen, clock }) {
   const { btn, panel, banner, call } = dom;
   if (!save.data.phone) save.update({ phone: { msgs: [], unread: 0 } });
   const P = () => save.data.phone;
-  const time = (t) => new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
-  const NAMES = { lala: '拉拉', me: '我' };
+  // game time when we have it (第2天 12:05), else the real time
+  const time = (m) => {
+    if (m.g === undefined) return new Date(m.t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+    const d = Math.floor(m.g / 1440) + 1;
+    const h = Math.floor((m.g % 1440) / 60);
+    return `第${d}天 ${String(h).padStart(2, '0')}:${String(Math.floor(m.g % 60)).padStart(2, '0')}`;
+  };
+  const NAMES = { lala: '拉拉', me: '我', safety: '校安中心' };
   let replies = null; // quick replies offered for the latest message
+  let actionFn = null; // a standing action shown in the chat while it applies
+  const later = (text) => setTimeout(() => { push('lala', text); if (panel.classList.contains('show')) { P().unread = 0; render(); } badge(); }, 1400);
 
   function badge() {
     const n = P().unread;
@@ -20,25 +28,36 @@ export function createPhone({ save, dom, onOpen }) {
   function render() {
     const msgs = P().msgs;
     panel.querySelector('.msgs').innerHTML = msgs.length
-      ? msgs.map((m) => `<div class="msg ${m.from === 'me' ? 'me' : 'them'}"><p>${m.text}</p><small>${time(m.t)}</small></div>`).join('')
+      ? msgs.map((m) => `<div class="msg ${m.from === 'me' ? 'me' : 'them'}"><p>${m.text}</p><small>${time(m)}</small></div>`).join('')
       : '<p class="empty">還沒有訊息。</p>';
     const box = panel.querySelector('.msgs');
     box.scrollTop = box.scrollHeight;
     const rp = panel.querySelector('.replies');
-    rp.innerHTML = replies ? replies.map((r, i) => `<button class="chip" data-i="${i}">${r.text}</button>`).join('') : '';
+    // a standing action (e.g. order 拉拉's food delivered) plus the quick replies to the last message
+    const act = actionFn?.();
+    const list = [...(act ? [{ text: act.label, act: act.run, standing: true }] : []), ...(replies || []).filter((r) => !(act && r.act))];
+    rp.innerHTML = list.map((r, i) => `<button class="chip ${r.act ? 'buy' : ''}" data-i="${i}">${r.text}</button>`).join('');
     rp.querySelectorAll('button').forEach((b) => {
       b.onclick = () => {
-        const r = replies[Number(b.dataset.i)];
+        const r = list[Number(b.dataset.i)];
         replies = null;
+        if (r.act) {
+          const res = r.act();
+          const me = typeof res === 'string' ? res : res?.me;
+          if (me) push('me', me);
+          render();
+          if (res?.them) later(res.them);
+          return;
+        }
         push('me', r.text);
         render();
-        if (r.then) setTimeout(() => { push('lala', r.then); if (panel.classList.contains('show')) { P().unread = 0; render(); } badge(); }, 1400);
+        if (r.then) later(r.then);
       };
     });
   }
   function push(from, text) {
     const p = P();
-    p.msgs.push({ from, text, t: Date.now() });
+    p.msgs.push({ from, text, t: Date.now(), g: clock ? clock.total : undefined });
     if (p.msgs.length > MAX) p.msgs.splice(0, p.msgs.length - MAX);
     save.update({ phone: p });
   }
@@ -86,5 +105,5 @@ export function createPhone({ save, dom, onOpen }) {
     };
   }
   badge();
-  return { receive, open, ring, get unread() { return P().unread; } };
+  return { receive, open, ring, setAction: (f) => { actionFn = f; }, get unread() { return P().unread; } };
 }

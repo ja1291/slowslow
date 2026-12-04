@@ -19,8 +19,10 @@ import { createNeeds } from './needs.js';
 import { createLala } from './lala.js';
 import { LALA_FOOD } from './furniture.js';
 import { createPhone } from './phone.js';
+import { createClock } from './clock.js';
 import { createMall } from './mall.js';
 import { createClassroom } from './classroom.js';
+import { inCampus } from './campus.js';
 import { CATALOG } from './furniture.js';
 const CATALOG_NAME = (id) => CATALOG[id].name;
 import { createAutopilot } from './autopilot.js';
@@ -275,8 +277,10 @@ const drawer = createDrawer({ panel: $('drawer'), tabs: $('drawer-tabs'), list: 
 // ---- 林慢慢's needs (tamagotchi) and 大遠百's inside -------------------------------------
 const needs = createNeeds({ save, player, cat, home, world, scene, game, isHome: () => world.isFlat(player.pos) });
 // 拉拉, the cat's human, at home
-const phone = createPhone({ save, dom: { btn: $('btn-phone'), panel: $('phone'), banner: $('phone-banner'), call: $('phone-call') } });
-lala = createLala(scene, { city, home, bubbles, needs, player, game, save, phone });
+const clock = createClock({ save });
+const clockEl = $('clock');
+const phone = createPhone({ save, clock, dom: { btn: $('btn-phone'), panel: $('phone'), banner: $('phone-banner'), call: $('phone-call') } });
+lala = createLala(scene, { city, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos) });
 world.interactables.push(lala.item);
 {
   // while 拉拉 sleeps in the bed, the bed is hers: the cat gets in with her (her item)
@@ -290,7 +294,7 @@ city.addColliders(mallInside.colliders);
 world.places.mallIn = mallInside.entrance;
 world.places.mallOut = { pos: world.carSpot.pos.clone(), heading: 0 };
 // 東吳: the classroom (the cat's job), entered through 第二教研大樓
-const classroom = createClassroom(scene, { save, bubbles, game, player, needs, dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
+const classroom = createClassroom(scene, { save, bubbles, game, player, needs, clock, phone, atWork: () => classroom.inside(player.pos) || inCampus(player.pos.x, player.pos.z, 40), dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
 city.addColliders(classroom.colliders);
 world.colliders.push(...classroom.colliders);
 world.interactables.push(...classroom.items);
@@ -952,6 +956,8 @@ renderer.setAnimationLoop((now) => {
   if (autopilot.active) autoText.textContent = `${autopilot.vehicle === moto ? '🛵' : '🚗'} 往${autopilot.dest.name.replace(/（.*）/, '')}・${km(autopilot.remaining())} 公里`;
   minimap.setPath(autopilot.active ? autopilot.route.pts : null);
   home.animate(t);
+  clock.update(dt, { sleeping: ['sleep', 'deepsleep', 'cuddle'].includes(player.restKind()) });
+  clockEl.textContent = clock.label();
   lala.update(dt, t);
   if (home.editing && home.selected) {
     const v = home.selectedScreen(head);
@@ -1006,4 +1012,4 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
-window.__game = { callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
