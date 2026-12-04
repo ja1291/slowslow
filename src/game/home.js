@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CATALOG, STYLES, COMFORT_REWARDS, STARTER, rotPoint, footprint } from './furniture.js';
+import { CATALOG, STYLES, COMFORT_REWARDS, STARTER, SETS, rotPoint, footprint } from './furniture.js';
 import { HOME } from './world.js';
 import { onTouchReset } from './input.js';
 import { ENTRY, WINDOWS, freshHouse, FIXED_WALLS, FIXED_DOORS, windowSpec, shellOf, exitRect, EXIT_HALF, floorGrid } from './build.js';
@@ -331,11 +331,27 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       kinds.add(p.rec.id);
     }
     pts += kinds.size * 2; // variety counts too
+    for (const st of Object.values(SETS)) if (st.items.every((id) => kinds.has(id))) pts += st.bonus;
     pts += extraComfort();
     if (save.data.house?.painted) pts += STYLES.wall[save.data.styles.wall]?.points || 0;
     return pts;
   }
+  // 主題套組 (James 2026-12-04): how far along each series is in this room
+  function sets() {
+    const have = new Set(placed.filter((p) => !p.rec.preview).map((p) => p.rec.id));
+    return Object.entries(SETS).map(([key, st]) => ({ key, ...st, got: st.items.filter((id) => have.has(id)), done: st.items.every((id) => have.has(id)) }));
+  }
+  function checkSets() {
+    const done = save.data.setsDone || (save.data.setsDone = []);
+    for (const st of sets()) {
+      if (!st.done || done.includes(st.key)) continue;
+      done.push(st.key);
+      save.update({ setsDone: done });
+      game.say(`湊齊「${st.name}」了！整套擺在一起，舒適度 +${st.bonus}。`);
+    }
+  }
   function checkComfort() {
+    checkSets();
     const c = comfort();
     for (const [need, fish] of COMFORT_REWARDS) {
       if (c >= need && !save.data.comfortPaid.includes(need)) {
@@ -842,7 +858,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     rotateSelected, stowSelected, fromStorage, sell, setStyle,
     undo() { if (undoStack.length) restore(undoStack.pop()); else game.say('沒有可以復原的了。'); },
     canUndo: () => undoStack.length > 0,
-    comfort, nextReward,
+    comfort, nextReward, sets,
     editCam, cameraFor,
     panTo,
     // look from the next side round (a quarter turn)

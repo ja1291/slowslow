@@ -98,6 +98,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     return best;
   };
   const days = () => job().days || 0;
+  const setsDone = () => save.data.setsDone || [];
   // rewards fit the field (James 2026-12-04): building and decorating give building materials,
   // planting gives seeds and fertiliser, cooking and eating give vegetables and fruit; work, travel
   // and saving stay 小魚乾
@@ -119,6 +120,11 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     }, [mat('wood', 15), mat('glass', 4), mat('cement', 10)]],
     ['comfort60', '住得舒服', '舒適度到 60', 0, () => [Math.round(home.comfort()), 60], [mat('wood', 20), mat('brick', 10)]],
     ['comfort150', '捨不得出門', '舒適度到 150', 0, () => [Math.round(home.comfort()), 150], [mat('wood', 30), mat('brick', 30), mat('cement', 20)]],
+    // 主題套組 (James 2026-12-04): a whole series out in one room
+    ['setRetro', '阿嬤家的味道', '湊齊「復古台味套組」', 0, () => [setsDone().includes('retro') ? 1 : 0, 1], [mat('wood', 15), mat('brick', 10)]],
+    ['setWafu', '和室時光', '湊齊「和室套組」', 0, () => [setsDone().includes('wafu') ? 1 : 0, 1], [mat('wood', 25), mat('paint', 5)]],
+    ['setCat', '貓咪遊樂場', '湊齊「貓咪遊樂場」套組', 0, () => [setsDone().includes('catPark') ? 1 : 0, 1], [mat('wood', 15), mat('cement', 5)]],
+    ['setEuro', '小咪的宮殿', '湊齊「歐式宮廷套組」', 0, () => [setsDone().includes('euro') ? 1 : 0, 1], [mat('glass', 15), mat('cement', 20), mat('paint', 10)]],
     ['crops6', '小農夫', '收成過 6 種作物', 0, () => [countSeen('crop'), 6], [seed('tomato', 3), seed('corn', 3), item(FERTILIZER.name, 3)]],
     ['cropsAll', '綠手指', '每一種作物都收成過', 0, () => [countSeen('crop'), total('crop')], [seed('strawberry', 4), seed('pumpkin', 4), seed('watermelon', 4), item(FERTILIZER.name, 6)]],
     ['cook3', '開伙了', '煮過 3 道菜', 0, () => [countSeen('dish'), 3], [crop('tomato', 4), crop('scallion', 4), crop('cabbage', 2)]],

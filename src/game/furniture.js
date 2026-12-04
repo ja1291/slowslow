@@ -454,6 +454,80 @@ export const CATALOG = {
     solids: [],
     use: null,
   },
+  // ---- 復古台味 (James 2026-12-04, with the 主題套組): 阿嬤家的那種東西, cheap, at the 家具館 ----
+  rattanChair: {
+    name: '藤椅', price: 60, sold: ['furniture'], style: 'tw', tier: 1, cat: 'furniture', points: 10, w: 2.2, d: 2.2, desc: '阿公午睡的那張，坐久了會印出格子。',
+    build(g) {
+      const cane = M('#c9a46a');
+      const dark = M('#9a7444');
+      add(g, B(1.9, 0.18, 1.8), cane, 0, 1.0, 0.05);
+      for (let k = -3; k <= 3; k++) add(g, B(0.04, 0.02, 1.7), dark, k * 0.24, 1.1, 0.05);
+      const back = add(g, B(1.9, 1.5, 0.16), cane, 0, 1.85, -0.85);
+      back.rotation.x = -0.12;
+      for (let k = -3; k <= 3; k++) { const st = add(g, B(0.04, 1.4, 0.02), dark, k * 0.24, 1.85, -0.76); st.rotation.x = -0.12; }
+      for (const sd of [-1, 1]) {
+        const arm = add(g, new THREE.TorusGeometry(0.42, 0.07, 6, 12, Math.PI), cane, sd * 0.95, 1.12, 0.0);
+        arm.rotation.y = Math.PI / 2;
+      }
+      for (const [x, z] of [[-0.85, -0.75], [0.85, -0.75], [-0.85, 0.8], [0.85, 0.8]]) add(g, new THREE.CylinderGeometry(0.07, 0.07, 1.0, 6), dark, x, 0.5, z);
+    },
+    solids: [[-1.0, 1.0, -0.9, 0.95, 0, 1.1], [-1.0, 1.0, -1.05, -0.75, 0, 2.6]],
+    use: { label: '坐藤椅', kind: 'rest', y: 1.15, action: 'loaf', mood: 'smile', line: '藤椅涼涼的，好想睡午覺。', hop: true },
+  },
+  plasticStool: {
+    name: '紅色塑膠椅', price: 15, sold: ['furniture'], style: 'tw', tier: 1, cat: 'furniture', points: 4, w: 1.3, d: 1.3, desc: '辦桌、夜市、廟口都有它。疊起來可以疊很高。',
+    build(g) {
+      const red = M('#c8332c');
+      add(g, new THREE.CylinderGeometry(0.6, 0.6, 0.1, 18), red, 0, 1.0, 0);
+      add(g, new THREE.CylinderGeometry(0.12, 0.12, 0.12, 10), M('#e8e2d6'), 0, 1.06, 0);
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+        const leg = add(g, B(0.16, 1.0, 0.16), red, Math.cos(a) * 0.42, 0.5, Math.sin(a) * 0.42);
+        leg.rotation.set(Math.sin(a) * 0.12, 0, -Math.cos(a) * 0.12);
+      }
+    },
+    solids: [[-0.6, 0.6, -0.6, 0.6, 0, 1.05]],
+    use: { label: '跳上塑膠椅', kind: 'rest', y: 1.05, action: 'sit', mood: 'smile', line: '坐在這裡，好像在等辦桌上菜。', hop: true },
+  },
+  oldTV: {
+    name: '木殼老電視', price: 80, sold: ['furniture'], style: 'tw', tier: 1, cat: 'furniture', points: 10, w: 2.4, d: 1.8, desc: '有四隻腳和兩個旋鈕，要拍一拍才會有畫面。',
+    build(g) {
+      const wood = M('#8a5a32');
+      add(g, B(2.2, 1.7, 1.5), wood, 0, 1.55, 0);
+      add(g, B(1.4, 1.2, 0.05), M('#4a5a58'), -0.25, 1.6, 0.76);
+      add(g, B(0.45, 1.3, 0.04), M('#6e4628'), 0.78, 1.55, 0.76);
+      for (const y of [1.9, 1.5]) { const k = add(g, new THREE.CylinderGeometry(0.1, 0.1, 0.08, 10), M('#d8d2c4'), 0.78, y, 0.8); k.rotation.x = Math.PI / 2; }
+      for (const [x, z] of [[-0.9, -0.5], [0.9, -0.5], [-0.9, 0.5], [0.9, 0.5]]) add(g, B(0.1, 0.7, 0.1), M('#5e3d22'), x, 0.35, z);
+      for (const sd of [-1, 1]) { const ant = add(g, new THREE.CylinderGeometry(0.02, 0.02, 1.0, 4), M('#b8b8b8'), sd * 0.3, 2.8, -0.2); ant.rotation.z = sd * -0.5; }
+    },
+    solids: [[-1.1, 1.1, -0.75, 0.75, 0, 2.4]],
+    use: { label: '跳上電視', kind: 'rest', y: 2.4, action: 'loaf', mood: 'smile', line: '電視上面暖暖的，以前的貓都睡這裡。', hop: true },
+  },
+  riceCooker: {
+    name: '老電鍋', price: 45, sold: ['furniture'], style: 'tw', tier: 1, cat: 'small', small: true, points: 6, w: 1.0, d: 1.0, desc: '綠色的那種，外鍋一杯水，什麼都蒸得熟。',
+    build(g) {
+      const green = M('#5f9a7a');
+      add(g, new THREE.CylinderGeometry(0.42, 0.4, 0.6, 16), green, 0, 0.32, 0);
+      const lid = add(g, new THREE.SphereGeometry(0.42, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), M('#c9cfcc'), 0, 0.62, 0);
+      lid.scale.y = 0.45;
+      add(g, new THREE.CylinderGeometry(0.06, 0.06, 0.08, 8), M('#2f3036'), 0, 0.84, 0);
+      for (const sd of [-1, 1]) add(g, B(0.12, 0.06, 0.18), M('#2f3036'), sd * 0.46, 0.5, 0);
+      add(g, B(0.16, 0.1, 0.04), M('#e8e2d6'), 0, 0.25, 0.42);
+    },
+    solids: [],
+    use: null,
+  },
+  tearCalendar: {
+    name: '撕頁日曆', price: 12, sold: ['furniture'], style: 'tw', tier: 1, cat: 'wall', wall: true, wallY: 4.2, points: 4, w: 1.0, d: 0.2, desc: '一天撕一張，背面有農民曆。',
+    build(g) {
+      add(g, B(0.9, 0.35, 0.06), M('#c8332c'), 0, 0.7, 0);
+      add(g, B(0.8, 1.1, 0.08), M('#f6f2e8'), 0, 0.0, 0.02);
+      add(g, B(0.4, 0.4, 0.02), M('#c8332c'), 0, 0.05, 0.07);
+      add(g, B(0.6, 0.06, 0.02), M('#3a3a3a'), 0, -0.35, 0.07);
+    },
+    solids: [],
+    use: null,
+  },
   velvetChair: {
     name: '絲絨單人沙發', price: 360, sold: ['euro'], style: 'eu', tier: 4, cat: 'furniture', points: 22, w: 3.0, d: 2.8, desc: '酒紅絲絨配金色椅腳，坐下去整個人陷進去。',
     build(g) {
@@ -881,6 +955,15 @@ export const STYLES = {
     molding: { name: '歐式線板牆', price: 260, sold: ['hardware'], style: 'eu', tier: 4, desc: '奶油白配古典線板框。', points: 20 },
     marbleWall: { name: '大理石牆', price: 400, sold: ['hardware'], style: 'eu', tier: 5, desc: '整面大理石，飯店大廳等級。', points: 26 },
   },
+};
+
+// 主題套組 (James 2026-12-04): every piece of one series out in the same room gives a comfort
+// bonus, and the first time it's done an achievement (rewards in building materials)
+export const SETS = {
+  wafu: { name: '和室套組', items: ['chabudai', 'zabuton', 'shoji', 'andon', 'bonsai', 'kakejiku'], bonus: 20, where: '大遠百 2F 和風生活館' },
+  retro: { name: '復古台味套組', items: ['rattanChair', 'plasticStool', 'oldTV', 'riceCooker', 'tearCalendar'], bonus: 15, where: '大遠百家具館' },
+  euro: { name: '歐式宮廷套組', items: ['velvetChair', 'marbleTable', 'candelabra', 'goldMirror', 'crystalLamp', 'canopyBed', 'stoneSculpture'], bonus: 35, where: '大遠百 2F 歐風精品館' },
+  catPark: { name: '貓咪遊樂場', items: ['tower', 'scratcher', 'box', 'wallShelf', 'wallShelfHigh', 'petbed'], bonus: 12, where: '大遠百寵物用品' },
 };
 
 // 舒適度 milestones: reaching them pays out once

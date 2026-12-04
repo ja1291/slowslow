@@ -405,7 +405,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
 export function createDrawer({ panel, tabs, list, home, save }) {
   let tab = 'furniture';
   // (floors are laid square by square in 施工 now)
-  const TABS = [['furniture', '家具'], ['small', '小東西'], ['wall', '牆上'], ['wallpaper', '牆紙']];
+  const TABS = [['furniture', '家具'], ['small', '小東西'], ['wall', '牆上'], ['sets', '套組'], ['wallpaper', '牆紙']];
   tabs.innerHTML = '';
   for (const [key, label] of TABS) {
     const b = document.createElement('button');
@@ -436,6 +436,15 @@ export function createDrawer({ panel, tabs, list, home, save }) {
     };
     if (tab === 'wallpaper' && !save?.data.house?.painted) {
       add('牆面還是水泥', '先在「施工」粉刷牆面（油漆 8），之後就能換牆紙。', []);
+      return;
+    }
+    if (tab === 'sets') {
+      // 主題套組: what's out, what's in storage, what still has to be bought (James 2026-12-04)
+      for (const st of home.sets()) {
+        const missing = st.items.filter((id) => !st.got.includes(id));
+        const parts = missing.map((id) => `${CATALOG[id].name}${(home.storage()[id] || 0) > 0 ? '（倉庫有）' : ''}`);
+        add(`${st.done ? '✅ ' : ''}${st.name}　${st.got.length} / ${st.items.length}`, st.done ? `整套都擺在這個房間，舒適度 +${st.bonus}。` : `全部擺在同一個房間，舒適度 +${st.bonus}。還差：${parts.join('、')}。在${st.where}買。`, [], thumbOf('item', st.items[0]));
+      }
       return;
     }
     if (tab === 'floor' || tab === 'wallpaper') {
