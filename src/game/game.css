@@ -549,3 +549,6 @@ body.building #edit-drawer, body.building #edit-styles { display: none; }
 .bigmap-pick .fav-tools { display: flex; gap: 6px; justify-content: flex-end; }
 .bigmap-pick .round.on { background: #f2c230; }
 .fav-btn { font-size: 15px; }
+
+#bag-list li small.use { display: block; font-size: 10px; opacity: 0.65; }
+#bag-list li .chip { margin-left: 6px; font-size: 11px; padding: 4px 8px; }

@@ -492,7 +492,10 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   // is out (at work, say), orders it delivered from the phone. Unfed, she nudges after an hour and
   // phones after a couple more. Hunger runs down about 8 an hour (2 asleep), game time.
   const HUNGRY = 35;
-  const MEALS = [[480, '早餐'], [720, '午餐'], [1110, '晚餐']];
+  // lunch and dinner every day; now and then 下午茶 or 消夜 as well (James 2026-12-04: she was
+  // hungry far too often)
+  const MEALS = [[720, '午餐'], [1110, '晚餐']];
+  const EXTRAS = [[930, '下午茶', 0.3], [1320, '消夜', 0.25]];
   if (!save.data.lala) save.update({ lala: { hunger: 80 } });
   const S = () => save.data.lala;
   let lastMin = clock.total;
@@ -560,8 +563,8 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     // mealtimes
     const dm = clock.dayMin;
     const day = clock.day;
-    if (!st.meals || st.meals.day !== day) st.meals = { day, done: [] };
-    for (const [at, name] of MEALS) {
+    if (!st.meals || st.meals.day !== day || !st.meals.extra) st.meals = { day, done: st.meals?.day === day ? st.meals.done : [], extra: EXTRAS.filter(([, , p]) => Math.random() < p).map(([at, name]) => [at, name]) };
+    for (const [at, name] of [...MEALS, ...st.meals.extra].sort((a, b) => a[0] - b[0])) {
       if (dm >= at && dm < at + 240 && !st.meals.done.includes(name) && !st.want) {
         st.meal = name;
         ask();

@@ -421,7 +421,9 @@ export function createCar(world, scene, opts = {}) {
       speed *= -0.2;
     }
     let hit = false;
-    for (let k = 0; k < 2; k++) {
+    // a parked vehicle stays put (James 2026-12-04: the scooter "drove off by itself": passing
+    // traffic and people brushing it pushed it along the road a little every frame)
+    if (driving || Math.abs(speed) > 0.05) for (let k = 0; k < 2; k++) {
       for (const off of [CIRCLE_OFF, -CIRCLE_OFF]) {
         const [px, pz] = pushCircle(group.position.x + fwd.x * off, group.position.z + fwd.z * off);
         if (px || pz) {

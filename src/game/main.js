@@ -121,6 +121,7 @@ let gaoRef = null; // 高市長
 let extraPlaces = []; // more named map places added by other systems (stalls, gas stations)
 let realtyRef = null;
 let officeRef = null;
+let walkPilotRef = null;
 const mallRefs = [];
 let atFamilyHome = () => true; // real estate: is the interior showing the house the family lives in?
 const env = {
@@ -227,6 +228,7 @@ const LINES_IN = {
 };
 const LINES_OUT = { car: '停好了。我的車技越來越好了。', scooter: '機車停好，腳架放下。' };
 function getIn(v) {
+  if (walkPilotRef?.active) walkPilotRef.stop(); // walking somewhere on its own ends when it gets on
   v.enter();
   ride = v;
   player.drive({ seat: (out) => v.seat(out), heading: () => v.heading, tilt: v.tilt, pose: v.pose });
@@ -838,6 +840,7 @@ autopilot.hooks.onArrive = (d) => { thoughts.say(d.id === 'scu' ? '到學校了�
 autopilot.hooks.onFail = () => thoughts.say('咦，找不到路過去……');
 // ---- tap a place on the big map (James 2026-12-04): go there however the cat is travelling ----
 const walkPilot = createWalkPilot({ planner: summonPilot, city });
+walkPilotRef = walkPilot;
 walkPilot.hooks.onArrive = (d) => { thoughts.say(`走到了，${d.name}！`); player.setMood('smile', 2.5); input.setRun(false); };
 walkPilot.hooks.onFail = () => thoughts.say('這裡走不過去耶……');
 function goByMap(d) {
@@ -953,9 +956,39 @@ function hud() {
   bagBtn.textContent = `背包 ${items.reduce((a, [, n]) => a + n, 0)}`;
   const mats = MAT_KEYS.map((k) => [MATERIALS[k].name, save.data.mats?.[k] || 0]);
   bagList.innerHTML = (items.length
-    ? items.map(([name, n]) => `<li><span>${name}</span><b>×${n}</b></li>`).join('')
+    ? items.map(([name, n]) => {
+      const use = USES[name];
+      const can = use && n >= use.need;
+      return `<li><span>${name}<small class="use">${use ? use.desc : ''}</small></span><b>×${n}</b>${use ? `<button class="chip ${can ? 'buy' : ''}" data-use="${name}" ${can ? '' : 'disabled'}>${use.label}</button>` : ''}</li>`;
+    }).join('')
     : '<li class="empty">還是空的。出門逛逛，路邊常常有東西可以撿。</li>')
     + `<li class="mats-head">蓋房子的材料（放在家裡）</li><li class="mats">${mats.map(([n, c]) => `<span>${n} <b>${c}</b></span>`).join('')}</li>`;
+  bagList.querySelectorAll('[data-use]').forEach((b) => { b.onclick = () => { useFind(b.dataset.use); hud(); }; });
+}
+// what the things picked up off the street are good for (James 2026-12-04: "落葉撿來可以幹嘛?")
+const USES = {
+  落葉: { need: 5, label: '做堆肥（5 → 肥料 1）', desc: '5 片落葉堆成 1 包肥料，撒在菜圃。' },
+  樹枝: { need: 4, label: '綁成木板（4 → 木板 1）', desc: '4 根樹枝綁成 1 份木板，蓋房子用。' },
+  紙箱: { need: 2, label: '做紙箱窩（2 → 1 個）', desc: '2 個紙箱拼成 1 個紙箱窩，送回家裡倉庫。' },
+  毛線球: { need: 1, label: '玩一下', desc: '玩一玩心情會變好（不會用掉）。' },
+  瓶蓋: { need: 10, label: '資源回收（10 → 1 條）', desc: '10 個瓶蓋拿去回收換 1 條小魚乾。' },
+  彈珠: { need: 5, label: '賣給柑仔店（5 → 1 條）', desc: '5 顆彈珠換 1 條小魚乾。' },
+  小石頭: { need: 8, label: '鋪碎石（8 → 水泥 1）', desc: '8 顆小石頭拌成 1 份水泥。' },
+};
+function useFind(name) {
+  const u = USES[name];
+  const bag = save.data.bag;
+  if (!u || (bag[name] || 0) < u.need) return;
+  const take = () => { bag[name] -= u.need; if (bag[name] <= 0) delete bag[name]; };
+  if (name === '毛線球') { needs.bump('fun', 8); player.setMood('smile', 2); thoughts.say('撥來撥去……毛線球最好玩了。'); save.update({ bag }); return; }
+  take();
+  if (name === '落葉') { save.addItem('肥料', 1); thoughts.say('落葉堆成堆肥了，一包肥料放進背包。'); }
+  if (name === '樹枝') { build.give({ wood: 1 }); thoughts.say('樹枝綁成一份木板，送回家了。'); }
+  if (name === '紙箱') { save.data.storage.box = (save.data.storage.box || 0) + 1; save.update({ storage: save.data.storage }); thoughts.say('做好一個紙箱窩！回家按「布置」拿出來。'); }
+  if (name === '瓶蓋' || name === '彈珠') { save.addFish(1); thoughts.say(name === '瓶蓋' ? '瓶蓋回收換到 1 條小魚乾，環保又賺錢。' : '彈珠換到 1 條小魚乾。'); }
+  if (name === '小石頭') { build.give({ cement: 1 }); thoughts.say('小石頭拌成一份水泥，送回家了。'); }
+  save.update({ bag });
+  save.flush();
 }
 bagBtn.onclick = () => { hud(); bagPanel.classList.toggle('show'); };
 $('bag-close').onclick = () => bagPanel.classList.remove('show');
