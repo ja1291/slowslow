@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { printTexture, personHat, dressLook } from './wardrobe.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { toon, withOutline } from '../parts.js';
 import { HOME } from './world.js';
 import { LALA_FOOD, CATALOG, MATERIALS, rotPoint } from './furniture.js';
@@ -183,12 +184,13 @@ export function buildPerson(look = {}) {
   arms[1].add(phone);
   phone.visible = false;
 
-  // a blanket for sleeping
-  const blanket = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), mats.duvet);
-  blanket.scale.set(1.2, 1.28, 0.62);
-  blanket.position.set(0, 1.15, 0.28);
-  blanket.castShadow = true;
-  withOutline(blanket, 0.03);
+  // a blanket for sleeping (James 2026-12-04: she wasn't really under it): a soft quilt from her
+  // chin to past her feet, wide enough to tuck in her arms, its edges down to the mattress, the
+  // sheet folded over the top. Built standing up; it tips over with her when she lies down.
+  const blanket = new THREE.Group();
+  const quilt = mesh(new RoundedBoxGeometry(2.3, 2.75, 1.45, 3, 0.45), m(colors.duvet), 0, 0.82, 0.27, blanket, 0.03);
+  const fold = mesh(new RoundedBoxGeometry(2.36, 0.42, 1.25, 3, 0.18), m('#f6f4ee'), 0, 2.08, 0.15, blanket, 0);
+  blanket.userData = { quilt, fold };
   model.add(blanket);
   blanket.visible = false;
 
@@ -243,6 +245,10 @@ export function drawPc(s, t) {
 
 // ------------------------------------------------------------------ walking about
 export const G = 0.5; // path grid
+// how far her path keeps from furniture and walls (James 2026-12-04: people walked into walls and
+// through furniture indoors). Her skirt is 0.8 across from the middle, so the squares she walks on
+// stay that far from anything solid; a doorway still leaves its middle line free.
+export const PAD = { furniture: 0.8, wall: 0.6 };
 export const X0 = -13.5;
 export const Z0 = -9.5;
 export const NX = 55;
@@ -327,6 +333,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   let lineCool = 4;
   let petCool = 0;
   let hold = null; // testing: stay on this activity
+  let stuck = 0; // tries in a row with no way through
   const speaker = { x: 0, z: 0 };
   const solid = { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 3.8, z: 0 }, enabled: true, person: true };
 
@@ -347,7 +354,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   function blockedGrid() {
     const b = new Uint8Array(NX * NZ);
     // furniture with room to pass, and the walls (closer: doorways are narrow)
-    const rects = [...home.floorRects().map((r) => [...r, 0.7]), ...walls().map((r) => [...r, 0.3])];
+    const rects = [...home.floorRects().map((r) => [...r, PAD.furniture]), ...walls().map((r) => [...r, PAD.wall])];
     for (const [x0, x1, z0, z1, pad] of rects) {
       for (let j = 0; j < NZ; j++) {
         const z = Z0 + j * G;
@@ -415,7 +422,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     const bed = first('bigBed');
     const bean = first('beanbag');
     if (act === 'sleep') {
-      if (bed) { const s = place(bed, CATALOG.bigBed.lala.sleep, 'lie'); const c = CATALOG.bigBed.lala.cuddle; const [cx, cz] = rotPoint(c[0], c[2], bed.rec.q); s.cuddle = [bed.rec.x + cx, c[1], bed.rec.z + cz, c[3] + (bed.rec.q * Math.PI) / 2]; return s; }
+      if (bed) { const s = place(bed, CATALOG.bigBed.lala.sleep, 'lie'); s.quilt = '#9cc3de'; const c = CATALOG.bigBed.lala.cuddle; const [cx, cz] = rotPoint(c[0], c[2], bed.rec.q); s.cuddle = [bed.rec.x + cx, c[1], bed.rec.z + cz, c[3] + (bed.rec.q * Math.PI) / 2]; return s; }
       if (!floorBed) floorBed = freeFloorSpot();
       if (!floorBed) return null;
       const { x, z } = floorBed;
@@ -452,7 +459,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
         const tx = -10 + Math.random() * 20;
         const tz = -1 + Math.random() * 9;
         const path = findPath(grid, lx(), pos.z, tx, tz);
-        if (path) { state = { kind: 'walk', path, i: 1, act, then: { kind: 'do', act, t: 0, dur: 6 + Math.random() * 6 } }; return; }
+        if (path) { state = { kind: 'walk', path, i: 0, act, then: { kind: 'do', act, t: 0, dur: 6 + Math.random() * 6 } }; return; }
       }
       state = { kind: 'do', act, t: 0, dur: 5 };
       return;
@@ -475,9 +482,14 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
       // just appear there
       const other = ['tv', 'pc', 'phone'].find((a) => { if (a === act) return false; const o = spotFor(a); return o && findPath(blockedGrid(), lx(), pos.z, o.at[0], o.at[1]); });
       if (other && act !== 'sleep') return go(other);
+      // no way there right now (the cat or something new in the way): wait a little and try again,
+      // rather than popping across the room. Only when it stays shut (walled in) does she go anyway.
+      if (++stuck < 4) { state = { kind: 'do', act: 'wander', t: 0, dur: 3, retry: act }; return; }
+      stuck = 0;
       return go(act, true);
     }
-    state = { kind: 'walk', path, i: 1, act, then: settle };
+    stuck = 0;
+    state = { kind: 'walk', path, i: 0, act, then: settle };
   }
   const durFor = (act) => (act === 'sleep' ? 30 : 50 + Math.random() * 70);
 
@@ -874,7 +886,8 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
         if (Math.hypot(cdx, cdz) < 10) heading = turn(heading, Math.atan2(cdx, cdz), dt * 3);
       }
       const asleep = act === 'sleep';
-      if (hold === act) { /* testing */ } else if (asleep ? !sleepTime() : state.t > state.dur) {
+      if (state.retry && state.t > state.dur) go(state.retry);
+      else if (hold === act) { /* testing */ } else if (asleep ? !sleepTime() : state.t > state.dur) {
         const next = choose();
         if (act === 'wander') go(next);
         else if (next === act) state.t = 0;
@@ -917,6 +930,15 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     for (const e of L.eyes) e.scale.y = Math.max(0.12, cur.eyes * blink);
     L.phone.visible = !!target.phone && cur.lie > -1;
     L.blanket.visible = !!target.blanket && cur.lie > 0.8;
+    if (L.blanket.visible) {
+      // in the big bed it's the bed's own blue duvet pulled up to her chin; on the floor, her own
+      // blanket. The cat curled up beside her goes under it too: it spreads over to that side.
+      const { quilt, fold } = L.blanket.userData;
+      quilt.material.color.set(state.spot?.quilt || C.duvet);
+      const cuddling = player.restKind() === 'cuddle';
+      const w = cuddling ? 1.75 : 1;
+      for (const o of [quilt, fold]) { o.scale.x = w; o.position.x = (w - 1) * 1.15; }
+    }
 
     // ---- screens ----
     const doing = state.kind === 'do' ? state.act : null;
@@ -1011,7 +1033,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
       // seen leaving if she's here: walk to the front door
       const path = present && L.group.visible ? findPath(blockedGrid(), lx(), pos.z, 1.2, -8.2) : null;
       pos.y = 0;
-      state = path ? { kind: 'walk', path, i: 1, then: { kind: 'door', t: 0 } } : { kind: 'gone' };
+      state = path ? { kind: 'walk', path, i: 0, then: { kind: 'door', t: 0 } } : { kind: 'gone' };
       return;
     }
     if (!t && trip) {

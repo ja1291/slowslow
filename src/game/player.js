@@ -87,11 +87,25 @@ export function createPlayer(cat, world, hooks) {
     return gy;
   }
 
+  // Things that stand still (walls, furniture, buildings) always push the cat out. People on
+  // their feet only nudge it aside where there is room: someone walking into the cat used to
+  // shove it along and straight through a wall or a cupboard (James 2026-12-04: sliding and
+  // going through walls indoors). With no room to step aside the cat stays put and they brush past.
+  const probe = { x: 0, z: 0 };
+  const inReach = (c) => c.enabled && !c.platform && c.max.y > pos.y + STEP && c.min.y < pos.y + HEIGHT;
+  const mover = (c) => c.person || c.ped;
   function pushOut() {
+    for (let pass = 0; pass < 2; pass++) for (const c of cands) if (inReach(c) && !mover(c)) pushCircle(pos, RADIUS, c);
     for (const c of cands) {
-      if (!c.enabled || c.platform) continue;
-      if (c.max.y <= pos.y + STEP || c.min.y >= pos.y + HEIGHT) continue;
-      pushCircle(pos, RADIUS, c);
+      if (!inReach(c) || !mover(c)) continue;
+      const bx = pos.x;
+      const bz = pos.z;
+      if (!pushCircle(pos, RADIUS, c)) continue;
+      probe.x = pos.x;
+      probe.z = pos.z;
+      let jammed = false;
+      for (const w of cands) if (inReach(w) && !mover(w) && pushCircle(probe, RADIUS - 0.03, w)) { jammed = true; break; }
+      if (jammed) { pos.x = bx; pos.z = bz; }
     }
   }
 

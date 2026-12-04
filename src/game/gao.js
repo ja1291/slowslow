@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { HOME } from './world.js';
 import { CATALOG, LALA_FOOD, rotPoint } from './furniture.js';
-import { buildPerson, restyle, findPath, G, X0, Z0, NX, NZ, drawTv, screenOff } from './lala.js';
+import { buildPerson, restyle, findPath, G, X0, Z0, NX, NZ, PAD, drawTv, screenOff } from './lala.js';
 import { dressLook } from './wardrobe.js';
 
 // 高市長 (James 2026-12-04): 拉拉's husband, the cat's other human. Same chunky style as 拉拉,
@@ -49,6 +49,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
   const pos = new THREE.Vector3(H + 4, 0, 2);
   let heading = 0;
   let state = null;
+  let stuck = 0; // tries in a row with no way through
   let last = null;
   let walkPhase = 0;
   let lineCool = 6;
@@ -70,7 +71,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
 
   function blockedGrid() {
     const b = new Uint8Array(NX * NZ);
-    const rects = [...home.floorRects().map((r) => [...r, 0.7]), ...walls().map((r) => [...r, 0.3])];
+    const rects = [...home.floorRects().map((r) => [...r, PAD.furniture]), ...walls().map((r) => [...r, PAD.wall])];
     for (const [x0, x1, z0, z1, pad] of rects) {
       for (let j = 0; j < NZ; j++) {
         const z = Z0 + j * G;
@@ -94,7 +95,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       if (!bed) return act === 'sleep' ? { at: [8, 6], x: 8, y: 0.25, z: 4.2, face: 0, pose: 'lie' } : null;
       // his side of the bed: the mirror of 拉拉's
       const s = { at: [-6.2, act === 'sleep' ? 0.6 : 1.6], seat: [1.9, 3.3, -0.4], face: 0 };
-      return place(bed, s, act === 'sleep' ? 'lie' : 'phoneLie');
+      return { ...place(bed, s, act === 'sleep' ? 'lie' : 'phoneLie'), quilt: '#9cc3de' }; // under the bed's blue duvet
     }
     if (act === 'tv') {
       const tv = first('tvStand');
@@ -147,7 +148,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
         const tx = -2 + Math.random() * 14;
         const tz = -4 + Math.random() * 12;
         const path = findPath(grid, lx(), pos.z, tx, tz);
-        if (path) { state = { kind: 'walk', path, i: 1, then: { kind: 'do', act, t: 0, dur: durFor(act), spot: { pose: act === 'stretch' ? 'stretch' : 'stand' } } }; return; }
+        if (path) { state = { kind: 'walk', path, i: 0, then: { kind: 'do', act, t: 0, dur: durFor(act), spot: { pose: act === 'stretch' ? 'stretch' : 'stand' } } }; return; }
       }
       state = { kind: 'do', act, t: 0, dur: 5, spot: { pose: 'stand' } };
       return;
@@ -163,8 +164,11 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       return;
     }
     const path = findPath(blockedGrid(), lx(), pos.z, s.at[0], s.at[1]);
-    if (!path) return go(act, true);
-    state = { kind: 'walk', path, i: 1, then: { kind: 'settle', act, spot: s, t: 0 } };
+    // no way there right now: wait and try again rather than popping across the room; only when
+    // it stays shut (walled in) does he go anyway
+    if (!path) { if (++stuck < 4) { state = { kind: 'do', act: 'wander', t: 0, dur: 3, retry: act }; return; } stuck = 0; return go(act, true); }
+    stuck = 0;
+    state = { kind: 'walk', path, i: 0, then: { kind: 'settle', act, spot: s, t: 0 } };
   }
   function getUp(next) {
     const s = state.spot?.at ? state.spot : { at: [lx(), pos.z] };
@@ -176,7 +180,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     const grid = blockedGrid();
     const path = findPath(grid, lx(), pos.z, 0, -8.2);
     // out through the front door: it opens, then he's gone
-    state = path ? { kind: 'walk', path, i: 1, then: { kind: 'door', t: 0 } } : { kind: 'door', t: 0 };
+    state = path ? { kind: 'walk', path, i: 0, then: { kind: 'door', t: 0 } } : { kind: 'door', t: 0 };
     target = P.stand;
   }
   function arrive() {
@@ -415,7 +419,8 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       target = P[state.spot?.pose] || P.stand;
       if (state.act === 'wander') { const cdx = player.pos.x - pos.x; const cdz = player.pos.z - pos.z; if (Math.hypot(cdx, cdz) < 10) heading = turn(heading, Math.atan2(cdx, cdz), dt * 3); }
       const asleep = state.act === 'sleep';
-      if (asleep ? !sleepTime() : state.t > state.dur) {
+      if (state.retry && state.t > state.dur) go(state.retry);
+      else if (asleep ? !sleepTime() : state.t > state.dur) {
         const next = choose();
         if (state.act === 'wander' || state.act === 'stretch') go(next);
         else if (next === state.act) state.t = 0;
@@ -454,6 +459,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     for (const e of L.eyes) e.scale.y = Math.max(0.12, cur.eyes * blink);
     L.phone.visible = !!target.phone;
     L.blanket.visible = !!target.blanket && cur.lie > 0.8;
+    if (L.blanket.visible) L.blanket.userData.quilt.material.color.set(state.spot?.quilt || '#f3efe6');
     // the TV, while he's watching
     const scr = state.kind === 'do' && state.act === 'tv' ? state.spot?.screen : null;
     if (scr) drawTv(scr, t + 3);
