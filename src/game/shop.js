@@ -1,9 +1,10 @@
 import { CATALOG, SHOPS, STYLES, FOOD, LALA_FOOD, MATERIALS } from './furniture.js';
+import { MODELS } from './vehicles.js';
 
 // The shop panel: buy furniture, floors and wallpaper with 小魚乾. Furniture is delivered home
 // (into storage); floors and wallpaper are yours to switch to in 布置.
 
-export function createShop({ panel, list, title, balance, close, save, home, say }) {
+export function createShop({ panel, list, title, balance, close, save, home, say, garage = null }) {
   let current = null;
   const owned = (kind, key) => (kind === 'floor' ? save.data.styles.ownedFloor : save.data.styles.ownedWall).includes(key);
 
@@ -40,6 +41,30 @@ export function createShop({ panel, list, title, balance, close, save, home, say
       for (const [id, it] of items) {
         const n = home.count(id);
         row(it.name, `${it.desc}${n ? `（家裡有 ${n}）` : ''}・舒適度 +${it.points || 0}`, it.price, fish >= it.price, `${it.price} 條`, () => buy(id));
+      }
+    }
+    const vk = SHOPS[current].vehicles;
+    const foot = document.getElementById('shop-foot');
+    if (foot) foot.textContent = vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。';
+    if (vk && garage) {
+      head(vk === 'car' ? '汽車（買了直接停在門口，舊的收進車庫，隨時可以換回來）' : '機車（買了直接停在門口，舊的收進車庫，隨時可以換回來）');
+      const base = MODELS[vk][0];
+      const bar = (label, v) => `<span class="vstat"><em>${label}</em><b><i style="width:${Math.min(100, (v / 1.7) * 100).toFixed(0)}%"></i></b></span>`;
+      for (const m of MODELS[vk]) {
+        const owned = garage.owned(vk).includes(m.id);
+        const using = garage.current(vk) === m.id;
+        const li = document.createElement('li');
+        li.className = 'shop-item vehicle';
+        li.innerHTML = `<div><b>${m.name}${using ? '（現在騎／開這台）' : owned ? '（車庫裡）' : ''}</b><small>${m.desc}</small>${bar('極速', m.speed)}${bar('加速', m.accel)}${bar('操控', m.steer)}<small>極速約 ${Math.round(garage.topSpeed(vk) * m.speed / (base.speed || 1))}</small></div>`;
+        const b = document.createElement('button');
+        b.className = 'chip buy';
+        if (using) { b.textContent = '使用中'; b.disabled = true; } else if (owned) { b.textContent = '換這台'; b.onclick = () => { garage.use(vk, m.id); render(); }; } else {
+          b.textContent = `${m.price} 條`;
+          b.disabled = fish < m.price;
+          b.onclick = () => { if (garage.buy(vk, m.id)) render(); };
+        }
+        li.appendChild(b);
+        list.appendChild(li);
       }
     }
     if (current === 'hardware') {

@@ -478,6 +478,8 @@ export const SHOPS = {
   deco: { name: '大遠百・家飾雜貨', greet: '牆上掛一點東西，家裡就有個性了。' },
   pet: { name: '大遠百・寵物用品', greet: '貓咪本人親自來買？太專業了吧。' },
   floorwall: { name: '大遠百・地板牆紙', greet: '換地板和牆紙，整個家都變了。' },
+  motoShop: { name: '慢慢機車行', greet: '老闆：貓咪騎車喔？那要挑一台好騎的。', vehicles: 'moto' },
+  carShop: { name: '汽車展示中心', greet: '業務：歡迎參觀，每台都可以換你喜歡的顏色。', vehicles: 'car' },
   hardware: { name: '巷口五金行', greet: '蓋房子要的東西這裡都有，老闆說貓咪也可以賒帳（騙你的）。' },
 };
 

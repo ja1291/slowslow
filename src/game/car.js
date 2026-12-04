@@ -220,12 +220,14 @@ export function createCar(world, scene, opts = {}) {
   // a vehicle: the car by default; opts override size, handling, model and parking spot
   const L = opts.L ?? 11;
   const W = opts.W ?? 4.8;
-  const MAX_SPEED = opts.maxSpeed ?? 40;
+  let MAX_SPEED = opts.maxSpeed ?? 40;
   const REVERSE_SPEED = opts.reverse ?? 8;
-  const ACCEL = opts.accel ?? 16;
+  let ACCEL = opts.accel ?? 16;
   const BRAKE = opts.brake ?? 26;
   const DRAG = opts.drag ?? 3;
-  const STEER = opts.steer ?? 2.4;
+  let STEER = opts.steer ?? 2.4;
+  const BASE = { max: MAX_SPEED, accel: ACCEL, steer: STEER };
+  let kitGroup = null;
   const CIRCLE_R = opts.circleR ?? 2.35;
   const CIRCLE_OFF = opts.circleOff ?? 3.1;
   const SEAT = opts.seat ?? new THREE.Vector3(0.8, 2.5, -0.6);
@@ -469,7 +471,18 @@ export function createCar(world, scene, opts = {}) {
     name: opts.name ?? 'car',
     setColor(c) { group.userData.paint?.color.set(c); },
     pose: opts.pose ?? 'loaf',
-    maxSpeed: MAX_SPEED,
+    get maxSpeed() { return MAX_SPEED; },
+    // a different model (James 2026-12-04, the 車行): same body, its own kit and tuning
+    setModel(m, kitFn) {
+      MAX_SPEED = BASE.max * (m.speed || 1);
+      ACCEL = BASE.accel * (m.accel || 1);
+      STEER = BASE.steer * (m.steer || 1);
+      if (kitGroup) { body.remove(kitGroup); kitGroup.traverse((o) => o.geometry?.dispose()); }
+      kitGroup = new THREE.Group();
+      body.add(kitGroup);
+      kitFn?.(kitGroup, m.kit, group.userData.paint);
+      api.model = m.id;
+    },
     halfL: L / 2,
     halfW: W / 2,
     get driving() { return driving; },

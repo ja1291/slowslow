@@ -286,35 +286,38 @@ export function createWorld(scene, home) {
     add({ name: 'shop', x: ix, z: iz, r: 4, label: '逛雜貨店', run: (g) => g.openShop('shop') });
   }
 
-  // 巷口五金行, two doors down: building materials (James 2026-12-04)
-  {
-    const sw = 12;
-    const sd = 12;
-    const sf = edge + 2;
-    const X = 52;
+  // the row of shops down the street the other way (James 2026-12-04): 五金行, 機車行, and the
+  // 汽車展示中心 with cars out front
+  function storefront({ X, sw, sd, sf, h, color, awning, sign, inside = '#7b6f60', glass = false }) {
     const [scx, scz] = at(X, sf + sd / 2);
-    const m = new THREE.Mesh(new THREE.BoxGeometry(sw, 8, sd), toon('#d9d2c3'));
-    m.position.set(scx, 4, scz);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sw, h, sd), toon(color));
+    m.position.set(scx, h / 2, scz);
     m.rotation.y = angle;
     m.castShadow = true;
     root.add(m);
-    const aw = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.3, 2.6), toon('#d06a3a'));
+    const aw = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.3, 2.6), toon(awning));
     const [awx, awz] = at(X, sf - 1.1);
-    aw.position.set(awx, 5.2, awz);
+    aw.position.set(awx, Math.min(5.6, h - 2.4), awz);
     aw.rotation.y = angle;
     root.add(aw);
-    // the shutter rolled up, shelves of tins and planks inside
-    const inside = new THREE.Mesh(new THREE.BoxGeometry(9, 3.8, 0.3), new THREE.MeshLambertMaterial({ color: '#7b6f60' }));
-    const [ix0, iz0] = at(X, sf - 0.1);
-    inside.position.set(ix0, 2.4, iz0);
-    inside.rotation.y = angle;
-    root.add(inside);
-    const sg = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.6), new THREE.MeshBasicMaterial({ map: signTexture('巷口五金行', '#d06a3a') }));
+    const front = new THREE.Mesh(new THREE.BoxGeometry(sw - 3, Math.min(4.2, h - 3.4), 0.3), glass ? new THREE.MeshLambertMaterial({ color: '#bfe0ef' }) : new THREE.MeshLambertMaterial({ color: inside }));
+    const [fx, fz] = at(X, sf - 0.1);
+    front.position.set(fx, 0.4 + Math.min(4.2, h - 3.4) / 2, fz);
+    front.rotation.y = angle;
+    root.add(front);
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(12, sw - 2), 1.6), new THREE.MeshBasicMaterial({ map: signTexture(sign, awning) }));
     const [sgx, sgz] = at(X, sf - 0.2);
-    sg.position.set(sgx, 6.6, sgz);
+    sg.position.set(sgx, Math.min(6.6, h - 1.2), sgz);
     sg.rotation.y = angle + Math.PI;
     root.add(sg);
-    // a stack of bricks and planks out front
+    const sp = [at(X - sw / 2, sf), at(X + sw / 2, sf), at(X + sw / 2, sf + sd), at(X - sw / 2, sf + sd)];
+    return { poly: sp, min: { x: Math.min(...sp.map((p) => p[0])), y: 0, z: Math.min(...sp.map((p) => p[1])) }, max: { x: Math.max(...sp.map((p) => p[0])), y: h, z: Math.max(...sp.map((p) => p[1])) }, enabled: true, occluder: true, mesh: m };
+  }
+  world2.rowSolids = [];
+  {
+    const X = -30;
+    const sf = edge + 2;
+    world2.rowSolids.push(storefront({ X, sw: 12, sd: 12, sf, h: 8, color: '#d9d2c3', awning: '#d06a3a', sign: '巷口五金行' }));
     for (const [dx, col, w, h, d] of [[-3.5, '#b8614a', 1.8, 1.0, 1.2], [3.2, '#c79a68', 2.6, 0.6, 1.0]]) {
       const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), toon(col));
       const [bx, bz] = at(X + dx, sf - 1.8);
@@ -322,17 +325,33 @@ export function createWorld(scene, home) {
       b.rotation.y = angle;
       root.add(b);
     }
-    const sp = [at(X - sw / 2, sf), at(X + sw / 2, sf), at(X + sw / 2, sf + sd), at(X - sw / 2, sf + sd)];
-    world2.hardwareSolid = { poly: sp, min: { x: Math.min(...sp.map((p) => p[0])), y: 0, z: Math.min(...sp.map((p) => p[1])) }, max: { x: Math.max(...sp.map((p) => p[0])), y: 8, z: Math.max(...sp.map((p) => p[1])) }, enabled: true, occluder: true, mesh: m };
     const [hx, hz] = at(X, sf - 2.4);
     add({ name: 'hardware', x: hx, z: hz, r: 4, label: '逛五金行', run: (g) => g.openShop('hardware') });
   }
-
+  world2.dealers = {};
+  {
+    const X = -47;
+    const sf = edge + 6;
+    world2.rowSolids.push(storefront({ X, sw: 14, sd: 12, sf, h: 8, color: '#eef0ea', awning: '#3f7fb5', sign: '慢慢機車行', inside: '#5b6470' }));
+    // three scooters on show out front, nose to the street
+    world2.dealers.moto = { show: [-4.5, 0, 4.5].map((dx) => { const [x, z] = at(X + dx, sf - 2.6); return [x, z, Math.atan2(-n[0], -n[1])]; }) };
+    const [ix, iz] = at(X, sf - 1.0);
+    add({ name: 'motoShop', x: ix, z: iz, r: 4.5, label: '逛機車行', run: (g) => g.openShop('motoShop') });
+  }
+  {
+    const X = -70;
+    const sf = edge + 10;
+    world2.rowSolids.push(storefront({ X, sw: 22, sd: 14, sf, h: 9, color: '#e7ebee', awning: '#2f3440', sign: '汽車展示中心', glass: true }));
+    // cars on the forecourt, side on to the street
+    world2.dealers.car = { show: [-6, 6].map((dx) => { const [x, z] = at(X + dx, sf - 4.2); return [x, z, Math.atan2(u[0], u[1])]; }) };
+    const [ix, iz] = at(X, sf - 1.2);
+    add({ name: 'carShop', x: ix, z: iz, r: 5, label: '逛汽車展示中心', run: (g) => g.openShop('carShop') });
+  }
   const lobbyOut = at(-6, front - 3.5);
   const carAt = at(8, (edge + front) / 2);
   const motoAt = at(-1.5, edge + 4);
   return {
-    root, colliders, interactables, zones, homeSolid, shopSolid: world2.shopSolid, hardwareSolid: world2.hardwareSolid,
+    root, colliders, interactables, zones, homeSolid, shopSolid: world2.shopSolid, rowSolids: world2.rowSolids, dealers: world2.dealers,
     flat: { floor: flatFloor, wallMat: flatWallMat },
     flatOrigin: HOME.x,
     isFlat: (p) => Math.abs(p.x - HOME.x) < 200,

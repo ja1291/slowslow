@@ -482,3 +482,13 @@ body.building #edit-drawer, body.building #edit-styles { display: none; }
 #build-paint { align-self: flex-start; font-size: 13px; padding: 6px 10px; }
 .bag .mats-head { margin-top: 8px; font-size: 12px; color: #777; list-style: none; }
 .bag .mats { display: flex; flex-wrap: wrap; gap: 4px 12px; list-style: none; font-size: 13px; }
+
+/* 車行 */
+.shop-item.vehicle small { display: block; }
+.vstat { display: flex; align-items: center; gap: 6px; font-size: 11px; margin-top: 2px; }
+.vstat em { font-style: normal; width: 2.4em; color: #666; }
+.vstat b { flex: 1; max-width: 140px; height: 6px; background: #e6e1d6; border-radius: 3px; overflow: hidden; }
+.vstat i { display: block; height: 100%; background: #f2a23a; }
+
+/* panels over the floating buttons */
+#shop, #dest, #drawer, #bag, #status, #menu { z-index: 25; }

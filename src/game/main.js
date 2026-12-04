@@ -20,6 +20,7 @@ import { createLala } from './lala.js';
 import { LALA_FOOD, MATERIALS, STYLES } from './furniture.js';
 import { createBuild, MAT_KEYS, FLOOR_TYPES } from './build.js';
 import { HOME } from './world.js';
+import { MODELS, modelOf, carKit, scooterKit, buildDisplay } from './vehicles.js';
 import { createPhone } from './phone.js';
 import { createClock } from './clock.js';
 import { createMall } from './mall.js';
@@ -91,7 +92,7 @@ function cloudUi() {
 const city = createCity(scene);
 const world = createWorld(scene, city.home);
 city.addColliders(world.colliders);
-city.addColliders([world.homeSolid, world.shopSolid, world.hardwareSolid].filter(Boolean));
+city.addColliders([world.homeSolid, world.shopSolid, ...(world.rowSolids || [])].filter(Boolean));
 const zones = [...world.zones, ...city.zones];
 for (const z of zones) if (save.data.seen.includes(z.name)) z.seen = true;
 const cat = createCat();
@@ -235,6 +236,33 @@ function paintRow(el, key, vehicle) {
 }
 car.setColor(save.data.colors.car);
 moto.setColor(save.data.colors.scooter);
+// ---- the garage: which models the cat owns and which one it uses (James 2026-12-04, 車行) ----
+if (!save.data.garage) save.update({ garage: { car: { owned: ['hatch'], use: 'hatch' }, moto: { owned: ['basic'], use: 'basic' } } });
+const KITS = { car: carKit, moto: scooterKit };
+const vehicleOf = (kind) => (kind === 'car' ? car : moto);
+function applyModel(kind) { vehicleOf(kind).setModel(modelOf(kind, save.data.garage[kind].use), KITS[kind]); }
+applyModel('car');
+applyModel('moto');
+// showroom models out front of the 機車行 and the 汽車展示中心
+{
+  const shows = { moto: ['city', 'electric', 'sport'], car: ['gt', 'rally'] };
+  const colours = ['#d8352f', '#2f6db5', '#f2c230'];
+  const solids = [];
+  for (const kind of ['moto', 'car']) {
+    (world.dealers?.[kind]?.show || []).forEach(([x, z, h], i) => {
+      const g = buildDisplay(kind, shows[kind][i % shows[kind].length], colours[i % colours.length]);
+      g.position.set(x, 0, z);
+      g.rotation.y = h;
+      scene.add(g);
+      const [hl, hw] = kind === 'car' ? [4.5, 2.3] : [1.7, 0.5];
+      const c = Math.cos(h);
+      const s2 = Math.sin(h);
+      const poly = [[hl, hw], [hl, -hw], [-hl, -hw], [-hl, hw]].map(([a, b]) => [x + s2 * a + c * b, z + c * a - s2 * b]);
+      solids.push({ poly, min: { x: Math.min(...poly.map((p) => p[0])), y: 0, z: Math.min(...poly.map((p) => p[1])) }, max: { x: Math.max(...poly.map((p) => p[0])), y: kind === 'car' ? 2.6 : 1.4, z: Math.max(...poly.map((p) => p[1])) }, enabled: true });
+    });
+  }
+  city.addColliders(solids);
+}
 paintRow($('sw-car'), 'car', car);
 paintRow($('sw-scooter'), 'scooter', moto);
 
@@ -276,7 +304,36 @@ const home = createHome(scene, { city, world, save, game, camera, dom: renderer.
 const shop = createShop({
   panel: $('shop'), list: $('shop-list'), title: $('shop-title'), balance: $('shop-fish'), close: $('shop-close'),
   save, home, say: (l) => thoughts.say(l),
+  garage: {
+    owned: (kind) => save.data.garage[kind].owned,
+    current: (kind) => save.data.garage[kind].use,
+    topSpeed: (kind) => vehicleOf(kind).maxSpeed / (modelOf(kind, save.data.garage[kind].use).speed || 1),
+    buy(kind, id) {
+      const m = modelOf(kind, id);
+      if (save.data.fish < m.price) return false;
+      save.addFish(-m.price);
+      save.data.garage[kind].owned.push(id);
+      switchTo(kind, id, true);
+      return true;
+    },
+    use: (kind, id) => switchTo(kind, id, false),
+  },
 });
+// a new (or another owned) model: it's brought round to the shop door; the old one goes to the garage
+function switchTo(kind, id, bought) {
+  const v = vehicleOf(kind);
+  if (v === ride) { thoughts.say('先下車再換。'); return; }
+  if (summon?.v === v) { summonPilot.stop(); v.remote(false); summon = null; }
+  save.data.garage[kind].use = id;
+  save.update({ garage: save.data.garage });
+  applyModel(kind);
+  v.setColor(save.data.colors[kind === 'car' ? 'car' : 'scooter']);
+  parkBeside(v);
+  save.flush();
+  const m = modelOf(kind, id);
+  thoughts.say(bought ? `買了${m.name}！已經停在門口了。${kind === 'car' ? '開開看吧。' : '騎騎看吧。'}` : `換成${m.name}，停在門口了。`);
+  persist(true);
+}
 const drawer = createDrawer({ panel: $('drawer'), tabs: $('drawer-tabs'), list: $('drawer-list'), home, save });
 // 施工: building the flat up from a bare shell (walls, doors, windows, floors, paint)
 const build = createBuild(scene, { city, world, save, game, camera, dom: renderer.domElement, home, player, lalaPos: () => (lala ? { x: lala.group.position.x - HOME.x, z: lala.group.position.z } : null) });
