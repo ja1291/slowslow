@@ -524,7 +524,7 @@ world.colliders.push(...classroom.colliders);
 world.interactables.push(...classroom.items);
 world.places.classIn = classroom.entrance;
 // the vegetable garden by the 三合院
-const farm = createFarm(scene, { world, city, save, clock, game, player, dom: { panel: $('farm-pick') } });
+const farm = createFarm(scene, { world, city, save, clock, game, player, dom: { panel: $('farm-pick') }, interactables: world.interactables });
 world.interactables.push(...farm.items);
 // 健諮中心辦公室: through 愛徒樓's door you're here first; the classroom and 晤談室 are next door
 const office = createOffice(scene, { save, bubbles, game, player, clock, needs });

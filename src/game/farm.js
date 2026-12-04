@@ -10,15 +10,84 @@ import { CROPS, seedName, FERTILIZER } from './furniture.js';
 
 const YIELD = { veg: 3, flower: 1 };
 
-export function createFarm(scene, { world, city, save, clock, game, player, dom }) {
+// More ground (James 2026-12-04): the 三合院 garden can be made twice as big (three more plots
+// to the right, behind a longer bamboo fence), and every house the cat owns can have a small
+// garden of its own (two plots, one each side of the house). Each plot in the save says where it
+// is: { site: 'home', k } or { site: 'house2', k }; the first three (no site) are the 三合院's.
+export const EXPAND = {
+  home: { fish: 80, mats: { wood: 12, cement: 6 }, label: '擴建菜圃（再 3 塊）' },
+  house: { fish: 50, mats: { wood: 8, cement: 4 }, label: '在這裡開菜圃（2 塊）' },
+};
+const MAT_NAME = { wood: '木板', brick: '磚塊', cement: '水泥', glass: '玻璃', paint: '油漆' };
+
+export function createFarm(scene, { world, city, save, clock, game, player, dom, interactables = null }) {
   if (!save.data.farm) save.update({ farm: { plots: [0, 1, 2].map(() => ({ crop: null, grown: 0, watered: -1, fert: false })), tick: clock.day, park: { day: 0, got: [] } } });
   const F = () => save.data.farm;
-  const plots = world.farm?.plots || [];
+  const homeFrame = world.homeFrame;
+  const basePlots = world.farm?.plots || [];
+  const angleHome = basePlots[0]?.angle || 0;
+  // where a plot is, from what the save says about it
+  function lotFrame(id) {
+    const l = (city.lots || []).find((q) => q.purpose === id);
+    if (!l) return null;
+    const rot = Math.atan2(-l.nx, -l.nz);
+    const W = (x, z) => [l.x + x * Math.cos(rot) + z * Math.sin(rot), l.z - x * Math.sin(rot) + z * Math.cos(rot)];
+    return { l, rot, W };
+  }
+  function geomOf(st, i) {
+    const site = st.site || 'home';
+    const k = st.k ?? i;
+    if (site === 'home') {
+      if (k < 3) return basePlots[k];
+      const [x, z] = homeFrame.at(33, homeFrame.front + [2.5, 7.5, 12.5][k - 3]);
+      return { x, z, w: 9, d: 3.6, angle: angleHome };
+    }
+    const fr = lotFrame(site);
+    if (!fr) return null;
+    // the side yards of a 26 x 22 lot: 4 wide beside the 18-wide house, plots run front to back
+    const [x, z] = fr.W(k === 0 ? -11 : 11, -2.5);
+    return { x, z, w: 9, d: 3.2, angle: fr.rot };
+  }
+  const plots = F().plots.map((st, i) => geomOf(st, i));
   const root = new THREE.Group();
   scene.add(root);
   const soil = toon('#6b4a33');
   const wet = toon('#4a3222');
-  const groups = plots.map((p) => {
+  const bamboo = toon('#c9b26a');
+  function fence(points) {
+    // a bamboo fence along a list of [x, z] world points
+    for (let n = 0; n < points.length - 1; n++) {
+      const [x0, z0] = points[n];
+      const [x1, z1] = points[n + 1];
+      const L = Math.hypot(x1 - x0, z1 - z0);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, L), bamboo);
+      rail.position.set((x0 + x1) / 2, 1.0, (z0 + z1) / 2);
+      rail.rotation.y = Math.atan2(x1 - x0, z1 - z0);
+      root.add(rail);
+      for (let t = 0; t <= L; t += 1.4) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.4, 6), bamboo);
+        post.position.set(x0 + ((x1 - x0) * t) / L, 0.7, z0 + ((z1 - z0) * t) / L);
+        post.castShadow = true;
+        root.add(post);
+      }
+    }
+  }
+  function fencesFor(site) {
+    if (site === 'home') {
+      const A = (x, z) => homeFrame.at(x, homeFrame.front + z);
+      // the old fence ends at x 27.5: the new bit goes out to 38.5 (the old right side stays, as a divider)
+      fence([A(31, -1), A(38.5, -1), A(38.5, 16), A(27.5, 16)]); // (a gap at the front to walk in)
+      return;
+    }
+    const fr = lotFrame(site);
+    if (!fr) return;
+    for (const sx of [-1, 1]) fence([fr.W(sx * 9.3, -7.5), fr.W(sx * 12.8, -7.5), fr.W(sx * 12.8, 2.5), fr.W(sx * 9.3, 2.5)]);
+  }
+  const G0 = F().sites || {};
+  for (const site of Object.keys(G0)) fencesFor(site);
+  const groups = plots.map((p) => makeGroup(p));
+  function makeGroup(p) {
+    if (!p) return null;
     const g = new THREE.Group();
     g.position.set(p.x, 0, p.z);
     g.rotation.y = p.angle;
@@ -36,7 +105,7 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom 
     const plants = new THREE.Group();
     g.add(plants);
     return { g, bed, plants, key: null };
-  });
+  }
 
   // ---- what grows looks like (stage 0 seeded, 1 sprouting, 2 growing, 3 ready) ----
   function plantMesh(key, stage) {
@@ -103,7 +172,7 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom 
   function draw() {
     F().plots.forEach((p, i) => {
       const G = groups[i];
-      if (!G) return;
+      if (!G || !plots[i]) return;
       G.bed.material = p.crop && p.watered === clock.day ? wet : soil;
       const key = `${p.crop}:${stageOf(p)}`;
       if (G.key === key) return;
@@ -159,6 +228,7 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom 
       if (left && !p.fert) html += `<button class="chip" data-a="fert" ${(bag[FERTILIZER.name] || 0) > 0 ? '' : 'disabled'}>施肥（肥料 ${bag[FERTILIZER.name] || 0}）</button>`;
       html += '<button class="chip" data-a="clear">拔掉</button>';
     }
+    if (!(p.site && p.site !== 'home') && !sites().home) html += `<p class="muted small">菜圃不夠用？${EXPAND.home.label}：${costLine('home')}</p><button class="chip" data-a="expand">${EXPAND.home.label}</button>`;
     html += '<button class="chip" data-a="close">關閉</button>';
     panel.innerHTML = html;
     panel.classList.add('show');
@@ -173,6 +243,7 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom 
   function act(i, a, k) {
     const p = F().plots[i];
     if (a === 'close') { close(); return; }
+    if (a === 'expand') { close(); expandHome.run(); return; }
     if (a === 'plant') {
       useItem(seedName(k));
       Object.assign(p, { crop: k, grown: 0, watered: -1, fert: false, fertUsed: false });
@@ -231,7 +302,7 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom 
     const across = dx * Math.cos(P.angle) - dz * Math.sin(P.angle);
     return Math.abs(along) < P.w / 2 + 1.4 && Math.abs(across) < P.d / 2 + 1.4 && p.y < 1.5;
   };
-  const items = plots.map((P, i) => ({
+  const plotItem = (P, i) => ({
     name: 'plot', x: P.x, z: P.z, y: 0, r: 0,
     test: (p) => near(p, P),
     get label() {
@@ -247,7 +318,60 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom 
       if (p.crop && p.watered !== clock.day) { water(i); return; }
       show(i);
     },
-  }));
+  });
+  const items = plots.map((P, i) => (P ? plotItem(P, i) : null)).filter(Boolean);
+
+  // ---- more ground ----
+  const sites = () => (F().sites ||= {});
+  function pay(kind) {
+    const c = EXPAND[kind];
+    const m = save.data.mats || {};
+    const lack = Object.entries(c.mats).filter(([k, n]) => (m[k] || 0) < n).map(([k, n]) => `${MAT_NAME[k]} ${n - (m[k] || 0)}`);
+    if (save.data.fish < c.fish) lack.unshift(`小魚乾 ${c.fish - save.data.fish}`);
+    if (lack.length) { game.say(`還差：${lack.join('、')}。材料在巷口五金行買。`); return false; }
+    for (const [k, n] of Object.entries(c.mats)) m[k] -= n;
+    save.addFish(-c.fish);
+    save.update({ mats: m });
+    return true;
+  }
+  function addPlots(site, ks) {
+    for (const k of ks) {
+      const st = { site, k, crop: null, grown: 0, watered: -1, fert: false };
+      F().plots.push(st);
+      const i = F().plots.length - 1;
+      const P = geomOf(st, i);
+      plots.push(P);
+      groups.push(makeGroup(P));
+      const it = plotItem(P, i);
+      items.push(it);
+      interactables?.push(it);
+    }
+    sites()[site] = true;
+    fencesFor(site);
+    save.update({ farm: F() });
+    save.flush();
+    draw();
+  }
+  const costLine = (kind) => `小魚乾 ${EXPAND[kind].fish}、${Object.entries(EXPAND[kind].mats).map(([k, n]) => `${MAT_NAME[k]} ${n}`).join('、')}`;
+  const [hx, hz] = homeFrame ? homeFrame.at(33, homeFrame.front + 7.5) : [0, 0];
+  const expandHome = {
+    name: 'farmExpand', x: hx, z: hz, y: 0, r: 0,
+    test: (p) => !sites().home && Math.hypot(p.x - hx, p.z - hz) < 6 && p.y < 1.5,
+    get label() { return `${EXPAND.home.label}・${costLine('home')}`; },
+    run: () => { if (pay('home')) { addPlots('home', [3, 4, 5]); game.say('菜圃擴建好了！多了 3 塊地，竹籬笆也圍好了。'); } },
+  };
+  items.push(expandHome);
+  // owned houses and land: a garden each side of the house
+  for (const l of (city.lots || []).filter((q) => /^(house|land)\d$/.test(q.purpose))) {
+    const fr = lotFrame(l.purpose);
+    const spots = [fr.W(-11, -2.5), fr.W(11, -2.5)];
+    items.push({
+      name: 'farmNew', x: spots[0][0], z: spots[0][1], y: 0, r: 0,
+      test: (p) => !!save.data.realty?.owned?.[l.purpose] && !sites()[l.purpose] && p.y < 1.5 && spots.some(([x, z]) => Math.hypot(p.x - x, p.z - z) < 5),
+      get label() { return `${EXPAND.house.label}・${costLine('house')}`; },
+      run: () => { if (pay('house')) { addPlots(l.purpose, [0, 1]); game.say('房子兩邊各開了一塊菜圃，可以種東西了。'); } },
+    });
+  }
   dom.close?.addEventListener?.('click', close);
 
   // ---- free seed packets in the parks, a fresh lot every game day ----
