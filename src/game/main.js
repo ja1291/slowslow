@@ -10,7 +10,7 @@ import { SCOOTER } from './scooter.js';
 import { createTraffic } from './traffic.js';
 import { createPeople, createBubbles } from './npc.js';
 import { createPickups } from './pickups.js';
-import { createSave, fresh, describe } from './save.js';
+import { createSave, fresh, describe, when, SNAP_NAMES } from './save.js';
 import { createCloud } from './cloud.js';
 import { createMinimap } from './minimap.js';
 import { createEvents } from './events.js';
@@ -295,7 +295,7 @@ city.addColliders(mallInside.colliders);
 world.places.mallIn = mallInside.entrance;
 world.places.mallOut = { pos: world.carSpot.pos.clone(), heading: 0 };
 // 東吳: the cat's workplace (classroom + 晤談室), entered through 愛徒樓
-const classroom = createClassroom(scene, { save, bubbles, game, player, needs, clock, phone, atWork: () => classroom.inside(player.pos) || inCampus(player.pos.x, player.pos.z, 40), onEvent: (e) => lala.notice(e), dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
+const classroom = createClassroom(scene, { save, bubbles, game, player, needs, clock, phone, atWork: () => classroom.inside(player.pos) || inCampus(player.pos.x, player.pos.z, 40), onEvent: (e) => { lala.notice(e); if (e === 'paid') setTimeout(() => { persist('quiet'); cloud.pushSnap(save.snapshot('mark', '領薪水後')); }, 500); }, dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
 city.addColliders(classroom.colliders);
 world.colliders.push(...classroom.colliders);
 world.interactables.push(...classroom.items);
@@ -649,6 +649,9 @@ function persist(now = false) {
   }
 }
 window.addEventListener('pagehide', () => persist('quiet'));
+// mobile browsers freeze background tabs (and may then discard them without another event)
+document.addEventListener('freeze', () => persist('quiet'));
+window.addEventListener('beforeunload', () => persist('quiet'));
 document.addEventListener('visibilitychange', () => { if (document.hidden) persist('quiet'); });
 
 // ---- HUD: 小魚乾 and the backpack ----------------------------------------------------
@@ -696,10 +699,9 @@ resetGo.onclick = async () => {
   resetGo.disabled = true;
   $('reset-msg').textContent = '備份中……';
   persist('quiet');
-  const old = JSON.parse(JSON.stringify(save.data));
-  save.backup(old);
+  save.snapshot('mark', '從頭開始前');
   const next = { ...fresh(), savedAt: Date.now() };
-  if (cloud.user && !(await cloud.replaceSave(next))) {
+  if (cloud.user && !(await cloud.replaceSave(next, '從頭開始前'))) {
     $('reset-msg').textContent = '雲端備份沒成功（網路？），這次先不重新開始，進度都還在。';
     resetGo.disabled = false;
     return;
@@ -707,35 +709,60 @@ resetGo.onclick = async () => {
   save.replace(next);
   location.href = location.pathname;
 };
-// 復原備份: whichever copy (this device's or the account's) has more progress than now
+// 存檔紀錄: every snapshot on this device and in the account, newest first; pick one to go back to
 const restoreCard = $('restore-card');
+const restoreList = $('restore-list');
 let restoreFrom = null;
-async function pickBackup() {
-  const local = save.backupCopy;
-  const remote = cloud.user ? await cloud.cloudCopy() : null;
-  const best = [local, remote].filter(Boolean).sort((a, b) => (b.data.playtime || 0) - (a.data.playtime || 0))[0];
-  return best && (best.data.playtime || 0) > (save.data.playtime || 0) + 60 ? best : null;
+async function listSnaps() {
+  const local = save.snapshots.map((x) => ({ ...x, where: 'local' }));
+  const remote = cloud.user ? await cloud.cloudSnaps() : [];
+  // the same save in both places shows once
+  const seen = new Set();
+  return [...local, ...remote].sort((a, b) => b.at - a.at).filter((x) => {
+    const k = `${x.data.savedAt}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 }
-async function refreshRestore() { restoreFrom = await pickBackup(); $('btn-restore').hidden = !restoreFrom; }
-$('btn-menu').addEventListener('click', refreshRestore);
-$('btn-restore').onclick = () => {
-  if (!restoreFrom) return;
-  $('menu').classList.remove('show');
-  const when = new Date(restoreFrom.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  $('restore-what').textContent = `${describe(restoreFrom.data)}（${when} 備份）`;
+function showRestoreStep(x) {
+  restoreFrom = x;
+  $('restore-pick').hidden = !!x;
+  $('restore-confirm').hidden = !x;
+  if (!x) return;
+  $('restore-what').textContent = `${describe(x.data)}（${when(x.at)}・${x.label || SNAP_NAMES[x.kind]}）`;
   $('restore-now').textContent = describe(save.data);
   $('restore-msg').textContent = '';
+  $('restore-go').disabled = false;
+}
+$('btn-restore').onclick = async () => {
+  $('menu').classList.remove('show');
+  showRestoreStep(null);
+  restoreList.innerHTML = '<li class="muted">讀取中……</li>';
   restoreCard.classList.add('show');
+  persist('quiet');
+  const list = await listSnaps();
+  restoreList.innerHTML = '';
+  if (!list.length) restoreList.innerHTML = '<li class="muted">還沒有紀錄。玩 5 分鐘後會開始自動留。</li>';
+  for (const x of list) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.className = 'chip snap';
+    b.innerHTML = `<b>${when(x.at)}</b><span class="tag ${x.kind}">${x.label || SNAP_NAMES[x.kind]}</span>${x.where === 'cloud' ? '<span class="tag cloud">雲端</span>' : ''}<small>${describe(x.data)}</small>`;
+    b.onclick = () => showRestoreStep(x);
+    li.appendChild(b);
+    restoreList.appendChild(li);
+  }
 };
+$('restore-back').onclick = () => showRestoreStep(null);
 $('restore-cancel').onclick = () => restoreCard.classList.remove('show');
 $('restore-go').onclick = async () => {
   if (!restoreFrom) return;
   $('restore-go').disabled = true;
   persist('quiet');
-  const now = JSON.parse(JSON.stringify(save.data));
+  save.snapshot('mark', '復原前');
   const next = { ...restoreFrom.data, savedAt: Date.now() };
-  save.backup(now);
-  if (cloud.user && !(await cloud.replaceSave(next))) {
+  if (cloud.user && !(await cloud.replaceSave(next, '復原前'))) {
     $('restore-msg').textContent = '雲端寫入沒成功（網路？），先不復原。';
     $('restore-go').disabled = false;
     return;
@@ -743,6 +770,32 @@ $('restore-go').onclick = async () => {
   save.replace(next);
   location.href = location.pathname;
 };
+
+// ---- automatic snapshots: every 5 minutes of play, every real hour, every game morning ----
+let snapPlay = save.data.playtime || 0;
+let lastHourSnap = save.snapshots.find((x) => x.kind === 'hour')?.at || 0;
+function snapTick() {
+  if (save.locked) return;
+  if ((save.data.playtime || 0) - snapPlay >= 300) {
+    snapPlay = save.data.playtime || 0;
+    persist('quiet');
+    save.snapshot('auto');
+    if (Date.now() - lastHourSnap >= 3600000) {
+      lastHourSnap = Date.now();
+      cloud.pushSnap(save.snapshot('hour'));
+    }
+  }
+}
+clock.onHour((c) => {
+  if (c.hour !== 7 || save.locked) return;
+  persist('quiet');
+  cloud.pushSnap(save.snapshot('day', `第 ${clock.day} 天早上`), clock.day);
+});
+// the save on this device was broken and got rebuilt from an earlier copy: say so
+if (save.recovered) {
+  const r = save.recovered;
+  setTimeout(() => thoughts.say(r.from === 'prev' ? '上次的存檔沒寫完整，從前幾秒的紀錄接著玩。' : `上次的存檔壞掉了，從 ${when(r.at)} 的紀錄接著玩。`), 1500);
+}
 save.onChange(hud);
 hud();
 
@@ -1100,6 +1153,7 @@ renderer.setAnimationLoop((now) => {
   bubbles.update(dt);
 
   saveT += dt;
+  snapTick();
   save.update({ playtime: save.data.playtime + dt });
   if (saveT > 6) { saveT = 0; persist('quiet'); }
 

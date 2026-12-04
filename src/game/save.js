@@ -1,11 +1,23 @@
 // Save data: where the cat is, the car, 小魚乾 (the currency), the backpack, what has been picked
-// up and seen. Saved automatically to this browser; the storage is a small adapter so a cloud
-// save behind a login can replace it later without touching the game.
+// up and seen. Saved automatically to this browser every few seconds and whenever the page is
+// hidden or closed; the storage is a small adapter so the cloud save can sit behind it.
+//
+// Safety net (James 2026-12-04: power cuts, lost connection, a pull-to-refresh, starting over by
+// mistake), the way bigger games do it:
+// - the working save is checked before it is written, and the copy it replaces is kept as
+//   `.prev` (Minecraft's level.dat_old): a broken save on load falls back to that, then to the
+//   newest snapshot, and the game says so
+// - rolling snapshots (Factorio-style autosave slots, in tiers so they reach back further the
+//   older they get): every 5 minutes of play (last 6), every real hour (last 8), every game
+//   morning (last 7 days), and "重要" ones taken right before anything drastic (從頭開始, 復原,
+//   a cloud copy replacing this one) and after payday (last 6)
 
 const KEY = 'slowslow.save.v1';
-// the save as it was just before 從頭開始 (or before the cloud copy was overwritten), so it can be
-// brought back (James 2026-12-04: with Google sign-in, starting over used to wipe the account too)
-const BACKUP = 'slowslow.save.backup.v1';
+const PREV = 'slowslow.save.v1.prev';
+const SNAPS = 'slowslow.snaps.v1';
+const LEGACY_BACKUP = 'slowslow.save.backup.v1';
+export const SNAP_KEEP = { auto: 6, hour: 8, day: 7, mark: 6 };
+export const SNAP_NAMES = { auto: '自動', hour: '每小時', day: '每天', mark: '重要' };
 
 // how much progress a save holds, for the "are you sure" screens and to tell a real save from a
 // brand-new one
@@ -22,23 +34,51 @@ export function summarize(d) {
     playtime: d.playtime || 0,
   };
 }
-// an existing backup stays when it has more progress than the new copy and is under a month old
-export const worthKeeping = (old, d) => !!old && Date.now() - (old.at || 0) < 30 * 86400000 && (old.data?.playtime || 0) > (d?.playtime || 0);
 export const describe = (d) => {
   const s = summarize(d);
   if (!s) return '';
   const t = s.hours >= 1 ? `${s.hours.toFixed(1)} 小時` : `${Math.max(1, Math.round(s.playtime / 60))} 分鐘`;
   return `第 ${s.day} 天・小魚乾 ${s.fish}・家具 ${s.furniture} 件・背包 ${s.bag} 樣・玩了 ${t}`;
 };
+export const when = (t) => new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+// is this a save the game can load? (a bug writing NaN or losing a field must not reach the disk)
+export function valid(d) {
+  if (!d || typeof d !== 'object' || d.v !== 1) return false;
+  if (!Number.isFinite(d.fish) || !Number.isFinite(d.playtime || 0)) return false;
+  if (d.pos && !(Array.isArray(d.pos) && d.pos.every(Number.isFinite))) return false;
+  if (d.clock && !Number.isFinite(d.clock.min)) return false;
+  if (typeof d.bag !== 'object' || !Array.isArray(d.picked)) return false;
+  return true;
+}
+const read = (k) => {
+  try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; }
+};
 
 export const localStore = {
+  // the working save, or the one before it, or the newest snapshot: whichever is the first good one
   load() {
-    try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; }
+    const raw = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+    // there was a working save, but it can't be used (cut off half-way, or a bug wrote junk)
+    const broken = raw(KEY) !== null;
+    const main = read(KEY);
+    if (valid(main)) return { data: main, from: null };
+    const prev = read(PREV);
+    if (valid(prev)) return { data: prev, from: broken ? 'prev' : null };
+    const snaps = (read(SNAPS) || []).filter((s) => valid(s.data)).sort((a, b) => b.at - a.at);
+    if (snaps.length) return { data: snaps[0].data, from: broken || raw(PREV) !== null ? 'snap' : null, at: snaps[0].at };
+    return { data: null, from: null };
   },
   save(data) {
-    try { localStorage.setItem(KEY, JSON.stringify(data)); return true; } catch { return false; }
+    if (!valid(data)) return false;
+    try {
+      const old = localStorage.getItem(KEY);
+      if (old && valid(JSON.parse(old))) localStorage.setItem(PREV, old);
+      localStorage.setItem(KEY, JSON.stringify(data));
+      return true;
+    } catch { return false; }
   },
-  clear() { try { localStorage.removeItem(KEY); } catch { /* private mode */ } },
+  clear() { try { localStorage.removeItem(KEY); localStorage.removeItem(PREV); } catch { /* private mode */ } },
 };
 
 export function fresh() {
@@ -62,16 +102,54 @@ export function fresh() {
 }
 
 export function createSave(store = localStore) {
-  let data = { ...fresh(), ...(store.load() || {}) };
+  const loaded = store.load();
+  let data = { ...fresh(), ...(loaded.data || {}) };
   data.storage = data.storage || {};
   data.homeItems = data.homeItems || [];
   data.colors = { car: '#a9cbb8', scooter: '#f4f3ee', ...(data.colors || {}) };
   const listeners = new Set();
   let dirty = false;
   let locked = false;
+
+  // ---- snapshots ----
+  const allSnaps = () => {
+    const list = (read(SNAPS) || []).filter((s) => valid(s.data));
+    // the single backup slot from before (kept so an old 從頭開始 can still be undone)
+    const legacy = read(LEGACY_BACKUP);
+    if (legacy && valid(legacy.data) && !list.some((s) => s.data.savedAt === legacy.data.savedAt)) list.push({ kind: 'mark', label: '從頭開始前', at: legacy.at, data: legacy.data });
+    return list.sort((a, b) => b.at - a.at);
+  };
+  function snapshot(kind, label = '', d = data) {
+    if (!valid(d)) return null;
+    let list = allSnaps();
+    // nothing changed since the newest of this kind: no point keeping two of the same
+    const same = list.find((s) => s.kind === kind);
+    if (same && same.data.savedAt === d.savedAt && kind !== 'mark') return same;
+    // one per game morning (coming back to the game at 7 o'clock must not take another)
+    if (kind === 'day' && list.some((x) => x.kind === 'day' && x.label === label)) return null;
+    const s = { kind, label, at: Date.now(), data: JSON.parse(JSON.stringify(d)) };
+    list.unshift(s);
+    const count = {};
+    list = list.filter((x) => (count[x.kind] = (count[x.kind] || 0) + 1) <= (SNAP_KEEP[x.kind] || 3));
+    // out of room: drop the oldest five-minute ones first, then the oldest of the rest
+    for (;;) {
+      try {
+        localStorage.setItem(SNAPS, JSON.stringify(list));
+        try { localStorage.removeItem(LEGACY_BACKUP); } catch { /* fine */ }
+        return s;
+      } catch {
+        const i = list.map((x) => x.kind).lastIndexOf('auto');
+        if (list.length <= 1) return null;
+        list.splice(i > 0 ? i : list.length - 1, 1);
+      }
+    }
+  }
+
   return {
     get data() { return data; },
     get locked() { return locked; },
+    // where the save came from when the working copy was broken ('prev' / 'snap'), for a notice
+    get recovered() { return loaded.from ? { from: loaded.from, at: loaded.at } : null; },
     // the game calls this with live state; it is written out every few seconds
     update(patch) { Object.assign(data, patch); dirty = true; },
     addFish(n) { data.fish = Math.max(0, data.fish + n); dirty = true; listeners.forEach((f) => f(data)); },
@@ -83,19 +161,12 @@ export function createSave(store = localStore) {
       return store.save(data);
     },
     reset() { store.clear(); data = fresh(); listeners.forEach((f) => f(data)); },
-    // keep a copy of a save on this device (the current one by default)
-    backup(d = data) {
-      if (worthKeeping(this.backupCopy, d)) return true;
-      try { localStorage.setItem(BACKUP, JSON.stringify({ at: Date.now(), data: d })); return true; } catch { return false; }
-    },
-    get backupCopy() {
-      try { return JSON.parse(localStorage.getItem(BACKUP) || 'null'); } catch { return null; }
-    },
-    dropBackup() { try { localStorage.removeItem(BACKUP); } catch { /* private mode */ } },
-    // take a whole save from elsewhere (the cloud): written locally, the page then reloads it
-    // (and from then on, until the page reloads, nothing the game does is written over it: the
-    // page-hide save and the cloud's last sync would otherwise put the old progress back)
-    replace(next) { locked = true; dirty = false; store.save({ ...fresh(), ...next }); },
+    snapshot,
+    get snapshots() { return allSnaps(); },
+    // take a whole save from elsewhere (the cloud, a snapshot): written locally, the page then
+    // reloads it (and from then on, until the page reloads, nothing the game does is written over
+    // it: the page-hide save and the cloud's last sync would otherwise put the old progress back)
+    replace(next) { locked = true; dirty = false; return store.save({ ...fresh(), ...next }); },
     onChange(f) { listeners.add(f); },
   };
 }

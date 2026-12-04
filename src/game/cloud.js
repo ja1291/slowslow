@@ -1,10 +1,18 @@
 import { CLOUD } from './cloud-config.js';
-import { describe, worthKeeping } from './save.js';
+import { describe, when } from './save.js';
 
 // Cloud saves: sign in with Google, and the save follows you between phone and computer.
-// The local save (this browser) stays the working copy; the cloud copy is uploaded every so often
-// and when you leave the page. On sign-in, if the cloud copy is newer than this device's, you're
-// asked whether to load it. Firebase is only downloaded once cloud saving is configured.
+// The local save (this browser) stays the working copy; the cloud copy is uploaded every 30
+// seconds and when you leave the page. Firestore keeps its own offline queue on this device
+// (IndexedDB), so a save made while the connection is down, or one still on its way when the page
+// is closed, goes up by itself the next time the game is open and online.
+//
+// Next to the save the account keeps snapshots (one document, `snaps`): the last 6 hourly ones,
+// one per game morning for a week, and 4 "重要" ones (before 從頭開始 / 復原 / a device's copy
+// replacing the account's). Firebase is only downloaded once cloud saving is configured.
+
+const SLOTS = { hour: 6, day: 7, mark: 4 };
+const TIMEOUT = 10000;
 
 export function createCloud({ save, onStatus = () => {} }) {
   let user = null;
@@ -13,13 +21,20 @@ export function createCloud({ save, onStatus = () => {} }) {
   let busy = false;
   let status = CLOUD ? '未登入' : '雲端存檔尚未設定';
   const set = (s) => { status = s; onStatus(); };
+  // a write that hasn't been confirmed in time is still queued on this device and will go up later
+  const timed = (p) => Promise.race([p.then(() => true), new Promise((r) => setTimeout(() => r(false), TIMEOUT))]);
 
   async function init() {
     if (!CLOUD) return;
     const [{ initializeApp }, A, F] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore')]);
     const app = initializeApp(CLOUD);
     const auth = A.getAuth(app);
-    const db = F.getFirestore(app);
+    let db;
+    try {
+      db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
+    } catch {
+      db = F.getFirestore(app); // private mode / no IndexedDB: online only
+    }
     api = { A, F, auth, db };
     A.getRedirectResult(auth).catch(() => {});
     A.onAuthStateChanged(auth, (u) => {
@@ -47,6 +62,26 @@ export function createCloud({ save, onStatus = () => {} }) {
   }
 
   const ref = () => api.F.doc(api.db, 'saves', user.uid);
+  const meta = () => ({ updated: api.F.serverTimestamp(), device: navigator.userAgent.slice(0, 120) });
+  // the account's document as the server has it now (falls back to this device's cached copy)
+  async function fetchDoc(serverOnly = false) {
+    try {
+      return await api.F.getDocFromServer(ref());
+    } catch (e) {
+      if (serverOnly) throw e;
+      return api.F.getDoc(ref());
+    }
+  }
+  // which slot a snapshot goes in: rotating through the slots of its kind
+  function slot(kind, at, day) {
+    if (kind === 'day') return `d${(day || 0) % SLOTS.day}`;
+    if (kind === 'hour') return `h${Math.floor(at / 3600000) % SLOTS.hour}`;
+    let n = 0;
+    try { n = (+localStorage.getItem('slowslow.markslot') || 0) + 1; localStorage.setItem('slowslow.markslot', n); } catch { n = Math.floor(at / 1000); }
+    return `m${n % SLOTS.mark}`;
+  }
+  const snapEntry = (s) => ({ json: JSON.stringify(s.data), at: s.at, kind: s.kind, label: s.label || '', savedAt: s.data.savedAt || 0 });
+
   async function upload(force) {
     if (!user || busy || save.locked) return false;
     save.flush();
@@ -54,11 +89,11 @@ export function createCloud({ save, onStatus = () => {} }) {
     if (!force && d.savedAt <= lastUploaded) return false;
     busy = true;
     try {
-      // merge: the backup kept next to the save survives ordinary syncs
-      await api.F.setDoc(ref(), { json: JSON.stringify(d), savedAt: d.savedAt || Date.now(), updated: api.F.serverTimestamp(), device: navigator.userAgent.slice(0, 120) }, { merge: true });
+      // merge: the snapshots kept next to the save survive ordinary syncs
+      const ok = await timed(api.F.setDoc(ref(), { json: JSON.stringify(d), savedAt: d.savedAt || Date.now(), ...meta() }, { merge: true }));
       lastUploaded = d.savedAt;
-      set(`已同步到雲端（${new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}）`);
-      return true;
+      set(ok ? `已同步到雲端（${new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}）` : '網路不穩，存檔先留在這台裝置，連上網路會自動補傳');
+      return ok;
     } catch (e) {
       set(`同步失敗：${e.code || e}`);
       return false;
@@ -67,47 +102,44 @@ export function createCloud({ save, onStatus = () => {} }) {
     }
   }
 
-  // put a copy of a save beside the account's save (one slot: the latest copy wins)
-  async function keepCloudCopy(d, why) {
-    if (!user) return false;
+  // a snapshot from this device goes into the account's slots too
+  async function pushSnap(s, day = 0) {
+    if (!user || !lastUploaded || !s) return false;
+    // keep the account's document well under Firestore's 1 MB: big saves skip the hourly ones
+    if (s.kind === 'hour' && JSON.stringify(s.data).length > 40000) return false;
     try {
-      const snap = await api.F.getDoc(ref());
-      const b = snap.exists() && snap.data().backup;
-      if (b && worthKeeping({ at: b.at, data: JSON.parse(b.json) }, d)) return true;
-      await api.F.setDoc(ref(), { backup: { json: JSON.stringify(d), savedAt: d.savedAt || 0, at: Date.now(), why } }, { merge: true });
-      return true;
-    } catch (e) {
-      set(`雲端備份失敗：${e.code || e}`);
-      return false;
-    }
+      return await timed(api.F.setDoc(ref(), { snaps: { [slot(s.kind, s.at, day)]: snapEntry(s) } }, { merge: true }));
+    } catch { return false; }
   }
-  async function cloudCopy() {
-    if (!user) return null;
+  // every snapshot the account holds, newest first
+  async function cloudSnaps() {
+    if (!user) return [];
     try {
-      const snap = await api.F.getDoc(ref());
-      const b = snap.exists() && snap.data().backup;
-      return b ? { at: b.at, why: b.why, data: JSON.parse(b.json) } : null;
-    } catch { return null; }
+      const snap = await fetchDoc();
+      if (!snap.exists()) return [];
+      const doc = snap.data();
+      const list = Object.values(doc.snaps || {}).map((e) => ({ kind: e.kind, label: e.label, at: e.at, data: JSON.parse(e.json), where: 'cloud' }));
+      if (doc.backup) list.push({ kind: 'mark', label: '從頭開始前', at: doc.backup.at, data: JSON.parse(doc.backup.json), where: 'cloud' });
+      return list.sort((a, b) => b.at - a.at);
+    } catch { return []; }
   }
-  // 從頭開始 (or 復原備份) with an account: the account's save goes into the backup slot first, then
-  // `next` replaces it. If the backup can't be written, nothing is touched.
-  async function replaceSave(next) {
+
+  // 從頭開始 / 復原 with an account: the account's save and this device's go into 重要 slots, and
+  // `next` replaces the save, all in one write. Online only: if the server doesn't confirm,
+  // nothing is changed on this device either.
+  async function replaceSave(next, label) {
     if (!user) return true;
+    if (!navigator.onLine) { set('目前離線，連上網路再試'); return false; }
     busy = true;
     try {
-      const snap = await api.F.getDoc(ref());
+      const snap = await fetchDoc(true);
       const doc = snap.exists() ? snap.data() : {};
       const cur = doc.json ? JSON.parse(doc.json) : null;
-      const mine = save.data;
-      // whichever of the two has more progress is the one worth keeping, and an earlier backup
-      // with even more progress (from the last month) is not pushed out by a smaller one
-      let keep = !cur || (mine.playtime || 0) >= (cur.playtime || 0) ? mine : cur;
-      const old = doc.backup ? { at: doc.backup.at, data: JSON.parse(doc.backup.json) } : null;
-      const backup = worthKeeping(old, keep)
-        ? doc.backup
-        : { json: JSON.stringify(keep), savedAt: keep.savedAt || 0, at: Date.now(), why: 'reset' };
-      // one write: the backup and the new save land together or not at all
-      await api.F.setDoc(ref(), { json: JSON.stringify(next), savedAt: next.savedAt, updated: api.F.serverTimestamp(), device: navigator.userAgent.slice(0, 120), backup }, { merge: true });
+      const at = Date.now();
+      const snaps = { [slot('mark', at)]: snapEntry({ kind: 'mark', label, at, data: save.data }) };
+      if (cur && cur.savedAt !== save.data.savedAt) snaps[slot('mark', at)] = snapEntry({ kind: 'mark', label: `${label}（雲端那份）`, at, data: cur });
+      const ok = await timed(api.F.setDoc(ref(), { json: JSON.stringify(next), savedAt: next.savedAt, snaps, ...meta() }, { merge: true }));
+      if (!ok) { set('雲端沒有回應，這次先不動'); return false; }
       lastUploaded = next.savedAt;
       return true;
     } catch (e) {
@@ -120,7 +152,7 @@ export function createCloud({ save, onStatus = () => {} }) {
 
   async function syncOnLogin() {
     try {
-      const snap = await api.F.getDoc(ref());
+      const snap = await fetchDoc();
       if (!snap.exists()) { await upload(true); return; }
       const cloud = snap.data();
       const theirs = JSON.parse(cloud.json);
@@ -130,21 +162,21 @@ export function createCloud({ save, onStatus = () => {} }) {
       // in) and the account has real progress: take the account's save, no question to get wrong
       const fresh = (mine.playtime || 0) < 180;
       if (fresh && (theirs.playtime || 0) > (mine.playtime || 0)) {
-        save.backup(mine);
+        save.snapshot('mark', '讀取雲端前', mine);
         save.replace(theirs);
         location.reload();
         return;
       }
       if (cloudNewer) {
-        const when = new Date(cloud.savedAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-        if (confirm(`雲端有比較新的存檔（${when}）\n${describe(theirs)}\n\n這台裝置：\n${describe(mine)}\n\n按「確定」讀取雲端存檔。\n按「取消」用這台裝置的進度，雲端那份會留一份備份，選單裡可以復原。`)) {
-          save.backup(mine);
+        if (confirm(`雲端有比較新的存檔（${when(cloud.savedAt)}）\n${describe(theirs)}\n\n這台裝置：\n${describe(mine)}\n\n按「確定」讀取雲端存檔。\n按「取消」用這台裝置的進度，雲端那份會留在「存檔紀錄」裡。`)) {
+          save.snapshot('mark', '讀取雲端前', mine);
           save.replace(theirs);
           location.reload();
           return;
         }
-        // overwriting the account's save from this device: keep the account's copy first
-        if (!(await keepCloudCopy(theirs, 'overwrite'))) return;
+        // this device's copy is replacing the account's: keep the account's copy first
+        lastUploaded = lastUploaded || 1;
+        if (!(await pushSnap({ kind: 'mark', label: '被這台裝置取代前', at: Date.now(), data: theirs }))) return;
       }
       await upload(true);
     } catch (e) {
@@ -152,12 +184,16 @@ export function createCloud({ save, onStatus = () => {} }) {
     }
   }
 
-  setInterval(() => upload(false), 45000);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) upload(false); });
+  setInterval(() => upload(false), 30000);
+  // leaving: hand the latest save to Firestore's queue (it goes up now, or next time if cut off)
+  const leave = () => upload(false);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
+  window.addEventListener('pagehide', leave);
+  window.addEventListener('online', () => upload(true));
   init();
 
   return {
-    login, logout, upload: () => upload(true), replaceSave, cloudCopy, keepCloudCopy,
+    login, logout, upload: () => upload(true), replaceSave, pushSnap, cloudSnaps,
     get user() { return user; },
     get email() { return user?.email || ''; },
     get status() { return status; },

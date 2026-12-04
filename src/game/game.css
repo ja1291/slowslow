@@ -457,3 +457,13 @@ body.editing .hud, body.editing .top, body.editing .minimap, body.editing .deco-
 .reset-card .chip.danger { background: #d9584d; color: #fff; font-weight: 700; }
 .reset-card .chip.danger:disabled { background: #e6c9c5; color: #fff; }
 .reset-type { font: inherit; font-size: 16px; padding: 10px; border-radius: 10px; border: 2px solid #e2d6bf; background: #fff; }
+
+.snap-list { list-style: none; margin: 0; padding: 0; max-height: 46vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.snap-list .snap { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; text-align: left; }
+.snap-list .snap small { flex-basis: 100%; color: #666; font-size: 12px; }
+.snap-list .tag { font-size: 11px; padding: 1px 7px; border-radius: 8px; background: #eee3cc; }
+.snap-list .tag.mark { background: #f6d2cc; }
+.snap-list .tag.day { background: #d6e8cf; }
+.snap-list .tag.cloud { background: #d4e3f2; }
+#restore-pick, #restore-confirm { display: flex; flex-direction: column; gap: 8px; }
+#restore-pick[hidden], #restore-confirm[hidden] { display: none; }
