@@ -15,6 +15,7 @@ import { createCloud } from './cloud.js';
 import { createReporter } from './report.js';
 import { createCooking } from './cooking.js';
 import { createAlbum } from './album.js';
+import { iconByName } from './icons.js';
 import { createAlumni } from './alumni.js';
 import { createMinimap } from './minimap.js';
 import { createEvents } from './events.js';
@@ -1121,7 +1122,7 @@ function hud() {
   bagBtn.textContent = `背包 ${items.reduce((a, [, n]) => a + n, 0)}`;
   const mats = MAT_KEYS.map((k) => [MATERIALS[k].name, save.data.mats?.[k] || 0]);
   bagList.innerHTML = (items.length
-    ? items.map(([name, n]) => `<li><span>${name}${RECYCLE[name] ? '<small class="use">回收物：回家交給高市長抽獎換小魚乾</small>' : ''}</span><b>×${n}</b></li>`).join('')
+    ? items.map(([name, n]) => `<li>${iconByName(name) ? `<img class="thumb mini" src="${iconByName(name)}" alt="">` : ''}<span>${name}${RECYCLE[name] ? '<small class="use">回收物：回家交給高市長抽獎換小魚乾</small>' : ''}</span><b>×${n}</b></li>`).join('')
     : '<li class="empty">還是空的。出門逛逛，路邊常常有東西可以撿。</li>')
     + `<li class="mats-head">蓋房子的材料（放在家裡）</li><li class="mats">${mats.map(([n, c]) => `<span>${n} <b>${c}</b></span>`).join('')}</li>`;
 }

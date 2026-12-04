@@ -1,4 +1,6 @@
 import { DISHES, rotPoint } from './furniture.js';
+import { iconOf } from './icons.js';
+import { img } from './thumbs.js';
 
 // 煮飯 (James 2026-12-04): at the 瓦斯爐 at home, the garden's harvest becomes dishes. Each pot makes
 // two servings, into the backpack; hand them to 拉拉 or eat them with 高市長 like take-away.
@@ -12,8 +14,8 @@ export function createCooking({ save, game, player, panel, sfx }) {
     const list = Object.entries(DISHES).sort(([, a], [, b]) => Number(canCook(b)) - Number(canCook(a)));
     const any = list.some(([, d]) => canCook(d));
     panel.querySelector('.list').innerHTML = list.map(([k, d]) => `
-      <li class="${canCook(d) ? '' : 'dim'}">
-        <div><b>${d.name}</b><small>${d.desc}</small><small>材料：${usesText(d)}・一鍋 2 份・飽足 ${d.fill}</small></div>
+      <li class="with-thumb ${canCook(d) ? '' : 'dim'}">
+        ${img(iconOf('food', k))}<div><b>${d.name}</b><small>${d.desc}</small><small>材料：${usesText(d)}・一鍋 2 份・飽足 ${d.fill}</small></div>
         <button class="chip ${canCook(d) ? 'buy' : ''}" data-k="${k}" ${canCook(d) ? '' : 'disabled'}>煮</button>
       </li>`).join('');
     panel.querySelector('.hint').textContent = any ? '煮好的菜放進背包，可以拿給拉拉，或跟高市長一起吃。' : '菜還不夠。菜圃收成的蔬菜就是材料，種子在花花植栽店、阿嬤蔬果行，公園也撿得到。';

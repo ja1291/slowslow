@@ -70,6 +70,15 @@ const WALL_STYLE = {
   marbleWall: { color: '#ffffff', tex: () => canvasTex(64, 64, (g) => { g.fillStyle = '#f1efea'; g.fillRect(0, 0, 64, 64); g.strokeStyle = '#bdb8b0'; g.lineWidth = 1; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(0, k * 18 + 4); g.bezierCurveTo(22, k * 18 + 16, 40, k * 18 - 8, 64, k * 18 + 10); g.stroke(); } }, 3, 1) },
 };
 
+// a sample of a wallpaper for shop lists
+export function wallSample(g, key, size) {
+  const w = WALL_STYLE[key] || WALL_STYLE.plain;
+  g.fillStyle = w.color;
+  g.fillRect(0, 0, size, size);
+  const im = w.tex ? w.tex().image : null;
+  if (im) { const n = Math.max(1, Math.round(size / (im.width * 1.5))); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) g.drawImage(im, (i * size) / n, (j * size) / n, size / n, size / n); }
+}
+
 export function createHome(scene, { city, world, save, game, camera, dom }) {
   const placed = []; // { rec, group, solids, items }
   let uidNext = 1 + Math.max(0, ...(save.data.homeItems || []).map((h) => h.uid || 0));

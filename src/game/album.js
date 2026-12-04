@@ -1,5 +1,8 @@
 import { CATALOG, CROPS, DISHES, LALA_FOOD, FOOD, SHOPS } from './furniture.js';
 import { FINDS } from './pickups.js';
+import { iconOf } from './icons.js';
+import { img } from './thumbs.js';
+import { thumbOf } from './shop.js';
 
 // 圖鑑與成就 (James 2026-12-04): a record of everything the cat has had in its paws, and the
 // milestones it has reached. Nothing else in the game has to report here: the album looks at the
@@ -14,25 +17,25 @@ const shopNames = (sold) => (sold || []).map((s) => SHOPS[s]?.name).filter(Boole
 // ---- what can be collected ----
 function buildPages() {
   const crops = Object.entries(CROPS).map(([k, c]) => ({
-    id: k, name: c.name,
+    id: k, name: c.name, pic: () => iconOf('crop', k),
     // vegetables turn up in the backpack by name; flowers come up as a potted plant (furniture)
     bag: c.kind === 'flower' ? null : c.name, item: c.pot || null,
     hint: `${c.kind === 'flower' ? '花' : '蔬果'}・種 ${c.days} 天。種子在花花植栽店、阿嬤蔬果行，公園也撿得到。`,
   }));
   const dishes = Object.entries(DISHES).map(([k, d]) => ({
-    id: k, name: d.name, bag: d.name,
+    id: k, name: d.name, bag: d.name, pic: () => iconOf('food', k),
     hint: `用瓦斯爐煮。材料：${Object.entries(d.uses).map(([n, c]) => `${n} ${c}`).join('、')}`,
     desc: d.desc,
   }));
   const foods = [
-    ...Object.entries(LALA_FOOD).filter(([, f]) => !f.home).map(([k, f]) => ({ id: k, name: f.name, bag: f.name, hint: `${shopNames(f.sold) || '店裡'}有賣。`, desc: f.desc })),
-    ...Object.entries(FOOD).map(([k, f]) => ({ id: `cat:${k}`, name: f.name, bag: f.name, hint: `${shopNames(f.sold) || '店裡'}有賣。`, desc: f.desc })),
+    ...Object.entries(LALA_FOOD).filter(([, f]) => !f.home).map(([k, f]) => ({ id: k, name: f.name, bag: f.name, pic: () => iconOf('food', k), hint: `${shopNames(f.sold) || '店裡'}有賣。`, desc: f.desc })),
+    ...Object.entries(FOOD).map(([k, f]) => ({ id: `cat:${k}`, name: f.name, bag: f.name, pic: () => iconOf('food', k), hint: `${shopNames(f.sold) || '店裡'}有賣。`, desc: f.desc })),
   ];
   const finds = FINDS.map((f) => ({ id: f.name, name: f.name, bag: f.name, hint: '路邊的人行道上撿得到。' }));
-  const souvenirs = Object.entries(CATALOG).filter(([, it]) => it.souvenir).map(([k, it]) => ({ id: k, name: it.name, item: k, hint: '和拉拉、高市長去旅行帶回來的。', desc: it.desc }));
+  const souvenirs = Object.entries(CATALOG).filter(([, it]) => it.souvenir).map(([k, it]) => ({ id: k, name: it.name, item: k, pic: () => thumbOf('item', k), hint: '和拉拉、高市長去旅行帶回來的。', desc: it.desc }));
   const potIds = new Set(Object.values(CROPS).map((c) => c.pot).filter(Boolean));
   const furniture = Object.entries(CATALOG).filter(([k, it]) => !it.souvenir && !potIds.has(k)).map(([k, it]) => ({
-    id: k, name: it.name, item: k, desc: it.desc,
+    id: k, name: it.name, item: k, desc: it.desc, pic: () => thumbOf('item', k),
     hint: (it.sold || []).length ? `${shopNames(it.sold) || '大遠百的專櫃'}有賣。` : it.starter ? '一開始就有。' : '不是買來的，要靠別的方式得到。',
   }));
   return [
@@ -172,8 +175,8 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge }) {
     const page = PAGES.find((p) => p.key === tab);
     const seen = seenOf(page.key);
     listEl.innerHTML = page.list.map((e) => (seen.includes(e.id)
-      ? `<li class="shop-item entry got"><div><b>${e.name}</b>${e.desc ? `<small>${e.desc}</small>` : ''}</div></li>`
-      : `<li class="shop-item entry"><div><b>？？？</b><small>${e.hint}</small></div></li>`)).join('');
+      ? `<li class="shop-item entry got${e.pic ? ' with-thumb' : ''}">${e.pic ? img(e.pic()) : ''}<div><b>${e.name}</b>${e.desc ? `<small>${e.desc}</small>` : ''}</div></li>`
+      : `<li class="shop-item entry${e.pic ? ' with-thumb' : ''}">${e.pic ? '<span class="thumb none unknown">？</span>' : ''}<div><b>？？？</b><small>${e.hint}</small></div></li>`)).join('');
     footEl.textContent = `第一次拿到就會記進圖鑑。${page.name}：${seen.length} / ${page.list.length}`;
   }
   function show() { scan(true); render(); panel.classList.add('show'); }

@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { snap, img } from './thumbs.js';
 import { CLOTHES, CAT_WEAR, STYLE_NAMES, SLOT_NAMES, dressLook, catWear, MANNEQUIN } from './wardrobe.js';
 import { buildPerson } from './lala.js';
+import { iconOf, swatchOf } from './icons.js';
+import { floorSample } from './build.js';
+import { wallSample } from './home.js';
 
 // thumbnails of what's on sale (James 2026-12-04): each item's real model, rendered once
 export function thumbOf(kind, key) {
@@ -78,8 +81,8 @@ export function createShop({ panel, list, title, balance, close, save, home, say
         const owned = garage.owned(vk).includes(m.id);
         const using = garage.current(vk) === m.id;
         const li = document.createElement('li');
-        li.className = 'shop-item vehicle';
-        li.innerHTML = `<div><b>${m.name}${using ? '（現在騎／開這台）' : owned ? '（車庫裡）' : ''}</b><small>${m.desc}</small>${bar('極速', m.speed)}${bar('加速', m.accel)}${bar('操控', m.steer)}<small>極速約 ${Math.round(garage.topSpeed(vk) * m.speed / (base.speed || 1))}</small></div>`;
+        li.className = 'shop-item vehicle with-thumb';
+        li.innerHTML = `${img(iconOf('vehicle', [vk, m.id, save.data.colors?.[vk === 'car' ? 'car' : 'scooter'] || '#a9cbb8']))}<div><b>${m.name}${using ? '（現在騎／開這台）' : owned ? '（車庫裡）' : ''}</b><small>${m.desc}</small>${bar('極速', m.speed)}${bar('加速', m.accel)}${bar('操控', m.steer)}<small>極速約 ${Math.round(garage.topSpeed(vk) * m.speed / (base.speed || 1))}</small></div>`;
         const b = document.createElement('button');
         b.className = 'chip buy';
         if (using) { b.textContent = '使用中'; b.disabled = true; } else if (owned) { b.textContent = '換這台'; b.onclick = () => { garage.use(vk, m.id); render(); }; } else {
@@ -133,19 +136,19 @@ export function createShop({ panel, list, title, balance, close, save, home, say
         if (farmShop === 'veg' && c.kind !== 'veg') continue;
         const n = save.data.bag[seedName(k)] || 0;
         const out = c.kind === 'veg' ? `收成 3 份，一份賣 ${c.sell} 條` : '收成一盆盆栽，可以擺在家裡';
-        row(seedName(k), `${c.days} 天長好，每天要澆水・${out}${n ? `・持有 ${n}` : ''}`, c.seed, fish >= c.seed, `售價 ${c.seed} 條`, () => buyBag(seedName(k), c.seed));
+        row(seedName(k), `${c.days} 天長好，每天要澆水・${out}${n ? `・持有 ${n}` : ''}`, c.seed, fish >= c.seed, `售價 ${c.seed} 條`, () => buyBag(seedName(k), c.seed), iconOf('seed', k));
       }
       const nf = save.data.bag[FERTILIZER.name] || 0;
-      row(FERTILIZER.name, `${FERTILIZER.desc}${nf ? `・持有 ${nf}` : ''}`, FERTILIZER.price, fish >= FERTILIZER.price, `售價 ${FERTILIZER.price} 條`, () => buyBag(FERTILIZER.name, FERTILIZER.price));
+      row(FERTILIZER.name, `${FERTILIZER.desc}${nf ? `・持有 ${nf}` : ''}`, FERTILIZER.price, fish >= FERTILIZER.price, `售價 ${FERTILIZER.price} 條`, () => buyBag(FERTILIZER.name, FERTILIZER.price), iconOf('fert'));
       if (farmShop === 'veg') {
         const crops = Object.values(CROPS).filter((c) => c.kind === 'veg' && (save.data.bag[c.name] || 0) > 0);
         head('賣自己種的菜給阿嬤');
         if (!crops.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = '背包裡沒有菜。種好了再拿來，阿嬤都收。'; list.appendChild(li); }
-        for (const c of crops) {
+        for (const [ck2, c] of Object.entries(CROPS).filter(([, c2]) => crops.includes(c2))) {
           const n = save.data.bag[c.name];
           const li = document.createElement('li');
-          li.className = 'shop-item';
-          li.innerHTML = `<div><b>${c.name}</b><small>持有 ${n} 份・收購價一份 ${c.sell} 條</small></div>`;
+          li.className = 'shop-item with-thumb wrap';
+          li.innerHTML = `${img(iconOf('crop', ck2))}<div><b>${c.name}</b><small>持有 ${n} 份・收購價一份 ${c.sell} 條</small></div>`;
           const box = document.createElement('span');
           box.className = 'btns';
           for (const [label, q] of [['賣 1', 1], [`全賣（${n * c.sell}）`, n]]) {
@@ -165,8 +168,8 @@ export function createShop({ panel, list, title, balance, close, save, home, say
       for (const [key, m] of Object.entries(MATERIALS)) {
         const n = save.data.mats?.[key] || 0;
         const li = document.createElement('li');
-        li.className = 'shop-item';
-        li.innerHTML = `<div><b>${m.name}</b><small>${m.desc}・售價一份 ${m.price} 條・持有 ${n}</small></div>`;
+        li.className = 'shop-item with-thumb wrap';
+        li.innerHTML = `${img(iconOf('mat', key))}<div><b>${m.name}</b><small>${m.desc}・售價一份 ${m.price} 條・持有 ${n}</small></div>`;
         const box = document.createElement('span');
         box.className = 'btns';
         for (const q of [1, 5, 10]) {
@@ -187,7 +190,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
       head('吃的（放進背包，回家在碗那邊吃）');
       for (const [key, f] of foods) {
         const n = save.data.bag[f.name] || 0;
-        row(f.name, `${f.desc}${n ? `・持有 ${n}` : ''}`, f.price, fish >= f.price, `售價 ${f.price} 條`, () => buyFood(key));
+        row(f.name, `${f.desc}${n ? `・持有 ${n}` : ''}`, f.price, fish >= f.price, `售價 ${f.price} 條`, () => buyFood(key), iconOf('food', key));
       }
     }
     const human = Object.entries(LALA_FOOD).filter(([, f]) => f.sold.includes(current));
@@ -195,7 +198,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
       head(SHOPS[current].stall ? '外帶（放進背包，回家拿給拉拉或高市長，也可以一起吃）' : '幫拉拉買吃的（放進背包，回家拿給她）');
       for (const [key, f] of human) {
         const n = save.data.bag[f.name] || 0;
-        row(f.name, `${f.desc}${n ? `・持有 ${n}` : ''}`, f.price, fish >= f.price, `售價 ${f.price} 條`, () => buyLalaFood(key));
+        row(f.name, `${f.desc}${n ? `・持有 ${n}` : ''}`, f.price, fish >= f.price, `售價 ${f.price} 條`, () => buyLalaFood(key), iconOf('food', key));
       }
     }
     for (const [kind, label] of [['floor', '地板'], ['wall', '牆紙']]) {
@@ -205,7 +208,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
       items.sort((a, b) => (a[1].tier || 0) - (b[1].tier || 0) || a[1].price - b[1].price);
       for (const [key, st] of items) {
         const have = owned(kind, key);
-        row(st.name, `${styleTag(st) ? `${styleTag(st)}・` : ''}${st.desc}・舒適度 +${st.points || 0}`, st.price, !have && fish >= st.price, have ? '已擁有' : `售價 ${st.price} 條`, () => buyStyle(kind, key));
+        row(st.name, `${styleTag(st) ? `${styleTag(st)}・` : ''}${st.desc}・舒適度 +${st.points || 0}`, st.price, !have && fish >= st.price, have ? '已擁有' : `售價 ${st.price} 條`, () => buyStyle(kind, key), swatchOf(`${kind}:${key}`, (g, size) => (kind === 'floor' ? floorSample(g, key, size) : wallSample(g, key, size))));
       }
     }
   }

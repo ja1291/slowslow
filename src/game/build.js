@@ -143,6 +143,15 @@ const DRAW = {
   },
 };
 
+// a sample of a floor for shop lists: 3 x 3 squares of it
+export function floorSample(g, type, size) {
+  const d = DRAW[type] || DRAW.raw;
+  g.save();
+  g.scale(size / (PX * 3), size / (PX * 3));
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) d(g, i * PX, j * PX, i, j);
+  g.restore();
+}
+
 // ---- grid geometry ----
 // edge keys: 'v,i,j' = the line x = X0 + i·2 between z = Z0 + j·2 and +2 (i 1..13)
 //            'h,i,j' = the line z = Z0 + j·2 between x = X0 + i·2 and +2 (j 1..9)
