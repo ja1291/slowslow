@@ -1385,10 +1385,11 @@ const PITCH_MAX_IN = 1.5;
 let camIndoors = false;
 // ---- FPP (James 2026-12-05): first person outdoors, see placeCamera ----
 let fppOn = false;      // the box in 視野 is ticked
-let fppT = 0;           // 0 third person .. 1 through the cat's eyes (eased both ways)
+let fppT = 0;           // 0 the usual high camera .. 1 close behind the cat's back (eased both ways)
 let fppPitch = 0;       // looking up (+) / down (-)
 let fppYawOff = 0;      // on a vehicle: looking round, away from straight ahead
 let fppLookT = 0;       // ...which swings back to the road a moment after the finger lifts
+let fppZ = 1;           // how far back it follows (the 視野 slider, the wheel, a pinch)
 const fppActive = () => fppOn && fppT > 0.5;
 function turnView(dx, dy) {
   view.easing = false;
@@ -1555,7 +1556,7 @@ function placeCamera(dt, snap = false) {
     const follow = R ? R.heading + Math.PI : walkPilot.active ? cat.object.rotation.y + Math.PI : null;
     if (follow != null) {
       const d = Math.atan2(Math.sin(follow - view.yawShown), Math.cos(follow - view.yawShown));
-      view.yawShown += d * (snap ? 1 : 1 - Math.exp(-dt * (R ? 9 : 4)));
+      view.yawShown += d * (snap ? 1 : 1 - Math.exp(-dt * (R ? 6 : 4)));
       view.yaw = view.yawShown;
       view.easing = false;
     }
@@ -1640,14 +1641,10 @@ function placeCamera(dt, snap = false) {
     if (camFree < 1) editLook.lerp(look, k);
     else editLook.copy(look);
     camera.lookAt(editLook);
-    if (fppT > 0) fppBlend();
-    // the steering wheel sits below the window line (the cat is small); through the driver's eyes it
-    // comes up into view, so there is a wheel to look over and to watch turning
-    if (fppWheel) { const k = ride === car ? fppEase() : 0; fppWheel.position.y = 2.6 + 0.28 * k; fppWheel.position.z = 0.25 + 0.15 * k; }
+    if (fppT > 0) fppBlend(dt, snap);
   }
-  if (fppHid !== (fppT > 0.82)) { fppHid = fppT > 0.82; cat.object.visible = !fppHid; } // (inside its own head otherwise)
-  const fov = 40 + 30 * fppEase();
-  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.near = fppT > 0 ? 0.2 : 0.5; camera.updateProjectionMatrix(); }
+  const fov = 40 + 12 * fppEase(); // (close behind the cat a wider lens shows more of the street)
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   const sc = sun.shadow.camera;
   const ext = Math.min(24 * zoomShown, 90);
   scene.fog.near = 110 + 40 * zoomShown;
@@ -1671,42 +1668,49 @@ const fppDir = new THREE.Vector3();
 const fppP3 = new THREE.Vector3();
 const fppQ3 = new THREE.Quaternion();
 const fppQ1 = new THREE.Quaternion();
-let fppHid = false;
 const fppEase = () => fppT * fppT * (3 - 2 * fppT);
-const fppWheel = car.object.userData.steeringWheel?.parent;
-const FPP_EYE = { walk: [1.55, 0.3], car: [1.6, -0.25], moto: [1.45, 0.15] }; // [up, forward] from the feet / the seat
-function fppBlend() {
+// FPP (James 2026-12-05, corrected the same night): not through the cat's eyes; a third person camera
+// fixed behind the cat's back, low and close, the way Stray follows its cat. up: the height of the point
+// it turns round (above the feet, or the vehicle's floor), dist: how far behind, tilt: how far above
+// level it looks down from, ahead: how far in front of the cat it aims.
+const FPP_CHASE = {
+  walk: { up: 1.5, dist: 5.4, tilt: 0.3, ahead: 2.4 },
+  moto: { up: 2.3, dist: 8, tilt: 0.3, ahead: 3.5 },
+  car: { up: 3.3, dist: 13.5, tilt: 0.34, ahead: 5.5 },
+};
+const fppC = { ...FPP_CHASE.walk }; // (eased, so getting on and off is a pull back, not a jump)
+function fppBlend(dt, snap) {
   const R = ride;
-  let h; // the way the eyes face (a heading, like the cat's)
-  let roll = 0;
-  if (R) {
-    const [up, fw] = R === moto ? FPP_EYE.moto : FPP_EYE.car;
-    R.seat(fppEye);
-    h = R.heading;
-    fppEye.x += Math.sin(h) * fw;
-    fppEye.z += Math.cos(h) * fw;
-    fppEye.y += up;
-    roll = -(R.tilt?.()[1] || 0) * 0.8;
-    h += fppYawOff;
-  } else {
-    h = view.yawShown + Math.PI;
-    fppEye.copy(player.pos);
-    fppEye.x += Math.sin(h) * FPP_EYE.walk[1];
-    fppEye.z += Math.cos(h) * FPP_EYE.walk[1];
-    fppEye.y += FPP_EYE.walk[0];
-  }
-  fppDir.set(Math.sin(h) * Math.cos(fppPitch), Math.sin(fppPitch), Math.cos(h) * Math.cos(fppPitch));
+  const want = R === moto ? FPP_CHASE.moto : R ? FPP_CHASE.car : FPP_CHASE.walk;
+  const k = snap ? 1 : 1 - Math.exp(-Math.max(0, dt) * 4);
+  for (const key in fppC) fppC[key] += (want[key] - fppC[key]) * k;
+  const h = view.yawShown + Math.PI + (R ? fppYawOff : 0); // the way the cat (the vehicle) faces
+  if (R) fppEye.copy(R.object.position); else fppEye.copy(player.pos);
+  fppEye.y += fppC.up;
+  const tilt = Math.max(0.03, Math.min(1.15, fppC.tilt - fppPitch));
+  // (a phone held upright: further back and aimed lower, so the cat sits above the stick and the buttons)
+  const tall = camera.aspect < 1;
+  const D = fppC.dist * fppZ * (tall ? 1.3 : 1);
+  fppDir.set(fppEye.x + Math.sin(h) * fppC.ahead, fppEye.y - (tall ? fppC.up * 0.75 : 0), fppEye.z + Math.cos(h) * fppC.ahead);
+  fppEye.x -= Math.sin(h) * Math.cos(tilt) * D;
+  fppEye.z -= Math.cos(h) * Math.cos(tilt) * D;
+  fppEye.y = Math.max(0.6, fppEye.y + Math.sin(tilt) * D);
   const e = fppEase();
   fppP3.copy(camera.position);
   fppQ3.copy(camera.quaternion);
   camera.position.copy(fppEye);
-  camera.lookAt(fppDir.add(fppEye));
+  camera.lookAt(fppDir);
+  const roll = R === moto ? -(R.tilt?.()[1] || 0) * 0.3 : 0; // (leans a little with the scooter)
   if (roll) camera.rotateZ(roll);
   fppQ1.copy(camera.quaternion);
   camera.position.lerpVectors(fppP3, fppEye, e);
   camera.quaternion.slerpQuaternions(fppQ3, fppQ1, e);
 }
-function setZoom(z) { zoom = Math.min(Math.max(ZOOM_MAX, flatFit.z), Math.max(camIndoors ? ZOOM_MIN_IN : ZOOM_MIN, z)); }
+const FPP_Z = [0.75, 2.4];
+function setZoom(z) {
+  if (fppActive()) { fppZ = Math.min(FPP_Z[1], Math.max(FPP_Z[0], fppZ * (z / zoom))); return; } // (behind the cat: nearer / further back)
+  zoom = Math.min(Math.max(ZOOM_MAX, flatFit.z), Math.max(camIndoors ? ZOOM_MIN_IN : ZOOM_MIN, z));
+}
 // ---- 視野 (James 2026-12-05): one button; the zoom on a slider, and the FPP box ----
 const viewPop = $('view-pop');
 const viewZoom = $('view-zoom');
@@ -1719,10 +1723,7 @@ const zoomToSlider = (z) => { const a = zoomMinNow(); const b = Math.max(a * 1.0
 const sliderToZoom = (v) => { const a = zoomMinNow(); const b = Math.max(a * 1.01, zoomMaxNow); return a * (b / a) ** (v / 100); };
 function syncViewPop() {
   if (!viewPop.classList.contains('show')) return;
-  if (!sliding) viewZoom.value = zoomToSlider(zoom);
-  const fp = fppOn && fppT > 0;
-  viewZoom.disabled = fp;
-  viewZoom.parentElement.classList.toggle('off', fp);
+  if (!sliding) viewZoom.value = fppActive() ? Math.round((Math.log(fppZ / FPP_Z[0]) / Math.log(FPP_Z[1] / FPP_Z[0])) * 100) : zoomToSlider(zoom);
 }
 function openViewPop(on) {
   viewPop._pop?.cancel();
@@ -1739,13 +1740,13 @@ $('btn-view').onclick = () => openViewPop(!viewPop.classList.contains('show'));
 document.addEventListener('pointerdown', (e) => { if (viewPop.classList.contains('show') && !viewPop.contains(e.target) && e.target !== $('btn-view')) openViewPop(false); }, true);
 viewZoom.addEventListener('pointerdown', () => { sliding = true; });
 addEventListener('pointerup', () => { sliding = false; });
-viewZoom.oninput = () => setZoom(sliderToZoom(Number(viewZoom.value)));
+viewZoom.oninput = () => { const v = Number(viewZoom.value); if (fppActive()) fppZ = FPP_Z[0] * (FPP_Z[1] / FPP_Z[0]) ** (v / 100); else setZoom(sliderToZoom(v)); };
 fppOn = !!save.data.settings?.fpp;
 viewFpp.checked = fppOn;
 viewFpp.onchange = () => {
   fppOn = viewFpp.checked;
   save.update({ settings: { ...(save.data.settings || {}), fpp: fppOn } });
-  if (fppOn && world.isIndoors(player.pos)) thoughts.say('到室外就會換成我的眼睛看出去。');
+  if (fppOn && world.isIndoors(player.pos)) thoughts.say('到室外鏡頭就會貼到我背後。');
   syncViewPop();
 };
 
@@ -2198,9 +2199,8 @@ function frame(now) {
   head.copy(player.pos);
   head.y += 2.6;
   head.project(camera);
-  // (FPP: the cat's head is where the camera is, so its thoughts sit low in the middle of the screen)
-  if (fppT > 0.5) thoughts.update(dt, { x: app.clientWidth / 2, y: app.clientHeight * 0.72 + app.offsetTop });
-  else thoughts.update(dt, { x: (head.x * 0.5 + 0.5) * app.clientWidth, y: (-head.y * 0.5 + 0.5) * app.clientHeight + app.offsetTop });
+  // (close behind the cat its head is high on the screen: the bubble stays on it, never off the top)
+  thoughts.update(dt, { x: (head.x * 0.5 + 0.5) * app.clientWidth, y: Math.max(fppT > 0.5 ? app.clientHeight * 0.3 : -1e9, (-head.y * 0.5 + 0.5) * app.clientHeight) + app.offsetTop });
   syncViewPop();
   bubbles.update(dt);
 
@@ -2312,4 +2312,4 @@ $('btn-luck').onclick = () => {
 };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { fppEyes: FPP_EYE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
