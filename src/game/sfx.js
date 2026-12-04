@@ -165,37 +165,115 @@ export function createSfx({ enabled = true } = {}) {
   };
 
   // ---- continuous: the engine while driving ----
+  // James 2026-12-04: the first engine was two buzzing oscillators, loud and 8-bit. A real engine
+  // is not a note: it is a row of small bangs, and at city speeds most of what you hear is tyres
+  // and air. So this one is made of noise. "Bangs": low-passed noise switched on and off at the
+  // firing rate (a car's four cylinders 27 to 95 times a second, a scooter's one cylinder 13 to
+  // 60), which the ear hears as a rumble or a putter instead of a pitch. "Road": a band of noise
+  // that grows with speed. The car changes gear (the revs fall back four times on the way up);
+  // the scooter has a belt drive, so its revs jump up and stay while the speed catches up. Both
+  // are louder pulling away than coasting, and a good deal quieter than before (a fifth to a half of the measured level).
   let eng = null;
+  let engLast = null; // { speed, t }
+  let engLoad = 0;
+  function pulseCurve(floor, sharp) {
+    const c = new Float32Array(257);
+    for (let i = 0; i < 257; i++) { const x = (i / 128) - 1; c[i] = floor + (1 - floor) * Math.max(0, x) ** sharp; }
+    return c;
+  }
+  function buildEngine(kind) {
+    const moto = kind === 'moto';
+    const out = ctx.createGain();
+    out.gain.value = 0;
+    out.connect(master);
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    src.loop = true;
+    // the bangs
+    const body = ctx.createBiquadFilter();
+    body.type = 'lowpass';
+    body.frequency.value = moto ? 520 : 300;
+    body.Q.value = moto ? 1.6 : 0.8;
+    const pulse = ctx.createGain();
+    pulse.gain.value = 0;
+    const fire = ctx.createOscillator();
+    fire.type = 'sine';
+    fire.frequency.value = moto ? 14 : 27;
+    const shape = ctx.createWaveShaper();
+    shape.curve = moto ? pulseCurve(0.06, 3.5) : pulseCurve(0.3, 1.6);
+    fire.connect(shape);
+    shape.connect(pulse.gain);
+    const engGain = ctx.createGain();
+    engGain.gain.value = 0;
+    src.connect(body);
+    body.connect(pulse);
+    pulse.connect(engGain);
+    engGain.connect(out);
+    // a soft hum underneath at the firing rate (felt more than heard)
+    const hum = ctx.createOscillator();
+    hum.type = 'sine';
+    const humGain = ctx.createGain();
+    humGain.gain.value = 0;
+    hum.connect(humGain);
+    humGain.connect(out);
+    // tyres and air
+    const road = ctx.createBiquadFilter();
+    road.type = 'bandpass';
+    road.frequency.value = 500;
+    road.Q.value = 1.1;
+    const roadGain = ctx.createGain();
+    roadGain.gain.value = 0;
+    src.connect(road);
+    road.connect(roadGain);
+    roadGain.connect(out);
+    src.start();
+    fire.start();
+    hum.start();
+    return {
+      kind, out, fire, hum, body, engGain, humGain, road, roadGain,
+      stop() { try { src.stop(); fire.stop(); hum.stop(); out.disconnect(); } catch { /* already stopped */ } },
+    };
+  }
+  const GEARS = [0, 0.16, 0.36, 0.62, 1.001];
   function engine(speed, kind) {
     if (!ctx) return;
     if (!on || speed == null) {
-      if (eng) { eng.g.gain.setTargetAtTime(0, now(), 0.1); }
+      if (eng) eng.out.gain.setTargetAtTime(0, now(), 0.12);
+      engLast = null;
       return;
     }
     if (!eng || eng.kind !== kind) {
-      if (eng) { eng.o.stop(); eng.o2.stop(); }
-      const o = ctx.createOscillator();
-      const o2 = ctx.createOscillator();
-      o.type = 'sawtooth';
-      o2.type = kind === 'moto' ? 'square' : 'triangle';
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = kind === 'moto' ? 700 : 420;
-      const g = ctx.createGain();
-      g.gain.value = 0;
-      o.connect(lp);
-      o2.connect(lp);
-      lp.connect(g);
-      g.connect(master);
-      o.start();
-      o2.start();
-      eng = { o, o2, g, lp, kind };
+      if (eng) { const old = eng; old.out.gain.setTargetAtTime(0, now(), 0.05); setTimeout(() => old.stop(), 500); }
+      eng = buildEngine(kind);
     }
-    const k = Math.min(1, Math.abs(speed) / 40);
-    const base = eng.kind === 'moto' ? 55 : 38;
-    eng.o.frequency.setTargetAtTime(base + k * (eng.kind === 'moto' ? 140 : 90), now(), 0.1);
-    eng.o2.frequency.setTargetAtTime((base + k * 90) * 0.5, now(), 0.1);
-    eng.g.gain.setTargetAtTime(0.045 + k * 0.05, now(), 0.15);
+    const t = now();
+    const v = Math.abs(speed);
+    // pulling away or coasting?
+    if (engLast && t > engLast.t) {
+      const a = (v - engLast.speed) / (t - engLast.t);
+      const want = Math.max(0, Math.min(1, a / 6));
+      engLoad += (want - engLoad) * Math.min(1, (t - engLast.t) * 5);
+    }
+    engLast = { speed: v, t };
+    const k = Math.min(1, v / 40);
+    const moto = eng.kind === 'moto';
+    let rev; // 0 idling .. 1 flat out
+    if (moto) rev = k < 0.01 ? 0 : Math.min(1, 0.35 + engLoad * 0.25 + k * 0.5);
+    else {
+      let g = 0;
+      while (g < 3 && k >= GEARS[g + 1]) g++;
+      const f = (k - GEARS[g]) / (GEARS[g + 1] - GEARS[g]);
+      rev = k < 0.005 ? 0 : (g === 0 ? 0.1 : 0.3) + f * (g === 0 ? 0.6 : 0.42);
+    }
+    const hz = moto ? 13 + rev * 47 : 27 + rev * 68;
+    eng.fire.frequency.setTargetAtTime(hz, t, 0.08);
+    eng.hum.frequency.setTargetAtTime(hz * (moto ? 2 : 1), t, 0.08);
+    eng.body.frequency.setTargetAtTime((moto ? 420 : 240) + rev * (moto ? 380 : 260), t, 0.1);
+    eng.engGain.gain.setTargetAtTime((moto ? 0.4 : 0.5) * (0.45 + 0.55 * engLoad) * (0.6 + 0.4 * rev), t, 0.12);
+    eng.humGain.gain.setTargetAtTime(0.02 * (0.5 + 0.5 * engLoad), t, 0.12);
+    eng.road.frequency.setTargetAtTime(340 + k * 380, t, 0.2);
+    eng.roadGain.gain.setTargetAtTime(k * k * (moto ? 0.09 : 0.075) + k * 0.012, t, 0.2);
+    eng.out.gain.setTargetAtTime(1, t, 0.15);
   }
 
   // ---- the background: birds by day, crickets at night (outdoors only) ----

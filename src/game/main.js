@@ -1119,7 +1119,9 @@ const bagBtn = $('btn-bag');
 const bagPanel = $('bag');
 const bagList = $('bag-list');
 function hud() {
-  fishEl.textContent = `小魚乾 持有 ${save.data.fish}`;
+  // (James 2026-12-04: a fish and the number, not the words)
+  fishEl.textContent = `🐟 ×${save.data.fish}`;
+  fishEl.setAttribute('aria-label', `小魚乾 ${save.data.fish} 條`);
   const items = Object.entries(save.data.bag);
   bagBtn.textContent = `背包 ${items.reduce((a, [, n]) => a + n, 0)}`;
   const mats = MAT_KEYS.map((k) => [MATERIALS[k].name, save.data.mats?.[k] || 0]);
