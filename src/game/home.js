@@ -215,15 +215,28 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     p.group.position.set(H + p.rec.x, p.rec.y || 0, p.rec.z);
     p.group.rotation.y = (p.rec.q * Math.PI) / 2;
   }
+  // 試擺 (James 2026-12-04): a piece from the shops shown in the room before buying it,
+  // see-through and not solid; buy it right there, or take it away again
+  function ghostly(g) {
+    g.traverse((o) => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      o.material = mats.map((m) => { const c = m.clone(); c.transparent = true; c.opacity = 0.62; c.depthWrite = false; if (c.emissive) c.emissive.set("#1d3550"); return c; });
+      if (o.material.length === 1) o.material = o.material[0];
+      o.castShadow = false;
+      o.renderOrder = 4; // over the selection outline on the floor
+    });
+  }
   function put(rec) {
     const p = { rec: { ...rec }, group: build(rec.id) };
+    if (rec.preview) ghostly(p.group);
     p.group.traverse((o) => { o.userData.owner = p; });
     if (p.group.userData.light) { p.group.userData.light.intensity = rec.on ? lightOn(rec.id) : 0; glow(p.group, rec.on); }
     show(p);
     scene.add(p.group);
-    p.solids = solidsOf(p.rec);
+    p.solids = rec.preview ? [] : solidsOf(p.rec);
     city.addColliders(p.solids);
-    addInteractions(p);
+    if (!rec.preview) addInteractions(p);
     placed.push(p);
     return p;
   }
@@ -237,6 +250,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     for (const s of p.solids) city.solids.remove(s, s.min.x, s.min.z, s.max.x, s.max.z);
     removeInteractions(p);
     show(p);
+    if (p.rec.preview) { p.solids = []; return; }
     p.solids = solidsOf(p.rec);
     city.addColliders(p.solids);
     addInteractions(p);
@@ -250,7 +264,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     if (undoStack.length > 40) undoStack.shift();
   }
   function persist() {
-    save.update({ homeItems: placed.map((p) => ({ ...p.rec })), storage: save.data.storage, styles: save.data.styles });
+    save.update({ homeItems: placed.filter((p) => !p.rec.preview).map((p) => ({ ...p.rec })), storage: save.data.storage, styles: save.data.styles });
     save.flush();
     checkComfort();
     hooks.onChange?.();
@@ -280,6 +294,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     let pts = 0;
     const kinds = new Set();
     for (const p of placed) {
+      if (p.rec.preview) continue;
       pts += CATALOG[p.rec.id].points || 0;
       kinds.add(p.rec.id);
     }
@@ -496,6 +511,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   function stowSelected() {
     const p = selected;
     if (!p) return;
+    if (p.rec.preview) { for (const c of [...childrenOf(p), p]) take(c); select(null); hooks.onChange?.(); return; }
     pushUndo();
     for (const c of [...childrenOf(p), p]) {
       save.data.storage[c.rec.id] = (save.data.storage[c.rec.id] || 0) + 1;
@@ -539,6 +555,49 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     select(p);
     persist();
     return true;
+  }
+  function tryOn(id) {
+    const it = CATALOG[id];
+    let res = null;
+    if (it.wall) {
+      outer: for (const key of ['n', 'w', 'e']) for (let v = 0; v <= 13; v += 0.5) for (const sgn of [1, -1]) { const a = v * sgn; const t = resolve(id, key === 'n' ? a : WALLS[key].at, key === 'n' ? WALLS.n.at : a, 0, null); if (t.ok) { res = t; break outer; } }
+    } else {
+      outer: for (let r = 0; r < 16; r += 0.5) for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) { const t = resolve(id, editCam.x + Math.cos(a) * r, editCam.z + Math.sin(a) * r, 0, null); if (t.ok && !t.parent) { res = t; break outer; } if (r === 0) break; }
+    }
+    if (!res) { game.say('家裡沒有空位可以試擺了。'); return false; }
+    const rec = { uid: uidNext++, id, x: res.x, z: res.z, q: res.q, y: res.y || 0, on: false, preview: true };
+    if (res.wall) rec.wall = res.wall;
+    select(put(rec));
+    hooks.onChange?.();
+    return true;
+  }
+  const previews = () => placed.filter((p) => p.rec.preview);
+  function buyPreview(p) {
+    const it = CATALOG[p.rec.id];
+    if (save.data.fish < it.price) { game.say(`小魚乾不夠，${it.name}售價 ${it.price} 條。`); return false; }
+    save.addFish(-it.price);
+    take(p);
+    const rec = { ...p.rec };
+    delete rec.preview;
+    const q = put(rec);
+    if (selected === p) select(q);
+    persist();
+    return true;
+  }
+  function buyAllPreviews() {
+    const list = previews();
+    const total = list.reduce((a, p) => a + CATALOG[p.rec.id].price, 0);
+    if (save.data.fish < total) { game.say(`全部要 ${total} 條，持有 ${save.data.fish} 條，不夠喔。可以一件一件買。`); return false; }
+    for (const p of list) buyPreview(p);
+    game.say(`試擺的 ${list.length} 件全部買下了，共 ${total} 條。`);
+    return true;
+  }
+  function clearPreviews() {
+    const list = previews();
+    for (const p of list) take(p);
+    if (selected?.rec.preview) select(null);
+    if (list.length) hooks.onChange?.();
+    return list.length;
   }
   function sell(id) {
     if (!(save.data.storage[id] > 0)) return;
@@ -621,7 +680,10 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
 
   return {
     // a cheap piece the family might bring back from a furniture fair
-    reload,
+    reload, tryOn, buyPreview, buyAllPreviews, clearPreviews,
+    previews: () => previews().map((p) => ({ id: p.rec.id, price: CATALOG[p.rec.id].price })),
+    get selectedIsPreview() { return !!selected?.rec.preview; },
+    buySelected: () => (selected?.rec.preview ? buyPreview(selected) : false),
     // move anything standing in a rect into storage (e.g. where the basement stairs go)
     clearRect(rect) {
       let n = 0;
@@ -666,7 +728,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     // spans taken along an outside wall by things hanging there
     wallSpans: (side) => placed.filter((p) => p.rec.wall === side).map((p) => { const a = WALLS[side].axis === 'x' ? p.rec.x : p.rec.z; const w = CATALOG[p.rec.id].w; return [a - w / 2, a + w / 2]; }),
     // placed pieces, for 拉拉 (her bed, desk, TV, beanbag)
-    placedOf: (id) => placed.filter((p) => p.rec.id === id),
+    placedOf: (id) => placed.filter((p) => p.rec.id === id && !p.rec.preview),
     get selected() { return selected; },
     rotateSelected, stowSelected, fromStorage, sell, setStyle,
     undo() { if (undoStack.length) restore(undoStack.pop()); else game.say('沒有可以復原的了。'); },
@@ -677,10 +739,10 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     storage: () => save.data.storage,
     styles: () => save.data.styles,
     hooks,
-    count: (id) => (save.data.storage[id] || 0) + placed.filter((p) => p.rec.id === id).length,
-    has: (id) => placed.some((p) => p.rec.id === id),
+    count: (id) => (save.data.storage[id] || 0) + placed.filter((p) => p.rec.id === id && !p.rec.preview).length,
+    has: (id) => placed.some((p) => p.rec.id === id && !p.rec.preview),
     // floor footprints (flat-local) of placed furniture, and the built-in pieces, for 拉拉's walking
-    floorRects: () => placed.filter((p) => !p.rec.wall && !p.rec.parent && !CATALOG[p.rec.id].flat).map((p) => rectOf(p.rec.id, p.rec.x, p.rec.z, p.rec.q)),
+    floorRects: () => placed.filter((p) => !p.rec.preview && !p.rec.wall && !p.rec.parent && !CATALOG[p.rec.id].flat).map((p) => rectOf(p.rec.id, p.rec.x, p.rec.z, p.rec.q)),
     fixedRects: () => FIXED,
     // show how dirty the litter box is
     setLitter(n) {

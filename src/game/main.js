@@ -605,6 +605,12 @@ needsHud();
 const decoBtn = $('btn-deco');
 const selBar = $('sel-bar');
 function setEditing(on) {
+  if (!on && build.drafting) {
+    // a 施工預覽 still open: settle it first
+    confirmCard('施工預覽還沒確認。要現在施工，還是放棄這次的預覽？', () => { if (build.confirmDraft()) setEditing(false); }, () => { build.cancelDraft(); setEditing(false); }, { yes: '確認施工', no: '放棄預覽' });
+    return;
+  }
+  if (!on) { const n = home.clearPreviews(); if (n) thoughts.say(`試擺的 ${n} 件收起來了。`); tryBar(); }
   home.setEditing(on);
   document.body.classList.toggle('editing', on);
   if (!on) { drawer.close(); selBar.classList.remove('show'); setBuildMode(false); }
@@ -658,14 +664,75 @@ $('edit-build').onclick = () => setBuildMode(home.mode !== 'build');
 $('edit-zoom-in').onclick = () => home.zoomEdit(-1);
 $('edit-zoom-out').onclick = () => home.zoomEdit(1);
 // 拆除 asks first
-function confirmCard(text, yes, no) {
+function confirmCard(text, yes, no, labels = {}) {
   const c = $('confirm-card');
-  c.innerHTML = `<p>${text}</p><div class="bc-row"><button class="chip" data-n>取消</button><button class="chip buy danger" data-y>確定拆除</button></div>`;
+  c.innerHTML = `<p>${text}</p><div class="bc-row"><button class="chip" data-n>${labels.no || '取消'}</button><button class="chip buy ${labels.yes ? '' : 'danger'}" data-y>${labels.yes || '確定拆除'}</button></div>`;
   c.classList.add('show');
   c.querySelector('[data-y]').onclick = () => { c.classList.remove('show'); yes(); };
   c.querySelector('[data-n]').onclick = () => { c.classList.remove('show'); no?.(); };
 }
 build.setConfirm(confirmCard);
+
+// ---- 預覽 (James 2026-12-04): try before committing ----
+// 施工預覽: build for free, see it, then 確認施工 (charged) or 取消預覽 (all undone)
+function draftRow(info = build.draftInfo()) {
+  const row = $('draft-row');
+  if (!info) { row.innerHTML = '<button id="draft-start" class="chip">🔍 施工預覽（先蓋蓋看，不扣材料）</button>'; $('draft-start').onclick = () => { build.startDraft(); thoughts.say('施工預覽：先蓋蓋看，新蓋的牆是半透明藍色，確認了才扣材料。'); }; return; }
+  const need = build.costText(info.need) || '沒有';
+  const back = build.costText(info.back);
+  const lack = build.costText(info.lack);
+  row.innerHTML = `<p class="draft-cost">預覽中・預計消耗：${need}${back ? `・退回：${back}` : ''}${lack ? `<br><b class="warn">還差：${lack}</b>` : ''}</p><div class="btns"><button class="chip" id="draft-cancel">取消預覽</button><button class="chip buy" id="draft-ok" ${info.ok ? '' : 'disabled'}>確認施工</button></div>`;
+  $('draft-cancel').onclick = () => build.cancelDraft();
+  $('draft-ok').onclick = () => build.confirmDraft();
+}
+build.hooks.onDraft = (info) => { draftRow(info); buildHud(); };
+draftRow();
+// 試擺: shop furniture shown in the room before buying it
+const TRY_TABS = [['furniture', '家具'], ['small', '小東西'], ['wall', '牆上'], ['wafu', '和風'], ['euro', '歐風']];
+let tryTab = 'furniture';
+function renderTryCat() {
+  $('trycat-tabs').innerHTML = TRY_TABS.map(([k, n]) => `<button class="chip tab${k === tryTab ? ' on' : ''}" data-k="${k}">${n}</button>`).join('');
+  $('trycat-tabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { tryTab = b.dataset.k; renderTryCat(); }; });
+  const items = Object.entries(CATALOG).filter(([, it]) => (it.sold || []).length && !it.souvenir && ((tryTab === 'wafu' || tryTab === 'euro') ? it.sold.includes(tryTab) : !it.sold.every((s) => s === 'wafu' || s === 'euro') && (it.cat || 'furniture') === tryTab));
+  $('trycat-list').innerHTML = items.map(([id, it]) => `<li class="shop-item with-thumb"><img class="thumb" src="${thumbOf('item', id)}" alt=""><div><b>${it.name}</b><small>售價 ${it.price} 條・舒適度 +${it.points || 0}</small></div><button class="chip buy" data-id="${id}">試擺</button></li>`).join('');
+  $('trycat-list').querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => { if (home.tryOn(b.dataset.id)) { $('trycat').classList.remove('show'); tryBar(); } }; });
+}
+function tryBar() {
+  const list = home.previews();
+  const bar = $('try-bar');
+  bar.classList.toggle('show', !!list.length && home.editing);
+  if (!list.length) return;
+  const total = list.reduce((a, p) => a + p.price, 0);
+  bar.innerHTML = `<span>試擺 ${list.length} 件・共 ${total} 條（持有 ${save.data.fish}）</span><button class="chip" id="try-clear">全部移除</button><button class="chip buy" id="try-buy" ${save.data.fish >= total ? '' : 'disabled'}>全部買下</button>`;
+  $('try-clear').onclick = () => { home.clearPreviews(); tryBar(); };
+  $('try-buy').onclick = () => { home.buyAllPreviews(); tryBar(); hud(); };
+}
+$('edit-try').onclick = () => { renderTryCat(); $('trycat').classList.add('show'); };
+$('trycat-close').onclick = () => $('trycat').classList.remove('show');
+$('sel-buy').onclick = () => { home.buySelected(); tryBar(); hud(); };
+// 👁 預覽: leave the overhead view and walk round the room as it is now (drafts and 試擺 included)
+let previewing = false;
+$('edit-preview').onclick = () => {
+  previewing = true;
+  const wasBuild = home.mode === 'build';
+  previewing = { wasBuild };
+  home.setEditing(false);
+  build.setActive(false);
+  document.body.classList.remove('editing', 'building');
+  document.body.classList.add('previewing');
+  selBar.classList.remove('show');
+  $('try-bar').classList.remove('show');
+  thoughts.say('預覽模式：走一圈看看。按「回到布置」繼續改。');
+};
+$('preview-exit').onclick = () => {
+  const was = previewing;
+  previewing = false;
+  document.body.classList.remove('previewing');
+  home.setEditing(true);
+  document.body.classList.add('editing');
+  if (was?.wasBuild) setBuildMode(true);
+  tryBar();
+};
 
 // ---- 信箱 (James 2026-12-04): letters and gifts to every player ----
 const mail = createMail({
@@ -731,6 +798,10 @@ home.hooks.onChange = editHud;
 home.hooks.onSelect = (p) => {
   selBar.classList.toggle('show', !!p);
   if (p) $('sel-name').textContent = CATALOG_NAME(p.rec.id);
+  $('sel-buy').style.display = p?.rec.preview ? '' : 'none';
+  if (p?.rec.preview) $('sel-buy').textContent = `買下（${CATALOG[p.rec.id].price} 條）`;
+  $('sel-stow').textContent = p?.rec.preview ? '移除' : '收回';
+  tryBar();
 };
 editHud();
 // 大遠百: walk up to it to shop (its home-goods floor)

@@ -189,23 +189,77 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     walls = new Set([...S().walls, ...FW()]);
     doors = new Set([...S().doors.filter((k) => !fixed.has(k)), ...FD()]);
   }
+  if (S().draftOf) { try { save.data.house = JSON.parse(S().draftOf); } catch { delete S().draftOf; } loadSets(); }
   let tool = 'look';
   let floorType = 'tile';
   const undoStack = [];
   const hooks = { onChange: null };
 
   // ---------------------------------------------------------------- materials
-  const has = (cost) => Object.entries(cost).every(([k, n]) => (M()[k] || 0) >= n);
+  // ---- 施工預覽 (James 2026-12-04): try the work out first. While a draft is open nothing is
+  // charged: what it would cost (and refund) adds up, new walls and doors show see-through, and
+  // only 確認施工 spends the materials. The house before the draft is kept inside the save, so a
+  // draft left open when the game closes is simply thrown away next time.
+  let draft = null; // { cost: { wood: n, ... }, walls: Set }
+  const realHas = (cost) => Object.entries(cost).every(([k, n]) => (M()[k] || 0) >= n);
+  const has = (cost) => (draft ? true : realHas(cost));
   function missing(cost) {
     const out = {};
     for (const [k, n] of Object.entries(cost)) if ((M()[k] || 0) < n) out[k] = n - (M()[k] || 0);
     return out;
   }
-  function spend(cost, sign = -1) {
+  function realSpend(cost, sign = -1) {
     for (const [k, n] of Object.entries(cost)) M()[k] = Math.max(0, (M()[k] || 0) + sign * n);
     save.update({ mats: M() });
   }
-  function give(cost) { spend(cost, 1); save.flush(); hooks.onChange?.(); }
+  function spend(cost, sign = -1) {
+    if (draft) { for (const [k, n] of Object.entries(cost)) draft.cost[k] = (draft.cost[k] || 0) - sign * n; hooks.onDraft?.(draftInfo()); return; }
+    realSpend(cost, sign);
+  }
+  function give(cost) { realSpend(cost, 1); save.flush(); hooks.onChange?.(); }
+  function draftInfo() {
+    if (!draft) return null;
+    const need = Object.fromEntries(Object.entries(draft.cost).filter(([, n]) => n > 0));
+    const back = Object.fromEntries(Object.entries(draft.cost).filter(([, n]) => n < 0).map(([k, n]) => [k, -n]));
+    const lack = Object.fromEntries(Object.entries(draft.cost).filter(([k, n]) => n > (M()[k] || 0)).map(([k, n]) => [k, n - (M()[k] || 0)]));
+    return { need, back, lack, ok: !Object.keys(lack).length };
+  }
+  function startDraft() {
+    if (draft) return;
+    const orig = { ...S() };
+    delete orig.draftOf;
+    S().draftOf = JSON.stringify(orig);
+    draft = { cost: {}, walls: new Set() };
+    undoStack.length = 0;
+    persist();
+    hooks.onDraft?.(draftInfo());
+  }
+  function confirmDraft() {
+    if (!draft) return true;
+    const info = draftInfo();
+    if (!info.ok) { game.say(`材料還不夠：${costText(info.lack)}。去巷口五金行買，或先取消預覽。`); return false; }
+    for (const [k, n] of Object.entries(draft.cost)) M()[k] = Math.max(0, (M()[k] || 0) - n);
+    delete S().draftOf;
+    draft = null;
+    undoStack.length = 0;
+    render();
+    persist();
+    hooks.onDraft?.(null);
+    game.say(Object.keys(info.need).length ? `開始施工！消耗 ${costText(info.need)}。` : '施工完成！');
+    return true;
+  }
+  function cancelDraft() {
+    if (!draft && !S().draftOf) return;
+    const orig = JSON.parse(S().draftOf);
+    save.data.house = orig;
+    draft = null;
+    undoStack.length = 0;
+    loadSets();
+    render();
+    persist();
+    hooks.onDraft?.(null);
+    game.say('預覽取消了，房子回到原本的樣子。');
+  }
   const refund = (cost) => { const out = {}; for (const [k, n] of Object.entries(cost)) out[k] = Math.floor(n / 2); return out; };
   function notEnough(cost) {
     game.say(`材料不夠，還差${costText(missing(cost))}。巷口五金行有賣。`);
@@ -216,6 +270,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   root.position.set(H, 0, 0);
   scene.add(root);
   const wallMat = world.flat.wallMat;
+  const draftMat = new THREE.MeshLambertMaterial({ color: '#8fc3e8', transparent: true, opacity: 0.55 });
   const frameMat = new THREE.MeshLambertMaterial({ color: '#b48c62' });
   const glassMat = new THREE.MeshLambertMaterial({ color: '#bfe0f2', transparent: true, opacity: 0.75 });
   const sheetMat = new THREE.MeshLambertMaterial({ color: '#dfe2e3', transparent: true, opacity: 0.55 });
@@ -265,11 +320,11 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
       const along = e.t === 'v' ? [T, CELL + T] : [CELL + T, T];
       if (doors.has(k)) {
         for (const r of postRects(k)) {
-          const m = box(r[1] - r[0], WALL_H, r[3] - r[2], (r[0] + r[1]) / 2, 0, (r[2] + r[3]) / 2, wallMat);
+          const m = box(r[1] - r[0], WALL_H, r[3] - r[2], (r[0] + r[1]) / 2, 0, (r[2] + r[3]) / 2, draft?.walls.has(k) ? draftMat : wallMat);
           solids.push(solidOf(r, 0, WALL_H));
           occluders.push({ min: solids.at(-1).min, max: solids.at(-1).max, occluder: true, mesh: m, enabled: false });
         }
-        const lintel = box(along[0], WALL_H - 3.9, along[1], cx, 3.9, cz, wallMat);
+        const lintel = box(along[0], WALL_H - 3.9, along[1], cx, 3.9, cz, draft?.walls.has(k) ? draftMat : wallMat);
         solids.push(solidOf(edgeRect(k), 3.9, WALL_H));
         occluders.push({ min: solids.at(-1).min, max: solids.at(-1).max, occluder: true, mesh: lintel, enabled: false });
         // wooden frame round the opening
@@ -277,7 +332,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
         box(fr[0], fr[1], fr[2], cx, 3.75, cz, frameMat);
         continue;
       }
-      const m = box(along[0], WALL_H, along[1], cx, 0, cz, wallMat);
+      const m = box(along[0], WALL_H, along[1], cx, 0, cz, draft?.walls.has(k) ? draftMat : wallMat);
       solids.push(solidOf(edgeRect(k), 0, WALL_H));
       occluders.push({ min: solids.at(-1).min, max: solids.at(-1).max, occluder: true, mesh: m, enabled: false });
       // a little cap so wall tops read from above
@@ -320,7 +375,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     home.recheck?.();
   }
   function pushUndo() {
-    undoStack.push(JSON.stringify({ house: S(), mats: M() }));
+    undoStack.push(JSON.stringify({ house: S(), mats: M(), draft: draft ? { cost: draft.cost, walls: [...draft.walls] } : null }));
     if (undoStack.length > 40) undoStack.shift();
   }
   function undo() {
@@ -328,6 +383,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     const s = JSON.parse(undoStack.pop());
     save.data.house = s.house;
     save.data.mats = s.mats;
+    if (draft && s.draft) { draft.cost = s.draft.cost; draft.walls = new Set(s.draft.walls); hooks.onDraft?.(draftInfo()); }
     loadSets();
     render();
     persist();
@@ -390,7 +446,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     if (!has(cost)) { notEnough(cost); return false; }
     pushUndo();
     spend(cost);
-    for (const k of fresh) walls.add(k);
+    for (const k of fresh) { walls.add(k); draft?.walls.add(k); }
     render();
     clearCat();
     persist();
@@ -423,6 +479,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     pushUndo();
     spend(cost);
     doors.add(k);
+    draft?.walls.add(k);
     render();
     persist();
     game.say(`開了一扇門（消耗 ${costText(cost)}）。`);
@@ -658,6 +715,8 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     paintWalls, undo, give,
     // another house's layout was swapped into save.data.house (real estate): show it
     setConfirm(f) { confirmAsk = f; },
+    startDraft, confirmDraft, cancelDraft, draftInfo,
+    get drafting() { return !!draft; },
     reload() { loadSets(); undoStack.length = 0; clearGhosts(); drag = null; render(); hooks.onChange?.(); },
     canUndo: () => undoStack.length > 0,
     mats: () => M(),

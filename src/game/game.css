@@ -610,3 +610,14 @@ button.chip.danger { box-shadow: 0 3px 0 #9e3322, 0 5px 12px rgba(158, 51, 34, 0
 .run.on { box-shadow: 0 4px 0 #b9562b, 0 8px 18px rgba(185, 86, 43, 0.3), inset 0 2px 0 rgba(255, 255, 255, 0.5); }
 /* panels float a little above the game */
 .panel, .buy-card, .work-pick, .bigmap-pick { box-shadow: 0 10px 30px rgba(43, 45, 51, 0.22), 0 2px 6px rgba(43, 45, 51, 0.1); }
+
+/* 預覽 */
+.draft-row .draft-cost { margin: 0 0 6px; font-size: 12px; }
+.draft-row .warn { color: #c0392b; }
+.draft-row .btns { display: flex; gap: 8px; justify-content: flex-end; }
+.try-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(126px + env(safe-area-inset-bottom)); z-index: 7; display: none; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 94vw; padding: 8px 12px; border-radius: 16px; background: rgba(255, 253, 248, 0.96); box-shadow: 0 6px 20px rgba(43, 45, 51, 0.2); font-size: 12px; }
+.try-bar.show { display: flex; }
+.preview-exit { display: none; position: fixed; left: 50%; transform: translateX(-50%); top: calc(12px + env(safe-area-inset-top)); z-index: 30; font-size: 15px; padding: 10px 20px; }
+body.previewing .preview-exit { display: block; }
+body.previewing .deco-btn, body.previewing .edit-bar, body.previewing .edit-top, body.previewing .build-bar { display: none !important; }
+#trycat { z-index: 26; }

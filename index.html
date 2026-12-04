@@ -183,10 +183,11 @@
     </section>
 
     <!-- 布置 (edit mode) -->
-    <div id="edit-top" class="edit-top"><b>布置中</b><span id="edit-comfort">舒適度 0</span><button id="edit-zoom-in" class="chip round" aria-label="放大">＋</button><button id="edit-zoom-out" class="chip round" aria-label="縮小">－</button></div>
+    <div id="edit-top" class="edit-top"><b>布置中</b><span id="edit-comfort">舒適度 0</span><button id="edit-preview" class="chip">👁 預覽</button><button id="edit-zoom-in" class="chip round" aria-label="放大">＋</button><button id="edit-zoom-out" class="chip round" aria-label="縮小">－</button></div>
     <div id="confirm-card" class="buy-card confirm-card"></div>
     <div id="edit-bar" class="edit-bar">
       <button id="edit-build" class="chip">施工</button>
+      <button id="edit-try" class="chip">試擺</button>
       <button id="edit-drawer" class="chip">倉庫</button>
       <button id="edit-styles" class="chip">牆紙</button>
       <button id="edit-undo" class="chip">復原</button>
@@ -197,6 +198,7 @@
       <div id="build-tools" class="build-tools"></div>
       <div id="build-floors" class="build-tools" hidden></div>
       <p id="build-hint" class="build-hint"></p>
+      <div id="draft-row" class="draft-row"></div>
       <button id="build-paint" class="chip">粉刷牆面</button>
     </div>
     <div id="farm-pick" class="work-pick farm-pick"></div>
@@ -205,13 +207,22 @@
     <div id="sel-bar" class="sel-bar">
       <b id="sel-name"></b>
       <button id="sel-rotate" class="chip">旋轉</button>
+      <button id="sel-buy" class="chip buy">買下</button>
       <button id="sel-stow" class="chip">收回</button>
     </div>
+    <div id="try-bar" class="try-bar"></div>
+    <button id="preview-exit" class="chip buy preview-exit">回到布置</button>
+    <section id="trycat" class="panel shop">
+      <header><b>試擺（還沒買）</b><button id="trycat-close" class="chip">關閉</button></header>
+      <div id="trycat-tabs" class="tabs"></div>
+      <ul id="trycat-list" class="shop-list"></ul>
+      <footer>試擺的東西是半透明的，不算舒適度。滿意再買，不買就移除；離開布置時會自動收掉。</footer>
+    </section>
     <section id="drawer" class="panel shop drawer">
       <header><b>倉庫</b><button id="drawer-close" class="chip">關閉</button></header>
       <div id="drawer-tabs" class="tabs"></div>
       <ul id="drawer-list" class="shop-list"></ul>
-      <footer>點家具選取、拖曳移動；拖空地可以移動畫面，雙指或滾輪縮放。</footer>
+      <footer>點家具選取、拖曳移動；拖空地可以移動畫面，上方 ＋ － 縮放。</footer>
     </section>
 
     <section id="bag" class="panel bag">
