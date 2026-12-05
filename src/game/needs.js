@@ -120,6 +120,7 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
   let saveT = 0;
   let nagT = 30;
   let lastKind = null;
+  let sleepMult = () => 1; // 家的等級 (James 2026-12-05, homelevel.js): a nicer home, a better sleep
   function update(dt, { running, driving, outside }) {
     const h = dt / 3600;
     N.food = clamp(N.food - PER_HOUR.food * h * (running ? 3 : 1));
@@ -128,7 +129,7 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
     if (kind === 'sleep' || kind === 'deepsleep' || kind === 'cuddle') {
       const was = N.energy;
       // curled up against 拉拉 under her blanket is the best sleep there is
-      N.energy = clamp(N.energy + (kind === 'cuddle' ? 3.4 : kind === 'deepsleep' ? 2.2 : 1.3) * dt);
+      N.energy = clamp(N.energy + (kind === 'cuddle' ? 3.4 : kind === 'deepsleep' ? 2.2 : 1.3) * dt * (isHome?.() ? sleepMult() : 1));
       if (kind === 'cuddle' && lastKind !== 'cuddle') love(2);
       if (was < 100 && N.energy >= 100) game.say('睡飽了！');
     } else {
@@ -172,7 +173,7 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
 
   syncPoops();
   return {
-    update, feed, cleanLitter, bump, love, syncPoops,
+    update, feed, cleanLitter, bump, love, syncPoops, setSleepMult: (f) => { sleepMult = f; },
     get state() { return N; },
     title: () => TITLES[N.level - 1],
     nextLevel: () => LEVELS[N.level] ?? null,

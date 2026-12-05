@@ -39,13 +39,26 @@ const WISHES = {
     { kind: 'outing', key: 'hike', name: '去爬象山', say: '週末想去爬象山，運動一下。' },
   ],
 };
+// 家的等級 Lv5 (James 2026-12-05, homelevel.js): a lovely home, bigger dreams
+const WISHES_MORE = {
+  lala: [
+    { kind: 'furniture', key: 'gramophone', say: '家裡這麼漂亮，好想放一台老唱機，晚上聽黑膠🎶' },
+    { kind: 'trip', key: 'hualien', say: '想去花蓮看海，清水斷崖那邊🌊' },
+    { kind: 'item', key: '便當', say: '想念排骨便當的味道，巷口那家的～' },
+  ],
+  gao: [
+    { kind: 'furniture', key: 'taishiChair', say: '家裡有這個格局，該配一張太師椅。' },
+    { kind: 'furniture', key: 'grandClock', say: '客廳缺一座古董座鐘，整點會噹噹響的那種。' },
+    { kind: 'trip', key: 'kenting', say: '市長想去墾丁曬太陽，不看公文。' },
+  ],
+};
 const NAME = { lala: '拉拉', gao: '高市長' };
 const THANKS = {
   lala: ['小咪最懂我了！謝謝🥹', '哇！真的嗎？愛你❤️', '小咪你怎麼知道的！'],
   gao: ['嗯，很好。市長很感動。', '你記得啊……謝謝。', '這個，市長收下了。'],
 };
 
-export function createWishes({ save, clock, affinity, thoughts, bubbles, phone, home, lala, gao, trips, isHome, familyHouse, hungry = () => false }) {
+export function createWishes({ save, clock, affinity, thoughts, bubbles, phone, home, lala, gao, trips, isHome, familyHouse, hungry = () => false, more = () => false }) {
   const people = { lala, gao };
   const S = () => {
     if (!save.data.wishes) save.update({ wishes: { lala: { w: null, next: 1 }, gao: { w: null, next: 2 } } });
@@ -76,8 +89,9 @@ export function createWishes({ save, clock, affinity, thoughts, bubbles, phone, 
   function make(who) {
     const st = S()[who];
     const recent = st.recent || [];
-    const pool = WISHES[who].filter((w) => !recent.includes(w.kind + (w.key || '')) && !(w.kind === 'furniture' && home.placedOf(w.key).length));
-    const w = { ...pick(pool.length ? pool : WISHES[who]), day: clock.day, until: clock.day + 2 };
+    const all = [...WISHES[who], ...(more() ? WISHES_MORE[who] : [])];
+    const pool = all.filter((w) => !recent.includes(w.kind + (w.key || '')) && !(w.kind === 'furniture' && home.placedOf(w.key).length));
+    const w = { ...pick(pool.length ? pool : all), day: clock.day, until: clock.day + 2 };
     if (w.kind === 'cinema') w.seen0 = save.data.cinema?.seen || 0;
     st.w = w;
     st.recent = [...recent, w.kind + (w.key || '')].slice(-5);

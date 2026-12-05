@@ -1,3 +1,4 @@
+import { levelReq } from './homelevel.js';
 import { HOUSE_GRADES } from './realty.js';
 import { CATALOG, SHOPS, STYLES, FOOD, LALA_FOOD, MATERIALS, CROPS, seedName, FERTILIZER } from './furniture.js';
 import { MODELS } from './vehicles.js';
@@ -30,7 +31,7 @@ export const styleTag = (o) => (o.style ? `${{ ...STYLE_NAMES, eu: '歐式' }[o.
 // The shop panel: buy furniture, floors and wallpaper with 小魚乾. Furniture is delivered home
 // (into storage); floors and wallpaper are yours to switch to in 布置.
 
-export function createShop({ panel, list, title, balance, close, save, home, say, garage = null }) {
+export function createShop({ panel, list, title, balance, close, save, home, say, garage = null, homeLevel = null }) {
   let current = null;
   let realty = null; // set once the real estate is up (James 2026-12-04)
   let landlord = null; // 當房東 (James 2026-12-05)
@@ -68,7 +69,10 @@ export function createShop({ panel, list, title, balance, close, save, home, say
       head(label);
       for (const [id, it] of items) {
         const n = home.count(id);
-        row(it.name, `${styleTag(it) ? `${styleTag(it)}・` : ''}${it.desc}${n ? `・持有 ${n}` : ''}・舒適度 +${it.points || 0}`, it.price, fish >= it.price, `售價 ${it.price} 條`, () => buy(id), thumbOf('item', id));
+        // 家的等級 (James 2026-12-05): the finest pieces wait for a home that's ready for them
+        const req = levelReq(id);
+        const locked = homeLevel && homeLevel.level() < req;
+        row(it.name, `${styleTag(it) ? `${styleTag(it)}・` : ''}${it.desc}${n ? `・持有 ${n}` : ''}・舒適度 +${it.points || 0}${locked ? `・家的等級 Lv${req} 才賣` : ''}`, it.price, !locked && fish >= it.price, locked ? `Lv${req} 解鎖` : `售價 ${it.price} 條`, () => buy(id), thumbOf('item', id));
       }
     }
     const vk = SHOPS[current].vehicles;
@@ -334,7 +338,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
 
   function buy(id) {
     const it = CATALOG[id];
-    if (save.data.fish < it.price) return;
+    if (save.data.fish < it.price || (homeLevel && homeLevel.level() < levelReq(id))) return;
     save.addFish(-it.price);
     save.data.storage[id] = (save.data.storage[id] || 0) + 1;
     save.update({ storage: save.data.storage });

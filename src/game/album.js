@@ -238,6 +238,9 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     }, [mat('wood', 15), mat('glass', 4), mat('cement', 10)]],
     ['comfort60', '住得舒服', '舒適度到 60', 0, () => [Math.round(home.comfort()), 60], [mat('wood', 20), mat('brick', 10)]],
     ['comfort150', '捨不得出門', '舒適度到 150', 0, () => [Math.round(home.comfort()), 150], [mat('wood', 30), mat('brick', 30), mat('cement', 20)]],
+    // 家的等級 (James 2026-12-05): badges for the collection room, kept at the best level reached
+    ['homeLv3', '舒服的家', '家的等級到 Lv3', 0, () => [Math.min(save.data.homeLevel?.best || 1, 3), 3], [mat('wood', 20), mat('paint', 5)]],
+    ['homeLv6', '理想之家', '家的等級到 Lv6', 0, () => [Math.min(save.data.homeLevel?.best || 1, 6), 6], [mat('wood', 40), mat('brick', 30), mat('glass', 10)]],
     // 主題套組 (James 2026-12-04): a whole series out in one room
     ['setRetro', '阿嬤家的味道', '湊齊「復古台味套組」', 0, () => [setsDone().includes('retro') ? 1 : 0, 1], [mat('wood', 15), mat('brick', 10)]],
     ['setWafu', '和室時光', '湊齊「和室套組」', 0, () => [setsDone().includes('wafu') ? 1 : 0, 1], [mat('wood', 25), mat('paint', 5)]],

@@ -925,3 +925,16 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .update-banner .upd-ic { flex: 1 1 100%; text-align: center; font-size: 44px; line-height: 1; animation: mail-wiggle 0.9s ease-in-out 0.3s 2; }
 .update-banner .upd-t { flex: 1 1 100%; text-align: center; font-size: 17px; color: #c0563a; }
 .update-banner button { font-size: 15px; padding: 8px 18px; }
+
+/* 家的等級 (James 2026-12-05): a carved 匾額 with the home's name, a progress bar and the level table */
+.homelv-card { max-height: 86vh; overflow-y: auto; }
+.homelv-plaque { align-self: center; padding: 8px 26px; border-radius: 6px; background: linear-gradient(#7a4a2a, #5c3519); box-shadow: inset 0 0 0 3px #c99a4a, 0 2px 6px rgba(0,0,0,0.25); }
+.homelv-plaque span { color: #f3d27a; font-size: 20px; font-weight: 700; letter-spacing: 0.3em; text-shadow: 0 1px 0 #3a2210; }
+.homelv-bar { height: 8px; border-radius: 4px; background: rgba(0,0,0,0.08); overflow: hidden; }
+.homelv-bar i { display: block; height: 100%; background: #e0a24a; border-radius: 4px; }
+.homelv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.homelv-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 7px 10px; border-radius: 10px; background: rgba(0,0,0,0.04); opacity: 0.6; }
+.homelv-list li.on { opacity: 1; background: #fbefd9; }
+.homelv-list li b { font-size: 13px; }
+.homelv-list li small { font-size: 11px; opacity: 0.7; }
+.homelv-list li span { grid-column: 1 / -1; font-size: 12px; line-height: 1.45; }
