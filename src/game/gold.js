@@ -18,7 +18,10 @@
 import { play } from './sfx.js';
 import { rnd } from './stocks.js';
 
-export const GOLD = { cap: 3000, spread: 0.015, mult: 3, limit: 0.3, start: 100 };
+// (James 2026-12-05 「漲幅太小，要賺錢等待太久」, chose 「漲幅 4.5 倍＋價差 0.5%」: rises ×4.5, falls
+// still ×3, spread 1.5% → 0.5%. Sim: 1000 for a week ≈ +169 (was 53), losing weeks 18% (was 36%),
+// 3000 held ≈ 66 條 a day.) Then 「上限是5000」: cap 3000 → 5000, full ≈ 111 條 a day.
+export const GOLD = { cap: 5000, spread: 0.005, mult: 3, up: 4.5, limit: 0.3, start: 100 };
 const round1 = (v) => Math.round(v * 10) / 10;
 
 export function freshGold(seed, m) {
@@ -29,7 +32,7 @@ export function freshGold(seed, m) {
 export function stepGold(G, idx, m) {
   const byDay = new Map(idx || []);
   for (let d = G.m + 1; d <= m; d++) {
-    const r = Math.max(-GOLD.limit, Math.min(GOLD.limit, (byDay.get(d) || 0) * GOLD.mult));
+    const r = Math.max(-GOLD.limit, Math.min(GOLD.limit, (byDay.get(d) || 0) * ((byDay.get(d) || 0) > 0 ? GOLD.up : GOLD.mult)));
     G.px = Math.max(5, round1(G.px * (1 + r)));
     G.hist = [...(G.hist || []), G.px].slice(-15);
   }
@@ -78,7 +81,7 @@ export function createGold({ save, stocks, thoughts, panel, onChange }) {
     const last = (S.idx || []).at(-1);
     body.innerHTML = `
       <div class="gd-board"><span>今日金價（每錢）</span><b class="${up ? 'up' : 'down'}">${g.px.toFixed(1)} <small>${up ? '▲' : '▼'}${Math.abs(ch).toFixed(1)}%</small></b>${spark(h)}</div>
-      <p class="gd-why">金價跟著貓咪股市走，漲跌是股市的 3 倍。${last && last[0] === S.m ? `今天股市平均${last[1] >= 0 ? '漲' : '跌'} ${Math.abs(last[1] * 100).toFixed(1)}%。` : ''}每天早上 9 點跟股市一起換價。</p>
+      <p class="gd-why">金價跟著貓咪股市走：股市漲，金價漲 4.5 倍；股市跌，金價跌 3 倍。${last && last[0] === S.m ? `今天股市平均${last[1] >= 0 ? '漲' : '跌'} ${Math.abs(last[1] * 100).toFixed(1)}%。` : ''}每天早上 9 點跟股市一起換價。</p>
       <p class="gd-prices"><span>我們賣出 <b>${buyPx(g).toFixed(1)}</b> 條</span><span>我們收購 <b>${sellPx(g).toFixed(1)}</b> 條</span></p>
       <p class="gd-mine"><span>${g.n ? `你有 <b>${g.n}</b> 錢黃金・賣掉可拿 ${worth} 條（<b class="${gain >= 0 ? 'up' : 'down'}">${gain >= 0 ? '+' : ''}${gain}</b>）` : '你還沒有黃金。'}</span><small>最多存 ${GOLD.cap} 條的黃金</small></p>
       <div class="gd-btns"><span>${[1, 5].map((n) => `<button class="chip" data-buy="${n}" ${can >= n ? '' : 'disabled'}>買 ${n} 錢</button>`).join('')}<button class="chip" data-buy="${can}" ${can > 0 ? '' : 'disabled'}>買到滿${can > 0 ? `（${can}）` : ''}</button></span>
