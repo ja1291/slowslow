@@ -240,8 +240,24 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     if (s.carry) {
       carryGroup.position.set(player.pos.x, player.pos.y + 1.35 + Math.abs(Math.sin(t * 9)) * 0.04, player.pos.z);
       carryGroup.rotation.y = player.heading ?? 0;
+      // James 2026-12-06「如果持有碗盤 靠近洗碗機將會自動把送去洗」: walking up to a dishwasher with
+      // the stack on her back, it goes straight in and washes itself (the cat doesn't have to stay)
+      const dw = isHome() && !washing ? find('dishwasher') : null;
+      if (dw && dw.room === active() && Math.hypot(player.pos.x - (H + dw.rec.x), player.pos.z - dw.rec.z) < 2.6) {
+        const n = s.carry;
+        s.carry = 0;
+        if (!total()) { s.day = 0; s.nagged = 0; }
+        save.update({ dishes: s });
+        save.flush();
+        refresh();
+        play('dishes');
+        setTimeout(() => play('dishwasher', 9), 500);
+        needs.bump('fun', 2);
+        thoughts.say(`把 ${n} 個碗盤推進洗碗機，按下開關……它自己會洗乾淨！`);
+        onCatWash?.();
+      }
       // in the kitchen: put them down by the sink (or on the floor by the stove)
-      if (isHome() && spot.room === active() && Math.hypot(player.pos.x - (H + spot.x), player.pos.z - spot.z) < 3.6) {
+      else if (isHome() && spot.room === active() && Math.hypot(player.pos.x - (H + spot.x), player.pos.z - spot.z) < 3.6) {
         s.n = Math.min(40, s.n + s.carry);
         s.carry = 0;
         save.update({ dishes: s });
