@@ -39,7 +39,7 @@ export function createMinimap(canvas, city, world) {
   };
   for (const r of city.roads) if (!r.elevated) lineOf(r.pts, Math.max(1.5, r.half * 2 * SCALE), '#ffffff');
   for (const r of city.roads) if (r.elevated) lineOf(r.pts, 1.5, '#b9b4aa');
-  lineOf(city.route, 2.5, '#3f86d8');
+  // (the blue 往東吳 commute line is no longer drawn: James 2026-12-05 「現在世界大了不需要這個路線顯示」)
 
   // the cat's own car and scooter (James 2026-12-04): a little badge where each is parked
   let vehicles = [];
@@ -192,10 +192,6 @@ export function createMinimap(canvas, city, world) {
       bx.strokeStyle = r.elevated ? '#c4bfb5' : '#ffffff';
       bx.stroke();
     }
-    path(city.route);
-    bx.lineWidth = Math.max(3, 4 * k);
-    bx.strokeStyle = 'rgba(63,134,216,0.85)';
-    bx.stroke();
     if (autoPath) {
       path(autoPath.map((p) => [p.x, p.z]));
       bx.lineWidth = Math.max(3, 4 * k);
