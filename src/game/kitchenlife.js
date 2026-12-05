@@ -35,15 +35,36 @@ const LINES = {
   },
 };
 
-export function createKitchenLife({ scene, save, clock, home, lala, gao, affinity, needs, thoughts, bubbles, player, game, interactables, isHome, familyHouse = () => true, onComfort, hungry = () => false }) {
+export function createKitchenLife({ scene, save, clock, home, lala, gao, affinity, needs, thoughts, bubbles, player, game, interactables, isHome, familyHouse = () => true, onComfort, hungry = () => false, realty = null }) {
   const S = () => {
     if (!save.data.dishes) save.update({ dishes: { n: 0, day: 0, meals: {} } });
     return save.data.dishes;
   };
   const first = (id) => home.placedOf(id)[0] || null;
-  const sink = () => first('kitchenCounter');
-  const canWash = () => !!(sink() || first('dishwasher'));
-  const kitchenReady = () => !!(first('gasStove') && first('kitchenCounter') && first('fridge'));
+  // The kitchen can be a room of its own (the 護龍 wing, 'home:kitchen'): only one layout is in the
+  // scene at a time, so the family house's furniture is looked up in every one of its layouts
+  // (James 2026-12-05: a player's sink in the kitchen wing wasn't found from the living room).
+  const active = () => realty?.active || 'home';
+  const fam = () => realty?.family || 'home';
+  function layouts() {
+    const R = save.data.realty || {};
+    const f = fam();
+    const now = active();
+    const mainData = f === 'home' ? R.homeData : f === 'basement' ? save.data.basement?.roomData : R.owned?.[f]?.data;
+    const out = [{ id: f, items: now === f ? save.data.homeItems : mainData?.homeItems }];
+    for (const [room, d] of Object.entries(R.rooms?.[f] || {})) { const id = `${f}:${room}`; out.push({ id, items: now === id ? save.data.homeItems : d?.homeItems }); }
+    return out;
+  }
+  function find(id) {
+    // the layout showing now first, so what's in this room wins
+    const all = layouts().sort((a, b) => (b.id === active()) - (a.id === active()));
+    for (const L of all) { const rec = (L.items || []).find((h) => h.id === id && !h.preview); if (rec) return { rec, room: L.id }; }
+    return null;
+  }
+  const sink = () => find('kitchenCounter');
+  const canWash = () => !!(sink() || find('dishwasher'));
+  const kitchenReady = () => !!(find('gasStove') && find('kitchenCounter') && find('fridge'));
+  const tableRoom = (t) => t.room || fam();
   const people = { lala, gao };
   const nameOf = { lala: '拉拉', gao: '高市長' };
 
@@ -59,8 +80,9 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     if (at) {
       const x = at.x - H;
       const z = at.z;
-      const t = T().find((q) => Math.hypot(q.x - x, q.z - z) < 2.5) || (T().length >= 4 ? T()[T().length - 1] : null);
-      if (t) t.n = Math.min(12, t.n + n); else T().push({ x, z, n });
+      const room = active();
+      const t = T().find((q) => tableRoom(q) === room && Math.hypot(q.x - x, q.z - z) < 2.5) || (T().length >= 4 ? T()[T().length - 1] : null);
+      if (t) t.n = Math.min(12, t.n + n); else T().push({ x, z, n, room });
     } else s.n = Math.min(40, s.n + n);
     save.update({ dishes: s });
     refresh();
@@ -88,7 +110,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
   }
   const nearestTable = (pp, r) => {
     let best = null;
-    for (const t of T()) { const d = Math.hypot(pp.x - (H + t.x), pp.z - t.z); if (d < r && (!best || d < best.d)) best = { t, d }; }
+    for (const t of T()) { if (tableRoom(t) !== active()) continue; const d = Math.hypot(pp.x - (H + t.x), pp.z - t.z); if (d < r && (!best || d < best.d)) best = { t, d }; }
     return best?.t || null;
   };
   function takeTable(t) {
@@ -126,14 +148,14 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     const sk = sink();
     if (sk) { // in the sink, on the counter
       const [x, z] = rotPoint(-0.7, 0, sk.rec.q);
-      return { x: sk.rec.x + x, y: 2.5 + (sk.rec.y || 0), z: sk.rec.z + z, q: sk.rec.q, inSink: true, piece: sk };
+      return { x: sk.rec.x + x, y: 2.5 + (sk.rec.y || 0), z: sk.rec.z + z, q: sk.rec.q, inSink: true, piece: sk, room: sk.room };
     }
-    const by = first('gasStove') || first('dishwasher') || first('fridge') || first('catBowl');
+    const by = find('gasStove') || find('dishwasher') || find('fridge') || find('catBowl');
     if (by) { // on the floor beside it
       const [x, z] = rotPoint((by.rec.id === 'catBowl' ? 1.2 : 1.8), (by.rec.id === 'catBowl' ? 0.7 : 1.6), by.rec.q); // out in front, by the corner
-      return { x: by.rec.x + x, y: 0, z: by.rec.z + z, q: by.rec.q };
+      return { x: by.rec.x + x, y: 0, z: by.rec.z + z, q: by.rec.q, room: by.room };
     }
-    return { x: 2, y: 0, z: 3, q: 0 };
+    return { x: 2, y: 0, z: 3, q: 0, room: fam() };
   }
   // the living-room piles, and the stack on the cat's back
   const tableGroup = new THREE.Group();
@@ -151,7 +173,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
   function refreshTable() {
     const s = S();
     const old = stinky();
-    const key = `${familyHouse()}|${JSON.stringify(T())}|${s.carry || 0}|${old}`;
+    const key = `${familyHouse()}|${active()}|${JSON.stringify(T())}|${s.carry || 0}|${old}`;
     if (key === tableShown) return;
     tableShown = key;
     tableGroup.clear();
@@ -160,6 +182,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     tableFlies.length = 0;
     tableGroup.visible = familyHouse();
     for (const t of T()) {
+      if (tableRoom(t) !== active()) continue; // only the room they were left in
       const g = new THREE.Group();
       g.position.set(H + t.x, 0, t.z);
       g.scale.setScalar(1.25);
@@ -176,12 +199,12 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     const w = where();
     Object.assign(spot, w);
     item.x = H + w.x; item.z = w.z; item.y = w.y > 1 ? 0 : w.y; // asked from the floor
-    const key = `${familyHouse()}|${s.n}|${w.x.toFixed(2)}|${w.y}|${w.z.toFixed(2)}|${stinky()}`;
+    const key = `${familyHouse()}|${active()}|${w.room}|${s.n}|${w.x.toFixed(2)}|${w.y}|${w.z.toFixed(2)}|${stinky()}`;
     if (key === shown) return;
     shown = key;
     group.clear();
     flies.length = 0;
-    group.visible = s.n > 0 && familyHouse();
+    group.visible = s.n > 0 && familyHouse() && w.room === active();
     if (!s.n) { onComfort?.(); return; }
     group.position.set(H + w.x, w.y, w.z);
     group.scale.setScalar(w.inSink ? 1 : 1.3);
@@ -216,7 +239,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
       carryGroup.position.set(player.pos.x, player.pos.y + 1.35 + Math.abs(Math.sin(t * 9)) * 0.04, player.pos.z);
       carryGroup.rotation.y = player.heading ?? 0;
       // in the kitchen: put them down by the sink (or on the floor by the stove)
-      if (isHome() && Math.hypot(player.pos.x - (H + spot.x), player.pos.z - spot.z) < 3.6) {
+      if (isHome() && spot.room === active() && Math.hypot(player.pos.x - (H + spot.x), player.pos.z - spot.z) < 3.6) {
         s.n = Math.min(40, s.n + s.carry);
         s.carry = 0;
         save.update({ dishes: s });
@@ -232,7 +255,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
   let washing = null; // 'cat' | 'lala' | 'gao'
   const item = {
     name: 'dishes', label: '洗碗盤', x: 0, z: 0, y: 0, r: 3.2,
-    enabled: () => (S().n > 0 || (S().carry || 0) > 0) && !washing && isHome(),
+    enabled: () => (S().n > 0 || (S().carry || 0) > 0) && !washing && isHome() && spot.room === active(),
     run: () => catWash(),
     // close to the pile, washing comes before the stove's or the fridge's own prompt
     test: (pp) => item.enabled() && Math.abs(pp.y - item.y) < 1.6 && Math.hypot(pp.x - item.x, pp.z - item.z) < item.r,
@@ -258,7 +281,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     if (!canWash()) { thoughts.say('沒有水槽，洗不了……大遠百廚具設備行有流理台和洗碗機。'); return; }
     washing = 'cat';
     const sk = sink();
-    const piece = sk || first('dishwasher');
+    const piece = sk || find('dishwasher');
     const [fx, fz] = rotPoint(sk ? -0.2 : 0.4, sk ? 0.1 : 0.2, piece.rec.q);
     game.rest({ x: H + piece.rec.x + fx, y: 2.5 + (piece.rec.y || 0), z: piece.rec.z + fz, action: 'sit', mood: 'curious', hop: true, kind: 'play', face: (piece.rec.q * Math.PI) / 2 + Math.PI, line: sk ? '跳上流理台，用肉球洗碗……（約 5 分鐘）' : '把碗盤一個一個推進洗碗機……（約 5 分鐘）' });
     // the tap running and plates knocking (James 2026-12-05); a dishwasher hums instead
@@ -297,11 +320,12 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
       if (t) {
         let got = false;
         const take = () => { if (over || got) return; got = true; const s = S(); if (T().includes(t)) { s.n += takeTable(t); save.update({ dishes: s }); refresh(); play('dishes'); } next(); };
-        if (!p.chore('collect', take, { x: H + t.x, z: t.z })) take();
+        if (tableRoom(t) !== active() || !p.chore('collect', take, { x: H + t.x, z: t.z })) take(); // a pile in another room: picked up on the way
         else setTimeout(take, 15_000); // couldn't get round to it (furniture, the cat in the way): picked up all the same
         return;
       }
-      if (!p.chore('wash', finish)) finish();
+      // the sink is in another room (the kitchen wing): off they go, back when it's done
+      if (!p.chore('wash', finish)) { bubbles.show(p.item, who === 'lala' ? '我去廚房洗～' : '市長去廚房洗碗。', 5.2, 3); setTimeout(finish, 20_000); }
     };
     next();
     setTimeout(finish, 90_000); // walking there got stuck: the dishes still get done
@@ -340,7 +364,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
         thoughts.say(`${nameOf[k]}煮了${dish}，小咪也分到一小碗。好香。`);
       }
     };
-    if (!p.chore('cook', done)) done();
+    if (!p.chore('cook', done)) setTimeout(done, 24_000); // the stove is in the kitchen wing: cooking out of sight
     setTimeout(done, 70_000);
   }
 
