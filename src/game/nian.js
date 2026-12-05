@@ -150,14 +150,19 @@ export function createNian(scene, { world, city, player, clock, save, give, say,
     }
     return null;
   }
-  function spawn() {
-    const p = roadPoint(player.pos.x, player.pos.z, 16, 34);
+  // where 小咪 last was outdoors: indoors (home, a shop, the office) the 年獸 waits out there, so
+  // the map can show it (James 2026-12-06: 「現在一月上旬了啊」, it never showed while indoors)
+  let lastOut = null;
+  function spawn(quiet = false) {
+    const from = lastOut || city.home;
+    let p = null;
+    for (const [a, b] of [[16, 34], [30, 70], [60, 140]]) if ((p = roadPoint(from.x, from.z, a, b))) break;
     if (!p) return;
     nian.position.copy(p);
     nian.visible = true;
     target = null;
     flee = 0;
-    say('（遠遠的有一團紅紅毛毛的東西……是年獸！）');
+    if (!quiet) say('（遠遠的有一團紅紅毛毛的東西……是年獸！）');
   }
 
   const item = {
@@ -208,7 +213,9 @@ export function createNian(scene, { world, city, player, clock, save, give, say,
     check -= dt;
     if (check <= 0) {
       check = 1;
-      if (!active() || !outdoors) { nian.visible = false; }
+      if (outdoors) lastOut = { x: player.pos.x, z: player.pos.z };
+      if (!active()) nian.visible = false;
+      else if (!outdoors) { if (!nian.visible) spawn(true); }
       else if (!nian.visible || nian.position.distanceTo(player.pos) > 140) spawn();
     }
     if (!nian.visible) return;
