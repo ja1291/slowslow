@@ -729,6 +729,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     const it = CATALOG[p.rec.id];
     if (save.data.fish < it.price) { game.say(`小魚乾不夠，${it.name}售價 ${it.price} 條。`); return false; }
     save.addFish(-it.price);
+    undoStack.length = 0; // bought is bought: 復原 from before would take the paid piece away again
     take(p);
     const rec = { ...p.rec };
     delete rec.preview;
@@ -754,7 +755,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   }
   function sell(id) {
     if (!(save.data.storage[id] > 0)) return;
-    pushUndo();
+    undoStack.length = 0; // a sale is final: 復原 used to put the piece back and keep the money
     save.data.storage[id] -= 1;
     if (!save.data.storage[id]) delete save.data.storage[id];
     const back = Math.floor(CATALOG[id].price / 2);
@@ -860,10 +861,11 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       for (const p of [...placed]) {
         if (p.rec.wall || CATALOG[p.rec.id].flat) continue;
         if (!overlap(rectOf(p.rec.id, p.rec.x, p.rec.z, p.rec.q || 0), rect)) continue;
-        for (const c of childrenOf(p)) { take(c); save.data.storage[c.rec.id] = (save.data.storage[c.rec.id] || 0) + 1; n++; }
+        // (a 試擺 piece was never bought: it just goes, James 2026-12-05 — it used to land in
+        // storage, so a counter tried out by a doorway turned into a free one, again and again)
+        for (const c of childrenOf(p)) { take(c); if (!c.rec.preview) { save.data.storage[c.rec.id] = (save.data.storage[c.rec.id] || 0) + 1; n++; } }
         take(p);
-        save.data.storage[p.rec.id] = (save.data.storage[p.rec.id] || 0) + 1;
-        n++;
+        if (!p.rec.preview) { save.data.storage[p.rec.id] = (save.data.storage[p.rec.id] || 0) + 1; n++; }
       }
       if (n) persist();
       return n;
@@ -877,6 +879,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
         const w = CATALOG[p.rec.id].w;
         if (at + w / 2 <= a || at - w / 2 >= b) continue;
         take(p);
+        if (p.rec.preview) continue; // (試擺: never bought, nothing to store)
         save.data.storage[p.rec.id] = (save.data.storage[p.rec.id] || 0) + 1;
         n++;
       }
