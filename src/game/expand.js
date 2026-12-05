@@ -3,6 +3,7 @@ import { toon } from '../parts.js';
 import { HOME } from './world.js';
 import { freshHouse, GRID, shellOf, exitRect, EXIT_HALF } from './build.js';
 import { HOUSE_GRADES } from './realty.js';
+import { CATALOG } from './furniture.js';
 
 // Adding rooms to a house (James 2026-12-04). The 三合院's two 護龍 wings are not handed to the
 // player: the cat pays a crew in 小魚乾 to fit one out, and a few days later there is a doorway in
@@ -13,7 +14,26 @@ import { HOUSE_GRADES } from './realty.js';
 // built and furnished like the rest of the house. The crew leaves it tiled and painted, windows in.
 //
 // EXPANSIONS[house][room]: fish = the crew's price (materials included), days = how long it
-// takes, exit = where the doorway goes in the main layout, room = the new room's size on the grid.
+// takes, exit = where the doorway goes (in the main layout, or in the layout of the room `via`),
+// room = the new room's size on the grid.
+//
+// The left side (James 2026-12-05: "原本護龍內的儲藏室改為浴室空間好了。變成那一側的護龍有一條走廊，
+// 會先經過浴室，然後後面才是收藏室"): the doorway in the left wall leads into a wing with a corridor
+// down its right-hand side. The 浴室 is the first door off the corridor, and the doorway at the
+// far end of the corridor is the 收藏室. The 儲藏室 that used to be there is gone; its shelves (a
+// box for every few things put away) now run along the corridor. Saves that had built it are
+// moved over when they load (see migrateWing).
+const WING = { x0: -6, x1: 6, z1: 4 }; // 12 × 14: a hall inside the door, the 浴室 8 × 10, the corridor 4 wide
+const bathWing = (where, from, how) => ({
+  name: '浴室', where, from, fish: 1200, days: 2,
+  exit: { wall: 'w', at: 3 }, room: { ...WING }, floor: 't', plan: 'wing', wall: 'retroTile', winSpec: { w: [-3, 1] }, windows: ['w'], decor: 'storage',
+  desc: `${how}，進門是一條走廊，第一扇門就是浴室。浴室大約 5 坪，鋪好磁磚、貼好小方磚牆、裝好窗；馬桶、洗手台、浴缸要自己去慢慢房屋附近的衛浴設備行買。走廊的牆上有三層置物架（收起來的家具越多，架上的紙箱越多），走到底可以再擴建收藏室。`,
+});
+const collectionRoom = (where, how) => ({
+  name: '收藏室', where, from: '走廊', via: 'bath', fish: 1400, days: 2,
+  exit: { wall: 'e', at: 2 }, room: { x0: -6, x1: 6, z1: 2 }, floor: 'w', noWindows: true, decor: 'collection',
+  desc: `${how}，從走廊底的門進去（要先有浴室那條走廊）。大約 8 坪，鋪木地板。一面牆是圖鑑展示板（每一類收集到多少、最近收到什麼），另一面是獎盃架，每達成一個成就多一座獎盃。`,
+});
 export const EXPANSIONS = {
   home: {
     kitchen: {
@@ -22,22 +42,13 @@ export const EXPANSIONS = {
       from: '客廳',
       desc: '把右邊的護龍整理成廚房，從客廳右邊的牆開一扇門進去。大約 10 坪，鋪好磁磚、刷好牆、裝好窗，瓦斯爐、流理台、冰箱要自己去廚具設備行買。',
     },
-    // The left 護龍 (James 2026-12-04): a 儲藏室 and a 收藏室 with a partition between them, each
-    // its own job and its own doorway from the 大房間, so the player has one, the other or both.
-    storage: {
-      name: '儲藏室', where: '左護龍前段', from: '大房間', fish: 900, days: 1,
-      exit: { wall: 'w', at: 3 }, room: { x0: -4, x1: 4, z1: 0 }, floor: 'c', noWindows: true, decor: 'storage',
-      desc: '左邊護龍靠前的一半隔成儲藏室，從大房間左邊的牆開一扇門進去。大約 5 坪，沒有窗，牆上釘好三層置物架：收起來的家具越多，架上的紙箱越多。',
-    },
-    collection: {
-      name: '收藏室', where: '左護龍後段', from: '大房間', fish: 1400, days: 2,
-      exit: { wall: 'w', at: 7 }, room: { x0: -6, x1: 6, z1: 2 }, floor: 'w', noWindows: true, decor: 'collection',
-      desc: '左邊護龍靠後的一半隔成收藏室，和儲藏室中間隔一道牆。大約 8 坪，鋪木地板。一面牆是圖鑑展示板（每一類收集到多少、最近收到什麼），另一面是獎盃架，每達成一個成就多一座獎盃。',
-    },
+    bath: bathWing('左護龍前段', '大房間', '把左邊的護龍整理出來，從大房間左邊的牆開一扇門進去'),
+    collection: collectionRoom('左護龍後段', '左邊護龍靠後的一半隔成收藏室'),
   },
 };
-// The houses bought at 慢慢房屋 (and the ones built on bought land) take the same four rooms. A
-// better house comes with some or all of them already built (realty.js HOUSE_GRADES).
+// The houses bought at 慢慢房屋 (and the ones built on bought land) take the same rooms. A better
+// house comes with some or all of them already built (realty.js HOUSE_GRADES); every one that is
+// sold as a house has the 浴室.
 const houseRooms = () => ({
   kitchen: {
     name: '廚房', where: '屋子右側前段', from: '屋裡', fish: 1600, days: 2,
@@ -49,16 +60,8 @@ const houseRooms = () => ({
     exit: { wall: 'e', at: 7 }, room: { x0: -6, x1: 6, z1: 4 }, floor: 'w', windows: ['w', 'e'],
     desc: '在屋子右邊再加蓋一間客廳，和廚房隔一道牆。大約 10 坪，鋪木地板、刷好牆、裝好窗，沙發電視自己擺。',
   },
-  storage: {
-    name: '儲藏室', where: '屋子左側前段', from: '屋裡', fish: 900, days: 1,
-    exit: { wall: 'w', at: 3 }, room: { x0: -4, x1: 4, z1: 0 }, floor: 'c', noWindows: true, decor: 'storage',
-    desc: '在屋子左邊加蓋一間儲藏室。大約 5 坪，沒有窗，牆上釘好三層置物架：收起來的家具越多，架上的紙箱越多。',
-  },
-  collection: {
-    name: '收藏室', where: '屋子左側後段', from: '屋裡', fish: 1400, days: 2,
-    exit: { wall: 'w', at: 7 }, room: { x0: -6, x1: 6, z1: 2 }, floor: 'w', noWindows: true, decor: 'collection',
-    desc: '在屋子左邊加蓋一間收藏室，和儲藏室隔一道牆。大約 8 坪，鋪木地板。一面牆是圖鑑展示板，另一面是獎盃架，每達成一個成就多一座獎盃。',
-  },
+  bath: bathWing('屋子左側前段', '屋裡', '在屋子左邊加蓋'),
+  collection: collectionRoom('屋子左側後段', '在屋子左邊再往後加蓋一間收藏室'),
 });
 const H = HOME.x;
 export const RUSH_FISH = 10; // 小魚乾 for each game hour the crew makes up
@@ -92,11 +95,14 @@ function stripeTex() {
   return t;
 }
 
-export function createExpand(scene, { world, save, game, thoughts, realty, home, build, player, clock, dom, album = () => null }) {
+export function createExpand(scene, { world, save, game, thoughts, realty, home, build, player, clock, dom, album = () => null, mail = null }) {
   if (!save.data.expand) save.update({ expand: {} });
   const E = () => save.data.expand;
   for (const p of realty.props) if (!EXPANSIONS[p.id]) EXPANSIONS[p.id] = houseRooms();
-  const comesWith = (base) => HOUSE_GRADES[realty.props.find((p) => p.id === base)?.grade]?.rooms || [];
+  const gradeOf = (base) => HOUSE_GRADES[realty.props.find((p) => p.id === base)?.grade] || {};
+  const comesWith = (base) => gradeOf(base).rooms || [];
+  // the layout a room's doorway is in: the main one, or the room it opens off
+  const parentOf = (base, k) => (EXPANSIONS[base][k].via ? `${base}:${EXPANSIONS[base][k].via}` : base);
   const list = (base) => Object.entries(EXPANSIONS[base] || {});
   for (const rooms of Object.values(EXPANSIONS)) for (const [k, x] of Object.entries(rooms)) realty.roomNames[k] = x.name;
   // 'none' | 'busy' | 'built'
@@ -137,16 +143,18 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     fitting = true;
     for (const k of todo) finish(base, k, true);
     fitting = false;
-    thoughts.say(`這間房子買來就附${todo.map((k) => EXPANSIONS[base][k].name).join('、')}，牆上的門可以直接走進去。`);
+    thoughts.say(`這間房子買來就附${todo.map((k) => EXPANSIONS[base][k].name).join('、')}，牆上的門可以直接走進去${todo.includes('collection') ? '（收藏室在浴室那條走廊的底）' : ''}。`);
   }
   function redraw() {
     fitOut();
+    clearExits();
     drawDecor();
     for (const c of [...marks.children]) { marks.remove(c); c.traverse?.((o) => { o.geometry?.dispose(); o.material?.map?.dispose?.(); }); }
-    const base = realty.active; // the main layout of a house only (a room's id has a ':' in it)
+    const base = realty.base;
     if (!EXPANSIONS[base]) return;
     const sh = shellOf(save.data.house);
     for (const [k, x] of list(base)) {
+      if (parentOf(base, k) !== realty.active) continue; // the doorways of the layout the cat is in
       const st = stateOf(base, k);
       const g = new THREE.Group();
       const east = x.exit.wall === 'e';
@@ -256,8 +264,9 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
       }
     };
     if (kind === 'storage') {
+      // (along the corridor: the shelves stop short of the doorway at its far end)
       const z0 = sh.z0 + 1.2;
-      const z1 = sh.z1 - 0.6;
+      const z1 = Math.min(sh.z1 - 0.6, ...list(realty.base).filter(([, x]) => x.via === realty.room && x.exit.wall === 'e').map(([, x]) => x.exit.at - EXIT_HALF - 0.4));
       planks(sh.x1, -1, z0, z1);
       const n = Math.min(27, Math.ceil(stored() / 2));
       const per = 9;
@@ -308,13 +317,14 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
   const pick = dom.panel;
   function openQuote(base = realty.base) {
     const all = list(base);
-    if (!all.length || realty.room) { thoughts.say(realty.room ? '要擴建的話，回主屋找牆上畫著門框的地方。' : '這間房子沒有可以再擴建的地方。'); return; }
+    if (!all.length) { thoughts.say('這間房子沒有可以再擴建的地方。'); return; }
     const busy = busyOne(base);
     let html = '<p>施工隊：可以擴建的地方和報價如下，工錢含材料，一次做一項。</p>';
     for (const [k, x] of all) {
       const st = stateOf(base, k);
-      const can = st === 'none' && !busy && save.data.fish >= x.fish;
-      html += `<div class="quote"><b>${x.where}・${x.name}${st === 'built' ? '（已完成）' : st === 'busy' ? '（施工中）' : ''}</b><small>${x.desc}</small><small>工錢 ${x.fish} 條小魚乾・工期 ${x.days} 天${st === 'none' ? `（現在請的話，第 ${clock.day + x.days} 天早上 7 點完工）` : ''}</small>${st === 'busy' ? `<small>${leftText(base, k)}完工。</small>` : ''}${st === 'none' && save.data.fish < x.fish ? `<small class="warn">小魚乾持有 ${save.data.fish}，還差 ${x.fish - save.data.fish}</small>` : ''}${st === 'busy' ? rushHtml(base, k) : `<button class="chip ${can ? 'buy' : ''}" data-k="${k}" ${can ? '' : 'disabled'}>${st === 'built' ? '已完成' : busy ? '等另一項做完' : `請工人開工（${x.fish} 條）`}</button>`}</div>`;
+      const first = x.via && stateOf(base, x.via) !== 'built' ? EXPANSIONS[base][x.via].name : ''; // the room it opens off comes first
+      const can = st === 'none' && !busy && !first && save.data.fish >= x.fish;
+      html += `<div class="quote"><b>${x.where}・${x.name}${st === 'built' ? '（已完成）' : st === 'busy' ? '（施工中）' : ''}</b><small>${x.desc}</small><small>工錢 ${x.fish} 條小魚乾・工期 ${x.days} 天${st === 'none' ? `（現在請的話，第 ${clock.day + x.days} 天早上 7 點完工）` : ''}</small>${st === 'busy' ? `<small>${leftText(base, k)}完工。</small>` : ''}${st === 'none' && save.data.fish < x.fish ? `<small class="warn">小魚乾持有 ${save.data.fish}，還差 ${x.fish - save.data.fish}</small>` : ''}${st === 'busy' ? rushHtml(base, k) : `<button class="chip ${can ? 'buy' : ''}" data-k="${k}" ${can ? '' : 'disabled'}>${st === 'built' ? '已完成' : busy ? '等另一項做完' : first ? `要先蓋好${first}` : `請工人開工（${x.fish} 條）`}</button>`}</div>`;
     }
     html += '<button class="chip" data-k="">再想想</button>';
     pick.innerHTML = html;
@@ -350,27 +360,37 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     if (clock.total >= s.done) finish(base, k);
     else thoughts.say(`工人收下 ${cost} 條小魚乾，加緊趕工！${EXPANSIONS[base][k].name}還要 ${hoursLeft(base, k)} 個小時。`);
   }
-  // the doorway's place in the main layout is kept clear from the day work starts: whatever
-  // stands or hangs there goes into storage, a partition there comes down (materials back)
+  // the doorway's place is kept clear from the day work starts: whatever stands or hangs there
+  // goes into storage, a partition there comes down (materials back). That can only be done in the
+  // layout the cat is standing in, so a doorway in another one waits for the next visit (e.clear).
+  function clearExits() {
+    const h = save.data.house;
+    let moved = 0;
+    let changed = false;
+    for (const e of h?.exits || []) {
+      if (e.clear) continue;
+      const r = exitRect(h, e);
+      home.applyRoom();
+      moved += home.clearRect(r) + home.clearWallSpan(e.wall, e.at - EXIT_HALF, e.at + EXIT_HALF) + build.clearRect(r);
+      e.clear = 1;
+      changed = true;
+    }
+    if (changed) save.update({ house: h });
+    return moved;
+  }
   function reserve(base, k) {
     const x = EXPANSIONS[base][k];
-    const h = realty.houseOf(base);
-    if (!h || (h.exits || []).some((e) => e.room === k)) return 0;
-    h.exits = [...(h.exits || []), { ...x.exit, room: k }];
-    let moved = 0;
-    if (realty.active === base) {
-      const r = exitRect(h, x.exit);
-      home.applyRoom();
-      moved += home.clearRect(r) + home.clearWallSpan(x.exit.wall, x.exit.at - EXIT_HALF, x.exit.at + EXIT_HALF) + build.clearRect(r);
-      save.update({ house: h });
-    }
-    return moved;
+    const pid = parentOf(base, k);
+    const h = realty.houseOf(pid);
+    if (!h) return 0;
+    if (!(h.exits || []).some((e) => e.room === k)) h.exits = [...(h.exits || []), { ...x.exit, room: k }];
+    return realty.active === pid ? clearExits() : 0;
   }
   function start(base, k) {
     const x = EXPANSIONS[base]?.[k];
     if (!x || stateOf(base, k) !== 'none' || busyOne(base) || save.data.fish < x.fish) return;
-    const h = realty.houseOf(base);
-    if (!h) return;
+    if (x.via && stateOf(base, x.via) !== 'built') return;
+    if (!realty.houseOf(parentOf(base, k))) return;
     save.addFish(-x.fish);
     if (!E()[base]) E()[base] = {};
     E()[base][k] = { done: dueOf(clock.total, x.days), byDay: true };
@@ -380,15 +400,35 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     redraw();
     thoughts.say(`工人開工了！${x.name}第 ${clock.day + x.days} 天早上 7 點完成。${moved ? `門口那邊的 ${moved} 樣東西先收起來了。` : ''}`);
   }
+  // what the crew hands over: the room's shell, floored and painted; for the wing, the corridor
+  // and the bathroom's partition with its door; in a house that was sold fitted, the fittings
+  const cellI = (x) => (x - GRID.x0) / GRID.cell;
+  const cellJ = (z) => (z - GRID.z0) / GRID.cell;
+  function layoutFor(base, k) {
+    const x = EXPANSIONS[base][k];
+    const gr = gradeOf(base);
+    const h = freshHouse();
+    Object.assign(h, { noFixed: true, painted: true, room: { ...x.room }, windows: [...(x.windows || [])], ...(x.noWindows ? { noWindows: true } : {}), ...(x.winSpec ? { winSpec: { ...x.winSpec } } : {}) });
+    const f = h.floor.split('');
+    const lay = (x0, x1, z0, z1, c) => { for (let j = cellJ(z0); j < cellJ(z1); j++) for (let i = cellI(x0); i < cellI(x1); i++) f[j * GRID.nx + i] = c; };
+    lay(x.room.x0, x.room.x1, GRID.z0, x.room.z1, gr.floors?.[k] || x.floor || 'r');
+    if (x.plan === 'wing') {
+      // the hall inside the door (z -10..-6) and the corridor (x 2..6) in wood; the 浴室 is x -6..2,
+      // z -6..4, behind a wall along z = -6 and one along x = 2 with the door in it
+      lay(x.room.x0, x.room.x1, GRID.z0, -6, 'w');
+      lay(2, x.room.x1, -6, x.room.z1, 'w');
+      for (let i = cellI(x.room.x0); i < cellI(2); i++) h.walls.push(`h,${i},${cellJ(-6)}`);
+      for (let j = cellJ(-6); j < cellJ(x.room.z1); j++) h.walls.push(`v,${cellI(2)},${j}`);
+      h.doors.push(`v,${cellI(2)},${cellJ(-2)}`);
+    }
+    h.floor = f.join('');
+    const items = (gr.fit?.[k] || []).filter(([id]) => CATALOG[id]).map(([id, px, pz, q], n) => ({ uid: n + 1, id, x: px, z: pz, q, y: 0, on: false }));
+    return { house: h, homeItems: items, wall: gr.wall || x.wall || 'plain' };
+  }
   function finish(base, k, quiet = false) {
     const x = EXPANSIONS[base][k];
     reserve(base, k);
-    const h = freshHouse();
-    Object.assign(h, { noFixed: true, painted: true, room: { ...x.room }, windows: [...(x.windows || [])], ...(x.noWindows ? { noWindows: true } : {}) });
-    const f = h.floor.split('');
-    for (let j = 0; j < (x.room.z1 - GRID.z0) / GRID.cell; j++) for (let i = (x.room.x0 - GRID.x0) / GRID.cell; i < (x.room.x1 - GRID.x0) / GRID.cell; i++) f[j * GRID.nx + i] = x.floor || 'r';
-    h.floor = f.join('');
-    realty.addRoom(base, k, { house: h, homeItems: [], wall: 'plain' });
+    realty.addRoom(base, k, layoutFor(base, k));
     if (E()[base]) delete E()[base][k];
     save.update({ expand: E() });
     save.flush();
@@ -408,7 +448,7 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     const base = realty.base;
     const k = realty.room;
     const x = EXPANSIONS[base]?.[k];
-    realty.switchTo(base);
+    realty.switchTo(x?.via ? `${base}:${x.via}` : base);
     const sh = shellOf(save.data.house);
     const east = x?.exit.wall !== 'w';
     world.places.roomDoor = { pos: new THREE.Vector3(H + (east ? sh.x1 - 2.4 : sh.x0 + 2.4), 0, x ? x.exit.at : 0), heading: east ? -Math.PI / 2 : Math.PI / 2 };
@@ -422,10 +462,11 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
       get x() { const sh = shellOf(save.data.house); return H + (x.exit.wall === 'e' ? sh.x1 - 1.6 : sh.x0 + 1.6); },
       z: x.exit.at,
       get label() { const st = stateOf(base, k); return st === 'built' ? `進${x.name}` : st === 'busy' ? `${x.name}施工中` : `擴建${x.where}（${x.name}）`; },
-      enabled: () => realty.active === base && world.isFlat(player.pos),
+      enabled: () => realty.active === parentOf(base, k) && world.isFlat(player.pos),
       run: () => {
         const st = stateOf(base, k);
         if (st === 'built') enter(base, k);
+        else if (st === 'none' && x.via && stateOf(base, x.via) !== 'built') thoughts.say(`要先蓋好${EXPANSIONS[base][x.via].name}。`);
         else if (st === 'busy') { thoughts.say(`工人還在趕工，${x.name}${leftText(base, k)}完成。`); openQuote(base); }
         else openQuote(base);
       },
@@ -438,8 +479,64 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     if (tick > 0) return;
     tick = 2;
     if (sigNow() !== decorSig) drawDecor();
-    for (const [base, rooms] of Object.entries(E())) for (const [k, s] of Object.entries(rooms)) if (s.done != null && clock.total >= s.done) finish(base, k);
+    for (const [base, rooms] of Object.entries(E())) for (const [k, s] of Object.entries(rooms)) if (EXPANSIONS[base]?.[k] && s.done != null && clock.total >= s.done) finish(base, k);
   }
+  // ---- saves from before the wing (James 2026-12-05) ----
+  // A 儲藏室 that was built becomes the wing (its things go back into storage; the door in the main
+  // layout stays where it was), one being built carries on as the wing, and a 收藏室 whose door was
+  // in the main layout is now reached from the end of the corridor (the wing is put in for free
+  // if it was not there). Told by the shape of the save, so it is safe to run on every load.
+  function migrateWing() {
+    const R = save.data.realty;
+    let back = 0;
+    let reload = false;
+    const was = { storage: false, job: false, collection: false };
+    const done = [];
+    for (const base of Object.keys(EXPANSIONS)) {
+      const main = realty.houseOf(base);
+      if (!main) continue;
+      const rooms = R.rooms?.[base];
+      const jobs = E()[base];
+      const rename = () => { for (const e of main.exits || []) if (e.room === 'storage') e.room = 'bath'; };
+      let touched = false;
+      if (rooms?.storage) {
+        was.storage = true;
+        const live = realty.active === `${base}:storage`;
+        for (const r of (live ? save.data.homeItems : rooms.storage.homeItems) || []) { if (!CATALOG[r.id]) continue; save.data.storage[r.id] = (save.data.storage[r.id] || 0) + 1; back++; }
+        const d = layoutFor(base, 'bath');
+        delete rooms.storage;
+        rooms.bath = d;
+        rename();
+        if (live) { R.active = `${base}:bath`; save.data.house = d.house; save.data.homeItems = d.homeItems; if (save.data.styles) save.data.styles.wall = d.wall; reload = true; }
+        touched = true;
+      }
+      if (jobs?.storage) { if (!rooms?.bath && !jobs.bath) jobs.bath = jobs.storage; delete jobs.storage; rename(); was.job = true; touched = true; }
+      const at = (main.exits || []).findIndex((e) => e.room === 'collection');
+      if (at >= 0) {
+        was.collection = true;
+        main.exits.splice(at, 1);
+        if (!realty.hasRoom(base, 'bath')) {
+          if (!main.exits.some((e) => e.room === 'bath')) main.exits.push({ ...EXPANSIONS[base].bath.exit, room: 'bath' });
+          realty.addRoom(base, 'bath', layoutFor(base, 'bath'));
+          if (jobs) delete jobs.bath;
+        }
+        const wing = realty.houseOf(`${base}:bath`);
+        if (!(wing.exits || []).some((e) => e.room === 'collection')) wing.exits = [...(wing.exits || []), { ...EXPANSIONS[base].collection.exit, room: 'collection', clear: 1 }];
+        touched = true;
+      }
+      if (touched) done.push(realty.nameOf(base));
+    }
+    if (!done.length) return;
+    save.update({ realty: R, expand: E(), storage: save.data.storage, house: save.data.house, homeItems: save.data.homeItems, styles: save.data.styles });
+    save.flush();
+    if (reload) { home.reload(); build.reload(); }
+    mail?.post({
+      id: 'wing-2026-12-05', title: '家裡左邊重新隔好了', from: '施工隊', date: `第 ${clock.day} 天`,
+      body: `${done.join('、')}左邊那一側重新隔過了：從牆上的門進去是一條走廊，第一扇門是浴室，${was.collection ? '走到底是收藏室' : '走到底可以再擴建收藏室'}。${was.storage ? `原本的儲藏室改成浴室${back ? `，裡面的 ${back} 樣東西都收進倉庫了` : ''}，置物架搬到走廊的牆上。` : was.job && !was.collection ? '施工中的儲藏室會直接蓋成走廊和浴室，完工時間不變。' : '走廊的牆上有置物架。'}馬桶、洗手台、浴缸可以到慢慢房屋附近的衛浴設備行買。這次改建不收錢。`,
+      gifts: [],
+    });
+  }
+  migrateWing();
   redraw();
   const backLabel = () => `回${EXPANSIONS[realty.base]?.[realty.room]?.from || '屋裡'}`;
   return {

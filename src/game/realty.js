@@ -19,16 +19,59 @@ const LAND_NAMES = ['重陽路空地', '承德路空地', '中正路空地', '�
 const HOUSE_COL = ['#e8d9c0', '#d9c4a8', '#c97a5a', '#e6e2d6', '#cfd8d2', '#e9d2c2'];
 // How well fitted a house comes (James 2026-12-04: "內部的格局依照該房子的高級程度，有的需要自行擴建
 // 廚房、儲藏室、收藏間、客廳，有的是已經全部預設好，但是相對價格就會比較高"). The rooms a house
-// does not come with can be added later like the 三合院's wings (expand.js: about 1600 + 1500 + 900 +
+// does not come with can be added later like the 三合院's wings (expand.js: about 1600 + 1500 + 1200 +
 // 1400 條 for the four, and days of waiting), so a house that has them costs about that much more.
+//
+// (James 2026-12-05) Every house for sale has a 浴室 built in ("所有遊戲中販售的房屋物件都要有浴室這個
+// 內建空間"), with the basics plumbed in; and the 電梯大樓 above the houses come with everything,
+// finer floors and walls, and the kitchen and bathroom fitted ("越貴的可以有內建的華麗格局").
+//   rooms: built from the first time the cat walks in (a room listed after the one it opens off)
+//   fit:   what stands in a room already: [catalog id, x, z, quarter turns] on the room's own grid
+//   floors / wall: the finish of those rooms where it is not the crew's usual; plan: the main layout
+const BATH = {
+  toilet: ['toilet', -4.9, -4.9, 1], washlet: ['washlet', -4.9, -4.9, 1],
+  basin: ['basin', -2.2, -5.3, 0], vanity: ['vanity', -2.2, -5.2, 0],
+  tub: ['bathtub', -4.9, 1.9, 0], spa: ['jacuzzi', -4.2, 2.2, 0],
+  shower: ['showerBooth', 0.7, -4.7, 0], washer: ['washer', 1.1, 1.0, 3], shelf: ['toiletryShelf', 1.4, 2.8, 3], mat: ['bathMat', -2.6, 1.9, 1],
+};
+const KITCHEN = { stove: ['gasStove', -5.1, 0.5, 1], counter: ['kitchenCounter', 5.1, 0.7, 3], fridge: ['fridge', 4.8, -8.9, 0] };
+const ALL_ROOMS = ['bath', 'kitchen', 'living', 'collection'];
 export const HOUSE_GRADES = {
-  basic: { name: '基本款', rooms: [], text: '只有主屋，廚房、客廳、儲藏室、收藏室都要自己請工人擴建' },
-  mid: { name: '附廚房客廳', rooms: ['kitchen', 'living'], text: '附廚房和客廳，儲藏室、收藏室可以自己請工人擴建' },
-  full: { name: '全配', rooms: ['kitchen', 'living', 'storage', 'collection'], text: '廚房、客廳、儲藏室、收藏室全部蓋好' },
+  shell: { name: '毛胚', rooms: [], text: '自己蓋的房子，每個房間都要請工人擴建' },
+  basic: { name: '基本款', rooms: ['bath'], fit: { bath: [BATH.toilet, BATH.basin] }, text: '主屋加一間浴室（馬桶、洗手台裝好了），廚房、客廳、收藏室要自己請工人擴建' },
+  mid: { name: '附廚房客廳', rooms: ['bath', 'kitchen', 'living'], fit: { bath: [BATH.toilet, BATH.basin, BATH.tub] }, text: '附浴室（有浴缸）、廚房和客廳，收藏室可以自己請工人擴建' },
+  full: { name: '全配', rooms: ALL_ROOMS, fit: { bath: [BATH.toilet, BATH.vanity, BATH.tub, BATH.washer] }, text: '浴室（浴櫃、浴缸、洗衣機）、廚房、客廳、收藏室全部蓋好' },
+  // 電梯大樓
+  suite: {
+    name: '精裝兩房', rooms: ALL_ROOMS, plan: 'two', wall: 'washi', floors: { main: ['e', 'w'], living: 'e' },
+    fit: { bath: [BATH.toilet, BATH.vanity, BATH.tub, BATH.washer, BATH.mat], kitchen: [KITCHEN.stove, KITCHEN.counter] },
+    text: '兩房一廳，客廳人字拼木地板、和紙牆；浴室、廚房、客廳、收藏室都有，瓦斯爐、流理台、浴缸、洗衣機裝好了',
+  },
+  deluxe: {
+    name: '豪華三房', rooms: ALL_ROOMS, plan: 'three', wall: 'molding', floors: { main: ['e', 'h', 'm'], living: 'e', collection: 'e' },
+    fit: { bath: [BATH.washlet, BATH.vanity, BATH.tub, BATH.shower, BATH.washer, BATH.mat], kitchen: [KITCHEN.stove, KITCHEN.counter, KITCHEN.fridge] },
+    text: '三房一廳，歐式線板牆、人字拼和檜木地板、一間和室；廚房三件式、免治馬桶、浴缸、淋浴間都裝好了',
+  },
+  grand: {
+    name: '頂級三房', rooms: ALL_ROOMS, plan: 'three', wall: 'marbleWall', floors: { main: ['b', 'e', 'h'], bath: 'b', kitchen: 'b', living: 'e', collection: 'e' },
+    fit: { bath: [BATH.washlet, BATH.vanity, BATH.spa, BATH.shower, BATH.washer, BATH.shelf], kitchen: [KITCHEN.stove, KITCHEN.counter, KITCHEN.fridge] },
+    text: '三房一廳，整層大理石牆和大理石地板，臥室人字拼、書房檜木；按摩浴缸、淋浴間、免治馬桶、廚房三件式全部裝好，買了直接住',
+  },
 };
 const HOUSE_GRADE = ['basic', 'mid', 'mid', 'basic', 'full', 'full'];
 const HOUSE_PRICE = [3200, 4800, 5500, 2900, 7400, 8600];
 const LAND_PRICE = [1500, 1800, 1300, 2200];
+// 電梯大樓 (James 2026-12-05: "目前可以買的房屋好像還沒有電梯大樓，再新增 4 到 5 個比較高級的大樓，
+// 然後價格可以到 12000 左右"): one flat high up in each of five towers (names made up). floors: how
+// tall the tower stands, at: the storey the flat is on.
+export const TOWERS = [
+  { name: '府中雅築', at: 8, floors: 12, price: 9200, grade: 'suite', color: '#d9cdbd', trim: '#8a7a66' },
+  { name: '江翠水岸', at: 11, floors: 15, price: 9900, grade: 'suite', color: '#c9d6dc', trim: '#5f7f8a' },
+  { name: '新板雲頂', at: 15, floors: 18, price: 10600, grade: 'deluxe', color: '#e2ddd2', trim: '#3d4a5a' },
+  { name: '林園大苑', at: 18, floors: 21, price: 11300, grade: 'deluxe', color: '#d8c8b0', trim: '#6e4628' },
+  { name: '慢城之星', at: 23, floors: 25, price: 12000, grade: 'grand', color: '#cfd4dc', trim: '#b8962e' },
+];
+const STOREY = 3.3;
 
 function signTex(text, bg, fg = '#fff') {
   const c = document.createElement('canvas');
@@ -47,6 +90,35 @@ function signTex(text, bg, fg = '#fff') {
   return t;
 }
 
+// the face of a tower: a grid of windows a storey high, balconies under them; the storey `mine`
+// (counted from the ground) is lit warm. cols: how many windows across.
+function towerTex(t, mine = 0, cols = 5) {
+  const rows = t.floors - 1; // the podium takes the ground floor
+  const c = document.createElement('canvas');
+  c.width = cols * 32;
+  c.height = rows * 32;
+  const g = c.getContext('2d');
+  g.fillStyle = t.color;
+  g.fillRect(0, 0, c.width, c.height);
+  for (let r = 0; r < rows; r++) {
+    const storey = t.floors - r; // the top row is the top storey
+    const y = r * 32;
+    for (let k = 0; k < cols; k++) {
+      g.fillStyle = storey === mine ? '#ffd98a' : (r * 7 + k * 3) % 5 ? '#9fc0d4' : '#7fa6bf';
+      g.fillRect(k * 32 + 6, y + 5, 20, 15);
+      g.fillStyle = 'rgba(255,255,255,0.35)';
+      g.fillRect(k * 32 + 6, y + 5, 20, 3);
+    }
+    g.fillStyle = t.trim;
+    g.fillRect(0, y + 23, c.width, 4); // the balcony rail
+    g.fillStyle = 'rgba(0,0,0,0.12)';
+    g.fillRect(0, y + 27, c.width, 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 // a lived-in layout for a house bought ready-made: a bedroom partition with a door, a little
 // study, wooden floors, painted walls, all windows in
 function readyHouse() {
@@ -63,11 +135,39 @@ function readyHouse() {
   return h;
 }
 
+// The main layout of a flat in a 電梯大樓: the bedrooms along the west side behind a wall with two
+// doors (clear of the front door), the rest one big living and dining room; 'three' adds a study
+// in the south-east corner. floors = [the living room, the bedrooms, the study] as floor codes.
+function towerFlat(plan, floors) {
+  const h = freshHouse();
+  h.noFixed = true;
+  h.painted = true;
+  h.windows = ['n', 'w', 'e'];
+  h.walls = [];
+  h.doors = ['v,5,2', 'v,5,7'];
+  for (let j = 0; j < 10; j++) h.walls.push(`v,5,${j}`); // x = -4, the whole depth
+  for (let i = 0; i < 5; i++) h.walls.push(`h,${i},5`); // z = 0, between the two bedrooms
+  const f = h.floor.split('');
+  const lay = (i0, i1, j0, j1, c) => { for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) f[j * 14 + i] = c; };
+  lay(0, 14, 0, 10, floors[0]);
+  lay(0, 5, 0, 10, floors[1]);
+  if (plan === 'three') {
+    for (let i = 10; i < 14; i++) h.walls.push(`h,${i},6`); // z = 2, x 6..14
+    for (let j = 6; j < 10; j++) h.walls.push(`v,10,${j}`); // x = 6, z 2..10
+    h.doors.push('v,10,7');
+    lay(10, 14, 6, 10, floors[2] || floors[1]);
+  }
+  h.floor = f.join('');
+  return h;
+}
+const FLOOR_NAME = { e: 'herring', h: 'hinoki', m: 'tatami', b: 'marble', w: 'wood', t: 'tile' };
+
 export function createRealty(scene, { city, world, save, game, home, build, player, thoughts }) {
   const props = [];
   const lots = city.lots;
   lots.filter((l) => /^house\d$/.test(l.purpose)).forEach((l) => { const i = +l.purpose.slice(5); props.push({ id: l.purpose, lot: l, type: 'house', name: HOUSE_NAMES[i], price: HOUSE_PRICE[i], color: HOUSE_COL[i], grade: HOUSE_GRADE[i] }); });
-  lots.filter((l) => /^land\d$/.test(l.purpose)).forEach((l) => { const i = +l.purpose.slice(4); props.push({ id: l.purpose, lot: l, type: 'land', name: LAND_NAMES[i], price: LAND_PRICE[i], color: '#e6e2d6', grade: 'basic' }); });
+  lots.filter((l) => /^land\d$/.test(l.purpose)).forEach((l) => { const i = +l.purpose.slice(4); props.push({ id: l.purpose, lot: l, type: 'land', name: LAND_NAMES[i], price: LAND_PRICE[i], color: '#e6e2d6', grade: 'shell' }); });
+  lots.filter((l) => /^apt\d$/.test(l.purpose)).forEach((l) => { const t = TOWERS[+l.purpose.slice(3)]; if (t) props.push({ id: l.purpose, lot: l, type: 'apt', name: `${t.name} ${t.at} 樓`, tower: t, price: t.price, color: t.color, grade: t.grade }); });
   const agency = { x: 0, z: 0 };
   const homeSpot = world.carSpot.pos.clone();
   const homeHeading = world.carSpot.heading;
@@ -128,11 +228,41 @@ export function createRealty(scene, { city, world, save, game, home, build, play
     const l = p.lot;
     const box = (w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
     const mine = owned(p.id);
-    const standing = p.type === 'house' || built(p.id);
+    const standing = p.type !== 'land' || built(p.id);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(l.w, l.d).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: standing ? '#cfc9bd' : '#b8a27a' }));
     ground.position.y = 0.03;
     g.add(ground);
-    if (standing) {
+    if (p.type === 'apt') {
+      // a 電梯大樓: a stone podium with the lobby doors, the tower of flats above it (the cat's own
+      // storey picked out once it is hers), a crown on the roof and the name over the door
+      const t = p.tower;
+      const H = t.floors * STOREY;
+      const wall = toon(p.color);
+      const trim = toon(t.trim);
+      const [tw, td, tz] = [20, 14, -1.5];
+      const face = towerTex(t, mine ? t.at : 0);
+      const side = towerTex(t, 0, 3);
+      const mats = [side, side, wall, wall, face, face].map((m) => (m.isTexture ? new THREE.MeshLambertMaterial({ map: m }) : m));
+      const body = new THREE.Mesh(new THREE.BoxGeometry(tw, H - 5, td), mats);
+      body.position.set(0, 5 + (H - 5) / 2, tz);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      g.add(body);
+      box(tw + 1.2, 5, td + 1.2, 0, 2.5, tz, toon('#8f8a80')); // the podium
+      box(tw + 1.6, 0.5, td + 1.6, 0, 5.1, tz, trim);
+      box(6, 3.8, 0.3, 0, 1.9, tz + td / 2 + 0.65, new THREE.MeshLambertMaterial({ color: '#bcd8e6', transparent: true, opacity: 0.75 })); // glass lobby doors
+      box(0.25, 3.8, 0.4, 0, 1.9, tz + td / 2 + 0.7, trim);
+      box(8, 0.4, 3.4, 0, 4.2, tz + td / 2 + 2.2, trim); // the canopy
+      for (const x of [-3.6, 3.6]) box(0.4, 4.2, 0.4, x, 2.1, tz + td / 2 + 3.6, trim);
+      for (const x of [-7, 7]) { box(1.6, 0.9, 1.6, x, 0.45, tz + td / 2 + 2, toon('#8f8a80')); const bush = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 8), toon('#5f9a58')); bush.position.set(x, 1.5, tz + td / 2 + 2); g.add(bush); }
+      box(tw + 0.8, 1.0, td + 0.8, 0, H + 0.5, tz, trim); // the parapet
+      box(tw * 0.5, 3, td * 0.5, 0, H + 2.5, tz, wall); // the lift machine room
+      box(tw * 0.5 + 0.6, 0.4, td * 0.5 + 0.6, 0, H + 4.2, tz, trim);
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.5), new THREE.MeshBasicMaterial({ map: signTex(t.name, t.trim) }));
+      plate.position.set(0, 5.9, tz + td / 2 + 0.95);
+      g.add(plate);
+      solidBox(p, 0, tz, tw + 1.2, td + 1.2, H);
+    } else if (standing) {
       // a two-storey 透天 with a roof terrace
       const wall = toon(p.color);
       const trim = toon('#8a8f96');
@@ -153,7 +283,7 @@ export function createRealty(scene, { city, world, save, game, home, build, play
       }
     }
     // the sign: 售 (for sale) or whose it is
-    const label = mine ? (R().rent?.[p.id] ? '出租中' : p.id === R().family ? '我們家' : '小咪的家') : p.type === 'house' ? `售 ${p.price}條` : `售 空地 ${p.price}條`;
+    const label = mine ? (R().rent?.[p.id] ? '出租中' : p.id === R().family ? '我們家' : '小咪的家') : p.type === 'land' ? `售 空地 ${p.price}條` : `售 ${p.price}條`;
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.6), new THREE.MeshBasicMaterial({ map: signTex(label, mine ? '#5fa86a' : '#c0392b'), side: THREE.DoubleSide }));
     sign.position.set(l.w / 2 - 3, 3.6, l.d / 2 - 1);
     g.add(sign);
@@ -229,7 +359,8 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   }
   const hasRoom = (base, room) => !!R().rooms?.[base]?.[room];
   // a house's main layout, wherever it is right now (in the interior, or put away)
-  const houseOf = (base) => (R().active === base ? save.data.house : base === 'home' ? R().homeData?.house : base === 'basement' ? save.data.basement?.roomData?.house : R().owned[base]?.data?.house);
+  // (also a room's: houseOf('home:bath'))
+  const houseOf = (id) => (R().active === id ? save.data.house : roomOf(id) ? R().rooms?.[baseOf(id)]?.[roomOf(id)]?.house : id === 'home' ? R().homeData?.house : id === 'basement' ? save.data.basement?.roomData?.house : R().owned[id]?.data?.house);
   const homeOut = { ...world.places.lobbyOut };
   // the 三合院's own door: swap it back in first
   const lobbyIn = world.interactables.find((i) => i.name === 'lobbyIn');
@@ -239,7 +370,7 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   for (const p of props) {
     world.interactables.push({
       name: `door_${p.id}`, x: p.door.x, z: p.door.z, y: 0, r: 3.2,
-      get label() { return built(p.id) ? `進屋（${p.name}）` : owned(p.id) ? `請施工隊蓋房子（${BUILD_SHELL.cost} 條＋材料）` : `${p.name}：到慢慢房屋買`; },
+      get label() { return built(p.id) ? (p.type === 'apt' ? `搭電梯回家（${p.name}）` : `進屋（${p.name}）`) : owned(p.id) ? `請施工隊蓋房子（${BUILD_SHELL.cost} 條＋材料）` : `${p.name}：到慢慢房屋買`; },
       enabled: () => owned(p.id),
       run: () => {
         if (built(p.id)) { enter(p.id); return; }
@@ -270,7 +401,15 @@ export function createRealty(scene, { city, world, save, game, home, build, play
     const p = props.find((q) => q.id === id);
     if (!p || owned(id) || save.data.fish < p.price) return false;
     save.addFish(-p.price);
-    R().owned[id] = p.type === 'house' ? { built: true, data: { house: readyHouse(), homeItems: [], wall: 'milktea' } } : { built: false };
+    const gr = HOUSE_GRADES[p.grade] || {};
+    R().owned[id] = p.type === 'land' ? { built: false } : { built: true, data: { house: gr.plan ? towerFlat(gr.plan, gr.floors.main) : readyHouse(), homeItems: [], wall: gr.wall || 'milktea' } };
+    // the finishes a flat comes with are the cat's to use from then on
+    if (gr.plan && save.data.styles) {
+      const st = save.data.styles;
+      st.ownedWall = [...new Set([...(st.ownedWall || []), gr.wall])];
+      st.ownedFloor = [...new Set([...(st.ownedFloor || []), ...Object.values(gr.floors).flat().map((c) => FLOOR_NAME[c]).filter(Boolean)])];
+      save.update({ styles: st });
+    }
     save.update({ realty: R() });
     save.flush();
     draw(p);

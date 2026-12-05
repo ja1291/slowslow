@@ -127,6 +127,8 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
     }
     // a play spot pays once per visit
     if (kind === 'play' && lastKind !== 'play') { N.fun = clamp(N.fun + 18); N.energy = clamp(N.energy - 4); love(1); }
+    // a soak in the tub (James 2026-12-05, bath.js): once per bath
+    if (kind === 'bath' && lastKind !== 'bath') { N.clean = clamp(N.clean + 30); N.fun = clamp(N.fun + 6); N.energy = clamp(N.energy + 4); love(1); }
     lastKind = kind;
     // she goes when she needs to
     N.poopClock += h;

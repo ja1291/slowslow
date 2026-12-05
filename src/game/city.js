@@ -865,7 +865,15 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     const k = (d - routeCum[i - 1]) / Math.max(1e-6, routeCum[i] - routeCum[i - 1]);
     return [routePts[i - 1][0] + (routePts[i][0] - routePts[i - 1][0]) * k, routePts[i - 1][1] + (routePts[i][1] - routePts[i - 1][1]) * k];
   };
-  function findLot(tx, tz, w, d, { search = 260, purpose = '' } = {}) {
+  // (clearOf: keep this far from any elevated road, for the towers, so none stands under a viaduct)
+  const nearElevated = (x, z, far) => roads.some((r) => (r.elevated || r.bridge) && r.pts.some(([ax, az], i) => {
+    if (i === r.pts.length - 1) return false;
+    const [bx, bz] = r.pts[i + 1];
+    const L2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
+    return Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t) < far;
+  }));
+  function findLot(tx, tz, w, d, { search = 260, purpose = '', clearOf = 0 } = {}) {
     let best = null;
     let bd = Infinity;
     for (const r of roads) {
@@ -896,6 +904,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
             if (Math.hypot(cx - homeKeep.x, cz - homeKeep.z) < homeKeep.r + rad || Math.hypot(cx - shopKeep.x, cz - shopKeep.z) < shopKeep.r + rad) continue;
             if (rowKeeps.some((k) => Math.hypot(cx - k.x, cz - k.z) < k.r + rad)) continue;
             if (lots.some((l) => Math.hypot(cx - l.x, cz - l.z) < l.r + rad + 4)) continue;
+            if (clearOf && nearElevated(cx, cz, clearOf)) continue;
             if (lmSolids.some((l) => cx > l.b[0] - rad && cx < l.b[1] + rad && cz > l.b[2] - rad && cz < l.b[3] + rad && pointInPoly(cx, cz, l.poly))) continue;
             const dd = Math.hypot(x - tx, z - tz);
             if (dd < bd) { bd = dd; best = { x: cx, z: cz, ux, uz, nx, nz, w, d, r: rad, road: r.name, roadHalf: r.half, kerb: [x + nx * (r.half + 1), z + nz * (r.half + 1)], purpose }; }
@@ -939,6 +948,11 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     ];
     for (const [purpose, at, w, d] of SPOT_LOTS) if (at) findLot(at[0], at[1], w, d, { search: 320, purpose });
   }
+  // 電梯大樓 (James 2026-12-05): five towers with a flat for sale in each (realty.js), a little
+  // further out than the houses. Found after every other lot, so nothing that was there moves.
+  [[400, 0.9], [580, 3.3], [860, 5.7], [1100, 2.0], [1450, 4.3]].forEach(([d, a], i) => findLot(home.x + Math.cos(a) * d, home.z + Math.sin(a) * d, 26, 22, { search: 320, purpose: `apt${i}`, clearOf: 70 }));
+  // 慢慢衛浴設備行 (James 2026-12-05, bathshop.js): down the street from 慢慢房屋
+  findLot(home.x - home.ux * 200 + home.nx * 30, home.z - home.uz * 200 + home.nz * 30, 18, 13, { search: 320, purpose: 'bathShop' });
 
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);
