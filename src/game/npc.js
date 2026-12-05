@@ -197,13 +197,14 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {})
         const nz2 = s2.az + uz * p.t + ux * off * p.side;
         // somebody (or the cat) right in front: give way
         let blockedBy = null;
-        for (const q of people) {
+        p.ignoreT = Math.max(0, (p.ignoreT || 0) - dt);
+        for (const q of p.ignoreT > 0 ? [] : people) {
           if (q === p || Math.abs(q.x - nx2) > 1.6 || Math.abs(q.z - nz2) > 1.6) continue;
           const dNow = Math.hypot(q.x - p.x, q.z - p.z);
           const dNext = Math.hypot(q.x - nx2, q.z - nz2);
           if (dNext < 1.15 && dNext < dNow) { blockedBy = q; break; }
         }
-        const catNear = !cat.driving && !cat.indoors && Math.hypot(px - nx2, pz - nz2) < 1.3 && Math.hypot(px - nx2, pz - nz2) < Math.hypot(px - p.x, pz - p.z);
+        const catNear = !(p.ignoreT > 0) && !cat.driving && !cat.indoors && Math.hypot(px - nx2, pz - nz2) < 1.3 && Math.hypot(px - nx2, pz - nz2) < Math.hypot(px - p.x, pz - p.z);
         if (blockedBy || catNear) {
           p.t -= p.speed * dt * p.dir;
           p.yieldT = (p.yieldT || 0) + dt;
@@ -211,6 +212,7 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {})
           if (blockedBy && blockedBy.dir !== p.dir) p.laneT = 0.9 * p.dir;
           else if (p.yieldT > 2.2) { p.laneT = (p.laneT ? -p.laneT : 0.9 * p.dir); p.yieldT = 0; }
           if (catNear && p.state === 'walk' && p.yieldT < dt * 1.5 && rand() < 0.35) bubbles.show(p, ['借過一下～', '喔，貓咪先走。', '小心別踩到你。'][Math.floor(rand() * 3)], p.height + 0.6, 1.8);
+          stuck(p, dt, catNear ? 'cat' : 'person');
         } else if (solidAt(nx2, nz2)) {
           // something solid on the pavement (a booth, a post): turn back
           p.dir = -p.dir;
@@ -220,12 +222,12 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {})
           p.dir = -p.dir;
           p.t -= p.speed * dt * p.dir * -1;
         } else if (cat.blockedAt && cat.blockedAt(nx2 + Math.sin(p.heading) * 0.8, nz2 + Math.cos(p.heading) * 0.8)) {
-          // a car is parked across the pavement: wait, then give up and walk back
+          // a car is parked across the pavement: stand and wait, then grumble and go round (stuck)
           p.t -= p.speed * dt * p.dir;
-          p.wait = (p.wait || 0) + dt;
-          if (p.wait > 1.8) { p.dir = -p.dir; p.wait = 0; }
+          stuck(p, dt, 'car');
         } else {
           p.wait = 0;
+          p.stuckT = Math.max(0, (p.stuckT || 0) - dt * 2);
           p.x = nx2;
           p.z = nz2;
         }
@@ -233,6 +235,7 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {})
       }
       // a car rolled onto them: hop out of the way
       if (cat.blockedAt && cat.blockedAt(p.x, p.z)) {
+        stuck(p, dt, 'car');
         const ax = p.x - (cat.carX ?? p.x);
         const az = p.z - (cat.carZ ?? p.z);
         const L = Math.hypot(ax, az) || 1;
@@ -247,13 +250,39 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {})
         // back onto the pavement line
         p.dodged = false;
       }
-      p.phase += dt * (p.state === 'walk' && !p.wait ? p.speed * 3.2 : 0);
-      const swing = p.state === 'walk' ? Math.sin(p.phase) * 0.5 : 0;
+      // standing still while blocked: no walking on the spot (James 2026-12-05)
+      const stepping = p.state === 'walk' && !p.wait;
+      p.phase += dt * (stepping ? p.speed * 3.2 : 0);
+      const swing = stepping ? Math.sin(p.phase) * 0.5 : 0;
       p.legs[0].rotation.x = swing;
       p.legs[1].rotation.x = -swing;
       p.group.position.set(p.x, Math.abs(Math.sin(p.phase)) * 0.06, p.z);
       p.group.rotation.y = p.heading;
     }
+  }
+
+  // 擋路 (James 2026-12-05): someone held up by a car, the cat or another walker doesn't keep
+  // walking on the spot. They stand still (p.wait), and after 5–10 seconds of it they mutter
+  // something and go round: the other side of the pavement, back the way they came, and for a few
+  // seconds they don't stop for people again so they don't get caught straight away.
+  const GRUMBLE = {
+    car: ['車子停人行道上喔……', '這台車是要停多久啦。', '（碎碎念）擋成這樣，繞路好了。', '唉，走另一邊。'],
+    cat: ['好啦好啦，我繞過去。', '貓咪你很會擋路欸。', '（碎碎念）不走就算了……'],
+    person: ['走那麼慢……我繞過去好了。', '（碎碎念）借過也不讓。', '算了，走別條。'],
+  };
+  function stuck(p, dt, why) {
+    if (!p.wait) p.patience = 5 + rand() * 5;
+    p.wait = (p.wait || 0) + dt;
+    p.stuckT = (p.stuckT || 0) + dt;
+    if (p.stuckT < (p.patience || 7)) return;
+    const lines = GRUMBLE[why] || GRUMBLE.car;
+    bubbles.show(p, lines[Math.floor(rand() * lines.length)], p.height + 0.6, 2.8);
+    p.dir = -p.dir;
+    p.laneT = (p.lane || 0) > 0 ? -0.9 : 0.9;
+    p.ignoreT = 4;
+    p.yieldT = 0;
+    p.wait = 0;
+    p.stuckT = 0;
   }
 
   // is there anything solid (a building, a booth, a parked thing) at this spot?
