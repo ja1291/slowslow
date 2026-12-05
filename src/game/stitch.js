@@ -1,0 +1,1015 @@
+import * as THREE from 'three';
+import { makePerson } from './npc.js';
+import { mulberry } from './city.js';
+import { toon } from '../parts.js';
+import { play } from './sfx.js';
+
+// 縫合計畫・市長幕僚 (James 2026-12-05: "我想融入各區的縫合計畫，公車就是一個不錯的例子" and "可以做成高市長
+// 任命小咪當幕僚的一種任務，然後酬勞豐厚"; he chose the appointment plus the first three lines).
+//
+// Once 三重 is open and 高市長 is at ♥5, one evening he asks 小咪 to be his 市長幕僚. That's work, not
+// donations: the city pays for the building and 小咪 is paid for the job. A 縫合 mission goes
+//   1 調查: photograph 9 things at 3 places (yellow flags with a camera), about 5 minutes,
+//   2 聽居民: 6 residents with a「!」; pick the right question (the other two get nowhere),
+//   3 座談會: the residents gather and ask 3 things back; what they said is the answer → 民意 1–3★,
+//     (2 + 3 take about 15 minutes, James 2026-12-05: 「大約需要花費5分鐘以及15分鐘左右去完成」)
+//   4 提案: pick one of three plans (in the 「📋 縫合計畫」 tab of the 城市建設 panel),
+//   5 施工: a few days, with 1–2 突發狀況 sent to the phone by 高市長 (answered with a tap; a day
+//     unanswered takes the careful option), moving 工期 / 預算 / 民意. Then that piece of the city
+//     really changes and 高市長 writes with the pay: reward + up to 30% of it for budget left,
+//     and 3★ 民意 counts one extra step towards the next rank.
+// Pay 400–800 條 a mission (8–15 days of wages); each mission done can move 小咪 up a rank
+// (幕僚 → 資深幕僚 → 首席幕僚 → 副市長), and the rank brings a daily 津貼 in the 回饋金 letter.
+//
+// The first lines:
+//   公車路網: the one bus line becomes three that meet (本里環線, 板橋三重線, 河岸線); 小咪 can change
+//     lines, and places at a stop give back 0.5% more each day.
+//   河濱自行車道 (three pieces: 板橋→三重, 三重→蘆洲, 蘆洲→淡水): a coloured bike lane, cyclists on it,
+//     a YouBike station at each end; 小咪 can ride one between stations.
+//   三重拆圍牆綠廊: a walled-off old factory between two streets in 三重 becomes a way through — a
+//     green path, a pocket park or a painted lane — that can be walked, and people do.
+//
+// save.data.stitch = { since, done: [ids], picked: { id: opt }, extra, grade: { id: { mood, budget, late, paid } },
+//   active: { id, step, seen: [shot], talked: [person], mood, due, budget, late, inc: [{ k, at, sent, pick, auto }] } }
+
+export const RANKS = [
+  { name: '市長幕僚', pay: 10, at: 0 },
+  { name: '資深幕僚', pay: 20, at: 1 },
+  { name: '首席幕僚', pay: 35, at: 3 },
+  { name: '副市長', pay: 50, at: 5 },
+];
+const BIKE_ENDS = { banxin: 'river', sanchong: 'sanPark', luzhou: 'ferry', tamsui: 'wharf' };
+const LANE_OPTS = {
+  red: { name: '紅色彩色瀝青', desc: '像河濱常見的紅色自行車道，遠遠就看得到。', color: '#c0584a' },
+  green: { name: '綠色自行車道', desc: '綠色鋪面，旁邊畫白線，清清爽爽。', color: '#5a9a5a' },
+  wood: { name: '木紋鋪面', desc: '仿木紋的鋪面，騎起來像在河邊散步。', color: '#a8865a' },
+};
+// Each mission: `look` = what 小咪 photographs at each of the 3 survey points (3 shots each, about
+// 5 minutes of play, James 2026-12-05), `people` = 6 residents to hear (about 15 minutes with the
+// 座談會); each has something to say, the right question to ask (`ask`) and what they then tell
+// (`ans`). Three carry a `quiz` [question, answer, wrong, wrong] asked back at the 居民座談會.
+export const MISSIONS = [
+  {
+    id: 'bus', name: '公車路網縫合', reward: 400, days: 2,
+    brief: '各區的公車只有一條線繞一大圈，從本里去三重要坐好久。去看看幾個站，聽聽大家怎麼說，提一個新的路網。',
+    need: (x) => (x.civic.built('bus') ? null : '本里要先蓋好公車亭'),
+    points: (x) => ['bus', x.pickIn('banxin'), x.pickIn('sanchong')],
+    look: [
+      ['站牌上只有一條路線', '候車亭的椅子坐滿了人', '時刻表寫著「約 30 分鐘一班」'],
+      ['這裡沒有直達三重的車', '路口很寬，公車要繞一大圈才轉得過來', '很多人在路邊招計程車'],
+      ['這一站離捷運站很遠', '站牌被機車擋住了', '等車的人都在看手錶'],
+    ],
+    people: [
+      { who: '提菜籃的阿姨', say: '從本里到三重要坐快一個小時，繞好大一圈。', ask: '你通常幾點去三重？', ans: '早上七點多啊，去三重的菜市場買菜，那時候車最擠。', quiz: ['阿姨通常幾點坐車去三重買菜？', '早上七點多', '中午十二點', '晚上八點'] },
+      { who: '穿西裝的上班族', say: '我每天去板橋上班，要是有直達車就好了。', ask: '你都在哪裡換車？', ans: '在板橋車站換，常常一下車就看到要換的車開走了。', quiz: ['上班族說在哪裡換車最麻煩？', '板橋車站', '本里公車亭', '淡水碼頭'] },
+      { who: '背書包的國中生', say: '在這裡等車，常常一等就是半天。', ask: '你覺得多久一班才夠？', ans: '十分鐘一班就好了啦，現在要等三十分鐘。', quiz: ['國中生覺得公車多久一班才夠？', '十分鐘一班', '一小時一班', '兩分鐘一班'] },
+      { who: '拄拐杖的阿公', say: '公車的階梯好高，我每次上車都要人扶。', ask: '低底盤的公車會比較好嗎？', ans: '當然啊，低底盤的我自己就上得去。' },
+      { who: '推嬰兒車的媽媽', say: '娃娃車推不上公車，只好叫計程車。', ask: '哪一站最需要無障礙？', ans: '三重那站，附近有診所，很多推車的人。' },
+      { who: '公車司機', say: '這條線太長了，開一圈下來屁股都麻了。', ask: '拆成幾條線比較好？', ans: '我看拆成三條，在大站讓大家轉乘，就不用一直繞了。' },
+    ],
+    opts: {
+      blue: { name: '藍色幹線', desc: '班次最密，每 10 分鐘一班。', color: '#3f7fc0', every: 10 },
+      green: { name: '綠色電動公車', desc: '安靜不吵，每 15 分鐘一班。', color: '#5aa86a', every: 15 },
+      cat: { name: '彩繪貓咪公車', desc: '車身畫滿貓咪，每 15 分鐘一班。', color: '#f0b040', every: 15 },
+    },
+    done: '三條公車線開通了：本里環線、板橋三重線、河岸線，在交會的站可以轉乘。公車經過的建設，回饋金每天多 0.5%。',
+  },
+  {
+    id: 'bike1', name: '河濱自行車道（板橋→三重）', reward: 500, days: 3,
+    brief: '板橋到三重的河濱，路斷斷續續的，騎到一半就得牽車。把這一段接起來。',
+    need: (x) => (x.civic.districtOpen('sanchong') ? null : '三重要先開放'),
+    points: (x) => x.bikePoints('banxin', 'sanchong'),
+    look: [
+      ['河濱步道到這裡就斷了', '堤防的階梯沒有牽車的斜坡', '腳踏車都停在堤防邊'],
+      ['這一段只有大馬路可以騎', '路口沒有給腳踏車的號誌', '有人在機車道上騎腳踏車'],
+      ['公園裡有一條沒接起來的小路', '這裡風景很好，可惜沒有車道', '樹下有幾個空的車架'],
+    ],
+    people: [
+      { who: '騎公路車的大哥', say: '河濱的路騎到一半就斷了，要扛車過去。', ask: '在哪裡斷掉？', ans: '就在堤防那個階梯，沒有斜坡，車子要用扛的。', quiz: ['大哥說自行車道在哪裡斷掉？', '堤防的階梯', '捷運站門口', '公園的廁所'] },
+      { who: '買菜的阿嬤', say: '想騎腳踏車去三重，可是一路都是大馬路，好可怕。', ask: '你最怕哪個地方？', ans: '大路口啦，沒有腳踏車的燈，車子轉彎都不看。', quiz: ['阿嬤最怕騎過哪裡？', '沒有腳踏車號誌的大路口', '公園的草地', '河邊的涼亭'] },
+      { who: '晨跑的叔叔', say: '早上跑步常被腳踏車嚇到。', ask: '要怎麼分才安全？', ans: '腳踏車道跟步道用顏色分開，大家就知道要走哪邊了。', quiz: ['晨跑的叔叔建議怎麼讓大家安全？', '用顏色把車道和步道分開', '全部禁止騎車', '晚上才可以騎'] },
+      { who: '帶小孩的爸爸', say: '週末想帶小孩騎車，可是找不到地方借車。', ask: '借車站要設在哪？', ans: '起點和終點都要有，騎過去就能還車。' },
+      { who: '河濱的清潔員', say: '這裡常有人亂丟東西。', ask: '車道蓋好會比較好嗎？', ans: '人多了反而大家會注意，路燈也亮，比較不會亂丟。' },
+      { who: '大學生', say: '從板橋騎去三重的夜市，應該超讚。', ask: '晚上騎會不會太暗？', ans: '會耶，所以路燈很重要，最好每隔一段就有。' },
+    ],
+    opts: LANE_OPTS,
+    done: '板橋到三重的自行車道接通了！兩端各有一個 YouBike 站，小咪可以騎車來回。',
+  },
+  {
+    id: 'wall', name: '三重舊工廠圍牆→綠廊', reward: 700, days: 3,
+    brief: '三重有一座荒廢的舊工廠，圍牆把兩條街隔開，大家都要繞一大圈。跟附近的人聊聊，決定把它變成什麼。',
+    need: (x) => (x.civic.districtOpen('sanchong') ? (x.getCorridor() ? null : '（找不到合適的地方）') : '三重要先開放'),
+    points: (x) => x.corridorPoints(),
+    look: [
+      ['圍牆上貼滿了舊廣告', '鐵門用鍊子鎖住，鎖都生鏽了', '牆邊堆著沒人收的垃圾'],
+      ['從縫隙看進去，工廠的屋頂破了一個洞', '裡面長滿了雜草', '有一棵大樹從牆裡長出來'],
+      ['另一頭就是菜市場', '很多人在這裡繞路', '一位阿伯在牆邊下棋'],
+    ],
+    people: [
+      { who: '接小孩的媽媽', say: '這面圍牆圍了二十年，小孩上學要繞一大圈。', ask: '繞一圈要走多久？', ans: '走路要十五分鐘，穿過去的話三分鐘就到了。', quiz: ['繞過舊工廠圍牆要走多久？', '十五分鐘', '一個小時', '一分鐘'] },
+      { who: '夜班的保全', say: '裡面的工廠早就沒人了，晚上暗暗的有點可怕。', ask: '晚上最需要什麼？', ans: '路燈啦，亮一點大家就敢走了。', quiz: ['保全說晚上最需要什麼？', '路燈', '把圍牆加高', '養一隻大狗'] },
+      { who: '菜市場的老闆', say: '要是能直接穿過去就好了，菜市場就在對面。', ask: '客人都從哪邊來？', ans: '大多是圍牆另一頭的社區來的，現在都懶得繞過來。', quiz: ['菜市場的客人大多從哪裡來？', '圍牆另一頭的社區', '淡水', '板橋車站'] },
+      { who: '下棋的阿伯', say: '這棵大樹是我小時候就有的。', ask: '拆圍牆的時候樹要怎麼辦？', ans: '留下來啦，夏天大家可以在樹下乘涼。' },
+      { who: '美術班的高中生', say: '這面牆好醜，好想把它畫成很漂亮的畫。', ask: '你想畫什麼？', ans: '畫三重以前的樣子，工廠、河、還有廟口。' },
+      { who: '工廠的老員工', say: '我年輕的時候在這裡做了三十年。', ask: '你希望這裡變成什麼？', ans: '變成大家走得到的地方就好，不要再荒廢了。' },
+    ],
+    opts: {
+      green: { name: '綠廊步道', desc: '拆掉圍牆，種一排樹，中間一條步道，晚上有路燈。' },
+      park: { name: '口袋公園', desc: '步道旁邊加一小塊草地和溜滑梯，小朋友放學可以玩。' },
+      art: { name: '彩繪走廊', desc: '兩邊的牆留一段，請附近學校的學生畫上壁畫。' },
+    },
+    done: '圍牆拆掉了！兩條街之間多了一條可以穿過去的路，附近的人都改走這裡。',
+  },
+  {
+    id: 'bike2', name: '河濱自行車道（三重→蘆洲）', reward: 600, days: 3,
+    brief: '三重到蘆洲的河濱還沒有車道。接上它，從板橋就能一路騎到蘆洲。',
+    need: (x) => (!x.S().done.includes('bike1') ? '先完成板橋→三重那一段' : x.civic.districtOpen('luzhou') ? null : '蘆洲要先開放'),
+    points: (x) => x.bikePoints('sanchong', 'luzhou'),
+    look: [
+      ['車道在公園這裡就停了', '堤外的路被砂石車壓得坑坑洞洞', '這裡連一個指標都沒有'],
+      ['大卡車一直從旁邊開過去', '路肩很窄，只夠一台腳踏車', '有人牽著腳踏車走在路邊'],
+      ['渡口旁邊有一大片空地', '很多人在這裡看河', '有一台被丟掉的舊腳踏車'],
+    ],
+    people: [
+      { who: '騎車通勤的叔叔', say: '從三重去蘆洲，騎車要跟砂石車搶道。', ask: '砂石車什麼時候最多？', ans: '早上六點到九點，那時候我都嚇得要死。', quiz: ['砂石車什麼時候最多？', '早上六點到九點', '半夜', '中午吃飯時間'] },
+      { who: '帶孫子的阿公', say: '週末想帶孫子騎車，可是路太危險了。', ask: '孫子幾歲了？', ans: '七歲，剛學會騎，所以車道一定要跟汽車分開。', quiz: ['阿公說車道一定要怎樣？', '跟汽車分開', '越窄越好', '只在晚上開放'] },
+      { who: '渡口的船夫', say: '以前大家都坐船過河，現在都騎車了。', ask: '渡口這邊適合放什麼？', ans: '放一個借車站最好，下船就能騎。', quiz: ['船夫說渡口適合放什麼？', '借車站', '停車場', '加油站'] },
+      { who: '釣魚的大叔', say: '我每天都騎車來釣魚。', ask: '路上哪裡最難騎？', ans: '中間那段路肩最窄的地方，常常要下來牽車。' },
+      { who: '送貨的小哥', say: '車道蓋好了，我騎電動腳踏車送貨也方便。', ask: '會不會跟一般人搶道？', ans: '不會啦，我騎慢一點，大家互相讓。' },
+      { who: '住堤防邊的阿姨', say: '晚上常有人在堤防邊飆車，好吵。', ask: '車道會讓這裡變好嗎？', ans: '有車道、有人在騎，飆車的就比較少來了。' },
+    ],
+    opts: LANE_OPTS,
+    done: '三重到蘆洲的自行車道接通了！',
+  },
+  {
+    id: 'bike3', name: '河濱自行車道（蘆洲→淡水）', reward: 800, days: 4,
+    brief: '最後一段：沿著淡水河騎到淡水看夕陽。這是整條河濱自行車道最長的一段。',
+    need: (x) => (!x.S().done.includes('bike2') ? '先完成三重→蘆洲那一段' : x.civic.districtOpen('tamsui') ? null : '淡水要先開放'),
+    points: (x) => x.bikePoints('luzhou', 'tamsui'),
+    look: [
+      ['往北的路只到一半', '河邊的步道長滿了草', '有人在問路要怎麼騎到淡水'],
+      ['這段沿著河，看得到觀音山', '路很窄，兩台車會不了車', '路邊有一個沒人管的舊涼亭'],
+      ['淡水的碼頭人好多', '很多觀光客牽著租來的腳踏車', '夕陽把河面照成金色的'],
+    ],
+    people: [
+      { who: '看夕陽的情侶', say: '要是能從蘆洲一路騎到淡水，我們天天去看夕陽。', ask: '夕陽幾點最漂亮？', ans: '差不多五點半，河面整片都是金色的。', quiz: ['情侶說夕陽幾點最漂亮？', '五點半左右', '早上八點', '中午十二點'] },
+      { who: '租車店老闆', say: '淡水那邊的觀光客很多都想租車騎回台北。', ask: '他們最常抱怨什麼？', ans: '騎到一半路就沒了，只好牽車走回來。', quiz: ['租車店老闆說觀光客最常抱怨什麼？', '騎到一半路就沒了', '車子太新', '風景太美'] },
+      { who: '要去爬山的登山客', say: '我想騎車到淡水，再去爬觀音山。', ask: '中途需要休息的地方嗎？', ans: '中間那個舊涼亭整理一下，就是最好的休息站。', quiz: ['登山客說中途哪裡可以當休息站？', '整理好的舊涼亭', '加油站', '捷運站'] },
+      { who: '賣阿給的阿姨', say: '騎車來的客人都會買阿給當點心。', ask: '車道會讓生意變好嗎？', ans: '一定會啊，騎累了就會想吃東西。' },
+      { who: '淡水的國小老師', say: '想帶學生騎車做戶外教學。', ask: '需要什麼設施？', ans: '安全的車道和廁所，還有借車站。' },
+      { who: '撿垃圾的志工', say: '河邊的垃圾好多，騎車的人可以幫忙看看。', ask: '有什麼好方法嗎？', ans: '在車道旁邊放垃圾桶，大家順手就會丟。' },
+    ],
+    opts: LANE_OPTS,
+    done: '整條河濱自行車道接通了！從板橋一路騎到淡水。',
+  },
+];
+// questions that get nothing useful (小咪 has to pick the right one); each resident gets two
+const SMALLTALK = [
+  ['你喜歡貓嗎？', '喜歡啊，你好可愛。……所以你想問什麼？'],
+  ['今天天氣怎麼樣？', '還不錯吧？……你是來問天氣的嗎？'],
+  ['附近有什麼好吃的？', '巷口的滷肉飯不錯。好啦，說正經的。'],
+  ['你吃飽了沒？', '吃飽了，謝謝關心。還有別的要問嗎？'],
+  ['可以摸摸你的頭嗎？', '……不行。'],
+  ['你家住哪裡？', '這個不能隨便告訴你啦。'],
+  ['你有養貓嗎？', '沒有耶，不過我很想養。'],
+];
+
+// 施工突發狀況 (James 2026-12-05 chose this design): 高市長 messages the phone at 7 AM; 小咪 answers
+// with a tap, no walking. Each choice moves 工期 / 預算 / 民意. Left a day unanswered, option 0
+// (the careful one) is taken, so a mission never gets stuck. `hide`: don't show what an option does
+// (the 工班排班 puzzle).
+export const INCIDENTS = {
+  absent: {
+    title: '承包商曠職', msg: '小咪，糟糕，今天包商的工班沒來，打電話也不接。你看怎麼辦？',
+    opts: [['等他們回來', { days: 1 }, '好，那就等一天，我再去催他們。'], ['找臨時工班', { budget: -15 }, '找到隔壁區的工班了，今天照常開工！'], ['在網路上說明延誤', { days: 1, mood: 1 }, '大家看了說明都很體諒，還有人送飲料到工地。']],
+  },
+  pipe: {
+    title: '挖到老管線和古井', msg: '挖路挖到一條圖上沒有的老管線，旁邊還有一口古井！',
+    opts: [['停工請專家來看', { days: 1 }, '專家看過了，管線是廢棄的，明天可以繼續。'], ['改設計繞過去', { budget: -10 }, '設計師連夜改好了，工程照常。'], ['把古井整理成小景點', { days: 1, budget: -10, mood: 1 }, '附近的阿公阿嬤好開心，說小時候都在這口井打水。']],
+  },
+  price: {
+    title: '材料漲價', msg: '水泥和鋼筋突然漲價，包商說要追加預算。',
+    opts: [['先停工，等價格回穩', { days: 1 }, '等了一天，價格降回來一點了。'], ['照付', { budget: -20 }, '好，我請會計處理，工程不停。'], ['換便宜一點的材料', { mood: -1 }, '換了……不過已經有居民在問是不是偷工減料。']],
+  },
+  rain: {
+    title: '午後雷陣雨', msg: '氣象說明天下午有六成機率下雷陣雨，鋪面淋到雨就要重做。',
+    opts: [['明天先停工', { days: 1 }, '好，安全第一，停一天。'], ['照常施工，賭它不會下', { gamble: 0.6 }, null], ['今天加班趕進度', { budget: -10 }, '工班今天做到晚上，明天下雨也不怕了。']],
+  },
+  crew: {
+    title: '工班排班', hide: true,
+    msg: '幫我排一下工班：挖路組要先做 1 天，鋪面組要等挖路做完才能做 1 天，路燈組做 1 天、哪天做都可以。最少要幾天？',
+    opts: [['照原本的，一組一組來（3 天）', {}, '好，照原本的排。'], ['2 天：路燈組跟挖路組同一天做', { days: -1 }, '對耶！這樣省了一天，工班也說好。'], ['1 天：三組全部同一天', {}, '鋪面組說挖路還沒挖完，他們沒辦法鋪啦……照原本的排吧。']],
+  },
+};
+const M = Object.fromEntries(MISSIONS.map((m) => [m.id, m]));
+
+export function createStitch(scene, { civic, city, save, clock, mail, affinity, player, world, visitors, planner, thoughts, bubbles = null, pick = null, travel = null, phone = null }) {
+  const rand = mulberry(77);
+  const root = new THREE.Group();
+  scene.add(root);
+  const S = () => {
+    const s = save.data.stitch || (save.data.stitch = { since: null, done: [], picked: {}, active: null });
+    s.done = s.done || [];
+    s.picked = s.picked || {};
+    return s;
+  };
+  const persist = () => save.update({ stitch: S() });
+  const say = (t) => thoughts.say(t);
+  const rank = () => { const n = S().done.length + (S().extra || 0); let r = RANKS[0]; for (const q of RANKS) if (n >= q.at) r = q; return r; };
+  const appointed = () => S().since != null;
+
+  // ---- places ----
+  const PREF = { banxin: ['center', 'river', 'shop2'], sanchong: ['sanPark', 'temple', 'shop3'], shilin: ['creek', 'garden2', 'shop4'], luzhou: ['ferry', 'heritage', 'shop5'], tamsui: ['wharf', 'bridge', 'shop6'] };
+  const pickIn = (d) => (PREF[d] || []).find((id) => civic.sites[id]);
+  const siteAt = (id) => civic.sites[id];
+  const ptOf = (id, name = null) => { const s = siteAt(id); if (!s) return null; const p = s.W(0, s.lot.d / 2 + 1.5); return { x: p.x, z: p.z, name: name || (id === 'bus' ? '本里公車亭' : s.lot.name) }; };
+  // the bike route between two districts: along the streets from one riverside place to the next
+  const routes = {};
+  function bikeRoute(a, b) {
+    const key = `${a}-${b}`;
+    if (routes[key] !== undefined) return routes[key];
+    const A = ptOf(BIKE_ENDS[a]);
+    const B = ptOf(BIKE_ENDS[b]);
+    const r = A && B ? planner.plan(A.x, A.z, 0, B.x, B.z, false) : null;
+    routes[key] = r ? { pts: r.pts.map((p) => ({ x: p.x, z: p.z, half: p.r?.half || 5 })), length: r.length, A, B } : null;
+    return routes[key];
+  }
+  function bikePoints(a, b) {
+    const r = bikeRoute(a, b);
+    if (!r) return [];
+    const mid = r.pts[Math.floor(r.pts.length / 2)];
+    return [{ ...r.A, name: `${r.A.name}（起點）` }, { x: mid.x, z: mid.z, name: '自行車道中段' }, { ...r.B, name: `${r.B.name}（終點）` }];
+  }
+
+  // ---- the walled-off old factory in 三重: a gap between two streets with nothing in the way ----
+  const tmpS = [];
+  function solidAt(x, z) {
+    for (const s of city.solids.query(x - 1, z - 1, x + 1, z + 1, tmpS)) {
+      if (!s.enabled || s.max.y < 0.6) continue;
+      if (s.poly) { let inside = false; const poly = s.poly; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i]; const [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside; } if (inside) return true; } else if (x > s.min.x - 0.5 && x < s.max.x + 0.5 && z > s.min.z - 0.5 && z < s.max.z + 0.5) return true;
+    }
+    return false;
+  }
+  function findCorridor() {
+    const c = siteAt('sanPark') || siteAt('temple');
+    if (!c) return null;
+    let best = null;
+    const segs = city.segGrid.query(c.x - 500, c.z - 500, c.x + 500, c.z + 500);
+    for (const sg of segs) {
+      if (sg.road.bridge || sg.road.elevated) continue;
+      const L = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az);
+      if (L < 30) continue;
+      const ux = (sg.bx - sg.ax) / L;
+      const uz = (sg.bz - sg.az) / L;
+      for (let t = 12; t < L - 12; t += 16) {
+        for (const side of [1, -1]) {
+          const nx = -uz * side;
+          const nz = ux * side;
+          const x0 = sg.ax + ux * t + nx * (sg.half + 3.6);
+          const z0 = sg.az + uz * t + nz * (sg.half + 3.6);
+          if (Math.hypot(x0 - c.x, z0 - c.z) < 60 || Math.hypot(x0 - c.x, z0 - c.z) > 480) continue;
+          // march across the block until the next street
+          let hit = 0;
+          for (let d = 2; d < 110; d += 2) {
+            const x = x0 + nx * d;
+            const z = z0 + nz * d;
+            if (city.roadAt(x, z, 0.5)) { hit = d; break; }
+            let bad = city.inWater(x, z);
+            for (const o of [-4, 0, 4]) if (!bad && solidAt(x + ux * o, z + uz * o)) bad = true;
+            if (bad) { hit = -1; break; }
+          }
+          if (hit < 36) continue;
+          const score = Math.abs(hit - 60) + Math.hypot(x0 - c.x, z0 - c.z) * 0.05;
+          if (!best || score < best.score) best = { score, x0, z0, nx, nz, ux, uz, len: hit - 3 };
+        }
+      }
+    }
+    return best;
+  }
+  const x = { civic, S, pickIn, bikePoints, corridorPoints: () => corridorPoints(), corridor: null };
+  let corridorFound = false;
+  function getCorridor() {
+    if (!corridorFound) { corridorFound = true; x.corridor = findCorridor(); }
+    return x.corridor;
+  }
+  function corridorPoints() {
+    const k = getCorridor();
+    if (!k) return [];
+    const at = (d) => ({ x: k.x0 + k.nx * d, z: k.z0 + k.nz * d });
+    return [{ ...at(-1), name: '舊工廠圍牆（這一頭）' }, { ...at(k.len / 2), name: '舊工廠圍牆（中間）' }, { ...at(k.len + 1), name: '舊工廠圍牆（另一頭）' }];
+  }
+  const missionPoints = (m) => {
+    const pts = m.points(x) || [];
+    return pts.map((p) => (typeof p === 'string' ? ptOf(p) : p)).filter(Boolean);
+  };
+  x.corridorPoints = corridorPoints;
+  x.getCorridor = getCorridor;
+
+  // ---- the appointment ----
+  function appoint() {
+    const s = S();
+    s.since = clock.day;
+    persist();
+    say('高市長：「小咪，我想請你當我的幕僚，幫我把各區縫起來。酬勞不會虧待你的。」');
+    mail?.post({
+      id: 'stitchAppoint', title: '市長幕僚任命書', from: '高市長', date: `第 ${clock.day} 天`,
+      body: '林慢慢你好：\n\n這陣子看你把城市一塊一塊蓋起來，我想請你當我的「市長幕僚」，負責各區的「縫合計畫」：把被河、大馬路和圍牆切開的地方接起來。\n\n你不用出錢，市府出錢，你出力：去現場看看、聽聽居民怎麼說，再幫我選一個方案。每完成一項都有酬勞，表現好還會升職，每天也有幕僚津貼。\n\n任務都在「城市建設」裡的「📋 縫合計畫」。拜託你了！\n\n高市長',
+    });
+  }
+
+  // ---- the survey shots, the residents and the 座談會 for the active mission ----
+  // Every spot is put on the pavement of the nearest street, so it can be walked to.
+  function onWalk(tx, tz) {
+    const r = planner.nearestRoad(tx, tz, 60);
+    if (!r) return { x: tx, z: tz };
+    const nx = Math.cos(r.heading);
+    const nz = -Math.sin(r.heading);
+    const side = Math.sign((tx - r.x) * nx + (tz - r.z) * nz) || 1;
+    const off = (r.road.half || 5) + 1.3;
+    return { x: r.x + nx * side * off, z: r.z + nz * side * off };
+  }
+  const spotCache = new Map();
+  function spotsOf(id) {
+    if (spotCache.has(id)) return spotCache.get(id);
+    const m = M[id];
+    const pts = missionPoints(m);
+    if (pts.length < 3) return null;
+    const shots = [];
+    pts.forEach((p, pi) => {
+      for (let j = 0; j < 3; j++) {
+        const ang = pi * 1.3 + j * 2.09;
+        const rad = 8 + j * 6;
+        const q = onWalk(p.x + Math.cos(ang) * rad, p.z + Math.sin(ang) * rad);
+        shots.push({ ...q, p: pi, j, name: p.name, text: m.look[pi]?.[j] || '' });
+      }
+    });
+    const people = m.people.map((who, i) => {
+      const p = pts[i % 3];
+      const ang = i * 2.4 + 0.7;
+      const q = onWalk(p.x + Math.cos(ang) * (12 + (i % 2) * 8), p.z + Math.sin(ang) * (12 + (i % 2) * 8));
+      return { ...q, p: i % 3, name: p.name };
+    });
+    const meet = { ...onWalk(pts[0].x + 4, pts[0].z - 4), name: pts[0].name };
+    const out = { shots, people, meet };
+    spotCache.set(id, out);
+    return out;
+  }
+  const markGroup = new THREE.Group();
+  root.add(markGroup);
+  const ringMat = new THREE.MeshBasicMaterial({ color: '#ffcc40', transparent: true, opacity: 0.75 });
+  let marks = [];
+  let residents = [];
+  let markKey = '';
+  function clearMarks() {
+    for (const o of marks) markGroup.remove(o);
+    marks = [];
+    for (const r of residents) { root.remove(r.group); r.dispose(); bubbles?.drop(r); }
+    residents = [];
+  }
+  function flagAt(p, small = false) {
+    const g = new THREE.Group();
+    const k = small ? 0.6 : 1;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.4 * k, 0.18, 6, 24), ringMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.2;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 5 * k, 6), toon('#7a5a3e'));
+    pole.position.y = 2.5 * k;
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(1.6 * k, 1 * k, 0.05), toon('#ffcc40'));
+    flag.position.set(0.8 * k, 4.4 * k, 0);
+    g.add(ring, pole, flag);
+    if (small) {
+      // a little camera over the spot: something to photograph here
+      const cam = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.35), toon('#3a3a3a'));
+      const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.2, 10), toon('#9ac0e0'));
+      lens.rotation.x = Math.PI / 2;
+      lens.position.z = 0.25;
+      cam.add(body, lens);
+      cam.position.y = 4.2;
+      g.add(cam);
+    }
+    g.position.set(p.x, 0, p.z);
+    markGroup.add(g);
+    marks.push(g);
+    return g;
+  }
+  function personAt(p, data, i, bang = true) {
+    const person = makePerson(rand, false);
+    if (bang) {
+      const ex = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.1, 0.35), new THREE.MeshBasicMaterial({ color: '#ffcc40' }));
+      ex.position.y = person.height + 1.2;
+      const dot = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 0.35), new THREE.MeshBasicMaterial({ color: '#ffcc40' }));
+      dot.position.y = person.height + 0.35;
+      person.group.add(ex, dot);
+    }
+    person.x = p.x;
+    person.z = p.z;
+    person.group.position.set(p.x, 0, p.z);
+    person.group.rotation.y = rand() * Math.PI * 2;
+    Object.assign(person, data, { i });
+    root.add(person.group);
+    residents.push(person);
+    return person;
+  }
+  function drawMarks() {
+    const a = S().active;
+    const key = a ? `${a.id}|${a.step}|${a.seen.length}|${a.talked.length}` : '';
+    if (key === markKey) return;
+    markKey = key;
+    clearMarks();
+    if (!a) return;
+    const m = M[a.id];
+    const sp = spotsOf(a.id);
+    if (!sp) return;
+    if (a.step === 0) sp.shots.forEach((q, i) => { if (!a.seen.includes(i)) flagAt(q, true); });
+    else if (a.step === 1) m.people.forEach((who, i) => { if (!a.talked.includes(i)) personAt(sp.people[i], who, i); });
+    else if (a.step === 2) {
+      // the residents come together for the 座談會
+      flagAt(sp.meet);
+      m.people.forEach((who, i) => {
+        const ang = (i / m.people.length) * Math.PI * 2;
+        const p = personAt({ x: sp.meet.x + Math.cos(ang) * 3.2, z: sp.meet.z + Math.sin(ang) * 3.2 }, who, i, false);
+        p.group.rotation.y = Math.atan2(sp.meet.x - p.x, sp.meet.z - p.z);
+      });
+    }
+  }
+  const near = (list, r) => {
+    let best = null;
+    let bd = r;
+    for (const q of list) { const d = Math.hypot(q.x - player.pos.x, q.z - player.pos.z); if (d < bd) { bd = d; best = q; } }
+    return best;
+  };
+  const active = (step) => { const a = S().active; return a && a.step === step ? a : null; };
+  const shotNear = () => { const a = active(0); if (!a) return null; const sp = spotsOf(a.id); if (!sp) return null; return near(sp.shots.filter((_, i) => !a.seen.includes(i)), 5); };
+  const residentNear = () => (active(1) ? near(residents, 5) : null);
+  const meetNear = () => { const a = active(2); if (!a) return null; const sp = spotsOf(a.id); return sp && Math.hypot(sp.meet.x - player.pos.x, sp.meet.z - player.pos.z) < 8 ? sp.meet : null; };
+  if (world) {
+    world.interactables.push({
+      name: 'stitchPhoto', y: 0, r: 5,
+      get x() { return shotNear()?.x ?? 1e9; },
+      get z() { return shotNear()?.z ?? 1e9; },
+      enabled: () => !!shotNear(),
+      label: '📷 拍照記錄（縫合計畫調查）',
+      run: () => snap(shotNear()),
+    });
+    world.interactables.push({
+      name: 'stitchTalk', y: 0, r: 5,
+      get x() { return residentNear()?.x ?? 1e9; },
+      get z() { return residentNear()?.z ?? 1e9; },
+      enabled: () => !!residentNear(),
+      label: '❗ 聽聽居民怎麼說（縫合計畫）',
+      run: () => talkTo(residentNear()),
+    });
+    world.interactables.push({
+      name: 'stitchMeet', y: 0, r: 8,
+      get x() { return meetNear()?.x ?? 1e9; },
+      get z() { return meetNear()?.z ?? 1e9; },
+      enabled: () => !!meetNear(),
+      label: '🗣 開居民座談會（縫合計畫）',
+      run: () => meeting(),
+    });
+  }
+  function snap(q) {
+    const a = active(0);
+    if (!q || !a) return;
+    const sp = spotsOf(a.id);
+    const i = sp.shots.indexOf(q);
+    if (i < 0 || a.seen.includes(i)) return;
+    a.seen.push(i);
+    play('shutter');
+    say(`（拍照）${q.name}：${q.text}。（${a.seen.length}/${sp.shots.length}）`);
+    if (a.seen.length >= sp.shots.length) { a.step = 1; say('現場都拍好了。接下來去聽聽附近居民怎麼說（頭上有❗的人）。'); }
+    persist();
+  }
+  // a resident says something; 小咪 picks what to ask (two of the three questions get nowhere)
+  function talkTo(r) {
+    const a = active(1);
+    if (!r || !a) return;
+    const ask = (list) => pick(`${r.who}：「${r.say}」<br><small>要問什麼？</small>`, list.map((q) => ({
+      label: q.text,
+      run: () => {
+        if (q.good) {
+          bubbles?.show(r, r.ans, r.height + 0.6, 5);
+          play('paper');
+          say(`（記在筆記本）${r.who}：「${r.ans}」`);
+          if (!a.talked.includes(r.i)) a.talked.push(r.i);
+          if (a.talked.length >= M[a.id].people.length) { a.step = 2; say('大家的意見都聽到了。回到第一個地點，開一場居民座談會（地圖上有標）。'); }
+          persist();
+        } else {
+          bubbles?.show(r, q.ans, r.height + 0.6, 3);
+          say(`${r.who}：「${q.ans}」`);
+          setTimeout(() => ask(list.filter((x) => x !== q)), 1500);
+        }
+      },
+    })));
+    bubbles?.show(r, r.say, r.height + 0.6, 4);
+    const small = [SMALLTALK[(r.i * 3 + a.id.length) % SMALLTALK.length], SMALLTALK[(r.i * 3 + a.id.length + 4) % SMALLTALK.length]];
+    const qs = [{ text: r.ask, good: true }, ...small.map(([text, ans]) => ({ text, ans }))];
+    qs.sort(() => Math.random() - 0.5);
+    if (pick) ask(qs);
+    else qs.find((q) => q.good) && (a.talked.includes(r.i) || a.talked.push(r.i));
+  }
+  // 居民座談會: the residents ask 3 things back; what they told 小咪 is the answer. Right answers
+  // are the 民意 the job starts with (1–3★)
+  function meeting(answers = null) {
+    const a = active(2);
+    if (!a) return;
+    const qs = M[a.id].people.filter((p) => p.quiz).slice(0, 3);
+    let i = 0;
+    let right = 0;
+    const end = () => {
+      a.mood = Math.max(1, right);
+      a.step = 3;
+      persist();
+      play(right >= 2 ? 'chime' : 'paper');
+      say(`座談會結束：答對 ${right}/${qs.length}，民意 ${stars(a.mood)}。打開「城市建設」的「📋 縫合計畫」選一個方案。`);
+    };
+    const next = () => {
+      if (i >= qs.length) { end(); return; }
+      const [q, ans, w1, w2] = qs[i].quiz;
+      i++;
+      const opts = [ans, w1, w2].sort(() => Math.random() - 0.5);
+      const answer = (t) => {
+        if (t === ans) { right++; play('ding'); say(`居民點點頭：「對對對，就是${ans}。」`); }
+        else say(`居民搖搖頭：「不是啦，是${ans}。」`);
+      };
+      if (answers) { answer(answers[i - 1] ? ans : w1); next(); return; }
+      pick(`🗣 居民座談會（${i}/${qs.length}）<br>${q}`, opts.map((t) => ({ label: t, run: () => { answer(t); setTimeout(next, 1400); } })));
+    };
+    say('大家都到齊了。座談會開始，居民有幾個問題想問你。');
+    if (!pick && !answers) { end(); return; }
+    next();
+  }
+  const stars = (n) => '★'.repeat(n) + '☆'.repeat(Math.max(0, 3 - n));
+
+  // ---- what's been stitched: drawn in the city ----
+  const done = (id) => S().done.includes(id);
+  const builtGroup = new THREE.Group();
+  root.add(builtGroup);
+  let builtKey = '';
+  const wallSolids = [];
+  const lanes = []; // { pts, A, B } finished bike pieces
+  const stations = []; // { x, z, name }
+  let walkway = null; // { A, B } the corridor, open
+  function drawBuilt() {
+    const s = S();
+    const key = `${s.done.join(',')}|${JSON.stringify(s.picked)}|${appointed()}`;
+    if (key === builtKey) return;
+    builtKey = key;
+    while (builtGroup.children.length) builtGroup.remove(builtGroup.children[0]);
+    for (const b of wallSolids) b.enabled = false;
+    wallSolids.length = 0;
+    lanes.length = 0;
+    stations.length = 0;
+    walkway = null;
+    // bike lanes
+    for (const [id, a, b] of [['bike1', 'banxin', 'sanchong'], ['bike2', 'sanchong', 'luzhou'], ['bike3', 'luzhou', 'tamsui']]) {
+      if (!done(id)) continue;
+      const r = bikeRoute(a, b);
+      if (!r) continue;
+      const color = (LANE_OPTS[s.picked[id]] || LANE_OPTS.red).color;
+      builtGroup.add(laneMesh(r.pts, color));
+      lanes.push(r);
+      for (const end of [r.A, r.B]) if (!stations.some((q) => Math.hypot(q.x - end.x, q.z - end.z) < 20)) { stations.push({ x: end.x, z: end.z, name: end.name }); builtGroup.add(stationMesh(end)); }
+    }
+    // the old factory: walls until the job is done, then the way through
+    const k = appointed() ? getCorridor() : null;
+    if (k) {
+      if (done('wall')) { builtGroup.add(corridorMesh(k, s.picked.wall || 'green')); walkway = k; }
+      else builtGroup.add(factoryWalls(k));
+    }
+    if (wallSolids.length) city.addColliders(wallSolids);
+  }
+  function laneMesh(pts, color) {
+    const pos = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const L = Math.hypot(b.x - a.x, b.z - a.z);
+      if (L < 0.5) continue;
+      const ux = (b.x - a.x) / L;
+      const uz = (b.z - a.z) / L;
+      const off = Math.max(2, (a.half || 5) - 1.4);
+      const rx = -uz;
+      const rz = ux;
+      const q = (p, o) => [p.x + rx * o, 0.04, p.z + rz * o];
+      const a1 = q(a, off - 1.1);
+      const a2 = q(a, off + 0.6);
+      const b1 = q(b, off - 1.1);
+      const b2 = q(b, off + 0.6);
+      pos.push(...a1, ...b1, ...a2, ...a2, ...b1, ...b2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
+    m.receiveShadow = true;
+    return m;
+  }
+  function stationMesh(p) {
+    const g = new THREE.Group();
+    const y = toon('#f0b030');
+    const add = (geo, mat, px, py, pz) => { const o = new THREE.Mesh(geo, mat); o.position.set(px, py, pz); o.castShadow = true; g.add(o); return o; };
+    add(new THREE.BoxGeometry(6, 0.2, 0.3), y, 0, 0.9, 0);
+    for (const px of [-2.6, 2.6]) add(new THREE.BoxGeometry(0.2, 1, 0.2), y, px, 0.5, 0);
+    add(new THREE.BoxGeometry(0.8, 2.2, 0.5), y, 3.4, 1.1, 0);
+    add(new THREE.BoxGeometry(0.6, 0.5, 0.06), toon('#ffffff'), 3.4, 1.8, 0.28);
+    for (const px of [-1.8, 0, 1.8]) {
+      add(new THREE.TorusGeometry(0.45, 0.08, 6, 14), toon('#3a3a3a'), px - 0.5, 0.5, 0.6).rotation.y = Math.PI / 2;
+      add(new THREE.TorusGeometry(0.45, 0.08, 6, 14), toon('#3a3a3a'), px + 0.5, 0.5, 0.6).rotation.y = Math.PI / 2;
+      add(new THREE.BoxGeometry(1.1, 0.1, 0.1), y, px, 0.8, 0.6).rotation.y = Math.PI / 2;
+    }
+    g.position.set(p.x, 0, p.z);
+    return g;
+  }
+  function frame(k) {
+    const g = new THREE.Group();
+    g.position.set(k.x0, 0, k.z0);
+    g.rotation.y = Math.atan2(k.nx, k.nz); // local +z runs across the block
+    return g;
+  }
+  function addBox(g, k, w, h, d, c, lx, ly, lz, solid = false) {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), toon(c));
+    o.position.set(lx, ly, lz);
+    o.castShadow = true;
+    o.receiveShadow = true;
+    g.add(o);
+    if (solid) {
+      // in world space (the frame turns with the corridor)
+      // local +z is (nx, nz), local +x is (nz, −nx)
+      const cx = k.x0 + k.nz * lx + k.nx * lz;
+      const cz = k.z0 - k.nx * lx + k.nz * lz;
+      const c2 = Math.abs(Math.cos(g.rotation.y));
+      const s2 = Math.abs(Math.sin(g.rotation.y));
+      const ex = (c2 * w + s2 * d) / 2;
+      const ez = (s2 * w + c2 * d) / 2;
+      wallSolids.push({ min: new THREE.Vector3(cx - ex, 0, cz - ez), max: new THREE.Vector3(cx + ex, h, cz + ez), enabled: true });
+    }
+    return o;
+  }
+  function factoryWalls(k) {
+    const g = frame(k);
+    const L = k.len;
+    // concrete walls on all four sides, a rusty gate chained shut, the old shed behind
+    addBox(g, k, 12, 3.2, 0.4, '#9a9690', 0, 1.6, 0, true);
+    addBox(g, k, 12, 3.2, 0.4, '#9a9690', 0, 1.6, L, true);
+    addBox(g, k, 0.4, 3.2, L, '#9a9690', -6, 1.6, L / 2, true);
+    addBox(g, k, 0.4, 3.2, L, '#9a9690', 6, 1.6, L / 2, true);
+    addBox(g, k, 3, 2.6, 0.12, '#8a5a3a', 0, 1.3, -0.3);
+    addBox(g, k, 8, 4.5, Math.min(14, L * 0.4), '#7a7670', 0, 2.25, L / 2);
+    for (const z of [0, L]) for (let x2 = -5.6; x2 <= 5.6; x2 += 0.8) addBox(g, k, 0.06, 0.4, 0.06, '#5a5a5a', x2, 3.4, z);
+    return g;
+  }
+  function corridorMesh(k, opt) {
+    const g = frame(k);
+    const L = k.len;
+    const path = new THREE.Mesh(new THREE.PlaneGeometry(3.6, L + 2).rotateX(-Math.PI / 2), toon(opt === 'art' ? '#d8cbb8' : '#c9b89a'));
+    path.position.set(0, 0.05, L / 2);
+    path.receiveShadow = true;
+    g.add(path);
+    for (const sx of [-1, 1]) {
+      const grass = new THREE.Mesh(new THREE.PlaneGeometry(4, L).rotateX(-Math.PI / 2), toon('#86b860'));
+      grass.position.set(sx * 3.9, 0.04, L / 2);
+      g.add(grass);
+    }
+    for (let z = 4; z < L - 2; z += 9) {
+      if (opt !== 'art') { addBox(g, k, 0.3, 2.2, 0.3, '#6b5040', -4.2, 1.1, z); const t = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 6), toon('#4f8a3a')); t.position.set(-4.2, 2.9, z); g.add(t); }
+      addBox(g, k, 0.12, 3.4, 0.12, '#3a3a3a', 2.2, 1.7, z + 4);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff1c9' }));
+      lamp.position.set(2.2, 3.5, z + 4);
+      g.add(lamp);
+      addBox(g, k, 1.8, 0.45, 0.6, '#a0764a', 4.2, 0.45, z + 2);
+    }
+    if (opt === 'park') {
+      addBox(g, k, 2.4, 2, 2.4, '#e0b030', 4.4, 1, L / 2);
+      const slide = addBox(g, k, 0.9, 0.12, 3.6, '#d0574a', 4.4, 1, L / 2 + 2.6);
+      slide.rotation.x = 0.45;
+    }
+    if (opt === 'art') {
+      const cols = ['#e06a8a', '#5a8ad0', '#f0c040', '#6fb06a', '#b07ad0'];
+      for (const sx of [-1, 1]) for (let z = 1; z < L - 1; z += 4) addBox(g, k, 0.3, 2.6, 3.8, cols[Math.floor(z / 4 + (sx > 0 ? 2 : 0)) % cols.length], sx * 6, 1.3, z + 1.9);
+    }
+    return g;
+  }
+
+  // ---- people on what's been stitched: cyclists on the lanes, walkers through the corridor ----
+  const movers = [];
+  const bikeMat = toon('#3a3a3a');
+  function makeRider() {
+    const p = makePerson(rand, false);
+    const bike = new THREE.Group();
+    for (const z of [-0.9, 0.9]) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.08, 6, 14), bikeMat); w.rotation.y = Math.PI / 2; w.position.set(0, 0.55, z); bike.add(w); }
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 1.8), toon(rand() < 0.5 ? '#f0b030' : '#d0574a'));
+    fr.position.y = 0.9;
+    bike.add(fr);
+    p.group.add(bike);
+    p.group.children[0].position.y = -0.6; // the body sits lower, on the saddle
+    p.legs.forEach((l) => { l.position.y -= 0.6; });
+    return p;
+  }
+  function updateMovers(dt) {
+    const want = [];
+    for (const r of lanes) { const near = r.pts.some((q, i) => i % 4 === 0 && Math.hypot(q.x - player.pos.x, q.z - player.pos.z) < 220); if (near) want.push({ kind: 'bike', r, n: 4 }); }
+    if (walkway && Math.hypot(walkway.x0 - player.pos.x, walkway.z0 - player.pos.z) < 220) want.push({ kind: 'walk', k: walkway, n: 4 });
+    for (const w of want) {
+      const have = movers.filter((m) => m.src === (w.r || w.k)).length;
+      if (have < w.n) {
+        const p = w.kind === 'bike' ? makeRider() : makePerson(rand, false);
+        root.add(p.group);
+        const len = w.kind === 'bike' ? w.r.length : w.k.len;
+        movers.push({ ...p, kind: w.kind, src: w.r || w.k, s: rand() * len, dir: rand() < 0.5 ? 1 : -1, speed: w.kind === 'bike' ? 7 + rand() * 3 : 1.6 + rand() * 0.6, phase: rand() * 6 });
+      }
+    }
+    for (let i = movers.length - 1; i >= 0; i--) {
+      const m = movers[i];
+      if (!want.some((w) => (w.r || w.k) === m.src)) { root.remove(m.group); m.dispose(); movers.splice(i, 1); continue; }
+      const len = m.kind === 'bike' ? m.src.length : m.src.len;
+      m.s += m.speed * dt * m.dir;
+      if (m.s < 0 || m.s > len) { m.dir = -m.dir; m.s = Math.max(0, Math.min(len, m.s)); }
+      let px;
+      let pz;
+      let hd;
+      if (m.kind === 'bike') {
+        const pts = m.src.pts;
+        let acc = 0;
+        let k = 0;
+        for (; k < pts.length - 1; k++) { const L = Math.hypot(pts[k + 1].x - pts[k].x, pts[k + 1].z - pts[k].z); if (acc + L >= m.s) break; acc += L; }
+        const a = pts[Math.min(k, pts.length - 2)];
+        const b = pts[Math.min(k + 1, pts.length - 1)];
+        const L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        const t = Math.min(1, (m.s - acc) / L);
+        const ux = (b.x - a.x) / L;
+        const uz = (b.z - a.z) / L;
+        const off = Math.max(2, (a.half || 5) - 1.7) + (m.dir > 0 ? 0 : 0.8);
+        px = a.x + (b.x - a.x) * t - uz * off;
+        pz = a.z + (b.z - a.z) * t + ux * off;
+        hd = Math.atan2(ux * m.dir, uz * m.dir);
+      } else {
+        const k = m.src;
+        const lat = m.dir > 0 ? -0.8 : 0.8;
+        px = k.x0 + k.nx * m.s - k.nz * lat;
+        pz = k.z0 + k.nz * m.s + k.nx * lat;
+        hd = Math.atan2(k.nx * m.dir, k.nz * m.dir);
+      }
+      m.x = px;
+      m.z = pz;
+      m.phase += dt * (m.kind === 'bike' ? 6 : m.speed * 3.2);
+      const sw = Math.sin(m.phase) * 0.5;
+      m.legs[0].rotation.x = sw;
+      m.legs[1].rotation.x = -sw;
+      m.group.position.set(px, 0, pz);
+      m.group.rotation.y = hd;
+    }
+  }
+
+  // ---- YouBike: ride from a station to any station along the finished lanes ----
+  if (world) {
+    world.interactables.push({
+      name: 'youbike', y: 0, r: 6,
+      get x() { return nearStation()?.x ?? 1e9; },
+      get z() { return nearStation()?.z ?? 1e9; },
+      enabled: () => stations.length > 1 && !!nearStation(),
+      label: '🚲 騎 YouBike（1 條）',
+      run: () => bikeTo(),
+    });
+  }
+  function nearStation() {
+    let best = null;
+    let bd = 8;
+    for (const s of stations) { const d = Math.hypot(s.x - player.pos.x, s.z - player.pos.z); if (d < bd) { bd = d; best = s; } }
+    return best;
+  }
+  function bikeTo() {
+    const here = nearStation();
+    if (!here) return;
+    // the stations are in a row along the river: add up the lanes between
+    const order = [];
+    for (const r of lanes) for (const e of [r.A, r.B]) { const st = stations.find((q) => Math.hypot(q.x - e.x, q.z - e.z) < 20); if (st && !order.includes(st)) order.push(st); }
+    const lenBetween = (i, j) => { let L = 0; for (let k = Math.min(i, j); k < Math.max(i, j); k++) L += lanes[k]?.length || 0; return L; };
+    const hi = order.indexOf(here);
+    const opts = order.filter((q) => q !== here).map((q) => {
+      const min = Math.max(1, Math.round(lenBetween(hi, order.indexOf(q)) / 9 / 2)); // ~9 units a second
+      return { label: `${q.name}（約 ${min} 分鐘）`, run: () => {
+        if ((save.data.fish || 0) < 1) { say('身上連 1 條小魚乾都沒有……'); return; }
+        save.addFish(-1);
+        travel?.({ x: q.x + 3, z: q.z + 3 }, min, q.name, 'bike');
+      } };
+    });
+    pick?.('🚲 YouBike，要騎到哪一站？', opts);
+  }
+
+  // ---- the bus network (公車路網 done): three lines that meet ----
+  if (visitors) {
+    visitors.setLines(() => {
+      if (!done('bus') || !civic.built('bus')) return null;
+      const o = M.bus.opts[S().picked.bus] || M.bus.opts.blue;
+      const live = (id) => civic.sites[id] && civic.built(id);
+      const home = ['bus', ...['play', 'garden', 'cats', 'shop', 'lamp'].filter(live).slice(0, 3)];
+      const open = (d) => civic.districtOpen(d);
+      const stop = (d) => (PREF[d] || []).find((id) => civic.sites[id] && civic.built(id)) || pickIn(d);
+      const l2 = ['bus', ...['banxin', 'sanchong', 'shilin'].filter(open).map(stop).filter(Boolean)];
+      const l3 = [stop('sanchong'), ...['luzhou', 'tamsui'].filter(open).map(stop)].filter(Boolean);
+      const out = [];
+      if (home.length >= 2) out.push({ name: '本里環線', color: o.color, every: o.every, ids: home });
+      if (l2.length >= 2) out.push({ name: '板橋三重線', color: o.color, every: o.every, ids: l2 });
+      if (l3.length >= 2) out.push({ name: '河岸線', color: o.color, every: o.every, ids: l3 });
+      return out.length ? out : null;
+    });
+  }
+  civic.setRateBonus((id) => (done('bus') && visitors?.stopIds().includes(id) ? 0.005 : 0));
+  civic.setExtraPay((days) => (appointed() ? [{ head: '市長幕僚', text: `${rank().name}津貼（每天 ${rank().pay} 條${days > 1 ? ` × ${days} 天` : ''}）`, n: rank().pay * days }] : []));
+
+  // ---- the panel tab ----
+  const stepNames = ['調查', '聽居民', '座談會', '提案', '施工'];
+  const effText = (e) => [
+    e.days ? `工期 ${e.days > 0 ? '+' : '−'}${Math.abs(e.days)} 天` : '',
+    e.budget ? `預算 −${-e.budget}%` : '',
+    e.mood ? `民意 ${e.mood > 0 ? '+' : '−'}1★` : '',
+    e.gamble ? `${Math.round(e.gamble * 10)} 成會下雨，下了就 +1 天` : '',
+  ].filter(Boolean).join('、');
+  const optLabel = (inc, o) => (inc.hide || !effText(o[1]) ? o[0] : `${o[0]}（${effText(o[1])}）`);
+  civic.addTab({
+    key: 'stitch',
+    label: () => (appointed() ? '📋 縫合計畫' : null),
+    foot: '縫合計畫是市府出錢、你出力：調查拍照、聽居民說、開座談會、選方案；施工時高市長會傳訊息問你怎麼處理突發狀況。一次進行一項。',
+    render({ row, go, rerender }) {
+      const s = S();
+      const r = rank();
+      const nx = RANKS[RANKS.indexOf(r) + 1];
+      const steps = s.done.length + (s.extra || 0);
+      row(`🎖 ${r.name}`, `已完成 ${s.done.length} 項縫合${s.extra ? `（民意滿分多算 ${s.extra} 步）` : ''}・每天津貼 ${r.pay} 條（寫在回饋金的信裡）${nx ? `<br>再 ${nx.at - steps} 步升為${nx.name}（津貼 ${nx.pay} 條）` : ''}`, []);
+      const a = s.active;
+      if (a) {
+        const m = M[a.id];
+        const sp = spotsOf(a.id);
+        const stepLine = stepNames.map((n, i) => `${i < a.step ? '✅' : i === a.step ? '👉' : '⬜'} ${n}`).join('　');
+        row(`進行中：${m.name}`, `${m.brief}<br>${stepLine}<br>酬勞 ${m.reward} 條`, []);
+        if (!sp) return;
+        const goTo = (q, name) => ['📍 前往', () => go({ name, x: q.x, z: q.z }), true];
+        if (a.step === 0) {
+          missionPoints(m).forEach((p, pi) => {
+            const mine = sp.shots.map((q, i) => ({ q, i })).filter((o) => o.q.p === pi);
+            const left = mine.filter((o) => !a.seen.includes(o.i));
+            row(`${left.length ? '⬜' : '✅'} 調查：${p.name}`, `📷 ${mine.length - left.length}/${mine.length}　${mine.filter((o) => a.seen.includes(o.i)).map((o) => o.q.text).join('、') || '走到有相機的黃旗子，按「拍照記錄」。'}`, left.length ? [goTo(left[0].q, p.name)] : []);
+          });
+        } else if (a.step === 1) {
+          m.people.forEach((who, i) => {
+            const q = sp.people[i];
+            const ok = a.talked.includes(i);
+            row(`${ok ? '✅' : '⬜'} ${who.who}（${q.name}附近）`, ok ? `「${who.ans}」` : '頭上有「❗」的人，走過去問對問題。', ok ? [] : [goTo(q, who.who)]);
+          });
+        } else if (a.step === 2) {
+          row('🗣 居民座談會', `大家在${sp.meet.name}等你。座談會上居民會問你 3 個問題，答案都在他們跟你說過的話裡。答對越多，民意越高。`, [goTo(sp.meet, '居民座談會')]);
+        } else if (a.step === 3) {
+          row('民意', `${stars(a.mood || 1)}（座談會答對 ${a.mood || 1} 題以上）`, []);
+          for (const [k, o] of Object.entries(m.opts)) row(o.name, o.desc, [['選這個', () => choose(k), true]]);
+        } else if (a.step === 4) {
+          const late = a.late || 0;
+          row('🚧 施工中', `${m.opts[s.picked[a.id]]?.name || ''}・第 ${Math.floor(a.due / 1440) + 1} 天早上 7 點完工<br>🗓 工期 ${late > 0 ? `晚 ${late} 天` : late < 0 ? `提早 ${-late} 天` : '照進度'}　💰 預算剩 ${a.budget}%（剩越多獎金越多）　❤️ 民意 ${stars(a.mood)}`, []);
+          (a.inc || []).forEach((inc, i) => {
+            if (!inc.sent) return;
+            const I = INCIDENTS[inc.k];
+            if (inc.pick != null) row(`✅ ${I.title}`, `選了「${I.opts[inc.pick][0]}」${inc.auto ? '（沒回覆，照保守的做）' : ''}`, []);
+            else row(`📱 ${I.title}（高市長在等你回覆）`, `${I.msg}<br><small>一天內沒回覆，就照第一個（保守的）做法。</small>`, I.opts.map((o, j) => [optLabel(I, o), () => { resolve(i, j); rerender(); }, true]));
+          });
+        }
+        return;
+      }
+      for (const m of MISSIONS) {
+        if (s.done.includes(m.id)) { const g = s.grade?.[m.id]; row(`✅ ${m.name}`, `${m.opts[s.picked[m.id]]?.name || ''}・領了 ${g?.paid || m.reward} 條${g ? `・民意 ${stars(g.mood)}` : ''}`, []); continue; }
+        const why = m.need(x);
+        row(`${why ? '🔒 ' : ''}${m.name}`, `${m.brief}<br>酬勞 ${m.reward} 條（預算省下來最多再加三成）・施工 ${m.days} 天${why ? `<br>${why}` : ''}`, why ? [] : [['接下任務', () => { start(m.id); rerender(); }, true]]);
+      }
+    },
+  });
+  function start(id) {
+    const s = S();
+    if (s.active) return;
+    s.active = { id, step: 0, seen: [], talked: [], due: null };
+    persist();
+    say(`接下「${M[id].name}」。先去地圖上有相機的黃旗子那裡拍照調查。`);
+  }
+  function choose(k) {
+    const s = S();
+    const a = s.active;
+    if (!a || a.step !== 3) return;
+    const m = M[a.id];
+    s.picked[a.id] = k;
+    a.step = 4;
+    const today = Math.floor(clock.total / 1440);
+    a.due = (today + m.days) * 1440 + 7 * 60;
+    a.budget = 100;
+    a.mood = a.mood || 1;
+    a.late = 0;
+    // 1–2 things go wrong while it's built, at 7 AM (a second one at noon on a short job)
+    const keys = Object.keys(INCIDENTS);
+    const seed = (s.done.length * 7 + a.id.length * 3 + today) % keys.length;
+    const n = m.days >= 3 ? 2 : 1;
+    a.inc = [];
+    for (let i = 0; i < n; i++) a.inc.push({ k: keys[(seed + i * 2) % keys.length], at: (today + 1 + (m.days >= 3 ? i : 0)) * 1440 + (i && m.days < 3 ? 12 * 60 : 7 * 60), sent: false, pick: null });
+    persist();
+    say(`就決定是「${m.opts[k].name}」了！市府開始施工，第 ${Math.floor(a.due / 1440) + 1} 天早上完工。施工中有狀況，高市長會傳訊息給你。`);
+    civic.render?.();
+  }
+  // ---- 施工突發狀況 ----
+  function sendIncident(i) {
+    const a = S().active;
+    const inc = a.inc[i];
+    const I = INCIDENTS[inc.k];
+    inc.sent = true;
+    persist();
+    play('ring');
+    phone?.receive('gao', `【縫合計畫・${M[a.id].name}】${I.msg}`, I.opts.map((o, j) => ({ text: optLabel(I, o), act: () => { const t = resolve(i, j); return t ? { me: o[0], them: t } : null; } })));
+    if (!phone) say(`高市長：「${I.msg}」（到城市建設的縫合計畫回覆）`);
+  }
+  function resolve(i, j, auto = false) {
+    const a = S().active;
+    const inc = a?.inc?.[i];
+    if (!inc || inc.pick != null) return null;
+    const I = INCIDENTS[inc.k];
+    const [label, e, text] = I.opts[j];
+    inc.pick = j;
+    inc.auto = auto;
+    let days = e.days || 0;
+    let reply = text;
+    if (e.gamble) {
+      const rain = mulberry(clock.day * 31 + a.id.length)() < e.gamble;
+      days += rain ? 1 : 0;
+      reply = rain ? '結果下午真的下了一場大雨……鋪面要重做，晚一天完工。' : '賭贏了！雨下在隔壁區，工程照常。';
+    }
+    a.late = (a.late || 0) + days;
+    a.due += days * 1440;
+    a.budget = Math.max(0, Math.min(100, (a.budget ?? 100) + (e.budget || 0)));
+    a.mood = Math.max(0, Math.min(3, (a.mood ?? 1) + (e.mood || 0)));
+    persist();
+    civic.render?.();
+    if (auto) return `昨天沒等到你回覆，我先照保守的做法：「${label}」。${reply}`;
+    return reply;
+  }
+  function finish() {
+    const s = S();
+    const a = s.active;
+    const m = M[a.id];
+    const before = rank();
+    const budget = a.budget ?? 100;
+    const mood = a.mood ?? 1;
+    const bonus = Math.round(m.reward * 0.3 * (budget / 100));
+    const paid = m.reward + bonus;
+    s.done.push(a.id);
+    if (mood >= 3) s.extra = (s.extra || 0) + 1;
+    s.grade = s.grade || {};
+    s.grade[a.id] = { mood, budget, late: a.late || 0, paid };
+    s.active = null;
+    persist();
+    const after = rank();
+    const late = a.late || 0;
+    mail?.post({
+      id: `stitchDone-${m.id}`, title: `縫合計畫完工：${m.name}`, from: '高市長', date: `第 ${clock.day} 天`,
+      body: `林慢慢你好：\n\n「${m.name}」完工了！${m.done}\n\n這次的成績：\n🗓 工期：${late > 0 ? `晚了 ${late} 天` : late < 0 ? `提早 ${-late} 天` : '準時'}\n💰 預算：剩 ${budget}%，省下來的獎金 ${bonus} 條\n❤️ 民意：${stars(mood)}${mood >= 3 ? '（居民大力支持，升職多算一步！）' : ''}\n\n酬勞 ${m.reward} 條＋獎金 ${bonus} 條，一共 ${paid} 條，辛苦了。${after !== before ? `\n\n另外，從今天起你升為「${after.name}」，每天的津貼變成 ${after.pay} 條。` : ''}\n\n高市長`,
+      gifts: [{ kind: 'fish', n: paid }],
+    });
+    say(`${m.name}完工了！高市長寄了酬勞來。`);
+  }
+
+  // ---- every second ----
+  let tick = 0;
+  function update(dt) {
+    tick -= dt;
+    if (tick <= 0) {
+      tick = 1;
+      const s = S();
+      if (!appointed() && civic.districtOpen('sanchong') && (affinity?.heartsOf?.('gao') || 0) >= 5 && clock.hour >= 18) appoint();
+      const a = s.active;
+      if (a && a.step === 4) {
+        (a.inc || []).forEach((inc, i) => {
+          if (!inc.sent && clock.total >= inc.at) sendIncident(i);
+          else if (inc.sent && inc.pick == null && clock.total >= inc.at + 1440) {
+            const t = resolve(i, 0, true);
+            if (t) phone?.receive('gao', t);
+          }
+        });
+        if (clock.total >= a.due && (a.inc || []).every((q) => q.pick != null)) finish();
+      }
+      drawMarks();
+      drawBuilt();
+    }
+    for (const g of marks) { g.children[0].rotation.z += dt; if (g.children[3]) g.children[3].rotation.y += dt * 1.5; }
+    updateMovers(dt);
+  }
+
+  return {
+    update,
+    get state() { return S(); },
+    places: () => {
+      const a = S().active;
+      if (!a) return [];
+      const sp = spotsOf(a.id);
+      if (!sp) return [];
+      if (a.step === 0) return sp.shots.filter((_, i) => !a.seen.includes(i)).map((p) => ({ name: `縫合調查：${p.name}`, x: p.x, z: p.z, kind: 'work', major: true }));
+      if (a.step === 1) return sp.people.filter((_, i) => !a.talked.includes(i)).map((p, i) => ({ name: '縫合計畫：居民', x: p.x, z: p.z, kind: 'work', major: true }));
+      if (a.step === 2) return [{ name: '縫合計畫：居民座談會', x: sp.meet.x, z: sp.meet.z, kind: 'work', major: true }];
+      return [];
+    },
+    debug: { appoint, start, choose, finish, resolve, meeting, snap, spots: spotsOf, talk: (i) => talkTo(residents.find((r) => r.i === i)), corridor: getCorridor, stations: () => stations, lanes: () => lanes },
+  };
+}

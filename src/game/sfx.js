@@ -216,6 +216,8 @@ export function createSfx({ enabled = true } = {}) {
 
   // ---- the sounds ----
   const S = {
+    // a phone camera's shutter (縫合計畫 調查, James 2026-12-05): two soft mechanical clicks
+    shutter() { if (!ok('shutter', 200)) return; noise({ dur: 0.03, vol: 0.05, type: 'bandpass', f: 3200, q: 1.5, attack: 0.001 }); noise({ t: 0.07, dur: 0.04, vol: 0.04, type: 'bandpass', f: 2400, q: 1.5, attack: 0.001 }); },
     // a soft tap on a button: a fingertip on a wooden key
     click() { if (!ok('click', 40)) return; strike({ f: rnd(1700, 1900), partials: MAT.wood, vol: 0.045, tick: 0.6, tickF: 3500 }); },
     // 小魚乾 coming in: a few coins tumbling into a purse (more coins, more clinks)

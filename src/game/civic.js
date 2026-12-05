@@ -1360,7 +1360,8 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
         const n = span(r);
         if (!n) continue;
         const spent = lot.fish + (lot.levels || []).slice(0, levelOf(lot.id) - 1).reduce((a, q) => a + q.fish, 0);
-        let give = spent * rate * n;
+        const plus = rateBonus(lot.id); // (縫合計畫: places on the bus network, stitch.js)
+        let give = spent * (rate + plus) * n;
         let extra = '';
         if (lot.shop) {
           const days = [];
@@ -1374,12 +1375,14 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
         // (人流, James 2026-12-05: how many people used it, so the money has somewhere to come from)
         const kind = lot.id.startsWith('shelter_') ? 'shelter' : lot.kind || lot.id;
         const used = !lot.shop && DAILY_USE[kind] ? Math.round(DAILY_USE[kind] * n * (0.8 + Math.random() * 0.4)) : 0;
-        rows.push(`・${name}：${fmt(give)} 條${extra}${used ? `（${n > 1 ? `${n} 天` : '昨天'}約 ${used} 人使用）` : ''}`);
+        rows.push(`・${name}：${fmt(give)} 條${plus ? `（公車沿線 +${(plus * 100).toFixed(1)}%）` : ''}${extra}${used ? `（${n > 1 ? `${n} 天` : '昨天'}約 ${used} 人使用）` : ''}`);
       }
       if (!rows.length) continue;
       total += sub;
       sections.push(`【${DISTRICTS[d].name}】建設 ${done.length}/${lots.filter((l) => !l.free).length}，每天提撥 ${(rate * 100).toFixed(1)}%\n${rows.join('\n')}\n小計 ${fmt(sub)} 條`);
     }
+    // 幕僚津貼 and the like (stitch.js), once a day whatever was built
+    for (const x of extraPay(upTo - from + 1)) { total += x.n; sections.push(`【${x.head}】\n・${x.text}：${x.n} 條`); }
     // 今天的活動 (③ 定期活動): what's on today at the places 小咪 built
     const today = [];
     for (const lot of LOTS) {
@@ -1431,6 +1434,10 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     });
   }
 
+  // hooks for stitch.js (縫合計畫)
+  let rateBonus = () => 0;
+  let extraPay = () => [];
+  const extTabs = [];
   // what shelter.js wants to hear about
   let onLevel = () => {};
 
@@ -1898,14 +1905,21 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   }
   function render() {
     if (!panel.classList.contains('show')) return;
-    const tabs = Object.keys(DISTRICTS).map((k) => [`d:${k}`, `${districtOpen(k) ? '' : '🔒'}${DISTRICTS[k].name} ${builtIn(k).length}/${LOTS.filter((l) => l.district === k).length}`, k === district && view !== 'style']);
+    const tabs = Object.keys(DISTRICTS).map((k) => [`d:${k}`, `${districtOpen(k) ? '' : '🔒'}${DISTRICTS[k].name} ${builtIn(k).length}/${LOTS.filter((l) => l.district === k).length}`, k === district && view !== 'style' && !String(view).startsWith('x:')]);
     tabs.push(['style', `${DISTRICTS[district].name}風格`, view === 'style']);
+    for (const t of extTabs) { const lb = t.label(); if (lb) tabs.push([`x:${t.key}`, lb, view === `x:${t.key}`]); }
     tabsEl.innerHTML = tabs.map(([k, n, on]) => `<button class="chip tab${on ? ' on' : ''}" data-k="${k}">${n}</button>`).join('');
     tabsEl.querySelectorAll('button').forEach((b) => {
-      b.onclick = () => { const k = b.dataset.k; notice = ''; if (k === 'style') view = 'style'; else { district = k.slice(2); view = null; } render(); };
+      b.onclick = () => { const k = b.dataset.k; notice = ''; if (k === 'style' || k.startsWith('x:')) view = k; else { district = k.slice(2); view = null; } render(); };
     });
     list.innerHTML = '';
     if (notice) row(`⚠️ ${notice}`, '', [['知道了', () => { notice = ''; render(); }, false]]);
+    const ext = String(view).startsWith('x:') && extTabs.find((t) => `x:${t.key}` === view);
+    if (ext) {
+      ext.render({ row, tell, rerender: render, go: (d) => { close(); go?.(d); } });
+      if (foot) foot.textContent = ext.foot || '';
+      return;
+    }
     if (!districtOpen(district)) row(`🔒 ${DISTRICTS[district].full}還沒開放`, `開放條件：${needParts(district).map((q) => `${q.ok ? '✅' : '⬜'} ${q.text}`).join('<br>')}<br>現在可以先看看每塊地有哪些樣子。`, []);
     const st = styleOf(district);
     if (view === 'style') {
@@ -2058,6 +2072,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     districtOpen, needParts, stateOf, optName,
     level: levelOf,
     setOnLevel: (f) => { onLevel = f; },
+    addTab: (t) => extTabs.push(t), setRateBonus: (f) => { rateBonus = f; }, setExtraPay: (f) => { extraPay = f; },
     debug: {
       tp: (id) => { const s = sites[id]; const p = s.W(s.lot.w / 2 - 1.2, s.lot.d / 2 + 2.5); return { x: p.x, z: p.z }; },
       finishAll: () => { for (const id of Object.keys(sites)) { const r = R(id); if (r?.due != null) { r.due = clock.total; } } tick = 0; update(0); },

@@ -350,67 +350,74 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
   }
 
   // ---------------------------------------------------------------- the bus
-  const bus = { stops: [], key: '', route: null, legs: [], loopT: 0, t: 0, meshes: [], waiting: new Map() };
-  const busMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  function stopSites() {
+  // Lines: by default one (本里公車亭, two more 本里 places, one place in each open district). The
+  // 縫合計畫's 公車路網 (stitch.js) replaces that with several lines that meet at shared stops, where
+  // 小咪 can change.
+  const lines = []; // { name, color, every, key, stops, route, legs, loopT, meshes, last: Map }
+  let lineSpec = null; // () => [{ name, color, every, ids: [lot ids] }]
+  function defaultSpec() {
     if (!live('bus') || !civic.sites.bus) return [];
-    const out = [civic.sites.bus];
-    // two more stops in 本里, then one in each open district (its biggest public place)
-    const ids = STOP_PREF.filter((id) => id !== 'bus');
-    for (const id of ['play', 'garden', 'cats', 'shop', 'lamp']) if (out.length < 3 && civic.sites[id] && live(id)) out.push(civic.sites[id]);
+    const ids = ['bus'];
+    for (const id of ['play', 'garden', 'cats', 'shop', 'lamp']) if (ids.length < 3 && civic.sites[id] && live(id)) ids.push(id);
     for (const d of ['banxin', 'sanchong', 'shilin', 'luzhou', 'tamsui']) {
       if (!civic.districtOpen(d)) continue;
-      const id = ids.find((q) => civic.sites[q]?.lot.district === d && live(q));
-      if (id) out.push(civic.sites[id]);
+      const id = STOP_PREF.find((q) => q !== 'bus' && civic.sites[q]?.lot.district === d && live(q));
+      if (id) ids.push(id);
     }
-    return out;
+    return [{ name: '慢慢公車', color: null, every: BUS_EVERY, ids }];
   }
+  const stopCache = new Map();
   function kerbOf(site) {
+    if (stopCache.has(site.lot.id)) return stopCache.get(site.lot.id);
     const f = site.W(0, site.lot.d / 2 + 2);
     const r = planner.nearestRoad(f.x, f.z, 120);
-    return { x: r ? r.x : f.x, z: r ? r.z : f.z, site, name: site.lot.id === 'bus' ? '本里公車亭' : civic.optName?.(site.lot.id) || site.lot.name };
+    const st = { x: r ? r.x : f.x, z: r ? r.z : f.z, site, id: site.lot.id, name: site.lot.id === 'bus' ? '本里公車亭' : site.lot.name };
+    stopCache.set(site.lot.id, st);
+    return st;
   }
-  function rebuildBus() {
-    const sites = stopSites();
-    const key = sites.map((s) => s.lot.id).join(',');
-    if (key === bus.key) return;
-    bus.key = key;
-    bus.stops = sites.map(kerbOf);
-    bus.route = null;
-    bus.legs = [];
-    if (bus.stops.length < 2) return;
-    // one loop: stop 0 → 1 → … → last → 0
+  function buildLine(spec) {
+    const L = { name: spec.name, color: spec.color, every: spec.every || BUS_EVERY, key: spec.ids.join(','), stops: [], route: null, legs: [], loopT: 0, meshes: [], last: new Map() };
+    L.stops = spec.ids.map((id) => civic.sites[id]).filter(Boolean).map(kerbOf);
+    if (L.stops.length < 2) return L;
     const pts = [];
     const stopAt = [];
-    for (let i = 0; i < bus.stops.length; i++) {
-      const a = bus.stops[i];
-      const b = bus.stops[(i + 1) % bus.stops.length];
+    for (let i = 0; i < L.stops.length; i++) {
+      const a = L.stops[i];
+      const b = L.stops[(i + 1) % L.stops.length];
       const r = planner.plan(a.x, a.z, 0, b.x, b.z, false);
       if (!r) continue;
       stopAt.push({ stop: i, at: pts.length });
       for (const p of r.pts) pts.push({ x: p.x, z: p.z });
     }
-    if (pts.length < 2) return;
+    if (pts.length < 2) return L;
     let s = 0;
     pts.forEach((p, k) => { if (k) s += Math.hypot(p.x - pts[k - 1].x, p.z - pts[k - 1].z); p.s = s; });
-    // the timeline: drive, wait at a stop, drive…
     const marks = stopAt.map((q) => ({ stop: q.stop, s: pts[q.at].s }));
     let t = 0;
-    const legs = [];
     for (let i = 0; i < marks.length; i++) {
       const m = marks[i];
       const next = marks[i + 1] ? marks[i + 1].s : s;
-      legs.push({ kind: 'dwell', stop: m.stop, t0: t, t1: t + DWELL, s: m.s });
+      L.legs.push({ kind: 'dwell', stop: m.stop, t0: t, t1: t + DWELL, s: m.s });
       t += DWELL;
-      legs.push({ kind: 'drive', t0: t, t1: t + (next - m.s) / BUS_SPEED, s0: m.s, s1: next });
+      L.legs.push({ kind: 'drive', t0: t, t1: t + (next - m.s) / BUS_SPEED, s0: m.s, s1: next });
       t += (next - m.s) / BUS_SPEED;
     }
-    bus.route = pts;
-    bus.legs = legs;
-    bus.loopT = t;
+    L.route = pts;
+    L.loopT = t;
+    return L;
   }
-  function pointAtS(s) {
-    const pts = bus.route;
+  let specKey = '';
+  function rebuildBus() {
+    const spec = (lineSpec ? lineSpec() : null) || defaultSpec();
+    const key = spec.map((q) => `${q.name}:${q.ids.join(',')}:${q.color}:${q.every}`).join('|');
+    if (key === specKey) return;
+    specKey = key;
+    for (const L of lines) for (const m of L.meshes) if (m) group.remove(m);
+    lines.length = 0;
+    for (const sp of spec) { const L = buildLine(sp); if (L.route) lines.push(L); }
+  }
+  function pointAtS(L, s) {
+    const pts = L.route;
     let lo = 0;
     let hi = pts.length - 1;
     while (lo < hi - 1) { const m = (lo + hi) >> 1; if (pts[m].s <= s) lo = m; else hi = m; }
@@ -422,68 +429,65 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
     // keep right (−uz, ux is the right-hand side)
     return { x: a.x + (b.x - a.x) * t - uz * 2.6, z: a.z + (b.z - a.z) * t + ux * 2.6, heading: Math.atan2(ux, uz) };
   }
-  const headwaySec = () => BUS_EVERY * 2; // SEC_PER_MIN = 2
-  function busesNow() {
-    if (!bus.route) return [];
-    const n = Math.max(1, Math.round(bus.loopT / headwaySec()));
+  let busT = 0;
+  const countOf = (L) => Math.max(1, Math.round(L.loopT / (L.every * 2))); // SEC_PER_MIN = 2
+  const phaseOf = (L, k) => (((busT + (k * L.loopT) / countOf(L)) % L.loopT) + L.loopT) % L.loopT;
+  function busesOf(L) {
     const out = [];
-    for (let k = 0; k < n; k++) {
-      const tt = (((bus.t + (k * bus.loopT) / n) % bus.loopT) + bus.loopT) % bus.loopT;
-      const leg = bus.legs.find((l) => tt >= l.t0 && tt < l.t1) || bus.legs[0];
+    for (let k = 0; k < countOf(L); k++) {
+      const tt = phaseOf(L, k);
+      const leg = L.legs.find((l) => tt >= l.t0 && tt < l.t1) || L.legs[0];
       const s = leg.kind === 'dwell' ? leg.s : leg.s0 + (leg.s1 - leg.s0) * ((tt - leg.t0) / (leg.t1 - leg.t0 || 1));
-      out.push({ k, ...pointAtS(s), dwell: leg.kind === 'dwell' ? leg.stop : null, left: leg.kind === 'dwell' ? leg.t1 - tt : 0 });
+      out.push({ k, L, ...pointAtS(L, s), dwell: leg.kind === 'dwell' ? leg.stop : null, left: leg.kind === 'dwell' ? leg.t1 - tt : 0 });
     }
     return out;
   }
-  // when does the next bus reach stop i (seconds)
-  function nextAt(i) {
-    const n = Math.max(1, Math.round(bus.loopT / headwaySec()));
-    const leg = bus.legs.find((l) => l.kind === 'dwell' && l.stop === i);
-    if (!leg) return null;
+  function nextAt(L, i) {
+    const leg = L.legs.find((l) => l.kind === 'dwell' && l.stop === i);
+    if (!leg) return Infinity;
     let best = Infinity;
-    for (let k = 0; k < n; k++) {
-      const tt = (((bus.t + (k * bus.loopT) / n) % bus.loopT) + bus.loopT) % bus.loopT;
-      const wait = ((leg.t0 - tt) % bus.loopT + bus.loopT) % bus.loopT;
-      best = Math.min(best, wait);
-    }
+    for (let k = 0; k < countOf(L); k++) best = Math.min(best, ((leg.t0 - phaseOf(L, k)) % L.loopT + L.loopT) % L.loopT);
     return best;
   }
-  const meshFor = (k) => {
-    if (!bus.meshes[k]) {
+  // seconds on board from stop i to stop j of one line
+  function onBoard(L, i, j) {
+    const a = L.legs.find((l) => l.kind === 'dwell' && l.stop === i);
+    const b = L.legs.find((l) => l.kind === 'dwell' && l.stop === j);
+    return (((b.t0 - a.t1) % L.loopT) + L.loopT) % L.loopT;
+  }
+  const busMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  function meshFor(L, k) {
+    if (!L.meshes[k]) {
       const m = makeVehicle('bus', rand);
-      const mesh = new THREE.Mesh(m.geo, busMat);
+      const mesh = new THREE.Mesh(m.geo, L.color ? new THREE.MeshLambertMaterial({ color: L.color }) : busMat);
       mesh.castShadow = true;
-      // the route sign on the front
       group.add(mesh);
-      bus.meshes[k] = mesh;
+      L.meshes[k] = mesh;
     }
-    return bus.meshes[k];
-  };
+    return L.meshes[k];
+  }
   const obstacles = [];
-  let lastDwell = new Map();
   function updateBus(dt) {
-    bus.t += dt;
+    busT += dt;
     obstacles.length = 0;
-    if (!bus.route) { for (const m of bus.meshes) if (m) m.visible = false; return; }
-    const list = busesNow();
-    for (const b of list) {
-      const near = Math.hypot(b.x - player.pos.x, b.z - player.pos.z) < 320;
-      const mesh = meshFor(b.k);
-      mesh.visible = near;
-      if (!near) continue;
-      mesh.position.set(b.x, 0, b.z);
-      mesh.rotation.y = b.heading;
-      // the traffic stops behind it and makes way in front
-      obstacles.push({ x: b.x, z: b.z, r: 2.6, kind: 'car' }, { x: b.x - Math.sin(b.heading) * 7, z: b.z - Math.cos(b.heading) * 7, r: 2.6, kind: 'car' });
-      if (b.dwell == null) traffic?.makeWay?.(b.x, b.z, b.heading, 1);
-      // pulling in at a stop: people waiting get on, a few get off
-      const was = lastDwell.get(b.k);
-      if (b.dwell != null && was !== b.dwell) arrive(b.dwell, b);
-      lastDwell.set(b.k, b.dwell);
+    for (const L of lines) {
+      for (const b of busesOf(L)) {
+        const near = Math.hypot(b.x - player.pos.x, b.z - player.pos.z) < 320;
+        const mesh = meshFor(L, b.k);
+        mesh.visible = near;
+        if (!near) continue;
+        mesh.position.set(b.x, 0, b.z);
+        mesh.rotation.y = b.heading;
+        // the traffic stops behind it and makes way in front
+        obstacles.push({ x: b.x, z: b.z, r: 2.6, kind: 'car' }, { x: b.x - Math.sin(b.heading) * 7, z: b.z - Math.cos(b.heading) * 7, r: 2.6, kind: 'car' });
+        if (b.dwell == null) traffic?.makeWay?.(b.x, b.z, b.heading, 1);
+        const was = L.last.get(b.k);
+        if (b.dwell != null && was !== b.dwell) arrive(L.stops[b.dwell], b);
+        L.last.set(b.k, b.dwell);
+      }
     }
   }
-  function arrive(i, b) {
-    const stop = bus.stops[i];
+  function arrive(stop, b) {
     if (!stop) return;
     const S = stop.site;
     const door = { x: b.x + Math.sin(b.heading) * 6 - Math.cos(b.heading) * 2.4, z: b.z + Math.cos(b.heading) * 6 + Math.sin(b.heading) * 2.4 };
@@ -492,6 +496,7 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
     // on
     for (const v of people) if (v.site === S && (v.act === 'wait' || v.waitBus) && v.stage === 'do') { v.stage = 'out'; v.kerb = [dl.x, dl.z]; [v.tx, v.tz] = v.kerb; }
     // off
+    if (!live(S.lot.id)) return;
     const n = Math.floor(rand() * 3);
     for (let k = 0; k < n; k++) {
       const acts = ACTS[kindOf(S.lot)] ? actsFor(S) : ['stand'];
@@ -502,38 +507,63 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
     }
   }
 
-  // 小咪 rides: at a stop, a bus there → pick where to; no bus → when's the next one
+  // 小咪 rides: at a stop, a bus there → pick where to (changing lines where they meet); no bus →
+  // when's the next one
+  const allStops = () => { const m = new Map(); for (const L of lines) for (const s of L.stops) m.set(s.id, s); return [...m.values()]; };
+  function nearStop() {
+    let best = null;
+    let bd = 16;
+    for (const s of allStops()) { const d = Math.hypot(s.x - player.pos.x, s.z - player.pos.z); if (d < bd) { bd = d; best = s; } }
+    return best;
+  }
+  const busHere = (st) => { for (const L of lines) { const i = L.stops.findIndex((q) => q.id === st.id); if (i >= 0 && busesOf(L).some((b) => b.dwell === i)) return L; } return null; };
+  const waitMin = (st) => { let w = Infinity; for (const L of lines) { const i = L.stops.findIndex((q) => q.id === st.id); if (i >= 0) w = Math.min(w, nextAt(L, i)); } return Math.max(1, Math.round(w / 2)); };
+  // fastest way from stop a to stop b: one line, or one change (5 minutes to wait at the change)
+  function trip(a, b) {
+    let best = null;
+    for (const L of lines) {
+      const i = L.stops.findIndex((q) => q.id === a);
+      const j = L.stops.findIndex((q) => q.id === b);
+      if (i >= 0 && j >= 0) { const m = onBoard(L, i, j) / 2; if (!best || m < best.min) best = { min: m, via: null, lines: [L.name] }; }
+    }
+    for (const A of lines) for (const B of lines) {
+      if (A === B) continue;
+      const i = A.stops.findIndex((q) => q.id === a);
+      const j = B.stops.findIndex((q) => q.id === b);
+      if (i < 0 || j < 0) continue;
+      for (const x of A.stops) {
+        const bx = B.stops.findIndex((q) => q.id === x.id);
+        if (bx < 0 || x.id === a) continue;
+        const m = onBoard(A, i, A.stops.indexOf(x)) / 2 + 5 + onBoard(B, bx, j) / 2;
+        if (!best || m < best.min) best = { min: m, via: x.name, lines: [A.name, B.name] };
+      }
+    }
+    return best;
+  }
   if (world) {
     world.interactables.push({
       name: 'busRide', y: 0, r: 9,
       get x() { return nearStop()?.x ?? 1e9; },
       get z() { return nearStop()?.z ?? 1e9; },
-      enabled: () => !!bus.route && !!nearStop(),
-      get label() { const i = bus.stops.indexOf(nearStop()); const here = busesNow().find((b) => b.dwell === i); return here ? '🚌 搭公車' : `🚌 等公車（下一班約 ${Math.max(1, Math.round((nextAt(i) || 0) / 2))} 分鐘）`; },
+      enabled: () => lines.length > 0 && !!nearStop(),
+      get label() { const st = nearStop(); const L = st && busHere(st); return L ? `🚌 搭公車（${L.name}）` : `🚌 等公車（下一班約 ${st ? waitMin(st) : 0} 分鐘）`; },
       run: () => ride(),
     });
-  }
-  function nearStop() {
-    let best = null;
-    let bd = 16;
-    for (const s of bus.stops) { const d = Math.hypot(s.x - player.pos.x, s.z - player.pos.z); if (d < bd) { bd = d; best = s; } }
-    return best;
   }
   function ride() {
     const st = nearStop();
     if (!st) return;
-    const i = bus.stops.indexOf(st);
-    const here = busesNow().find((b) => b.dwell === i);
-    if (!here) { say(`公車還沒來，下一班大約 ${Math.max(1, Math.round((nextAt(i) || 0) / 2))} 分鐘後到。`); return; }
-    const opts = bus.stops.map((s, j) => ({ s, j })).filter((q) => q.j !== i).map(({ s, j }) => {
-      // minutes on board, along the loop
-      const a = bus.legs.find((l) => l.kind === 'dwell' && l.stop === i);
-      const b = bus.legs.find((l) => l.kind === 'dwell' && l.stop === j);
-      const sec = (((b.t0 - a.t1) % bus.loopT) + bus.loopT) % bus.loopT;
-      const min = Math.max(1, Math.round(sec / 2));
-      return { label: `${s.name}（約 ${min} 分鐘）`, run: () => travel?.(s.site.W(s.site.lot.w / 2 - 3, s.site.lot.d / 2 + 1), min, s.name) };
-    });
-    pick?.('🚌 慢慢公車，要坐到哪一站？', opts);
+    if (!busHere(st)) { say(`公車還沒來，下一班大約 ${waitMin(st)} 分鐘後到。`); return; }
+    const opts = [];
+    for (const s of allStops()) {
+      if (s.id === st.id) continue;
+      const t = trip(st.id, s.id);
+      if (!t) continue;
+      const min = Math.max(1, Math.round(t.min));
+      opts.push({ min, label: `${s.name}（約 ${min} 分鐘${t.via ? `，在${t.via}轉${t.lines[1]}` : ''}）`, run: () => travel?.(s.site.W(s.site.lot.w / 2 - 3, s.site.lot.d / 2 + 1), min, s.name) });
+    }
+    opts.sort((a, b) => a.min - b.min);
+    pick?.(`🚌 ${lines.length > 1 ? '公車路網' : '慢慢公車'}，要坐到哪一站？`, opts);
   }
 
   // ---------------------------------------------------------------- every frame
@@ -587,5 +617,10 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
   // about how many used each built place today (for the 回饋金 letter)
   const usedToday = (lot) => Math.round((DAILY_USE[kindOf(lot)] || 0) * (0.8 + rand() * 0.4));
 
-  return { update, obstacles, usedToday, people, freeSpots: (id) => freeSpots(civic.sites[id]), get bus() { return { stops: bus.stops, loopT: bus.loopT, buses: busesNow(), route: bus.route }; } };
+  return {
+    update, obstacles, usedToday, people, freeSpots: (id) => freeSpots(civic.sites[id]),
+    setLines: (f) => { lineSpec = f; specKey = ''; },
+    stopIds: () => allStops().map((s) => s.id),
+    get bus() { const L = lines[0]; return { lines, stops: L ? L.stops : [], loopT: L ? L.loopT : 0, buses: lines.flatMap(busesOf), route: L?.route || null }; },
+  };
 }
