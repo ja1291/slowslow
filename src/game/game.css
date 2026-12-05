@@ -951,3 +951,15 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .pen-pick { display: flex; align-items: center; gap: 8px; text-align: left; }
 .pen-pick .thumb { width: 44px; height: 44px; }
 .pen-pick small { display: block; font-weight: 400; opacity: 0.7; font-size: 11px; max-width: 220px; }
+
+/* 節慶活動 (James 2026-12-05) */
+.top .ev-btn { position: relative; font-size: 16px; padding: 3px 9px; opacity: 0.75; }
+.top .ev-btn.has { opacity: 1; animation: mail-wiggle 1.2s ease-in-out 2; }
+.top .ev-btn .badge:not(:empty) { position: absolute; top: -6px; right: -6px; margin: 0; }
+.events-board .ev-empty { text-align: center; padding: 28px 12px; line-height: 1.8; color: #7a7468; }
+.events-board .ev-big { display: block; font-size: 46px; margin-bottom: 6px; }
+.events-board .ev-card { display: flex; gap: 12px; align-items: flex-start; padding: 12px; margin: 8px 0; border-radius: 16px; background: #fff7ea; border: 1px solid #f1d6a8; }
+.events-board .ev-ic { font-size: 38px; line-height: 1; }
+.events-board .ev-main { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.events-board .ev-main small { color: #9a7a4a; }
+.events-board .ev-main p { margin: 2px 0; font-size: 13px; line-height: 1.6; }

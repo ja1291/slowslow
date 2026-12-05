@@ -30,6 +30,7 @@
       <span id="fish" class="chip fish" title="小魚乾">🐟 ×0</span>
       <button id="btn-bag" class="chip bag-btn" aria-label="背包">🎒</button>
       <button id="btn-phone" class="chip phone-btn">📱</button>
+      <button id="btn-events" class="chip ev-btn" aria-label="節慶活動">🎁<i id="events-badge" class="badge"></i></button>
       <span id="saved" class="saved">已存檔</span>
       <span class="spacer"></span>
       <button id="btn-view" class="chip">視野</button>
@@ -214,6 +215,12 @@
       <footer></footer>
     </section>
 
+    <!-- 節慶活動 (James 2026-12-05): see events-board.js / public/events.json -->
+    <section id="events" class="panel shop events-board">
+      <header><b>🎁 節慶活動</b><button id="events-close" class="chip">關閉</button></header>
+      <ul id="events-list" class="shop-list"></ul>
+      <footer>節日期間的限時活動會出現在這裡，獎勵每個存檔領一次。</footer>
+    </section>
     <section id="mailbox" class="panel shop mailbox">
       <header><b>📮 信箱</b><button id="mail-close" class="chip">關閉</button></header>
       <ul id="mail-list" class="shop-list"></ul>

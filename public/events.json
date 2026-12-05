@@ -1,0 +1,4 @@
+{
+  "note": "節慶活動 (events-board.js): id 不重複; since/until 為真實日期(含); fest 可填 xmas/cny/duanwu/moon 只在該節日佈置期間出現; gifts 同 mail.json",
+  "events": []
+}

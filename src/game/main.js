@@ -33,7 +33,7 @@ import { startUpdateCheck } from './update-check.js';
 import { setupInstall } from './install.js';
 import { createWalkPilot } from './walkpilot.js';
 import { hingeDoor, through, pairDoor } from './doors.js';
-import { createMail } from './mail.js';
+import { createMail, giftName } from './mail.js';
 import { createSfx } from './sfx.js';
 import { createTrips, drawPhoto } from './trips.js';
 import { createFuel } from './fuel.js';
@@ -59,7 +59,8 @@ import { createFarm } from './farm.js';
 import { createCourtyard } from './courtyard.js';
 import { createShelter } from './shelter.js';
 import { createFestivals } from './festivals.js';
-import { createFestCity } from './festcity.js';
+import { createFestCity, decoFor } from './festcity.js';
+import { createEventsBoard } from './events-board.js';
 import { createOffice } from './office.js';
 import { inCampus } from './campus.js';
 import { CATALOG } from './furniture.js';
@@ -862,6 +863,12 @@ const mail = createMail({
   dom: { panel: $('mailbox'), list: $('mail-list'), close: $('mail-close'), target: $('btn-menu') },
   give: (g) => { giveGift(g); thoughts.say('收到禮物了！'); },
   onChange: (n) => { $('mail-badge').textContent = n ? String(n) : ''; $('menu-badge').textContent = n ? String(n) : ''; mailFlags.forEach((f) => { f.rotation.z = n ? 0 : -Math.PI / 2; }); },
+});
+// 節慶活動 (James 2026-12-05): the 🎁 button on the main screen, see events-board.js
+const eventsBoard = createEventsBoard({
+  save, clock, decoFor, giftName,
+  give: (g) => { giveGift(g); thoughts.say('收到活動獎勵了！'); },
+  dom: { button: $('btn-events'), badge: $('events-badge'), panel: $('events'), list: $('events-list'), close: $('events-close') },
 });
 $('btn-mail').onclick = () => { $('menu').classList.remove('show'); mail.show(); };
 // ---- 學生的感謝信 (James 2026-12-04): see alumni.js ----
@@ -2610,7 +2617,7 @@ shelterRef = createShelter(scene, { civic: civicRef, world, city, save, clock, n
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { get shelter() { return shelterRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { eventsBoard, get shelter() { return shelterRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');
