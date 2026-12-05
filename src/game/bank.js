@@ -25,7 +25,7 @@ import { play } from './sfx.js';
 export const BANK = {
   cash: { days: 30, rate: 0.035, wageX: 22 },
   house: { days: 30, rate: 0.022, down: 0.4 },
-  at: 7 * 60, missLimit: 3, helper: 0.3, star: 0.1, maxStars: 10,
+  at: 7 * 60, starDays: 10, missLimit: 3, helper: 0.3, star: 0.1, maxStars: 10,
 };
 const KIND = { cash: '小額信貸', house: '房貸' };
 const KINDS = ['cash', 'house'];
@@ -94,18 +94,21 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
     const b = B();
     const l = b.loans[k];
     delete b.loans[k];
-    b.stars = Math.min(BANK.maxStars, b.stars + 1);
+    // (a star only for a loan kept at least BANK.starDays days: otherwise borrow-and-repay-at-once
+    // would fill all ten stars in a minute)
+    const earned = clock.day - (l.since || clock.day) >= BANK.starDays;
+    if (earned) b.stars = Math.min(BANK.maxStars, b.stars + 1);
     b.paidOff += 1;
     mail.drop((m) => /^bank-day-/.test(m.id));
     if (any()) statement();
     mail.post({
       id: `bank-done-${b.paidOff}`, title: `阿咪銀行：${KIND[k]}還清了！`, from: '阿咪銀行', date: `第 ${clock.day} 天`,
-      body: `林慢慢你好：\n\n${line}${KIND[k]}${l.house ? `（${l.house}）` : ''}已經全部還清，謝謝你！\n\n你的信用星星變成 ${'★'.repeat(b.stars)}，下次小額信貸最多可以借 ${limit()} 條。${any() ? '' : '股票和黃金也可以再買了。'}\n\n阿咪`,
+      body: `林慢慢你好：\n\n${line}${KIND[k]}${l.house ? `（${l.house}）` : ''}已經全部還清，謝謝你！\n\n${earned ? `你的信用星星變成 ${'★'.repeat(b.stars)}，` : `（借滿 ${BANK.starDays} 天再還清才會加信用星星。）`}下次小額信貸最多可以借 ${limit()} 條。${any() ? '' : '股票和黃金也可以再買了。'}\n\n阿咪`,
     });
     save.update({ bank: b });
     save.flush();
     onChange?.();
-    thoughts.say(`${KIND[k]}還清了！信用星星 +1。`);
+    thoughts.say(`${KIND[k]}還清了！${earned ? '信用星星 +1。' : ''}`);
     play('coin', 3);
     if (shown()) render();
   }
