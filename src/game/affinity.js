@@ -118,6 +118,7 @@ export function createAffinity({ save, clock, needs, thoughts, mail, give }) {
   // free: outside the daily cap (a wish come true, James 2026-12-05)
   function add(who, n, why = '', free = false) {
     const s = P(who);
+    if (!free) n = Math.ceil(n * gainMult(who)); // 肚子餓 (James 2026-12-05): hungry, it counts for less
     const room = free ? n : Math.max(0, DAILY - s.today);
     const got = Math.min(n, room);
     if (!got) { if (why) thoughts.say(`${PEOPLE[who].name}今天已經很開心了，明天再說。`); return 0; }
@@ -231,6 +232,9 @@ export function createAffinity({ save, clock, needs, thoughts, mail, give }) {
     return o;
   }
 
+  let gainMult = () => 1;
+  // 肚子餓 (James 2026-12-05): a little off, never below the heart they're at
+  function lose(who, n) { const s = P(who); const h = heartsOf(s.p); s.p = Math.max(h ? HEARTS[h - 1] : 0, s.p - n); persist(); }
   let wishText = () => ''; // 心願 (James 2026-12-05, wishes.js)
-  return { setWishText: (f) => { wishText = f; }, render, add, familyOptions, heartsOf: (who) => heartsOf(A()[who].p), get state() { return A(); } };
+  return { setGainMult: (f) => { gainMult = f; }, lose, setWishText: (f) => { wishText = f; }, render, add, familyOptions, heartsOf: (who) => heartsOf(A()[who].p), get state() { return A(); } };
 }

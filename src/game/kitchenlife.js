@@ -34,7 +34,7 @@ const LINES = {
   },
 };
 
-export function createKitchenLife({ scene, save, clock, home, lala, gao, affinity, needs, thoughts, bubbles, player, game, interactables, isHome, familyHouse = () => true, onComfort }) {
+export function createKitchenLife({ scene, save, clock, home, lala, gao, affinity, needs, thoughts, bubbles, player, game, interactables, isHome, familyHouse = () => true, onComfort, hungry = () => false }) {
   const S = () => {
     if (!save.data.dishes) save.update({ dishes: { n: 0, day: 0, meals: {} } });
     return save.data.dishes;
@@ -177,6 +177,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     const p = people[who];
     const L = LINES[who];
     if (!canWash()) { bubbles.show(p.item, pick(L.noSink), 5.2, 3); return; }
+    if (hungry(who)) { bubbles.show(p.item, who === 'lala' ? '我餓到沒力氣洗碗了……先給我吃的🥺' : '肚子空空，市長罷工。先吃飯。', 5.2, 3); return; }
     if (Math.random() >= ASK_YES[who]) { bubbles.show(p.item, pick(L.no), 5.2, 3); return; }
     bubbles.show(p.item, pick(L.yes), 5.2, 3);
     washing = who;
@@ -198,7 +199,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     if (s.meals.day !== clock.day) s.meals = { day: clock.day };
     if (s.meals[slot]) return;
     if (Math.random() > 0.03) return; // checked every 3 s: most meal windows, not all
-    const who = ['lala', 'gao'].filter((k) => (affinity?.heartsOf(k) || 0) >= 4 && !people[k].asleep && !people[k].away && !people[k].choring);
+    const who = ['lala', 'gao'].filter((k) => (affinity?.heartsOf(k) || 0) >= 4 && !people[k].asleep && !people[k].away && !people[k].choring && !hungry(k));
     if (!who.length) return;
     const k = pick(who);
     s.meals[slot] = k;

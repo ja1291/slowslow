@@ -51,7 +51,7 @@ export function shiftOf(job, evening) {
 }
 const SHIFT_MS = 60_000;
 
-export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, onEnd }) {
+export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, onEnd, payMult }) {
   const S = () => {
     if (!save.data.sidejob) save.update({ sidejob: { day: 0, done: 0, total: 0 } });
     return save.data.sidejob;
@@ -151,7 +151,8 @@ export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, o
       mg?.stop();
       // how it went sets where in the range the pay lands (the lecture: a good day or an ordinary one)
       const score = mg ? mg.score() : 0.4 + Math.random() * 0.6;
-      const pay = job.pay[0] + Math.round((job.pay[1] - job.pay[0]) * score);
+      // 很餓 (James 2026-12-05): a hungry cat earns 8 成
+      const pay = Math.round((job.pay[0] + Math.round((job.pay[1] - job.pay[0]) * score)) * (payMult?.() ?? 1));
       const stars = '★'.repeat(1 + Math.round(score * 2)).padEnd(3, '☆');
       card.querySelector(job.game ? '.side-mg' : '.side-stage').classList.add('done');
       card.querySelectorAll('.side-mg button').forEach((b) => { b.disabled = true; });

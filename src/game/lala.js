@@ -1325,7 +1325,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     pos.y = 0;
     game.rest({ x: pos.x + fx * 1.6, y: 0, z: pos.z + fz * 1.6, action: 'sit', mood: 'smile', line: '跟拉拉一起吃飯，最好吃了。', face: heading + Math.PI, kind: 'play' });
     state = { kind: 'eat', t: 0, dur: 16 };
-    onMeal?.(); // a meal at home leaves dishes (James 2026-12-05)
+    onMeal?.(LALA_FOOD[key]); // a meal at home leaves dishes (James 2026-12-05)
     target = P.eat;
     const home = LALA_FOOD[key]?.home;
     needs.bump('food', home ? 35 : 20);
@@ -1416,6 +1416,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     chore(kind, done) { if (!choreSpot(kind)) return false; choreDone = done; go(kind); return true; },
     get choring() { return state.act === 'cook' || state.act === 'wash' || (state.kind === 'walk' && (state.then?.act === 'cook' || state.then?.act === 'wash')); },
     setOnMeal: (f) => { onMeal = f; },
+    get mealState() { return S(); },
     dress: (wear) => restyle(L, dressLook({}, wear)),
     setTrip, setTripReply: (f) => { tripReply = f; }, setPresent,
     get away() { return !!trip; },

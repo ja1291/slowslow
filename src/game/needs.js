@@ -78,6 +78,13 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
   // ---- care actions ----
   function feed() {
     const key = ['can', 'treat', 'kibble'].find((k) => (d.bag[FOOD[k].name] || 0) > 0);
+    if (!key && N.food < 60) {
+      // 免費乾乾 (James 2026-12-05): never stuck hungry with an empty backpack and no money
+      N.food = clamp(N.food + 15);
+      game.rest({ x: H + 11.5, y: 0, z: 4.6, action: 'loaf', mood: 'curious', line: '碗底還有一點點乾乾……吃了，飽一點點。（背包的乾乾、罐罐吃起來比較飽）', face: 0, kind: 'eat' });
+      persist();
+      return true;
+    }
     if (!key) {
       game.say('碗是空的……要去巷口雜貨或大遠百買乾乾。');
       player.setMood('grumpy', 3);
@@ -123,7 +130,8 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
       if (kind === 'cuddle' && lastKind !== 'cuddle') love(2);
       if (was < 100 && N.energy >= 100) game.say('睡飽了！');
     } else {
-      N.energy = clamp(N.energy - PER_HOUR.energy * h * (running ? 4 : driving ? 0.5 : 1));
+      // 有點餓 (James 2026-12-05): running on an empty stomach tires her out faster
+      N.energy = clamp(N.energy - PER_HOUR.energy * h * (running ? (N.food < 30 ? 6 : 4) : driving ? 0.5 : 1));
     }
     // a play spot pays once per visit
     if (kind === 'play' && lastKind !== 'play') { N.fun = clamp(N.fun + 18); N.energy = clamp(N.energy - 4); love(1); }
@@ -139,12 +147,13 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
     N.clean = clamp(N.clean - N.poops * 6 * h + (N.poops ? 0 : 3 * h));
 
     // what it does to her
-    player.limits.noRun = N.food < 15;
-    player.limits.speed = N.energy < 12 ? 0.75 : 1;
+    // 很餓 (James 2026-12-05): no running and a little slower under 10
+    player.limits.noRun = N.food < 10;
+    player.limits.speed = (N.energy < 12 ? 0.75 : 1) * (N.food < 10 ? 0.85 : 1);
     nagT -= dt;
     if (nagT <= 0) {
       nagT = 45 + Math.random() * 30;
-      const low = [['food', 25, ['肚子好餓……', '好想吃罐罐。', '咕嚕咕嚕（肚子在叫）']], ['energy', 20, ['好睏……', '想找個紙箱睡一下。']], ['fun', 25, ['好無聊喔。', '想玩毛線球。']], ['clean', 35, ['家裡有點臭……', '貓砂該清了。']]]
+      const low = [['food', 30, ['肚子好餓……', '好想吃罐罐。', '咕嚕咕嚕（肚子在叫）', '有點餓了，回家碗裡應該還有乾乾。']], ['energy', 20, ['好睏……', '想找個紙箱睡一下。']], ['fun', 25, ['好無聊喔。', '想玩毛線球。']], ['clean', 35, ['家裡有點臭……', '貓砂該清了。']]]
         .filter(([k, lim]) => N[k] < lim);
       if (low.length) {
         const [, , lines] = low[Math.floor(Math.random() * low.length)];

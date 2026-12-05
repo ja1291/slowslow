@@ -45,7 +45,7 @@ const THANKS = {
   gao: ['嗯，很好。市長很感動。', '你記得啊……謝謝。', '這個，市長收下了。'],
 };
 
-export function createWishes({ save, clock, affinity, thoughts, bubbles, phone, home, lala, gao, trips, isHome, familyHouse }) {
+export function createWishes({ save, clock, affinity, thoughts, bubbles, phone, home, lala, gao, trips, isHome, familyHouse, hungry = () => false }) {
   const people = { lala, gao };
   const S = () => {
     if (!save.data.wishes) save.update({ wishes: { lala: { w: null, next: 1 }, gao: { w: null, next: 2 } } });
@@ -148,7 +148,7 @@ export function createWishes({ save, clock, affinity, thoughts, bubbles, phone, 
         continue;
       }
       const p = people[who];
-      if (clock.day >= (st.next || 0) && h >= 8 && h < 21 && !p.asleep && !p.away && !trips.active && Math.random() < 0.05) make(who);
+      if (clock.day >= (st.next || 0) && h >= 8 && h < 21 && !p.asleep && !p.away && !trips.active && !hungry(who) && Math.random() < 0.05) make(who);
     }
   }, 4000);
 

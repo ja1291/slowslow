@@ -99,6 +99,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
   // 做飯、洗碗 (James 2026-12-05): standing in front of the stove, or of the sink / dishwasher
   let choreDone = null;
   let onMeal = null;
+  let onMissed = null;
   function choreSpot(act) {
     const sink = first('kitchenCounter');
     const piece = act === 'cook' ? first('gasStove') : sink || first('dishwasher');
@@ -287,6 +288,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       g.want = null;
       g.hunger = 70;
       phone.receive('gao', pick(['算了，我自己泡麵了。', '不用了，我煮了泡麵加蛋。', '自己解決了，下次記得喔。']));
+      onMissed?.(); // 肚子餓 (James 2026-12-05): a meal nobody brought
     }
     const gm = Math.max(0, clock.total - (g.lastMin ?? clock.total));
     g.lastMin = clock.total;
@@ -398,7 +400,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     const fz = Math.cos(heading);
     game.rest({ x: pos.x + fx * 1.6, y: 0, z: pos.z + fz * 1.6, action: 'sit', mood: 'smile', line: wanted ? '一起吃飯最好吃了。' : '市長分我一口。', face: heading + Math.PI, kind: 'play' });
     state = { kind: 'eat', t: 0, dur: 16 };
-    onMeal?.(); // a meal at home leaves dishes (James 2026-12-05)
+    onMeal?.(f); // a meal at home leaves dishes (James 2026-12-05)
     target = P.eat;
     bubbles.show(speaker, wanted ? pick([`${f.name}！你最懂我。`, '一起吃吧，你也吃一點。', '開動。']) : pick([`${f.name}也行，謝啦。`, '雖然不是我點的，還是謝謝。']), 5.2, 3);
     needs.bump('food', f.home ? 35 : 20);
@@ -605,6 +607,8 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     chore(kind, done) { if (!choreSpot(kind)) return false; choreDone = done; go(kind); return true; },
     get choring() { return state.act === 'cook' || state.act === 'wash' || (state.kind === 'walk' && (state.then?.act === 'cook' || state.then?.act === 'wash')); },
     setOnMeal: (f) => { onMeal = f; },
+    setOnMissed: (f) => { onMissed = f; },
+    get mealState() { return S(); },
     dress: (wear) => restyle(L, dressLook(LOOK, wear)),
     setTrip: (t) => { if (!t && trip) justBack = true; trip = t; },
     setTripReply: (f) => { tripReply = f; },
