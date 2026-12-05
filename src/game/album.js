@@ -1,3 +1,4 @@
+import { LOTS as CIVIC_LOTS, modelOf as civicModel, bare as civicBare } from './civic.js';
 import { CATALOG, CROPS, DISHES, LALA_FOOD, FOOD, SHOPS, seedName, FERTILIZER } from './furniture.js';
 import { FIXED_DOORS } from './build.js';
 import { giftName } from './mail.js';
@@ -143,7 +144,14 @@ function buildPages() {
   }));
   // the secret places by kind, for the achievements
   const spotsOf = (kind) => SPOTS.filter((s) => s.kind === kind).map((s) => s.id);
+  // 城市建設 (James 2026-12-05): each lot once it has been built (civic.js)
+  const civic = CIVIC_LOTS.map((l) => ({
+    id: l.id, name: l.name, civic: l.id, desc: `${l.effect}`,
+    pic: () => snap(`civic:${l.id}:${Object.keys(l.opts)[0]}`, () => civicBare(civicModel(l.id, Object.keys(l.opts)[0], 'brick', false)), { angle: 0.6, tilt: 0.45, pad: 1.1 }),
+    hint: `選單「城市建設」，捐小魚乾蓋${l.name}（${l.fish} 條，有 ${Object.keys(l.opts).length} 種樣子可以挑）。`,
+  }));
   return [
+    { key: 'civic', name: '城市建設', list: civic },
     { key: 'spot', name: '祕密景點', list: spots },
     { key: 'fish', name: '魚種', list: fish },
     { key: 'stray', name: '街貓朋友', list: strays },
@@ -248,6 +256,10 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     ['fish6', '小小釣手', '釣到 6 種不同的魚', 25, () => [countSeen('fish'), 6]],
     ['fishAll', '河川博物學家', '魚種圖鑑全部集滿', 60, () => [countSeen('fish'), total('fish')]],
     ['fish30', '釣魚達人', '總共釣到 30 條魚', 30, () => [Object.values(save.data.fishing?.caught || {}).reduce((a, b) => a + b, 0), 30]],
+    // 城市建設 (James 2026-12-05): rewards are building materials, like the other building ones
+    ['civic1', '一點心意', '捐錢蓋好第一個城市建設', 20, () => [countSeen('civic'), 1]],
+    ['civic3', '熱心里民', '蓋好 3 個城市建設', 0, () => [countSeen('civic'), 3], [mat('brick', 15), mat('wood', 15)]],
+    ['civicHome', '本里的好鄰居', '本里 6 個建設預定地都蓋好了', 50, () => [countSeen('civic'), 6], [mat('brick', 25), mat('cement', 25), mat('wood', 25)]],
     ['findAll', '撿寶達人', '路邊的每一種東西都撿過', 20, () => [countSeen('find'), total('find')], [item(FERTILIZER.name, 4)]],
     ['furn20', '布置控', '擁有過 20 種家具', 0, () => [countSeen('furniture'), 20], [mat('wood', 30), mat('glass', 6)]],
     ['trip1', '第一次全家旅行', '帶回第一個伴手禮', 20, () => [countSeen('souvenir'), 1]],
@@ -280,7 +292,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
       const seen = seenOf(page.key);
       for (const e of page.list) {
         if (seen.includes(e.id)) continue;
-        if ((e.bag && bag[e.bag] > 0) || (e.item && own.has(e.item)) || (e.worn && worn.has(e.worn)) || (e.flag && e.flag(save.data.explore || {})) || (e.fished && save.data.fishing?.caught?.[e.fished] > 0)) { seen.push(e.id); fresh2.push(e.name); }
+        if ((e.bag && bag[e.bag] > 0) || (e.item && own.has(e.item)) || (e.worn && worn.has(e.worn)) || (e.flag && e.flag(save.data.explore || {})) || (e.fished && save.data.fishing?.caught?.[e.fished] > 0) || (e.civic && save.data.civic?.lots?.[e.civic]?.built)) { seen.push(e.id); fresh2.push(e.name); }
       }
     }
     // individual sessions finished (the job only keeps today's count)

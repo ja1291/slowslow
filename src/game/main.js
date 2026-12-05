@@ -73,6 +73,7 @@ import { createCinema, createGachaCounter } from './mallplus.js';
 import { createAffinity } from './affinity.js';
 import { createStocks } from './stocks.js';
 import { createLandlord } from './landlord.js';
+import { createCivic } from './civic.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -951,6 +952,8 @@ function callVehicle(v) {
   if (ride || (summon && summon.v === v)) return;
   const p = player.pos;
   if (world.isIndoors(p)) { thoughts.say('在屋子裡叫不到車，先出去。'); return; }
+  // 公車亭 (James 2026-12-05 城市建設): from the bus stop the car comes straight there
+  if (civicRef?.busStopNear(p)) { parkBeside(v); thoughts.say(`在公車亭等一下……${VNAME(v)}到了！`); return; }
   const vp = v.object.position;
   const lost = !isFinite(vp.x) || !isFinite(vp.z) || Math.abs(vp.x) > 20000 || env.blocked(vp.x, vp.z);
   const at = summonPilot.nearestRoad(p.x, p.z, 400);
@@ -2002,6 +2005,7 @@ function onHouse() {
 let basementRef = null;
 let expandRef = null;
 let moneyRef = null; // { stocks, landlord }, made further down
+let civicRef = null; // 城市建設 (civic.js), made further down
 if (elevator) elevator.enabled = () => realty.active !== 'basement';
 realty.hooks.onSwitch = onHouse;
 onHouse();
@@ -2052,7 +2056,7 @@ $('btn-park').onclick = () => { const box = $('park-pick'); const on = !box.clas
   ].filter(([, p]) => p).map(([name, p, kind = 'shop', major = false]) => ({ name, x: p.x, z: p.z, kind, major }));
   for (const d of destinations) if (d.id === 'mall') fixed.push({ name: '大遠百', x: d.x, z: d.z, kind: 'shop', major: true });
   fixed.push({ name: '東吳大學 愛徒樓（上班）', x: city.campus.door.x, z: city.campus.door.z, kind: 'work', major: true });
-  minimap.setPlaces(() => [...fixed, ...farm.packetParks(), ...(extraPlaces || []), ...(realtyRef ? realtyRef.places() : []), ...explore.places()]);
+  minimap.setPlaces(() => [...fixed, ...farm.packetParks(), ...(extraPlaces || []), ...(realtyRef ? realtyRef.places() : []), ...explore.places(), ...(civicRef ? civicRef.places() : [])]);
 }
 
 // ---- settings ------------------------------------------------------------------
@@ -2176,6 +2180,7 @@ function frame(now) {
   events.update(dt, { driving: player.isDriving(), focus, camera });
   if (!indoors) pickups.update(dt, catState);
   explore.update(dt, { indoors });
+  civicRef?.update(dt, { indoors });
   fishing.update();
   updateLights();
   autoBtn.classList.toggle('show', !!ride && !autopilot.active);
@@ -2463,6 +2468,9 @@ $('btn-stock').onclick = () => {
 const landlord = createLandlord({ save, clock, realty, world, mail, thoughts, onChange: () => { hud(); realty.redraw?.(); } });
 shop.setLandlord(landlord);
 moneyRef = { stocks, landlord };
+// ---- 城市建設 (James 2026-12-05, 中期規劃書): see civic.js ----
+civicRef = createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity, phone, panel: $('civic'), onChange: () => hud() });
+$('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { festivals, explore, fishing, stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { get civic() { return civicRef; }, festivals, explore, fishing, stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

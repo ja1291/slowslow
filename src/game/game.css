@@ -881,3 +881,8 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .stock-pick .st-trade small { font-size: 11px; opacity: 0.75; }
 .stock-pick .st-trade span { display: flex; gap: 6px; }
 .stock-pick .st-trade .chip { flex: 1; padding: 8px 4px; font-size: 13px; }
+
+/* 城市建設 (James 2026-12-05): a lot's fund-raising bar */
+.civic-bar { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.12); overflow: hidden; vertical-align: middle; margin: 0 6px; }
+.civic-bar i { display: block; height: 100%; background: #e2a23a; border-radius: 3px; }
+#civic .shop-item .btns { flex-direction: column; align-items: stretch; gap: 6px; }

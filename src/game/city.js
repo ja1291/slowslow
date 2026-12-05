@@ -939,6 +939,20 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     ];
     for (const [purpose, at, w, d] of SPOT_LOTS) if (at) findLot(at[0], at[1], w, d, { search: 320, purpose });
   }
+  // 城市建設 (James 2026-12-05): building lots round home that the player pays to have built
+  // (civic.js). Reserved last so every lot above stays where it was.
+  {
+    const H = (u, n) => [home.x + home.ux * u + home.nx * n, home.z + home.uz * u + home.nz * n];
+    const CIVIC_LOTS = [
+      ['civicLamp', H(60, 20), 10, 8],
+      ['civicCats', H(-90, 60), 12, 10],
+      ['civicBus', H(150, -10), 12, 7],
+      ['civicPlay', H(-200, -120), 18, 16],
+      ['civicGarden', H(260, 160), 18, 14],
+      ['civicShop', H(-40, -70), 14, 12],
+    ];
+    for (const [purpose, at, w, d] of CIVIC_LOTS) findLot(at[0], at[1], w, d, { search: 320, purpose });
+  }
 
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);

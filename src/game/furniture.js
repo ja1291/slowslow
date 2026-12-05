@@ -1013,6 +1013,12 @@ export const SHOPS = {
   stallMisua: { name: '老街蚵仔麵線', greet: '老闆：大腸蚵仔都有，香菜要嗎？', stall: true },
   stallFried: { name: '快炒炒飯炒麵', greet: '老闆：炒飯炒麵現點現炒！', stall: true },
   stallDrink: { name: '慢慢茶飲', greet: '店員：甜度冰塊？貓咪也可以點喔。', stall: true },
+  // 城市建設的空店面 (James 2026-12-05, civic.js): shops that move in once the player has paid to
+  // fit out the empty storefront and picked them. Snacks and drinks only (fill under 35), so 拉拉 and
+  // 高市長 never order from a shop that hasn't opened yet.
+  civicBakery: { name: '慢慢麵包坊', greet: '老闆：剛出爐的！菠蘿麵包還燙燙的喔。', stall: true },
+  civicCafe: { name: '轉角咖啡', greet: '店員：今天的豆子是淺焙，貓咪要喝牛奶嗎？', stall: true },
+  civicSweets: { name: '貓掌甜點', greet: '店員：每一塊蛋糕上面都有一個貓掌印喔～', stall: true },
   realty: { name: '慢慢房屋', greet: '房仲：貓咪要買房？我們這邊有透天和空地，看您預算～', realty: true },
   hardware: { name: '巷口五金行', greet: '蓋房子要的東西這裡都有，老闆說貓咪也可以賒帳（騙你的）。' },
 };
@@ -1041,6 +1047,16 @@ export const LALA_FOOD = {
   onigiri: { name: '飯糰', price: 1, sold: ['shop'], fill: 30, desc: '鮪魚飯糰，墊墊肚子。' },
   bubbletea: { name: '珍珠奶茶', price: 2, sold: ['shop', 'stallDrink'], fill: 25, desc: '半糖少冰。' },
   chicken: { name: '雞排', price: 2, sold: ['shop'], fill: 50, desc: '不要切，要辣。' },
+  // 城市建設的新店 (James 2026-12-05): sold only once that shop has moved into a storefront
+  pineappleBun: { name: '菠蘿麵包', price: 1, sold: ['civicBakery'], fill: 30, desc: '外皮酥酥脆脆，裡面軟綿綿。' },
+  toastCustard: { name: '奶酥厚片', price: 1, sold: ['civicBakery'], fill: 30, desc: '烤得金黃，奶酥香到隔壁都聞得到。' },
+  redBeanBun: { name: '紅豆麵包', price: 1, sold: ['civicBakery'], fill: 25, desc: '滿滿的紅豆餡，阿公最愛。' },
+  latte: { name: '拿鐵', price: 2, sold: ['civicCafe'], fill: 15, desc: '奶泡上拉了一隻貓。' },
+  americano: { name: '美式咖啡', price: 1, sold: ['civicCafe'], fill: 10, desc: '黑咖啡，高市長說這樣才清醒。' },
+  waffle: { name: '鬆餅', price: 2, sold: ['civicCafe'], fill: 30, desc: '淋上蜂蜜，配咖啡剛好。' },
+  pudding: { name: '雞蛋布丁', price: 1, sold: ['civicSweets'], fill: 15, desc: '焦糖在底下，倒過來會晃。' },
+  strawberryCake: { name: '草莓蛋糕', price: 3, sold: ['civicSweets'], fill: 25, desc: '一整顆草莓放在最上面。' },
+  pawCookie: { name: '貓掌餅乾', price: 1, sold: ['civicSweets'], fill: 10, desc: '肉球形狀的餅乾，一包五片。' },
   dumplings: { name: '鍋貼', price: 2, sold: ['shop'], fill: 55, desc: '十顆，加一碗酸辣湯。' },
 };
 
