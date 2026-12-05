@@ -19,12 +19,10 @@ const STREETS = new Set(['primary', 'secondary', 'trunk']);
 const MAX_POLES = 1100;
 
 // the festival whose decorations are up on game day `day`, if any
-// (James 2026-12-05, corrected: "節日前7-14個遊戲日就可以製作了") The decorations go up LEAD game
-// days ahead and stay through the festival day. The festivals are only 10 to 14 game days apart
-// (春節 → 端午 12, 端午 → 中秋 10, 中秋 → 春節 14), so where two windows would overlap the nearer
-// festival wins: the day after one festival, the next one's decorations go up. 年前大掃除 is the day
-// before 春節 and takes the 春節 decorations.
-export const LEAD = 10;
+// (James 2026-12-05, final: "裝飾改成維持三旬，大節日再裝飾就好") Up for three 旬: the two game days
+// before the festival and the festival day itself, for 春節、端午 and 中秋 only. (年前大掃除 is the
+// day before 春節, so it already has the 春節 decorations.)
+export const LEAD = 2;
 export function decoFor(day) {
   for (let d = day; d <= day + LEAD; d++) {
     const f = dateOf(d).fest;
