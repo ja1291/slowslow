@@ -4,7 +4,7 @@ import { img } from './thumbs.js';
 
 // 煮飯 (James 2026-12-04): at the 瓦斯爐 at home, the garden's harvest becomes dishes. Each pot makes
 // two servings, into the backpack; hand them to 拉拉 or eat them with 高市長 like take-away.
-export function createCooking({ save, game, player, panel, sfx }) {
+export function createCooking({ save, game, player, panel, sfx, onCook }) {
   const bag = () => save.data.bag || {};
   const canCook = (d) => Object.entries(d.uses).every(([n, k]) => (bag()[n] || 0) >= k);
   const usesText = (d) => Object.entries(d.uses).map(([n, k]) => `${n} ${k}（持有 ${bag()[n] || 0}）`).join('、');
@@ -33,6 +33,7 @@ export function createCooking({ save, game, player, panel, sfx }) {
     save.flush();
     close();
     sfx?.pump?.(); // the gas clicking on
+    onCook?.(); // the pot goes on the dirty-dish pile (James 2026-12-05)
     // a moment at the stove
     if (at && player.rest) {
       // sitting in front of the stove, facing it

@@ -912,6 +912,20 @@ Object.assign(CATALOG, {
   },
 });
 
+// 洗碗機 (James 2026-12-05): with it (or a 流理台's sink) the dirty dishes can be washed. About
+// NT$8,000 for a small one, so 180 條.
+CATALOG.dishwasher = {
+  name: '洗碗機', price: 180, sold: ['kitchen', 'appliance'], cat: 'furniture', points: 5, w: 2.0, d: 1.6, desc: '六人份的落地型洗碗機。家裡有它，堆著的碗盤就洗得掉。',
+  build(g) {
+    add(g, B(2.0, 2.4, 1.6), M('#e4e6ea'), 0, 1.2, 0);
+    add(g, B(2.02, 0.12, 1.62), M('#c9ccd2'), 0, 2.46, 0);
+    add(g, B(1.8, 0.3, 0.04), M('#3b3e46'), 0, 2.1, 0.81);
+    add(g, B(0.3, 0.08, 0.03), M('#6fcf97'), 0.55, 2.1, 0.84);
+    add(g, B(1.2, 0.08, 0.08), M('#b9bcc2'), 0, 1.8, 0.85);
+  },
+  solids: [[-1.0, 1.0, -0.8, 0.8, 0, 2.5]],
+};
+
 export const STARTER = ['bigBed', 'catBowl', 'paperBag', 'tallCab', 'hammock', 'lalaDesk', 'tvStand', 'beanbag'];
 
 // building materials (James 2026-12-04): bought at the 五金行, or given out on payday and by 拉拉
@@ -984,7 +998,7 @@ export const SHOPS = {
   carShop: { name: '汽車展示中心', greet: '業務：歡迎參觀，每台都可以換你喜歡的顏色。', vehicles: 'car' },
   plants: { name: '花花植栽店', greet: '老闆娘：種子、肥料、盆栽都有，自己種的花也可以拿來賣我。', farm: 'plants' },
   veg: { name: '阿嬤蔬果行', greet: '阿嬤：自己種的菜拿來，阿嬤收！種子也有賣喔。', farm: 'veg' },
-  kitchen: { name: '大遠百・廚具設備行', greet: '店員：瓦斯爐、流理台、冰箱都有，家裡要開伙就從這裡開始！' },
+  kitchen: { name: '大遠百・廚具設備行', greet: '店員：瓦斯爐、流理台、冰箱、洗碗機都有，家裡要開伙就從這裡開始！碗盤記得要洗喔。' },
   wafu: { name: '大遠百 2F・和風生活館', greet: '店員：歡迎光臨（鞠躬）。和室的東西都在這裡。' },
   euro: { name: '大遠百 2F・歐風精品館', greet: '店員：每一件都是精品，請慢慢欣賞。（貓也可以刷卡嗎？）' },
   fashionUs: { name: '大遠百 2F・美式服飾', greet: '店員：Hey！寬鬆就是正義。', clothes: 'us' },

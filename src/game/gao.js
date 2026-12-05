@@ -71,6 +71,8 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
   P.lieOpen = { ...P.lie, blanket: false, eyes: 1 };
   const seatTmp = new THREE.Vector3();
   const BED_POSE = { stand: P.stand, edge: P.sitEdge, bed: P.sitBed, lie: P.lieOpen };
+  // at the stove or the sink (James 2026-12-05): standing, hands on the work, looking down at it
+  P.chore = { ...P.stand, armL: [-1.1, 0.35], armR: [-1.3, -0.3], head: [0.35, 0] };
   const cur = JSON.parse(JSON.stringify(P.stand));
   let target = P.stand;
 
@@ -94,7 +96,18 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     const [sx, sz] = rotPoint(spot.seat[0], spot.seat[2], r.q);
     return { at: [r.x + ax, r.z + az], x: r.x + sx, y: spot.seat[1] + (r.y || 0), z: r.z + sz, face: spot.face + (r.q * Math.PI) / 2, pose };
   }
+  // 做飯、洗碗 (James 2026-12-05): standing in front of the stove, or of the sink / dishwasher
+  let choreDone = null;
+  let onMeal = null;
+  function choreSpot(act) {
+    const sink = first('kitchenCounter');
+    const piece = act === 'cook' ? first('gasStove') : sink || first('dishwasher');
+    if (!piece) return null;
+    const x = act === 'wash' && piece === sink ? -0.7 : 0;
+    return place(piece, { at: [x, 2.1], seat: [x, 0, 2.1], face: Math.PI }, 'chore');
+  }
   function spotFor(act) {
+    if (act === 'cook' || act === 'wash') return choreSpot(act);
     const bed = first('bigBed');
     if (act === 'sleep' || act === 'phone') {
       if (!bed) return act === 'sleep' ? { at: [8, 6], x: 8, y: 0.25, z: 4.2, face: 0, pose: 'lie' } : null;
@@ -158,7 +171,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     for (const [k, v] of Object.entries(w)) { r -= v; if (r <= 0) return k; }
     return 'wander';
   }
-  const durFor = (act) => (act === 'sleep' ? 30 : act === 'stretch' ? 5 : 40 + Math.random() * 60);
+  const durFor = (act) => (act === 'cook' ? 24 : act === 'wash' ? 20 : act === 'sleep' ? 30 : act === 'stretch' ? 5 : 40 + Math.random() * 60);
   // in bed: he gets up from there properly before anything else (James 2026-12-04)
   const seated = () => state.kind === 'do' && !!state.spot?.at && (pos.y > 0.5 || cur.lie > 0.5);
   const then = (next) => (typeof next === 'function' ? next() : go(next));
@@ -385,6 +398,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     const fz = Math.cos(heading);
     game.rest({ x: pos.x + fx * 1.6, y: 0, z: pos.z + fz * 1.6, action: 'sit', mood: 'smile', line: wanted ? '一起吃飯最好吃了。' : '市長分我一口。', face: heading + Math.PI, kind: 'play' });
     state = { kind: 'eat', t: 0, dur: 16 };
+    onMeal?.(); // a meal at home leaves dishes (James 2026-12-05)
     target = P.eat;
     bubbles.show(speaker, wanted ? pick([`${f.name}！你最懂我。`, '一起吃吧，你也吃一點。', '開動。']) : pick([`${f.name}也行，謝啦。`, '雖然不是我點的，還是謝謝。']), 5.2, 3);
     needs.bump('food', f.home ? 35 : 20);
@@ -516,6 +530,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       target = P[state.spot?.pose] || P.stand;
       if (state.act === 'wander') { const cdx = player.pos.x - pos.x; const cdz = player.pos.z - pos.z; if (Math.hypot(cdx, cdz) < 10) heading = turn(heading, Math.atan2(cdx, cdz), dt * 3); }
       const asleep = state.act === 'sleep';
+      if ((state.act === 'cook' || state.act === 'wash') && state.t > state.dur && choreDone) { const f = choreDone; choreDone = null; f(); }
       if (state.retry && state.t > state.dur) go(state.retry);
       else if (asleep ? !sleepTime() : state.t > state.dur) {
         const next = choose();
@@ -586,6 +601,10 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
 
   return {
     update, item, solid, group: L.group, options, petMe, goSleep, eatWith,
+    // 做飯、洗碗 (James 2026-12-05): off to the stove or the sink; `done` once it's finished there
+    chore(kind, done) { if (!choreSpot(kind)) return false; choreDone = done; go(kind); return true; },
+    get choring() { return state.act === 'cook' || state.act === 'wash' || (state.kind === 'walk' && (state.then?.act === 'cook' || state.then?.act === 'wash')); },
+    setOnMeal: (f) => { onMeal = f; },
     dress: (wear) => restyle(L, dressLook(LOOK, wear)),
     setTrip: (t) => { if (!t && trip) justBack = true; trip = t; },
     setTripReply: (f) => { tripReply = f; },

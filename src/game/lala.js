@@ -509,6 +509,9 @@ const LINES = {
   wander: ['小咪～', '今天吃飽了嗎？', '你又跑去哪裡玩了？'],
   pet: ['好乖好乖～', '小咪最可愛了。', '呼嚕嚕～是在撒嬌嗎？', '要摸肚肚嗎？不要咬我喔。'],
   sleepy: ['嗯……小咪……', 'Zzz……'],
+  // at the stove and the sink (James 2026-12-05)
+  cook: ['小咪不要靠近爐子喔，很燙。', '加一點醬油……', '好香～快好了。'],
+  wash: ['洗碗好冰……', '下次換市長洗。', '小咪不要跳上來，會濕掉。'],
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -546,6 +549,8 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   P.lieOpen = { ...P.lie, blanket: false, eyes: 1 }; // lying there awake, the blanket thrown back
   const seatTmp = new THREE.Vector3();
   const BED_POSE = { stand: P.stand, edge: P.sitEdge, bed: P.sitBed, lie: P.lieOpen };
+  // at the stove or the sink (James 2026-12-05): standing, hands on the work, looking down at it
+  P.chore = { ...P.stand, armL: [-1.1, 0.35], armR: [-1.3, -0.3], head: [0.35, 0] };
   const cur = JSON.parse(JSON.stringify(P.stand));
   let target = P.stand;
 
@@ -636,7 +641,18 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     s.top = s.y + BED_TOP - BED_LIE; // on top of it on the way in and out
     return s;
   }
+  // 做飯、洗碗 (James 2026-12-05): standing in front of the stove, or of the sink / dishwasher
+  let choreDone = null;
+  let onMeal = null;
+  function choreSpot(act) {
+    const sink = first('kitchenCounter');
+    const piece = act === 'cook' ? first('gasStove') : sink || first('dishwasher');
+    if (!piece) return null;
+    const x = act === 'wash' && piece === sink ? -0.7 : 0;
+    return place(piece, { at: [x, 2.1], seat: [x, 0, 2.1], face: Math.PI }, 'chore');
+  }
   function spotFor(act) {
+    if (act === 'cook' || act === 'wash') return choreSpot(act);
     const bed = first('bigBed');
     const bean = first('beanbag');
     if (act === 'sleep') {
@@ -721,7 +737,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     stuck = 0;
     state = { kind: 'walk', path, i: 0, act, then: settle };
   }
-  const durFor = (act) => (act === 'sleep' ? 30 : 50 + Math.random() * 70);
+  const durFor = (act) => (act === 'cook' ? 24 : act === 'wash' ? 20 : act === 'sleep' ? 30 : 50 + Math.random() * 70);
 
   // In bed, or half way in or out of it: that move finishes first, then `f` (a function, or what
   // to do next). (James 2026-12-05: nobody steps off the bed through the air.)
@@ -1185,6 +1201,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
         if (Math.hypot(cdx, cdz) < 10) heading = turn(heading, Math.atan2(cdx, cdz), dt * 3);
       }
       const asleep = act === 'sleep';
+      if ((state.act === 'cook' || state.act === 'wash') && state.t > state.dur && choreDone) { const f = choreDone; choreDone = null; f(); }
       if (state.retry && state.t > state.dur) go(state.retry);
       else if (hold === act) { /* testing */ } else if (asleep ? !sleepTime() : state.t > state.dur) {
         const next = choose();
@@ -1308,6 +1325,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     pos.y = 0;
     game.rest({ x: pos.x + fx * 1.6, y: 0, z: pos.z + fz * 1.6, action: 'sit', mood: 'smile', line: '跟拉拉一起吃飯，最好吃了。', face: heading + Math.PI, kind: 'play' });
     state = { kind: 'eat', t: 0, dur: 16 };
+    onMeal?.(); // a meal at home leaves dishes (James 2026-12-05)
     target = P.eat;
     const home = LALA_FOOD[key]?.home;
     needs.bump('food', home ? 35 : 20);
@@ -1394,6 +1412,10 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
 
   return {
     update, item, solid, group: L.group, options, petMe, goSleep, eatWith,
+    // 做飯、洗碗 (James 2026-12-05): off to the stove or the sink; `done` once it's finished there
+    chore(kind, done) { if (!choreSpot(kind)) return false; choreDone = done; go(kind); return true; },
+    get choring() { return state.act === 'cook' || state.act === 'wash' || (state.kind === 'walk' && (state.then?.act === 'cook' || state.then?.act === 'wash')); },
+    setOnMeal: (f) => { onMeal = f; },
     dress: (wear) => restyle(L, dressLook({}, wear)),
     setTrip, setTripReply: (f) => { tripReply = f; }, setPresent,
     get away() { return !!trip; },

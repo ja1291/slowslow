@@ -1,0 +1,243 @@
+// 在家開伙、飯後碗盤 (James 2026-12-05)
+//
+// 1. 拉拉 and 高市長 sometimes cook for themselves: once they are fond enough of the cat (♥4) and the
+//    kitchen has a 瓦斯爐, a 流理台 and a 冰箱, at lunch (weekends) or dinner they may walk to the
+//    stove, cook, and the cat gets a small bowl too.
+// 2. Every meal made or eaten at home leaves dirty dishes. They pile up on the floor by the stove,
+//    or sit in the sink if there is a 流理台. From the third day a pile makes the home less
+//    comfortable, a little more every few hours (flies show up too).
+// 3. Washing needs a sink (流理台) or a 洗碗機. The cat can do it (about 5 game minutes), or ask:
+//    拉拉 says yes about 1 time in 20, 高市長 about 1 in 2–3; they take about 10 game minutes.
+import * as THREE from 'three';
+import { HOME } from './world.js';
+import { rotPoint } from './furniture.js';
+import { toon } from '../parts.js';
+
+const H = HOME.x;
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const MEALS = ['番茄炒蛋', '咖哩飯', '三杯雞', '蛋炒飯', '味噌湯配飯', '滷肉飯', '蔥爆牛肉', '炒青菜和荷包蛋'];
+const ASK_YES = { lala: 1 / 20, gao: 0.4 };
+const LINES = {
+  lala: {
+    cookStart: ['今天我來煮！', '冰箱有菜，我來弄晚餐～', '小咪，等我一下，馬上好。'],
+    noSink: ['家裡沒有水槽要怎麼洗啦～先去廚具行買一個嘛。', '沒有水槽……要拿去浴室洗嗎？不要啦。'],
+    no: ['等一下再洗～', '我在忙（滑手機）', '剪刀石頭布輸的洗！……啊你沒有手。', '明天洗，明天一定洗。', '再讓它泡一下比較好洗啦。', '小咪幫我洗好不好🥺', '嗯……好啊……（完全沒有要動）'],
+    yes: ['好啦好啦，我去洗。', '唉，看在小咪的份上。'],
+    done: '拉拉把碗盤都洗好了，手好冰。',
+  },
+  gao: {
+    cookStart: ['晚餐市長來煮。', '今天自己煮，便當吃膩了。', '看好，這是市長的拿手菜。'],
+    noSink: ['沒有水槽，市長也變不出水來。', '先買流理台或洗碗機，再來談洗碗。'],
+    no: ['市長剛下班，等等。', '公文先批完再說。', '這個……交給拉拉？'],
+    yes: ['好，市長來洗。', '洗碗也是為民服務。', '交給我，十分鐘。'],
+    done: '高市長把碗盤都洗好了，排得很整齊。',
+  },
+};
+
+export function createKitchenLife({ scene, save, clock, home, lala, gao, affinity, needs, thoughts, bubbles, player, game, interactables, isHome, familyHouse = () => true, onComfort }) {
+  const S = () => {
+    if (!save.data.dishes) save.update({ dishes: { n: 0, day: 0, meals: {} } });
+    return save.data.dishes;
+  };
+  const first = (id) => home.placedOf(id)[0] || null;
+  const sink = () => first('kitchenCounter');
+  const canWash = () => !!(sink() || first('dishwasher'));
+  const kitchenReady = () => !!(first('gasStove') && first('kitchenCounter') && first('fridge'));
+  const people = { lala, gao };
+  const nameOf = { lala: '拉拉', gao: '高市長' };
+
+  // ---- the pile ----
+  function add(n) {
+    const s = S();
+    if (!s.n) s.day = clock.day; // the oldest dirty dish sets how long it's been
+    s.n = Math.min(40, s.n + n);
+    save.update({ dishes: s });
+    refresh();
+  }
+  function clear() {
+    const s = S();
+    s.n = 0;
+    s.day = 0;
+    s.nagged = 0;
+    save.update({ dishes: s });
+    save.flush();
+    refresh();
+  }
+  // from the third day: -2 at once, then one more every 4 game hours, bigger piles faster (max -40)
+  function penalty() {
+    const s = S();
+    if (!s.n) return 0;
+    const from = (s.day + 1) * 1440; // the start of the third day (day 1 starts at 0)
+    if (clock.total < from) return 0;
+    const steps = 2 + Math.floor((clock.total - from) / 240);
+    return Math.min(40, steps * (1 + Math.floor(s.n / 6)));
+  }
+  const stinky = () => penalty() > 0;
+
+  // ---- the look: a stack of plates and bowls (and flies once it's old) ----
+  const group = new THREE.Group();
+  group.visible = false;
+  scene.add(group);
+  const plateGeo = new THREE.CylinderGeometry(0.42, 0.34, 0.07, 16);
+  const bowlGeo = new THREE.CylinderGeometry(0.3, 0.2, 0.24, 14);
+  const white = toon('#f4f2ec');
+  const dirty = toon('#b08a5a');
+  const flyMat = new THREE.MeshBasicMaterial({ color: '#222' });
+  const flies = [];
+  let shown = '';
+  const spot = { x: 0, y: 0, z: 0 };
+  function where() {
+    const sk = sink();
+    if (sk) { // in the sink, on the counter
+      const [x, z] = rotPoint(-0.7, 0, sk.rec.q);
+      return { x: sk.rec.x + x, y: 2.5 + (sk.rec.y || 0), z: sk.rec.z + z, q: sk.rec.q, inSink: true, piece: sk };
+    }
+    const by = first('gasStove') || first('dishwasher') || first('fridge') || first('catBowl');
+    if (by) { // on the floor beside it
+      const [x, z] = rotPoint((by.rec.id === 'catBowl' ? 1.2 : 1.8), (by.rec.id === 'catBowl' ? 0.7 : 1.6), by.rec.q); // out in front, by the corner
+      return { x: by.rec.x + x, y: 0, z: by.rec.z + z, q: by.rec.q };
+    }
+    return { x: 2, y: 0, z: 3, q: 0 };
+  }
+  function refresh() {
+    const s = S();
+    const w = where();
+    Object.assign(spot, w);
+    item.x = H + w.x; item.z = w.z; item.y = w.y > 1 ? 0 : w.y; // asked from the floor
+    const key = `${familyHouse()}|${s.n}|${w.x.toFixed(2)}|${w.y}|${w.z.toFixed(2)}|${stinky()}`;
+    if (key === shown) return;
+    shown = key;
+    group.clear();
+    flies.length = 0;
+    group.visible = s.n > 0 && familyHouse();
+    if (!s.n) { onComfort?.(); return; }
+    group.position.set(H + w.x, w.y, w.z);
+    group.scale.setScalar(w.inSink ? 1 : 1.3);
+    group.rotation.y = (w.q * Math.PI) / 2;
+    const old = stinky();
+    // two stacks: plates, then bowls on the side
+    const plates = Math.min(12, Math.ceil(s.n * 0.6));
+    const bowls = Math.min(8, s.n - Math.ceil(s.n * 0.6));
+    for (let i = 0; i < plates; i++) {
+      const m = new THREE.Mesh(plateGeo, i % 3 === 2 && old ? dirty : white);
+      m.position.set((Math.random() - 0.5) * 0.08, 0.04 + i * 0.075, (Math.random() - 0.5) * 0.08);
+      group.add(m);
+    }
+    for (let i = 0; i < bowls; i++) {
+      const m = new THREE.Mesh(bowlGeo, i % 2 && old ? dirty : white);
+      m.position.set(0.62 + (Math.random() - 0.5) * 0.06, 0.12 + i * 0.16, 0.1);
+      group.add(m);
+    }
+    // chopsticks across the top
+    const top = 0.1 + plates * 0.075;
+    for (const dz of [-0.05, 0.05]) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.03, 0.03), toon('#c79a68')); c.position.set(0.1, top, dz); c.rotation.y = 0.3; group.add(c); }
+    if (old) for (let i = 0; i < 3; i++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4), flyMat); f.userData.a = (i * Math.PI * 2) / 3; f.userData.h = top + 0.4 + i * 0.12; group.add(f); flies.push(f); }
+    onComfort?.();
+  }
+  (function buzz() {
+    const t = performance.now() / 1000;
+    for (const f of flies) { const a = f.userData.a + t * 3.1; f.position.set(Math.cos(a) * 0.55, f.userData.h + Math.sin(t * 7 + a) * 0.12, Math.sin(a * 1.3) * 0.45); }
+    requestAnimationFrame(buzz);
+  })();
+
+  // ---- the cat washes them (about 5 game minutes = 10 s) ----
+  let washing = null; // 'cat' | 'lala' | 'gao'
+  const item = {
+    name: 'dishes', label: '洗碗盤', x: 0, z: 0, y: 0, r: 3.2,
+    enabled: () => S().n > 0 && !washing && isHome(),
+    run: () => catWash(),
+    // close to the pile, washing comes before the stove's or the fridge's own prompt
+    test: (pp) => item.enabled() && Math.abs(pp.y - item.y) < 1.6 && Math.hypot(pp.x - item.x, pp.z - item.z) < item.r,
+  };
+  interactables.push(item);
+  function catWash() {
+    if (!canWash()) { thoughts.say('沒有水槽，洗不了……大遠百廚具設備行有流理台和洗碗機。'); return; }
+    washing = 'cat';
+    const sk = sink();
+    const piece = sk || first('dishwasher');
+    const [fx, fz] = rotPoint(sk ? -0.2 : 0.4, sk ? 0.1 : 0.2, piece.rec.q);
+    game.rest({ x: H + piece.rec.x + fx, y: 2.5 + (piece.rec.y || 0), z: piece.rec.z + fz, action: 'sit', mood: 'curious', hop: true, kind: 'play', face: (piece.rec.q * Math.PI) / 2 + Math.PI, line: sk ? '跳上流理台，用肉球洗碗……（約 5 分鐘）' : '把碗盤一個一個推進洗碗機……（約 5 分鐘）' });
+    setTimeout(() => {
+      washing = null;
+      clear();
+      needs.bump('fun', 4);
+      thoughts.say('碗盤洗好了！雖然毛都濕了，家裡乾淨多了。');
+    }, 10_000);
+  }
+
+  // ---- asking 拉拉 or 高市長 ----
+  function askOption(who) {
+    const n = S().n;
+    if (!n || washing) return [];
+    const p = people[who];
+    if (p.asleep || p.away || p.choring) return [];
+    return [{ label: `🧽 請${who === 'lala' ? '她' : '他'}去洗碗（${n} 個）`, run: () => ask(who) }];
+  }
+  function ask(who) {
+    const p = people[who];
+    const L = LINES[who];
+    if (!canWash()) { bubbles.show(p.item, pick(L.noSink), 5.2, 3); return; }
+    if (Math.random() >= ASK_YES[who]) { bubbles.show(p.item, pick(L.no), 5.2, 3); return; }
+    bubbles.show(p.item, pick(L.yes), 5.2, 3);
+    washing = who;
+    let over = false;
+    const finish = () => { if (over) return; over = true; washing = null; clear(); thoughts.say(L.done); affinity?.add(who, 1); };
+    if (!p.chore('wash', finish)) finish();
+    setTimeout(finish, 60_000); // walking there got stuck: the dishes still get done
+  }
+
+  // ---- they cook for themselves ----
+  let cooking = null;
+  function tryCook() {
+    if (cooking || washing || !isHome() || !kitchenReady()) return;
+    const m = clock.dayMin;
+    const weekend = (clock.day - 1) % 7 >= 5;
+    const slot = m >= 17 * 60 + 30 && m < 19 * 60 + 30 ? 'dinner' : weekend && m >= 11 * 60 + 30 && m < 13 * 60 ? 'lunch' : null;
+    if (!slot) return;
+    const s = S();
+    if (s.meals.day !== clock.day) s.meals = { day: clock.day };
+    if (s.meals[slot]) return;
+    if (Math.random() > 0.03) return; // checked every 3 s: most meal windows, not all
+    const who = ['lala', 'gao'].filter((k) => (affinity?.heartsOf(k) || 0) >= 4 && !people[k].asleep && !people[k].away && !people[k].choring);
+    if (!who.length) return;
+    const k = pick(who);
+    s.meals[slot] = k;
+    save.update({ dishes: s });
+    const p = people[k];
+    const dish = pick(MEALS);
+    cooking = k;
+    bubbles.show(p.item, pick(LINES[k].cookStart), 5.2, 3);
+    let over = false;
+    const done = () => {
+      if (over) return;
+      over = true;
+      cooking = null;
+      add(3); // the pot, their bowl, the cat's
+      if (isHome()) {
+        needs.bump('food', 25);
+        needs.bump('fun', 5);
+        thoughts.say(`${nameOf[k]}煮了${dish}，小咪也分到一小碗。好香。`);
+      }
+    };
+    if (!p.chore('cook', done)) done();
+    setTimeout(done, 70_000);
+  }
+
+  // dishes in the sink or on the floor: reminders as it starts to smell
+  let lastPen = 0;
+  setInterval(() => {
+    tryCook();
+    refresh();
+    const pen = penalty();
+    if (pen !== lastPen) { lastPen = pen; onComfort?.(); }
+    const s = S();
+    if (pen > 0 && s.nagged !== clock.day && isHome()) {
+      s.nagged = clock.day;
+      save.update({ dishes: s });
+      thoughts.say(canWash() ? `碗盤堆了好幾天，開始有味道了（舒適度 -${pen}）。自己洗，或請高市長幫忙。` : `地上的碗盤堆到第三天，蒼蠅來了（舒適度 -${pen}）。要先買流理台或洗碗機才能洗。`);
+    }
+  }, 3000);
+  refresh();
+
+  return { add, clear, penalty, askOption, get n() { return S().n; }, canWash, kitchenReady, tryCook, catWash, ask, refresh };
+}
