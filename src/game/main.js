@@ -2605,6 +2605,8 @@ function frame(now) {
       if (!Number.isFinite(q.x) || q.x < -5000) continue;
       vs.push({ kind, label: summon?.v === v ? `${label}（開過來中）` : label, x: q.x, z: q.z, color: save.data.colors?.[kind === 'car' ? 'car' : 'scooter'] || '#ffffff' });
     }
+    // 年獸 while it's out (James 2026-12-05), see nian.js
+    if (nian.object.visible && nian.active()) vs.push({ kind: 'nian', label: '年獸', x: nian.object.position.x, z: nian.object.position.z, color: '#d8382c' });
     minimap.setVehicles(vs);
   }
   minimap.update(player.pos, ride ? ride.heading : cat.object.rotation.y, indoors);

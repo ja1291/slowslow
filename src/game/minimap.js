@@ -46,6 +46,23 @@ export function createMinimap(canvas, city, world) {
   function badge(c, x, y, v, r) {
     c.save();
     c.translate(x, y);
+    // 年獸 (James 2026-12-05: 「把年獸的位置放到小地圖中」): a red disc with the 🐲
+    if (v.kind === 'nian') {
+      r *= 1.35;
+      c.fillStyle = '#d8382c';
+      c.strokeStyle = '#f4c542';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(0, 0, r + 1, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      c.font = `${Math.round(r * 1.3)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('🐲', 0, 1);
+      c.restore();
+      return;
+    }
     c.fillStyle = '#ffffff';
     c.strokeStyle = '#2b2d33';
     c.lineWidth = 1.5;
