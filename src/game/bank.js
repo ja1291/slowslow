@@ -25,7 +25,7 @@ import { play } from './sfx.js';
 export const BANK = {
   cash: { days: 30, rate: 0.035, wageX: 22 },
   house: { days: 30, rate: 0.022, down: 0.4 },
-  at: 7 * 60, starDays: 10, minDays: 3, houseCap: 1.5, missLimit: 3, helper: 0.3, star: 0.1, maxStars: 10,
+  at: 7 * 60, starDays: 10, minDays: 3, houseCap: 1.5, rentShare: 0.8, missLimit: 3, helper: 0.3, star: 0.1, maxStars: 10,
 };
 const KIND = { cash: '小額信貸', house: '房貸' };
 const KINDS = ['cash', 'house'];
@@ -47,11 +47,18 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
   const limit = () => Math.round(wage() * BANK.cash.wageX * (1 + BANK.star * Math.min(B().stars, BANK.maxStars)));
   // (James 2026-12-05 「照建議三個都補」: a 房貸 instalment is at most 1.5 days' wages; the term grows
   // to fit, the fixed rate stays the same)
-  const plan = (kind, principal) => {
+  // (then, asked how to make it fairer, James chose: at most 80% of that house's rent too, so a let
+  // house always pays its own 房貸 with a fifth of the rent left over)
+  let rentOf = () => 0;
+  const plan = (kind, principal, houseId = '') => {
     const P = BANK[kind];
     const total = Math.round(principal * (1 + P.rate));
     let per = Math.ceil(total / P.days);
-    if (kind === 'house') per = Math.min(per, Math.max(1, Math.ceil(wage() * BANK.houseCap)));
+    if (kind === 'house') {
+      per = Math.min(per, Math.max(1, Math.ceil(wage() * BANK.houseCap)));
+      const rent = houseId ? rentOf(houseId) : 0;
+      if (rent > 0) per = Math.min(per, Math.max(1, Math.floor(rent * BANK.rentShare)));
+    }
     return { total, per, days: Math.ceil(total / per) };
   };
   // what clears a loan today: what is left of the borrowed amount (interest not yet due is waived)
@@ -156,9 +163,9 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
     if (paid || missed) thoughts.say(`${paid ? `阿咪銀行扣了今天的貸款 ${paid} 條。` : ''}${missed ? '有一期的小魚乾不夠扣，阿咪說沒關係，排到最後面。' : ''}`);
     if (shown()) render();
   }
-  function start(kind, principal, house = '') {
+  function start(kind, principal, house = '', houseId = '') {
     if (loan(kind) || !(principal > 0)) return false;
-    const p = plan(kind, principal);
+    const p = plan(kind, principal, houseId);
     B().loans[kind] = { kind, principal, total: p.total, per: p.per, days: p.days, owed: p.total, credit: 0, last: dayNow(), misses: 0, behind: 0, helper: false, house, since: clock.day };
     if (kind === 'cash') pay(principal);
     play('coin', 3);
@@ -202,11 +209,11 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
     if (no) { thoughts.say(no); return false; }
     const down = downOf(price);
     const lend = price - down;
-    const p = plan('house', lend);
+    const p = plan('house', lend, houseId);
     if (!confirm(`house:${name}`, `房貸買${name}：自付 4 成 ${down} 條，銀行借 ${lend} 條，之後每天還 ${p.per} 條、${p.days} 天還完（一共 ${p.total}）。確定的話再按一次。`)) return false;
     pay(lend);
     if (!buyIt()) { pay(-lend); thoughts.say('買不成，錢先還給銀行了。'); return false; }
-    start('house', lend, name);
+    start('house', lend, name, houseId);
     if (houseId) { loan('house').houseId = houseId; save.update({ bank: B() }); }
     return true;
   }
@@ -281,7 +288,7 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
         <small>借 <b>${pick}</b> 條，固定利率 3.5%，一共還 <b>${p.total}</b> 條：從明天起每天早上 7 點扣 ${p.per} 條，${p.days} 天還完。</small>
         <button class="chip" data-borrow>借 ${pick} 條</button></div>`;
     }
-    html += loan('house') ? card('house') : '<p class="bk-note">🏠 房貸：在慢慢房屋買房子，自付 4 成、銀行出 6 成，固定利率 2.2%，30 天還完；每天最多扣日薪的 1.5 倍，扣不完就多幾天。出租的話房租先拿去還款。一次一筆。</p>';
+    html += loan('house') ? card('house') : '<p class="bk-note">🏠 房貸：在慢慢房屋買房子，自付 4 成、銀行出 6 成，固定利率 2.2%；每天扣房租的八成，最多日薪 1.5 倍（最快 30 天還完），扣不完就多幾天。出租的話房租先拿去還款。一次一筆。</p>';
     html += `<p class="bk-soft">小魚乾不夠扣的那天不罰錢，那一期排到最後面。不綁約，隨時可以提前結清，利息只算借的天數（最少 3 天）。信貸還完才能再借下一次。</p>
       <p class="bk-note">有貸款的時候不能買股票和黃金（可以賣）。信用星星：${stars}</p>`;
     body.innerHTML = html;
@@ -299,7 +306,7 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
   function close() { panel.classList.remove('show'); }
   let wait = 0;
   return {
-    open, close, mortgage, rentFor, houseWhy, blocked, limit, downOf, payOff,
+    setRentOf: (f) => { rentOf = f; }, open, close, mortgage, rentFor, houseWhy, blocked, limit, downOf, payOff,
     update(dt) { wait -= dt; if (wait > 0) return; wait = 3; if (any()) tick(); },
     get state() { return B(); },
   };
