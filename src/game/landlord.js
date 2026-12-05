@@ -47,7 +47,9 @@ export function createLandlord({ save, clock, realty, world, player, mail, thoug
   // 「北市地段房租可以再提高約2成」); the 房貸 instalment keeps using the plain rent (baseRentOf)
   const TAIPEI = 1.2;
   const baseRentOf = (id) => Math.round(valueOf(id) * RENT.rate);
-  const rentOf = (id) => Math.round(valueOf(id) * RENT.rate * (prop(id)?.district === 'shilin' ? TAIPEI : 1));
+  // (and 三重／蘆洲 +10%: their real rents are high for their prices, 實價雷達 2026; James chose 「照表改」)
+  const RENT_AREA = { shilin: TAIPEI, sanchong: 1.1, luzhou: 1.1 };
+  const rentOf = (id) => Math.round(valueOf(id) * RENT.rate * (RENT_AREA[prop(id)?.area || prop(id)?.district] || 1));
   const repairOf = (id) => RENT.repair.map((r) => Math.max(1, Math.round(valueOf(id) * r))); // [least, most]
   const isLet = (id) => !!L()[id];
   // why this house cannot be let just now ('' = it can)
