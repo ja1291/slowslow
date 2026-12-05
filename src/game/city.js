@@ -25,6 +25,10 @@ const MAP = (() => {
   };
 })();
 export const DISTRICT_AREAS = DISTRICT_MAP.areas || {};
+// 大同、中山 (James 2026-12-05「準備製作這兩區」): everything they bring (streets, parks, landmarks)
+// is left out of every step that places what was there before, and only added afterwards, so no
+// existing lot, house or ordinary building moves; see NEWD below in createCity
+export const NEWD = new Set(['datong', 'zhongshan']);
 export const GEO = 0.4;
 const LANE = 5.2;
 const SIDEWALK = 3.2;
@@ -216,7 +220,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     const total = r.ow ? Math.max(1, Math.min(3, r.l)) : Math.max(2, Math.min(6, r.l || ROAD[r.k].lanes));
     roads.push({
       id: r.id, name: r.n, kind: r.k, oneway: !!r.ow, bridge: !!r.b, elevated,
-      lanes: total, half: (total * LANE) / 2, pts: r.p.map(g), ends: r.e, extra: !!r.x, district: r.d || null,
+      lanes: total, half: (total * LANE) / 2, pts: r.p.map(g), ends: r.e, extra: !!r.x, district: r.d || null, newd: NEWD.has(r.d),
     });
   }
   // One width per street: OSM tags lanes per piece, so a street would bulge and pinch every block.
@@ -263,7 +267,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       let best = null;
       let bd = reach;
       for (const o of grid.query(x - 1, z - 1, x + 1, z + 1, tmpG)) {
-        if (o.r === r || o.ux * ux + o.uz * uz > -0.8) continue;
+        if (o.r === r || o.r.newd !== r.newd || o.ux * ux + o.uz * uz > -0.8) continue;
         const [qx, qz] = closestOnSeg(x, z, o.ax, o.az, o.bx, o.bz);
         const dx = qx - x;
         const dz = qz - z;
@@ -278,7 +282,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       return best;
     }
     const moved = new Map(); // original vertex -> where it went
-    const vkey = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
+    const vkey = (x, z, nd = false) => (nd ? 'n' : '') + Math.round(x * 2) + ',' + Math.round(z * 2);
     const plans = [];
     for (const r of roads) {
       if (!r.oneway || r.elevated) continue;
@@ -338,7 +342,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
         return [x - ((b[1] - a[1]) / L) * shift, z + ((b[0] - a[0]) / L) * shift];
       });
       for (const i of orig) {
-        const k = vkey(dense[i][0], dense[i][1]);
+        const k = vkey(dense[i][0], dense[i][1], r.newd);
         if (!moved.has(k)) moved.set(k, []);
         moved.get(k).push(out[i]);
       }
@@ -383,8 +387,8 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       if (r.elevated) continue;
       const a = r.split ? r.orig0 : r.pts[0];
       const b = r.split ? r.orig1 : r.pts[r.pts.length - 1];
-      const ta = target.get(vkey(a[0], a[1]));
-      const tb = target.get(vkey(b[0], b[1]));
+      const ta = target.get(vkey(a[0], a[1], r.newd));
+      const tb = target.get(vkey(b[0], b[1], r.newd));
       if (ta) attach(r, 0, ta);
       if (tb) attach(r, 1, tb);
     }
@@ -405,7 +409,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     }
     const touches = (r, [x, z]) => {
       for (const s of g2.query(x, z, x, z, tmp)) {
-        if (s.r === r) continue;
+        if (s.r === r || (s.r.newd && !r.newd)) continue;
         const [qx, qz] = closestOnSeg(x, z, s.ax, s.az, s.bx, s.bz);
         if (Math.hypot(qx - x, qz - z) <= s.r.half + 1) return true;
       }
@@ -420,9 +424,10 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   }
 
   const tmpQ = [];
-  function roadAt(x, z, extra = 0) {
+  function roadAt(x, z, extra = 0, only = null) {
     const e = extra + 1;
     for (const s of segGrid.query(x - e, z - e, x + e, z + e, tmpQ)) {
+      if (only && !only(s.road)) continue;
       const [qx, qz] = closestOnSeg(x, z, s.ax, s.az, s.bx, s.bz);
       if ((x - qx) ** 2 + (z - qz) ** 2 <= (s.half + extra) ** 2) return s;
     }
@@ -526,7 +531,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   }
   const tmpW = [];
   const inWater = (x, z) => waterGrid.query(x, z, x, z, tmpW).some((w) => w.test(x, z));
-  const parks = MAP.parks.map((p) => ({ name: p.n, poly: p.p.map(g), extra: !!p.x }));
+  const parks = MAP.parks.map((p) => ({ name: p.n, poly: p.p.map(g), extra: !!p.x, newd: NEWD.has(p.d) }));
   for (const p of parks) p.test = polyTester(p.poly);
   for (const p of parks) {
     const xs = p.poly.map((q) => q[0]);
@@ -534,7 +539,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     parkGrid.add(p, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs));
   }
   const tmpP = [];
-  const inPark = (x, z, base = false) => parkGrid.query(x, z, x, z, tmpP).some((p) => !(base && p.extra) && p.test(x, z));
+  const inPark = (x, z, base = false, oldOnly = false) => parkGrid.query(x, z, x, z, tmpP).some((p) => !(base && p.extra) && !(oldOnly && p.newd) && p.test(x, z));
 
   // ---- ground ----
   let bx0 = Infinity; let bx1 = -Infinity; let bz0 = Infinity; let bz1 = -Infinity;
@@ -544,7 +549,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   // the ordinary buildings nor makes the walk longer
   const baseBounds = (() => {
     let a = Infinity; let b = -Infinity; let c = Infinity; let d = -Infinity;
-    for (const r of roads) if (!/^tamsui/.test(r.district || '')) for (const [x, z] of r.pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); }
+    for (const r of roads) if (!/^tamsui/.test(r.district || '') && !r.newd) for (const [x, z] of r.pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); }
     return { x0: a - 150, x1: b + 150, z0: c - 150, z1: d + 150 };
   })();
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(bounds.x1 - bounds.x0, bounds.z1 - bounds.z0), new THREE.MeshLambertMaterial({ color: '#c8c5bc' }));
@@ -808,7 +813,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     if (isArea) {
       const col = /大學|國小|國中|學/.test(lm.n) ? '#d8cfb8' : /運動場|球場/.test(lm.n) ? '#c96a52' : '#a9c585';
       root.add(flatPoly(poly, 0.006, new THREE.MeshLambertMaterial({ color: col })));
-      lmSolids.push({ name: lm.n, poly, area: true });
+      lmSolids.push({ name: lm.n, poly, area: true, newd: lm.d === 'new' });
       label(lm.n, cx, 14, cz, Math.min(40, Math.max(18, lm.n.length * 4)));
       continue;
     }
@@ -828,7 +833,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       root.add(roof);
     }
     const s = addSolid(poly, 0, h, { mesh, occluder: true, landmark: lm.n });
-    lmSolids.push({ name: lm.n, poly, solid: s });
+    lmSolids.push({ name: lm.n, poly, solid: s, newd: lm.d === 'new' });
     label(lm.n, cx, h + 8, cz, Math.min(40, Math.max(16, lm.n.length * 4)));
     // a sign at street level on the south face, readable from the camera
     void top;
@@ -1024,7 +1029,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
             if (rowKeeps.some((k) => Math.hypot(cx - k.x, cz - k.z) < k.r + rad)) continue;
             if (lots.some((l) => Math.hypot(cx - l.x, cz - l.z) < l.r + rad + 4)) continue;
             if (clearOf && nearElevated(cx, cz, clearOf)) continue;
-            if (lmSolids.some((l) => cx > l.b[0] - rad && cx < l.b[1] + rad && cz > l.b[2] - rad && cz < l.b[3] + rad && pointInPoly(cx, cz, l.poly))) continue;
+            if (lmSolids.some((l) => (extra || !l.newd) && cx > l.b[0] - rad && cx < l.b[1] + rad && cz > l.b[2] - rad && cz < l.b[3] + rad && pointInPoly(cx, cz, l.poly))) continue;
             const dd = Math.hypot(x - tx, z - tz);
             if (dd >= bd) continue;
             // (James 2026-12-05, "其他地方會有同樣狀況嗎": the checks above only look at the lot's centre, so a
@@ -1208,37 +1213,42 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);
   let bldgs = [];
+  const onLate = []; // placed (they keep the space) but not drawn: standing on a late lot
   // (from the cache: same buildings, and the same random numbers drawn, so what comes after is unchanged)
   const fromCache = cacheOk && cache.bldgs && cache.nRand != null;
   const rand0 = rand;
   let nRand = 0;
   if (fromCache) {
     const f = cache.bldgs;
-    for (let k = 0; k < f.length; k += 7) bldgs.push({ x: f[k], z: f[k + 1], w: f[k + 2], d: f[k + 3], h: f[k + 4], ang: f[k + 5], r: f[k + 6] });
+    for (let k = 0; k < f.length; k += 8) bldgs.push({ x: f[k], z: f[k + 1], w: f[k + 2], d: f[k + 3], h: f[k + 4], ang: f[k + 5], r: f[k + 6], dead: f[k + 7] === 1 ? 1 : 0, nd: f[k + 7] === 2 ? 1 : 0 });
     for (let k = 0; k < cache.nRand; k++) rand0();
   }
   else rand = () => { nRand++; return rand0(); };
   const tmpB = [];
   const onLateLot = (cx, cz, rad) => lots.some((k) => k.late && Math.hypot(cx - k.x, cz - k.z) < k.r + rad + 2);
-  function freeSpot(cx, cz, rad) {
-    if (inWater(cx, cz) || inPark(cx, cz)) return false;
+  // old: as it was before 大同/中山 (their streets, parks and landmarks don't count), so the
+  // random numbers drawn and every building placed come out the same
+  const oldRoad = (r) => !r.newd;
+  function freeSpot(cx, cz, rad, old = false) {
+    if (inWater(cx, cz) || inPark(cx, cz, false, old)) return false;
     if (inCampus(cx, cz, rad + 6)) return false;
     if (Math.hypot(cx - homeKeep.x, cz - homeKeep.z) < homeKeep.r + rad) return false;
     if (Math.hypot(cx - shopKeep.x, cz - shopKeep.z) < shopKeep.r + rad) return false;
     for (const k of rowKeeps) if (Math.hypot(cx - k.x, cz - k.z) < k.r + rad) return false;
     for (const k of lots) if (!k.late && Math.hypot(cx - k.x, cz - k.z) < k.r + rad + 2) return false;
     for (const l of lmSolids) {
+      if (old && l.newd) continue;
       if (cx < l.b[0] - rad || cx > l.b[1] + rad || cz < l.b[2] - rad || cz > l.b[3] + rad) continue;
       if (pointInPoly(cx, cz, l.poly)) return false;
     }
-    if (roadAt(cx, cz, SIDEWALK + rad * 0.95)) return false;
+    if (roadAt(cx, cz, SIDEWALK + rad * 0.95, old ? oldRoad : null)) return false;
     for (const b of placed.query(cx - rad - 20, cz - rad - 20, cx + rad + 20, cz + rad + 20, tmpB)) {
-      if (Math.hypot(b.x - cx, b.z - cz) < b.r + rad) return false;
+      if (!b.dead && Math.hypot(b.x - cx, b.z - cz) < b.r + rad) return false;
     }
     return true;
   }
   if (!fromCache) for (const r of roads) {
-    if (r.elevated || r.bridge) continue;
+    if (r.elevated || r.bridge || r.newd) continue;
     const tall = r.kind === 'primary' || r.kind === 'trunk' || r.kind === 'secondary';
     for (let i = 0; i < r.pts.length - 1; i++) {
       const [ax, az] = r.pts[i];
@@ -1259,11 +1269,11 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
           const cx = ax + ux * (t + w / 2) + nx * side * off;
           const cz = az + uz * (t + w / 2) + nz * side * off;
           const rad = Math.hypot(w, d) / 2;
-          if (t + w < L && freeSpot(cx, cz, rad * 0.8)) {
+          if (t + w < L && freeSpot(cx, cz, rad * 0.8, true)) {
             const h = tall ? 14 + rand() * 30 : 9 + rand() * 18;
             const b = { x: cx, z: cz, w, d, h, ang, r: rad * 0.8 };
             placed.add(b, cx - b.r, cz - b.r, cx + b.r, cz + b.r);
-            if (!onLateLot(cx, cz, b.r)) bldgs.push(b);
+            if (!onLateLot(cx, cz, b.r)) bldgs.push(b); else onLate.push(b);
           }
           t += w + 0.8 + rand() * 3;
         }
@@ -1287,11 +1297,12 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
         const w = 10 + rand() * 12;
         const d = 10 + rand() * 12;
         const rad = Math.hypot(w, d) / 2;
-        if (!freeSpot(cx, cz, rad * 0.8)) continue;
+        if (!freeSpot(cx, cz, rad * 0.8, true)) continue;
         // line up with the nearest street
         let ang = rand() * Math.PI;
         let bd = 70;
         for (const sg of segGrid.query(cx - 70, cz - 70, cx + 70, cz + 70, tmpS)) {
+          if (sg.road.newd) continue;
           const [qx, qz] = closestOnSeg(cx, cz, sg.ax, sg.az, sg.bx, sg.bz);
           const dd = Math.hypot(qx - cx, qz - cz);
           if (dd < bd) { bd = dd; ang = Math.atan2(sg.bx - sg.ax, sg.bz - sg.az); }
@@ -1299,12 +1310,88 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
         const h = rand() < 0.06 ? 40 + rand() * 35 : 10 + rand() * 22;
         const b = { x: cx, z: cz, w, d, h, ang, r: rad * 0.8 };
         placed.add(b, cx - b.r, cz - b.r, cx + b.r, cz + b.r);
-        if (!onLateLot(cx, cz, b.r)) bldgs.push(b);
+        if (!onLateLot(cx, cz, b.r)) bldgs.push(b); else onLate.push(b);
       }
     }
   }
 
   rand = rand0;
+  // 大同、中山: the old buildings standing on their streets, parks or landmarks go (kept in the list,
+  // marked, so the colours drawn below stay the same), then their own buildings with their own
+  // random numbers
+  if (!fromCache) {
+    const hitNew = (b) => {
+      if (roadAt(b.x, b.z, SIDEWALK + b.r * 0.95, (r) => r.newd)) return true;
+      if (parkGrid.query(b.x, b.z, b.x, b.z, tmpP).some((p) => p.newd && p.test(b.x, b.z))) return true;
+      return lmSolids.some((l) => l.newd && b.x > l.b[0] - b.r && b.x < l.b[1] + b.r && b.z > l.b[2] - b.r && b.z < l.b[3] + b.r && pointInPoly(b.x, b.z, l.poly));
+    };
+    for (const b of bldgs) if (hitNew(b)) b.dead = 1;
+    for (const b of onLate) if (hitNew(b)) b.dead = 1;
+    const r2 = mulberry(2026);
+    for (const r of roads) {
+      if (!r.newd || r.elevated || r.bridge) continue;
+      const tall = r.kind === 'primary' || r.kind === 'trunk' || r.kind === 'secondary';
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const [ax, az] = r.pts[i];
+        const [bx, bz] = r.pts[i + 1];
+        const L = Math.hypot(bx - ax, bz - az);
+        if (L < 6) continue;
+        const ux = (bx - ax) / L;
+        const uz = (bz - az) / L;
+        const ang = Math.atan2(ux, uz);
+        for (const side of [-1, 1]) {
+          let t = 4 + r2() * 6;
+          while (t < L - 4) {
+            const w = 9 + r2() * 12;
+            const d = 9 + r2() * 12;
+            const off = r.half + SIDEWALK + 0.6 + d / 2;
+            const cx = ax + ux * (t + w / 2) - uz * side * off;
+            const cz = az + uz * (t + w / 2) + ux * side * off;
+            const rad = Math.hypot(w, d) / 2;
+            if (t + w < L && freeSpot(cx, cz, rad * 0.8)) {
+              const h = tall ? 16 + r2() * 34 : 10 + r2() * 20; // 台北市: a bit taller
+              const b = { x: cx, z: cz, w, d, h, ang, r: rad * 0.8, nd: 1 };
+              placed.add(b, cx - b.r, cz - b.r, cx + b.r, cz + b.r);
+              if (!onLateLot(cx, cz, b.r)) bldgs.push(b);
+            }
+            t += w + 0.8 + r2() * 3;
+          }
+        }
+      }
+    }
+    // and the blocks between their streets, like the core
+    {
+      let a = Infinity; let b = -Infinity; let c = Infinity; let d = -Infinity;
+      for (const r of roads) if (r.newd) for (const [x, z] of r.pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); }
+      const tmpS = [];
+      const STEP = 26;
+      for (let x = a; x < b; x += STEP) {
+        for (let z = c; z < d; z += STEP) {
+          const cx = x + (r2() - 0.5) * 12;
+          const cz = z + (r2() - 0.5) * 12;
+          const w = 10 + r2() * 12;
+          const dd0 = 10 + r2() * 12;
+          const hr = r2();
+          const hh = r2();
+          const rad = Math.hypot(w, dd0) / 2;
+          // only inside 大同/中山: near one of their streets
+          let ang = 0;
+          let bd = 90;
+          let mine = false;
+          for (const sg of segGrid.query(cx - 90, cz - 90, cx + 90, cz + 90, tmpS)) {
+            const [qx, qz] = closestOnSeg(cx, cz, sg.ax, sg.az, sg.bx, sg.bz);
+            const dd = Math.hypot(qx - cx, qz - cz);
+            if (dd < bd) { bd = dd; ang = Math.atan2(sg.bx - sg.ax, sg.bz - sg.az); mine = !!sg.road.newd; }
+          }
+          if (!mine || !freeSpot(cx, cz, rad * 0.8)) continue;
+          const h = hr < 0.08 ? 45 + hh * 40 : 12 + hh * 24;
+          const bb = { x: cx, z: cz, w, d: dd0, h, ang, r: rad * 0.8, nd: 1 };
+          placed.add(bb, cx - bb.r, cz - bb.r, cx + bb.r, cz + bb.r);
+          if (!onLateLot(cx, cz, bb.r)) bldgs.push(bb);
+        }
+      }
+    }
+  }
   rec.bldgs = bldgs;
   rec.nRand = fromCache ? cache.nRand : nRand;
   const TINTS = ['#e6dfd2', '#d9d4ca', '#cfc7b8', '#e9e3d6', '#c3c8ca', '#ddd1bd', '#cdc3b3', '#e3d7c3', '#d3d6d2'].map((c) => new THREE.Color(c));
@@ -1313,6 +1400,11 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   const uv = bGeo.attributes.uv;
   for (let i = 8; i < 12; i++) uv.setXY(i, 0.02, 0.02);
   const bMat = new THREE.MeshLambertMaterial({ map: facadeTexture() });
+  {
+    const r3 = mulberry(1205);
+    for (const b of bldgs) b.tint = TINTS[Math.floor((b.nd ? r3() : rand()) * TINTS.length)];
+    bldgs = bldgs.filter((b) => !b.dead);
+  }
   const inst = new THREE.InstancedMesh(bGeo, bMat, bldgs.length);
   const mtx = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -1321,7 +1413,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     q.setFromAxisAngle(up, b.ang);
     mtx.compose(new THREE.Vector3(b.x, 0, b.z), q, new THREE.Vector3(b.d, b.h, b.w));
     inst.setMatrixAt(i, mtx);
-    inst.setColorAt(i, TINTS[Math.floor(rand() * TINTS.length)]);
+    inst.setColorAt(i, b.tint);
     b.matrix = mtx.clone();
     // solid footprint (rotated rectangle)
     const c = Math.cos(b.ang);
@@ -1403,7 +1495,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   const route = MAP.route.p.map(g);
 
   // what to keep for the next start (citycache.js), only when this start worked anything out
-  const toCache = !cache || !cacheOk || !fromCache ? { lots: rec.lots, bldgs: Float64Array.from(rec.bldgs.flatMap((b) => [b.x, b.z, b.w, b.d, b.h, b.ang, b.r])), nRand: rec.nRand } : null;
+  const toCache = !cache || !cacheOk || !fromCache ? { lots: rec.lots, bldgs: Float64Array.from(rec.bldgs.flatMap((b) => [b.x, b.z, b.w, b.d, b.h, b.ang, b.r, b.nd ? 2 : b.dead ? 1 : 0])), nRand: rec.nRand } : null;
   return {
     root, solids, roads, route, zones, bounds, roadAt, inWater, inPark, segGrid, updateOccluders,
     addSolid, addColliders, buildingCount: bldgs.length, landmarks: lmSolids, home, campus,
