@@ -211,11 +211,15 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
   const boxM = [toon('#c9a26b'), toon('#b88d57'), toon('#d6b47f')];
   const goldM = toon('#e2b23a');
   const greyM = toon('#b9b4aa');
+  const bronzeM = toon('#b87333');
+  const ribbonM = toon('#3a6aa8');
   const stored = () => Object.values(save.data.storage || {}).reduce((a, n) => a + (n || 0), 0);
   const seenOf = (key) => save.data.album?.seen?.[key] || [];
-  const achDone = () => Object.keys(save.data.album?.ach || {}).length;
+  // cups count the 成就 only; the 徽章 hang under the boards (James 2026-12-05)
+  const achDone = () => { const a = save.data.album?.ach || {}; const ids = album()?.achievements?.map((r) => r[0]); return ids ? ids.filter((id) => a[id] != null).length : Object.keys(a).length; };
+  const badgeTier = (key) => { const a = save.data.album?.ach || {}; return a[`badge:${key}:all`] != null ? 'gold' : a[`badge:${key}:half`] != null ? 'bronze' : ''; };
   const decorKind = () => { const x = EXPANSIONS[realty.base]?.[realty.room]; return x?.decor || ''; };
-  const sigNow = () => { const k = decorKind(); return !k ? '' : k === 'storage' ? `s${Math.min(27, Math.ceil(stored() / 2))}` : `c${achDone()}|${(album()?.pages || []).map((p) => seenOf(p.key).length).join(',')}`; };
+  const sigNow = () => { const k = decorKind(); return !k ? '' : k === 'storage' ? `s${Math.min(27, Math.ceil(stored() / 2))}` : `c${achDone()}|${(album()?.pages || []).map((p) => `${seenOf(p.key).length}${badgeTier(p.key)}`).join(',')}`; };
   function boardTex(page) {
     const c = document.createElement('canvas');
     c.width = 192;
@@ -300,10 +304,24 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     const stepZ = (sh.z1 - 0.5 - zA) / Math.max(1, pages.length - 1);
     pages.forEach((p, i) => {
       const z = zA + i * stepZ;
-      add(new THREE.BoxGeometry(0.08, 2.0, 1.5), woodM, sh.x0 + 0.05, 2.7, z);
-      const m = add(new THREE.PlaneGeometry(1.36, 1.82), new THREE.MeshBasicMaterial({ map: boardTex(p) }), sh.x0 + 0.1, 2.7, z);
+      // the boards shrink to fit once there are many pages (15 by 2026-12-05), so they don't overlap
+      const bw = Math.min(1.5, stepZ - 0.1);
+      const k = bw / 1.5;
+      add(new THREE.BoxGeometry(0.08, 2.0 * k, bw), woodM, sh.x0 + 0.05, 2.7, z);
+      const m = add(new THREE.PlaneGeometry(1.36 * k, 1.82 * k), new THREE.MeshBasicMaterial({ map: boardTex(p) }), sh.x0 + 0.1, 2.7, z);
       m.rotation.y = Math.PI / 2;
       m.castShadow = false;
+      // its 徽章 under the board: bronze at half, gold when the page is full (James 2026-12-05)
+      const tier = badgeTier(p.key);
+      if (tier) {
+        const metal = tier === 'gold' ? goldM : bronzeM;
+        add(new THREE.BoxGeometry(0.04, 0.32, 0.08), ribbonM, sh.x0 + 0.1, 2.7 - k - 0.2, z - 0.07).rotation.x = 0.35;
+        add(new THREE.BoxGeometry(0.04, 0.32, 0.08), ribbonM, sh.x0 + 0.1, 2.7 - k - 0.2, z + 0.07).rotation.x = -0.35;
+        const medal = add(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 18), metal, sh.x0 + 0.14, 2.7 - k - 0.45, z);
+        medal.rotation.z = Math.PI / 2;
+        const star = add(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 5), tier === 'gold' ? toon('#fff2b0') : toon('#e8b48a'), sh.x0 + 0.18, 2.7 - k - 0.45, z);
+        star.rotation.z = Math.PI / 2;
+      }
     });
     // ...and the cups on the east wall: gold for each 成就 reached, an empty stand for the rest
     const ach = album()?.achievements || [];

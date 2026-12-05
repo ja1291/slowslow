@@ -83,11 +83,12 @@ const SNACKS = [
   { name: '車輪餅', price: 1, food: 18, fun: 6 },
   { name: '糖葫蘆', price: 1, food: 10, fun: 12 },
 ];
-const BUSKERS = [
-  { name: '吉他手', prop: 'guitar', line: '（彈著木吉他唱歌）' },
-  { name: '拉小提琴的人', prop: 'violin', line: '（拉著很溫柔的曲子）' },
-  { name: '吹薩克斯風的阿伯', prop: 'sax', line: '（吹著老歌）' },
-  { name: '吹泡泡的人', prop: 'bubbles', line: '（泡泡飄得滿街都是）' },
+// gift: what each gives back for a tip (James 2026-12-05), collected in the 圖鑑
+export const BUSKERS = [
+  { name: '吉他手', prop: 'guitar', line: '（彈著木吉他唱歌）', gift: { name: '吉他彈片', desc: '三角形的彈片，上面有他簽的名字。', thanks: '謝謝小貓咪！這個彈片給你，當作紀念～' } },
+  { name: '拉小提琴的人', prop: 'violin', line: '（拉著很溫柔的曲子）', gift: { name: '手寫樂譜', desc: '剛剛那首曲子，用鉛筆抄的。', thanks: '謝謝你！這首曲子的譜送你。' } },
+  { name: '吹薩克斯風的阿伯', prop: 'sax', line: '（吹著老歌）', gift: { name: '老唱片', desc: '阿伯年輕時錄的黑膠唱片。', thanks: '小貓咪有眼光！阿伯以前錄的唱片，送你啦。' } },
+  { name: '吹泡泡的人', prop: 'bubbles', line: '（泡泡飄得滿街都是）', gift: { name: '泡泡水', desc: '一小罐泡泡水，附一支吹泡泡的圈圈。', thanks: '謝謝！這罐泡泡水給你，回家也可以吹～' } },
 ];
 const LOST = [
   { name: '錢包', color: '#7a4a2a', thanks: '我的錢包！裡面有我的學生證，謝謝你！' },
@@ -685,9 +686,17 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
         if (!tipped && (save.data.fish || 0) >= 1) {
           tipped = true;
           save.addFish(-1);
-          needs?.bump('fun', 4);
-          bubbles.show(vsp, '謝謝小貓咪！這首送你～', 5, 2.5);
-          thoughts.say('放了一條小魚乾在帽子裡。');
+          needs?.bump('fun', 8);
+          player.setMood('smile', 4);
+          // a little something back (James 2026-12-05): the first time from each kind goes in the 圖鑑
+          const e = E();
+          e.gifts = e.gifts || [];
+          const first = !e.gifts.includes(b.prop);
+          if (first) e.gifts.push(b.prop);
+          persist();
+          save.addItem(b.gift.name, 1);
+          bubbles.show(vsp, b.gift.thanks, 5, 3);
+          thoughts.say(`放了一條小魚乾在帽子裡，收到${b.gift.name}！${first ? '' : '又一個，可以送人。'}`);
           return;
         }
         needs?.bump('fun', 2);

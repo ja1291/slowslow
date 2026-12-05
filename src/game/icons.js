@@ -80,8 +80,12 @@ function fishSoup(g, y, color) {
   sprinkle(g, '#f3d250', 5, 0.45, y + 0.02, 0.04, 2); // 薑絲
   sprinkle(g, '#4f9a3c', 4, 0.4, y + 0.02, 0.05, 5);
 }
-// rubbish that comes up on the hook
+// rubbish that comes up on the hook, and the buskers' gifts (James 2026-12-05)
 const JUNK_ICON = {
+  吉他彈片(g) { const t = G.cyl(0.6, 0.6, 0.08, 3); put(g, t, '#d8432f', [0, 0.04, 0], [1, 1, 1.25]); put(g, G.cyl(0.18, 0.18, 0.09, 14), '#f6f4ee', [0, 0.05, 0.05]); },
+  手寫樂譜(g) { put(g, G.box(1.2, 0.04, 1.5), '#f7f0dc', [0, 0.02, 0], null, [0, 0.15, 0]); for (let k = 0; k < 5; k++) put(g, G.box(1.0, 0.01, 0.02), '#3a3a3a', [0, 0.05, -0.5 + k * 0.08], null, [0, 0.15, 0]); for (let k = 0; k < 5; k++) put(g, G.box(1.0, 0.01, 0.02), '#3a3a3a', [0, 0.05, 0.15 + k * 0.08], null, [0, 0.15, 0]); for (const [x, z] of [[-0.3, -0.38], [0.05, -0.3], [0.3, 0.25], [-0.2, 0.33]]) put(g, G.ball(0.06, 8), '#1f1f1f', [x, 0.06, z], [1.3, 0.4, 1]); },
+  老唱片(g) { put(g, G.box(1.4, 0.06, 1.4), '#c9853a', [-0.2, 0.03, 0]); put(g, G.cyl(0.66, 0.66, 0.04, 28), '#1f1f1f', [0.25, 0.09, 0]); put(g, G.cyl(0.22, 0.22, 0.05, 18), '#e0533a', [0.25, 0.1, 0]); },
+  泡泡水(g) { put(g, G.cyl(0.3, 0.3, 0.9), '#8fd0e8', [0, 0.45, 0]); put(g, G.cyl(0.2, 0.2, 0.2), '#f3d250', [0, 1.0, 0]); put(g, G.ring(0.22, 0.03), '#e0533a', [0.45, 0.8, 0], null, [0, 0, 0.3]); const m = new THREE.MeshLambertMaterial({ color: '#cfefff', transparent: true, opacity: 0.55 }); put(g, G.ball(0.2, 12), m, [-0.45, 1.2, 0.1]); put(g, G.ball(0.13, 12), m, [-0.2, 1.5, -0.1]); },
   寶特瓶(g) { const m = new THREE.MeshLambertMaterial({ color: '#cfe8ef', transparent: true, opacity: 0.8 }); put(g, G.cyl(0.32, 0.32, 1.1), m, [0, 0.55, 0]); put(g, G.cyl(0.14, 0.32, 0.3), m, [0, 1.25, 0]); put(g, G.cyl(0.15, 0.15, 0.14), '#3a8adf', [0, 1.46, 0]); put(g, G.cyl(0.33, 0.33, 0.3), '#4fae6f', [0, 0.6, 0]); },
   舊拖鞋(g) { put(g, G.box(0.7, 0.1, 1.5), '#3a6aa8', [0, 0.05, 0]); put(g, G.box(0.72, 0.22, 0.12), '#f6f4ee', [0, 0.18, 0.1], null, [0.5, 0, 0]); },
 };

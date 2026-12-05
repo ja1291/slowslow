@@ -8,7 +8,7 @@ import { iconOf } from './icons.js';
 import { img } from './thumbs.js';
 import { thumbOf } from './shop.js';
 import { CLOTHES, CAT_WEAR, SLOT_NAMES, STYLE_NAMES } from './wardrobe.js';
-import { SPOTS, STRAYS, STRAY_DOGS, makeStray } from './explore.js';
+import { SPOTS, STRAYS, STRAY_DOGS, makeStray, BUSKERS } from './explore.js';
 import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { snap } from './thumbs.js';
@@ -142,6 +142,8 @@ function buildPages() {
     desc: `${f.desc}（${f.where.map((w) => WATER[w]).join('、')}・${f.cm[0]}–${f.cm[1]} 公分）`,
     hint: `在${f.where.map((w) => WATER[w]).join('、')}的河堤釣得到。${f.hard >= 3 ? '很少見，力氣也很大。' : ''}`,
   }));
+  // 街頭藝人的回禮 (James 2026-12-05): tipping a busker (explore.js) gets something back
+  const busker = BUSKERS.map((b) => ({ id: b.prop, name: b.gift.name, desc: `${b.name}送的。${b.gift.desc}`, flag: (ex) => (ex.gifts || []).includes(b.prop), pic: () => iconByName(b.gift.name), hint: `遇到${b.name}的時候，聽完表演打賞一條小魚乾。` }));
   // the secret places by kind, for the achievements
   const spotsOf = (kind) => SPOTS.filter((s) => s.kind === kind).map((s) => s.id);
   // 城市建設 (James 2026-12-05): each lot once it has been built (civic.js)
@@ -154,6 +156,7 @@ function buildPages() {
     { key: 'civic', name: '城市建設', list: civic },
     { key: 'spot', name: '祕密景點', list: spots },
     { key: 'fish', name: '魚種', list: fish },
+    { key: 'busker', name: '藝人回禮', list: busker },
     { key: 'stray', name: '街貓朋友', list: strays },
     { key: 'dog', name: '街狗朋友', list: dogs },
     { key: 'crop', name: '作物', list: crops },
@@ -271,7 +274,24 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     ['basement', '地下王國', '蓋好地下室房間或地下停車場', 0, () => [save.data.basement?.room || save.data.basement?.garage ? 1 : 0, 1], [mat('cement', 30), mat('wood', 20)]],
     ['dresser', '衣櫃滿滿', '擁有 6 件衣服', 20, () => [(save.data.wardrobe?.owned || []).length, 6]],
     ['saver', '小富翁', '身上有 500 條小魚乾', 20, () => [Math.floor(save.data.fish || 0), 500]],
+    ['busker1', '捧場的觀眾', '打賞街頭藝人，收到第一份回禮', 10, () => [countSeen('busker'), 1]],
+    ['buskerAll', '街頭藝術的朋友', '4 種街頭藝人的回禮都收到了', 40, () => [countSeen('busker'), total('busker')]],
   ];
+  // 圖鑑徽章 (James 2026-12-05: 圖鑑收集的獎勵加好一點，吸引玩家去蒐集；徽章可以放在收藏室). Every page of
+  // the 圖鑑 has a 銅徽章 at half and a 金徽章 when it's full. The 金徽章 pays 10 條 for every two
+  // entries (50 at least, 300 at most: a workday is about 50), the 銅徽章 about a third of that.
+  // They are rows like the 成就 (claimed the same way) with a 7th field, shown on their own tab
+  // and hung under the page's board in the 收藏室 (expand.js).
+  const goldOf = (n) => Math.min(300, Math.max(50, Math.round(n / 2) * 10));
+  for (const p of PAGES) {
+    const n = p.list.length;
+    if (n < 2) continue;
+    const gold = goldOf(n);
+    const half = Math.ceil(n / 2);
+    ACH.push([`badge:${p.key}:half`, `${p.name}・銅徽章`, `${p.name}圖鑑收集到一半（${half} 樣）`, Math.max(15, Math.round((gold * 0.35) / 5) * 5), () => [countSeen(p.key), half], null, { page: p.key, tier: 'bronze' }]);
+    ACH.push([`badge:${p.key}:all`, `${p.name}・金徽章`, `${p.name}圖鑑全部集滿（${n} 樣）`, gold, () => [countSeen(p.key), n], null, { page: p.key, tier: 'gold' }]);
+  }
+  const isBadge = (row) => !!row[6];
   const rewardsOf = (row) => [...(row[3] ? [{ kind: 'fish', n: row[3] }] : []), ...(row[5] || [])];
   const rewardText = (row) => rewardsOf(row).map(giftName).join('、');
   const rewardHtml = (row) => rewardsOf(row).map((g) => {
@@ -342,23 +362,28 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
   }
   function render() {
     const a = A();
-    const done = ACH.filter(([id]) => a.ach[id] != null).length;
-    const tabs = [['ach', `成就 ${done}/${ACH.length}`], ...PAGES.map((p) => [p.key, `${p.name} ${countSeen(p.key)}/${p.list.length}`])];
+    const rows = ACH.filter((r) => (tab === 'badge') === isBadge(r));
+    const doneOf = (list) => list.filter(([id]) => a.ach[id] != null).length;
+    const done = doneOf(rows);
+    const achRows = ACH.filter((r) => !isBadge(r));
+    const badgeRows = ACH.filter(isBadge);
+    const tabs = [['ach', `成就 ${doneOf(achRows)}/${achRows.length}`], ['badge', `徽章 ${doneOf(badgeRows)}/${badgeRows.length}`], ...PAGES.map((p) => [p.key, `${p.name} ${countSeen(p.key)}/${p.list.length}`])];
     tabsEl.innerHTML = tabs.map(([k, n]) => `<button class="chip tab${k === tab ? ' on' : ''}" data-k="${k}">${n}</button>`).join('');
     tabsEl.querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.k; render(); listEl.scrollTop = 0; }; });
-    if (tab === 'ach') {
+    if (tab === 'ach' || tab === 'badge') {
       // waiting to be claimed first, then still to do, then claimed
       const rank = ([id]) => (a.ach[id] == null ? 1 : a.claimed.includes(id) ? 2 : 0);
-      const wait = unclaimed();
-      const head = `<li class="ach-sum"><b>已完成 ${done} / ${ACH.length}</b><span class="bar"><i style="width:${Math.round((done / ACH.length) * 100)}%"></i></span><small>${wait ? `有 ${wait} 個獎勵還沒領` : done === ACH.length ? '全部達成了！' : `還有 ${ACH.length - done} 個等你完成`}</small></li>`;
-      listEl.innerHTML = head + [...ACH].sort((x, y) => rank(x) - rank(y)).map((row) => {
+      const wait = rows.filter(([id]) => a.ach[id] != null && !a.claimed.includes(id)).length;
+      const head = `<li class="ach-sum"><b>${tab === 'badge' ? '徽章' : '已完成'} ${done} / ${rows.length}</b><span class="bar"><i style="width:${Math.round((done / rows.length) * 100)}%"></i></span><small>${wait ? `有 ${wait} 個獎勵還沒領` : done === rows.length ? '全部達成了！' : tab === 'badge' ? '每一頁圖鑑收集到一半得銅徽章、集滿得金徽章，會掛在收藏室' : `還有 ${rows.length - done} 個等你完成`}</small></li>`;
+      listEl.innerHTML = head + [...rows].sort((x, y) => rank(x) - rank(y)).map((row) => {
         const [id, name, how] = row;
         const got = a.ach[id] != null;
         const claimed = a.claimed.includes(id);
         // how far along: 已完成／總數 (James 2026-12-04)
         const [now, goal, miss] = got ? [0, 0, ''] : progress(row);
         const prog = got || goal <= 1 ? '' : `<small class="prog"><span class="bar"><i style="width:${Math.round((now / goal) * 100)}%"></i></span>${now} / ${goal}${miss ? `・還差${miss}` : ''}</small>`;
-        return `<li class="shop-item ach${got ? ' got' : ''}"><div><b>${got ? '🏅' : '▫️'} ${name}</b><small>${how}${got ? `・第 ${a.ach[id]} 天達成` : ''}</small>${prog}${claimed ? '' : `<small class="rws">獎勵：${rewardHtml(row)}</small>`}</div>${got && !claimed ? `<button class="chip buy" data-id="${id}">領取</button>` : `<span class="muted">${claimed ? '已領' : ''}</span>`}</li>`;
+        const mark = row[6] ? (got ? (row[6].tier === 'gold' ? '🥇' : '🥉') : '▫️') : got ? '🏅' : '▫️';
+        return `<li class="shop-item ach${got ? ' got' : ''}"><div><b>${mark} ${name}</b><small>${how}${got ? `・第 ${a.ach[id]} 天達成` : ''}</small>${prog}${claimed ? '' : `<small class="rws">獎勵：${rewardHtml(row)}</small>`}</div>${got && !claimed ? `<button class="chip buy" data-id="${id}">領取</button>` : `<span class="muted">${claimed ? '已領' : ''}</span>`}</li>`;
       }).join('');
       listEl.querySelectorAll('button[data-id]').forEach((b) => { b.onclick = () => claim(b.dataset.id); });
       footEl.textContent = '達成後按「領取」拿獎勵。之前就做到的事，也會自動算進來。';
@@ -380,5 +405,5 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
   save.onChange(() => scan());
   setInterval(() => scan(), 2500);
 
-  return { show, scan, unclaimed, pages: PAGES, achievements: ACH };
+  return { show, scan, unclaimed, pages: PAGES, achievements: ACH.filter((r) => !isBadge(r)), badges: ACH.filter(isBadge) };
 }
