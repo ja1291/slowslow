@@ -1612,7 +1612,9 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     return (fview[id] = p && (p.b || p.busy) ? { opt: p.busy || p.b, built: p.b || null, level: p.lv || (p.b ? 1 : 0), paid: 0, due: null, queued: false, foreign: true, busy: !!p.busy } : null);
   };
   // the district a player who joined someone's world starts in: open at once, at half price
-  const starterD = (d) => !!shared?.starter && shared.starter === d && shared.mine(d);
+  // (James 2026-12-05: an old save can be given a starting district by hand, save.data.starter; it
+  // works alone or in a shared world, as long as the district isn't the other player's)
+  const starterD = (d) => (!!shared?.starter && shared.starter === d && shared.mine(d)) || (save.data.starter === d && !foreignD(d));
   const disc = (id) => (starterD(LOT[id]?.district) ? 0.5 : 1);
   const fishOf = (id) => Math.ceil(LOT[id].fish * disc(id));
   const styleOf = (district) => (foreignD(district) ? shared.style(district) || 'brick' : CV().style[district]?.key || null);
@@ -2839,7 +2841,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       renderForeign();
       return;
     }
-    if (shared?.active && starterD(district)) row(`🌱 ${DISTRICTS[district].name}是你在共享世界的第一區`, '一開始就開放，建設都是半價。', []);
+    if (starterD(district)) row(`🌱 ${DISTRICTS[district].name}是你的起始區`, '一開始就開放，建設都是半價。', []);
     if (!districtOpen(district)) row(`🔒 ${DISTRICTS[district].full}還沒開放`, `開放條件：${needParts(district).map((q) => `${q.ok ? '✅' : '⬜'} ${q.text}`).join('<br>')}<br>現在可以先看看每塊地有哪些樣子。`, []);
     const st = styleOf(district);
     if (view === 'style') {
