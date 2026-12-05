@@ -1468,8 +1468,12 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     say(`「${optName(id, r.opt)}」${phaseText(id)}開工了！第 ${dayOfDue(r.due)} 天早上 7 點完工。`);
   }
   // 擴建 (動物之家): the next level, paid into upPaid and built like the rest
-  const levelOf = (id) => (R(id)?.built ? R(id).level || 1 : 0);
-  const nextLevel = (id) => (LOT[id].levels && levelOf(id) && levelOf(id) <= LOT[id].levels.length ? LOT[id].levels[levelOf(id) - 1] : null);
+  // function declarations (hoisted): the lots are drawn further up while the civic module is still
+  // being set up, and a built lot with levels asks for its level then (James 2026-12-05: a const here
+  // threw on load for saves with a built 動物之家 / 街貓中心, the frame then failed by the 三合院 gate and
+  // the cat could not move)
+  function levelOf(id) { return R(id)?.built ? R(id).level || 1 : 0; }
+  function nextLevel(id) { return LOT[id].levels && levelOf(id) && levelOf(id) <= LOT[id].levels.length ? LOT[id].levels[levelOf(id) - 1] : null; }
   function upgrade(id, n) {
     const r = recOf(id);
     const nx = nextLevel(id);
