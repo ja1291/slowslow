@@ -881,7 +881,8 @@ function giveGift(g) {
 }
 const mail = createMail({
   save,
-  dom: { panel: $('mailbox'), list: $('mail-list'), close: $('mail-close'), target: $('btn-menu') },
+  clock,
+  dom: { panel: $('mailbox'), list: $('mail-list'), close: $('mail-close'), clear: $('mail-clear'), target: $('btn-menu') },
   give: (g) => { giveGift(g); thoughts.say('收到禮物了！'); },
   onChange: (n) => { $('mail-badge').textContent = n ? String(n) : ''; $('menu-badge').textContent = n ? String(n) : ''; mailFlags.forEach((f) => { f.rotation.z = n ? 0 : -Math.PI / 2; }); },
 });

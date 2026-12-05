@@ -21,7 +21,7 @@ function GIFT_NAME(g) {
   return g.key;
 }
 
-export function createMail({ save, give, onChange, dom }) {
+export function createMail({ save, clock, give, onChange, dom }) {
   let mails = [];
   const M = () => {
     if (!save.data.mail) save.data.mail = { read: [], claimed: [] };
@@ -32,11 +32,18 @@ export function createMail({ save, give, onChange, dom }) {
   let sent = [];
   let open = null; // the letter unfolded in the panel
   const own = () => M().own || [];
-  const all = () => [...own(), ...sent];
+  // 信件順序 (James 2026-12-05: 「新的信跑到中間了」): letters used to be the player's own ones
+  // first, then the ones sent to everybody, so a new letter to everybody landed below old rent
+  // slips. Now every letter carries when it reached this save (own: letter.at; to everybody:
+  // M().at[id]) and the box is newest first across both. Letters from before this change get a
+  // best guess once (migrate()).
+  const atOf = (x) => (x.at ?? M().at?.[x.id] ?? 0);
+  const hidden = () => M().hidden || [];
+  const all = () => [...own(), ...sent.filter((x) => !hidden().includes(x.id))].sort((a, b) => atOf(b) - atOf(a));
   const unread = () => all().filter((m) => !M().read.includes(m.id) || (m.gifts?.length && !M().claimed.includes(m.id))).length;
   function post(letter) {
     const m = M();
-    m.own = [letter, ...(m.own || []).filter((x) => x.id !== letter.id)];
+    m.own = [{ ...letter, at: Date.now() }, ...(m.own || []).filter((x) => x.id !== letter.id)];
     // keep the last 40; older ones that are read and emptied go first
     // (a letter with a gift still in it is never thrown away: the box just holds one more)
     if (m.own.length > 40) {
@@ -73,7 +80,32 @@ export function createMail({ save, give, onChange, dom }) {
       if (!r.ok) return;
       const j = await r.json();
       const today = new Date().toISOString().slice(0, 10);
-      sent = (j.mails || []).filter((m) => m.id && (!m.until || m.until >= today) && (!m.since || m.since <= today)).sort((a, b) => (a.date < b.date ? 1 : -1));
+      const list = j.mails || [];
+      sent = list.filter((m) => m.id && (!m.until || m.until >= today) && (!m.since || m.since <= today));
+      // when each reached this save; several new at once keep the file's order (the last one in the
+      // file is the newest, on top)
+      const m = M();
+      const at = m.at || (m.at = {});
+      const now = Date.now();
+      const legacy = !m.ordered; // first run of the ordered box: guess for letters already here
+      const seen = new Set([...(m.told || []), ...m.read]);
+      sent.forEach((x) => {
+        if (at[x.id]) return;
+        const i = list.indexOf(x);
+        if (legacy && seen.has(x.id)) at[x.id] = x.date === today ? now - 1000 * (list.length - i) : Date.parse(`${x.date}T23:00:00+08:00`) - 1000 * (list.length - i);
+        else at[x.id] = now + i;
+      });
+      if (legacy) {
+        // the player's own old letters: about 48 real minutes a game day back from now
+        const day = clock?.day;
+        (m.own || []).forEach((x, i) => {
+          if (x.at) return;
+          const n = +(String(x.date || '').match(/\d+/)?.[0] ?? NaN);
+          x.at = now - 5000 - i - (day && n ? Math.max(0, day - n) * 48 * 60000 : 0);
+        });
+        m.ordered = true;
+      }
+      save.update({ mail: m });
       mails = all();
       onChange?.(unread());
       announce();
@@ -145,6 +177,7 @@ export function createMail({ save, give, onChange, dom }) {
   }
   function render() {
     const list = dom.list;
+    clearBtn();
     if (!mails.length) { list.innerHTML = '<li class="empty">信箱是空的。</li>'; return; }
     list.innerHTML = mails.map((m) => {
       const isOpen = open === m.id;
@@ -167,6 +200,36 @@ export function createMail({ save, give, onChange, dom }) {
     });
     list.querySelectorAll('[data-claim]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); claim(mails.find((m) => m.id === b.dataset.claim)); render(); }; });
   }
+  // 刪除已讀 (James 2026-12-05: 「設計一個刪除已領取的按鈕給玩家使用」): throws away every letter
+  // that is read and has nothing left to claim. The player's own letters leave the save; letters
+  // sent to everybody are only hidden (their ids stay in claimed, so a gift is never given twice).
+  // Two taps: the first says how many, the second deletes.
+  const spentRead = () => mails.filter((x) => M().read.includes(x.id) && (!x.gifts?.length || M().claimed.includes(x.id)));
+  let armed = 0;
+  function clearBtn() {
+    if (!dom.clear) return;
+    const n = spentRead().length;
+    dom.clear.disabled = !n;
+    dom.clear.textContent = armed ? `再按一次，刪除 ${n} 封` : '🗑 刪除已讀';
+    dom.clear.classList.toggle('warn', !!armed);
+  }
+  if (dom.clear) dom.clear.onclick = () => {
+    const gone = spentRead();
+    if (!gone.length) return;
+    if (!armed) { armed = setTimeout(() => { armed = 0; clearBtn(); }, 3000); clearBtn(); return; }
+    clearTimeout(armed); armed = 0;
+    const m = M();
+    const ids = new Set(gone.map((x) => x.id));
+    m.own = (m.own || []).filter((x) => !ids.has(x.id));
+    m.hidden = [...new Set([...(m.hidden || []), ...gone.filter((x) => sent.includes(x)).map((x) => x.id)])];
+    if (ids.has(open)) open = null;
+    save.update({ mail: m });
+    save.flush?.();
+    mails = all();
+    play('paper');
+    onChange?.(unread());
+    render();
+  };
   function show() { render(); dom.panel.classList.add('show'); fetchMail().then(render); }
   dom.close.onclick = () => dom.panel.classList.remove('show');
   mails = all();

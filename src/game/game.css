@@ -1047,3 +1047,8 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .bento-pick .bt-regs { width: 100%; font-size: 12px; }
 .bento-pick .bt-regs summary { cursor: pointer; font-weight: 700; color: #7a6a3a; padding: 4px 0; }
 .bento-pick .bt-regs small { display: block; font-size: 11px; padding: 2px 0; }
+
+/* 信箱「刪除已讀」 (James 2026-12-05) */
+.mailbox header .mail-clear { margin-right: 6px; font-size: 12px; }
+.mailbox header .mail-clear:disabled { opacity: 0.4; }
+.mailbox header .mail-clear.warn { background: #e8664f; color: #fff; }
