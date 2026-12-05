@@ -196,7 +196,10 @@ function dashes(pts, on, off) {
   return out;
 }
 
-export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
+export function createCity(scene, { colliders, rand = mulberry(7), cache = null } = {}) {
+  // (cache: where the lots and buildings went last time on this build, citycache.js)
+  const rec = { lots: [], bldgs: null, nRand: 0 };
+  let cacheOk = !!cache;
   const root = new THREE.Group();
   scene.add(root);
   const solids = new Grid(40);
@@ -560,21 +563,36 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   const whiteGeos = [];
   const yellowGeos = [];
   const deckGeos = [];
+  // 分區載入 (James 2026-12-05「讀取加速三個都做」): a later district's own streets (districts.json) are
+  // drawn only once 小咪 comes within reach of that district (wakeDistricts, every second from main),
+  // so starting the game doesn't draw 士林, 蘆洲 or 淡水. They are there for everything else from the
+  // start (lots, cars' routes, the map), only not drawn yet.
+  const lazyRoads = {}; // district → { roads, box, done }
+  function drawRoad(r, G) {
+    G.walk.push(ribbon(r.pts, r.half + SIDEWALK, 0.012));
+    G.road.push(ribbon(r.pts, r.half, 0.022));
+    if (!r.oneway && r.lanes >= 2) G.yellow.push(ribbon(r.pts, 0.18, 0.03));
+    const perDir = r.oneway ? r.lanes : r.lanes / 2;
+    for (let k = 1; k < perDir; k++) {
+      for (const side of r.oneway ? [1] : [1, -1]) {
+        const off = r.oneway ? -r.half + k * LANE : side * k * LANE;
+        for (const d of dashes(r.pts, 4, 5)) G.white.push(ribbon(d, 0.14, 0.03, off));
+      }
+    }
+  }
+  const G0 = { walk: walkGeos, road: roadGeos, white: whiteGeos, yellow: yellowGeos };
   for (const r of roads) {
     if (r.elevated) {
       deckGeos.push(null);
       continue;
     }
-    walkGeos.push(ribbon(r.pts, r.half + SIDEWALK, 0.012));
-    roadGeos.push(ribbon(r.pts, r.half, 0.022));
-    if (!r.oneway && r.lanes >= 2) yellowGeos.push(ribbon(r.pts, 0.18, 0.03));
-    const perDir = r.oneway ? r.lanes : r.lanes / 2;
-    for (let k = 1; k < perDir; k++) {
-      for (const side of r.oneway ? [1] : [1, -1]) {
-        const off = r.oneway ? -r.half + k * LANE : side * k * LANE;
-        for (const d of dashes(r.pts, 4, 5)) whiteGeos.push(ribbon(d, 0.14, 0.03, off));
-      }
+    if (r.extra && r.district) {
+      const L = lazyRoads[r.district] || (lazyRoads[r.district] = { roads: [], box: [Infinity, -Infinity, Infinity, -Infinity], done: false });
+      L.roads.push(r);
+      for (const [x, z] of r.pts) { L.box[0] = Math.min(L.box[0], x); L.box[1] = Math.max(L.box[1], x); L.box[2] = Math.min(L.box[2], z); L.box[3] = Math.max(L.box[3], z); }
+      continue;
     }
+    drawRoad(r, G0);
   }
   const addMerged = (geos, material, y = 0, shadow = false) => {
     if (!geos.length) return null;
@@ -585,10 +603,25 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     root.add(m);
     return m;
   };
-  addMerged(walkGeos, new THREE.MeshLambertMaterial({ color: '#d4cfc4', side: THREE.DoubleSide }));
-  addMerged(roadGeos, new THREE.MeshLambertMaterial({ color: '#6c6d72', side: THREE.DoubleSide }));
-  addMerged(whiteGeos, new THREE.MeshBasicMaterial({ color: '#e9e9e4', side: THREE.DoubleSide }));
-  addMerged(yellowGeos, new THREE.MeshBasicMaterial({ color: '#e2c04a', side: THREE.DoubleSide }));
+  const roadMats = {
+    walk: new THREE.MeshLambertMaterial({ color: '#d4cfc4', side: THREE.DoubleSide }),
+    road: new THREE.MeshLambertMaterial({ color: '#6c6d72', side: THREE.DoubleSide }),
+    white: new THREE.MeshBasicMaterial({ color: '#e9e9e4', side: THREE.DoubleSide }),
+    yellow: new THREE.MeshBasicMaterial({ color: '#e2c04a', side: THREE.DoubleSide }),
+  };
+  for (const k of ['walk', 'road', 'white', 'yellow']) addMerged(G0[k], roadMats[k]);
+  const WAKE = 900; // draw a district's streets once 小咪 is this close to them
+  function wakeDistricts(px, pz, all = false) {
+    for (const L of Object.values(lazyRoads)) {
+      if (L.done) continue;
+      const [x0, x1, z0, z1] = L.box;
+      if (!all && (px < x0 - WAKE || px > x1 + WAKE || pz < z0 - WAKE || pz > z1 + WAKE)) continue;
+      L.done = true;
+      const G = { walk: [], road: [], white: [], yellow: [] };
+      for (const r of L.roads) drawRoad(r, G);
+      for (const k of ['walk', 'road', 'white', 'yellow']) addMerged(G[k], roadMats[k]);
+    }
+  }
   // elevated expressways (國道, 台64 and friends): a thick deck with parapets on pillars. Where an
   // elevated road meets a street at ground level it ramps down to it, so nothing hangs in the air.
   // Not drivable (the cat's car stays on the streets).
@@ -913,7 +946,8 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     return [routePts[i - 1][0] + (routePts[i][0] - routePts[i - 1][0]) * k, routePts[i - 1][1] + (routePts[i][1] - routePts[i - 1][1]) * k];
   };
   // (clearOf: keep this far from any elevated road, for the towers, so none stands under a viaduct)
-  const nearElevated = (x, z, far) => roads.some((r) => (r.elevated || r.bridge) && r.pts.some(([ax, az], i) => {
+  const highRoads = roads.filter((r) => r.elevated || r.bridge);
+  const nearElevated = (x, z, far) => highRoads.some((r) => r.pts.some(([ax, az], i) => {
     if (i === r.pts.length - 1) return false;
     const [bx, bz] = r.pts[i + 1];
     const L2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1;
@@ -934,11 +968,35 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     }
     return true;
   }
-  function findLot(tx, tz, w, d, { search = 260, purpose = '', clearOf = 0, late = false, extra = false } = {}) {
+  // each road's box, so a road far from the spot is passed over whole (its every segment would be)
+  for (const r of roads) {
+    let x0 = Infinity; let x1 = -Infinity; let z0 = Infinity; let z1 = -Infinity;
+    for (const [x, z] of r.pts) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    r.box = [x0, x1, z0, z1];
+  }
+  let lotCall = 0;
+  function findLot(tx, tz, w, d, opts = {}) {
+    const i = lotCall++;
+    const sig = `${opts.purpose || ''}|${tx.toFixed(2)}|${tz.toFixed(2)}|${w}|${d}|${opts.search || 260}|${opts.clearOf || 0}|${!!opts.late}|${!!opts.extra}`;
+    const hit = cacheOk && cache.lots[i];
+    if (hit && hit.sig === sig) {
+      rec.lots[i] = hit;
+      if (hit.best) lots.push(hit.best);
+      return hit.best;
+    }
+    cacheOk = false; // one call differs: everything after it is worked out again
+    const best = findLotNow(tx, tz, w, d, opts);
+    rec.lots[i] = { sig, best };
+    return best;
+  }
+  function findLotNow(tx, tz, w, d, { search = 260, purpose = '', clearOf = 0, late = false, extra = false } = {}) {
     let best = null;
     let bd = Infinity;
+    const far = search + 200;
     for (const r of roads) {
       if (r.elevated || r.bridge || r.kind === 'footway' || (r.extra && !extra)) continue;
+      const bx = r.box;
+      if (tx < bx[0] - far || tx > bx[1] + far || tz < bx[2] - far || tz > bx[3] + far) continue;
       for (let i = 0; i < r.pts.length - 1; i++) {
         const [ax, az] = r.pts[i];
         const [bx, bz] = r.pts[i + 1];
@@ -1149,7 +1207,17 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
 
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);
-  const bldgs = [];
+  let bldgs = [];
+  // (from the cache: same buildings, and the same random numbers drawn, so what comes after is unchanged)
+  const fromCache = cacheOk && cache.bldgs && cache.nRand != null;
+  const rand0 = rand;
+  let nRand = 0;
+  if (fromCache) {
+    const f = cache.bldgs;
+    for (let k = 0; k < f.length; k += 7) bldgs.push({ x: f[k], z: f[k + 1], w: f[k + 2], d: f[k + 3], h: f[k + 4], ang: f[k + 5], r: f[k + 6] });
+    for (let k = 0; k < cache.nRand; k++) rand0();
+  }
+  else rand = () => { nRand++; return rand0(); };
   const tmpB = [];
   const onLateLot = (cx, cz, rad) => lots.some((k) => k.late && Math.hypot(cx - k.x, cz - k.z) < k.r + rad + 2);
   function freeSpot(cx, cz, rad) {
@@ -1169,7 +1237,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     }
     return true;
   }
-  for (const r of roads) {
+  if (!fromCache) for (const r of roads) {
     if (r.elevated || r.bridge) continue;
     const tall = r.kind === 'primary' || r.kind === 'trunk' || r.kind === 'secondary';
     for (let i = 0; i < r.pts.length - 1; i++) {
@@ -1204,7 +1272,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   }
   // fill the blocks between the streets: the downloaded core (板橋, 新莊, edge of 三重) and a
   // corridor along the commute
-  {
+  if (!fromCache) {
     const core = { x0: -5549 * GEO, x1: 2522 * GEO, z0: -5306 * GEO, z1: 6080 * GEO };
     const routeRoads = roads.filter((r) => r.route);
     const nearRoute = (x, z) => routeRoads.some((r) => r.pts.some(([px, pz]) => Math.abs(px - x) < 150 && Math.abs(pz - z) < 150));
@@ -1236,6 +1304,9 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     }
   }
 
+  rand = rand0;
+  rec.bldgs = bldgs;
+  rec.nRand = fromCache ? cache.nRand : nRand;
   const TINTS = ['#e6dfd2', '#d9d4ca', '#cfc7b8', '#e9e3d6', '#c3c8ca', '#ddd1bd', '#cdc3b3', '#e3d7c3', '#d3d6d2'].map((c) => new THREE.Color(c));
   const bGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   // roof faces get no windows: give the top face plain uv
@@ -1331,10 +1402,13 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   // start of the commute (a public junction near home) and the route in game units
   const route = MAP.route.p.map(g);
 
+  // what to keep for the next start (citycache.js), only when this start worked anything out
+  const toCache = !cache || !cacheOk || !fromCache ? { lots: rec.lots, bldgs: Float64Array.from(rec.bldgs.flatMap((b) => [b.x, b.z, b.w, b.d, b.h, b.ang, b.r])), nRand: rec.nRand } : null;
   return {
     root, solids, roads, route, zones, bounds, roadAt, inWater, inPark, segGrid, updateOccluders,
     addSolid, addColliders, buildingCount: bldgs.length, landmarks: lmSolids, home, campus,
     waterPolys: water, parkPolys: parks.map((p) => p.poly), parkNames: parks.map((p) => p.name || ''), lots, routeLen,
+    toCache, fromCache: !!cache && cacheOk && fromCache, wakeDistricts,
   };
 }
 

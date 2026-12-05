@@ -58,6 +58,7 @@ import { MODELS, modelOf, carKit, scooterKit, buildDisplay } from './vehicles.js
 import { createPhone } from './phone.js';
 import { createClock, dateOf, FESTIVALS } from './clock.js';
 import { createMall } from './mall.js';
+import { loadCityCache, saveCityCache } from './citycache.js';
 import { createClassroom } from './classroom.js';
 import { createCareer, RANKS } from './career.js';
 import { createFarm } from './farm.js';
@@ -150,7 +151,9 @@ function cloudUi() {
   document.getElementById('cloud-sync').style.display = cloud.user ? '' : 'none';
   document.getElementById('cloud-logout').style.display = cloud.user ? '' : 'none';
 }
-const city = createCity(scene);
+// 讀取加速 (James 2026-12-05): lots and buildings as worked out last time on this build (citycache.js)
+const city = createCity(scene, { cache: await loadCityCache() });
+if (city.toCache) setTimeout(() => saveCityCache(city.toCache), 5000);
 const world = createWorld(scene, city.home);
 city.addColliders(world.colliders);
 city.addColliders([world.homeSolid, world.shopSolid, ...(world.rowSolids || [])].filter(Boolean));
@@ -603,12 +606,10 @@ gao.item.run = () => openFamily(gao);
 home.setBedBusy(() => lala.asleep);
 game.feed = () => needs.feed();
 game.cleanLitter = () => needs.cleanLitter();
-const mallInside = createMall(scene, { world, bubbles, game });
-city.addColliders(mallInside.colliders);
+const mallInside = createMall(scene, { world, bubbles, game, onBuilt: (m) => city.addColliders(m.colliders) });
 world.places.mallIn = mallInside.entrance;
-const mall2 = createMall(scene, { world, bubbles, game, floor: '2F' });
+const mall2 = createMall(scene, { world, bubbles, game, floor: '2F', onBuilt: (m) => city.addColliders(m.colliders) });
 mallRefs.push(mallInside, mall2);
-city.addColliders(mall2.colliders);
 world.places.mall2In = mall2.escalator;
 world.places.mall1Esc = mallInside.escalator;
 const inMallAny = (p) => mallInside.inside(p) || mall2.inside(p);
@@ -2449,6 +2450,7 @@ function frame(now) {
   explore.update(dt, { indoors, ride: rideSeat });
   civicRef?.update(dt, { indoors });
   stitchRef?.update(dt);
+  city.wakeDistricts(player.pos.x, player.pos.z); // 分區載入: a district's streets are drawn as 小咪 nears it
   if (visitorsRef) { visitorsRef.update(dt, indoors); for (const o of visitorsRef.obstacles) catState.obstacles.push(o); }
   shelterRef?.update(dt);
   fishing.update();

@@ -67,7 +67,42 @@ const COUNTERS = [
   { key: 'scent', name: '美妝香氛', color: '#b77a9a', floor: '#f6e8ef', x: 24, z: 36 },
 ];
 
-export function createMall(scene, { world, bubbles, game, floor: level = '1F' }) {
+// 延後蓋遠處建築 (James 2026-12-05「讀取加速三個都做」): the 大遠百 floors stand far off the map and
+// only matter once 小咪 goes in, so the game starts without them: they're built a few seconds after
+// the start (or at once, the moment 小咪 is inside, e.g. a save made in the mall). Until then the
+// floor answers where it is, its doors and escalator, and nothing else.
+export function createMall(scene, opts) {
+  const up = opts.floor === '2F';
+  const X = up ? MALL2.x : MALL.x;
+  const Z = up ? MALL2.z : MALL.z;
+  const EX = 63;
+  const EZ = 34;
+  let real = null;
+  let soon = false;
+  setTimeout(() => { soon = true; }, 3000);
+  const inside = (p) => Math.abs(p.x - X) < W && Math.abs(p.z - Z) < D;
+  const api = {
+    colliders: [],
+    inside,
+    entrance: { pos: new THREE.Vector3(X, 0, Z + D / 2 - 5), heading: Math.PI },
+    escalator: { pos: new THREE.Vector3(X + EX - 5, 0, Z + EZ + 5), heading: Math.PI },
+    solids: () => (real ? real.solids() : []),
+    get built() { return !!real; },
+    build() {
+      if (real) return;
+      real = buildMall(scene, opts);
+      api.colliders.push(...real.colliders);
+      opts.onBuilt?.(real);
+    },
+    update(dt, p) {
+      if (!real && (soon || (p && inside(p)))) api.build();
+      real?.update(dt, p);
+    },
+  };
+  return api;
+}
+
+function buildMall(scene, { world, bubbles, game, floor: level = '1F' }) {
   const root = new THREE.Group();
   scene.add(root);
   const up = level === '2F';
