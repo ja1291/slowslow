@@ -65,10 +65,11 @@ export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, o
     const m = clock.dayMin;
     const used = doneToday() >= PER_DAY;
     if (!isWeekend(day)) {
-      // a one-hour shift has to finish by 21:00, so the last one starts at 20:00
+      // a one-hour shift has to finish by about 21:00: the last one starts by 20:15 (a little slack for
+      // the first shift's results card, James 2026-12-05, so two shifts from 19:00 always fit)
       const head = '平日晚上兼差';
       if (m < EVENING[0]) return { ok: false, evening: true, head, why: `星期${wd}，平日晚上 19:00～21:00 才能接（每次 1 小時，薪水是假日的一半）。` };
-      if (m > EVENING[1] - 60) return { ok: false, evening: true, head, why: `星期${wd}，今晚的兼差時間過了，明天 19:00 再來。` };
+      if (m > EVENING[1] - 45) return { ok: false, evening: true, head, why: `星期${wd}，今晚的兼差時間過了，明天 19:00 再來。` };
       if (used) return { ok: false, evening: true, head, why: `星期${wd}，今晚已經兼差 ${PER_DAY} 次了，休息一下吧。` };
       return { ok: true, evening: true, head, why: `星期${wd}晚上・每次 1 小時、薪水是假日的一半・今晚還能接 ${PER_DAY - doneToday()} 次` };
     }
@@ -78,9 +79,18 @@ export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, o
     return { ok: true, head, why: `星期${wd}・今天還能接 ${PER_DAY - doneToday()} 次` };
   }
 
-  // the menu's expanding box
+  // the menu's expanding box; kept up to date while it's open, so it greys out (and back) as the
+  // clock moves, with the reason in the heading (James 2026-12-05)
+  let shownBox = null;
+  let shownWhy = '';
+  setInterval(() => {
+    if (!shownBox?.isConnected || !shownBox.classList.contains('show') || running) return;
+    if (status().why !== shownWhy) render(shownBox);
+  }, 1500);
   function render(box) {
     const st = status();
+    shownBox = box;
+    shownWhy = st.why;
     box.innerHTML = `<p class="side-head"><b>${st.head}</b><small>${st.why}</small></p>`
       + SIDE_JOBS.map((j0) => shiftOf(j0, st.evening)).map((j) => `<button class="chip side-job" data-id="${j.id}" ${st.ok ? '' : 'disabled'}><span class="ic">${j.icon}</span><span class="t"><b>${j.name}</b><small>${j.desc}</small></span><span class="pay">🐟 ${j.pay[0]}～${j.pay[1]}<small>${j.hours} 小時</small></span></button>`).join('');
     box.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => start(SIDE_JOBS.find((j) => j.id === b.dataset.id)); });
@@ -113,6 +123,7 @@ export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, o
     const fill = card.querySelector('.side-bar i');
     const timeEl = card.querySelector('.side-time');
     const t0 = performance.now();
+    const startMin = save.data.clock.min; // the shift is its own hours, not those plus the real minute it takes (James 2026-12-05)
     let li = -1;
     const setLine = (i) => {
       if (i === li) return;
@@ -160,7 +171,7 @@ export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, o
       if (s.day !== clock.day) { s.day = clock.day; s.done = 0; }
       s.done += 1;
       s.total = (s.total || 0) + 1;
-      save.data.clock.min += job.hours * 60; // the shift's hours pass
+      save.data.clock.min = Math.max(save.data.clock.min, startMin + job.hours * 60); // the shift's hours pass (19:00 + 1 h = 20:00, so a second evening shift still fits)
       needs?.bump('energy', -job.energy);
       save.update({ sidejob: s, clock: save.data.clock });
       card.querySelector('.side-foot').innerHTML = `<p class="pay">辛苦了！表現 ${stars}${mg ? `<small>${mg.detail}</small>` : ''}拿到 <b>${pay}</b> 條小魚乾</p><button class="chip buy" data-ok>好</button>`;
