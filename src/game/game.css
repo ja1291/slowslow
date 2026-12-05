@@ -974,3 +974,11 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .events-board .ev-buffs b { display: block; margin-bottom: 4px; }
 .events-board .ev-buff { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
 .events-board .ev-buff time { font-variant-numeric: tabular-nums; font-weight: 700; color: #3c6aa6; white-space: nowrap; }
+
+/* 麵包店 tap-to-bake (James 2026-12-05) */
+.mg-bake-count { margin: 0; text-align: center; font-size: 22px; font-weight: 700; }
+.mg-bake { display: block; width: 100%; padding: 22px 0; font-size: 64px; line-height: 1; border-radius: 18px; touch-action: manipulation; user-select: none; }
+.mg-bake-fx { position: relative; height: 0; }
+.mg-bake-fx span { position: absolute; top: -90px; font-weight: 700; font-size: 15px; color: #8a5a2b; pointer-events: none; }
+.mg-bake-fx span.mid { color: #d9822b; font-size: 19px; }
+.mg-bake-fx span.big { color: #d23a3a; font-size: 26px; }
