@@ -2851,6 +2851,7 @@ bank.setRentOf((id) => landlord.baseRentOf(id)); // (not the 台北市 +20%: 房
 stocks.setBlock(bank.blocked);
 gold.setBlock(bank.blocked);
 civicRef = createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity, phone, mail, explore, fishing, realty, go: (d) => goToLot(d), gold, bank, shared, panel: $('civic'), onChange: () => hud() });
+bank.setBuilt(() => !!civicRef.built('bank')); // (the other player's 阿咪銀行 in a shared world counts too)
 // 城市建設的人流＋公車 (James 2026-12-05, visitors.js)
 const visitorsTravel = (pos, min, name, how = 'bus') => {
     if (ride) { thoughts.say(how === 'bike' ? '先下車才能騎 YouBike。' : '先下車才能搭公車。'); return; }

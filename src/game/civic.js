@@ -1600,13 +1600,17 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   // they built, read from the shared world record and never written into this save. R stays this
   // player's own record (money, rebates, building work); V is what stands on the lot (drawing,
   // opening districts, using a place). 貓貓金鋪 and 阿咪銀行 (bonus lots) stay each player's own.
-  const personal = (id) => !!(LOT[id]?.bonus || LOT[id]?.free);
+  // 共享世界 (James 2026-12-05「板橋的阿咪銀行A不是已經蓋過了嗎？為何我到了還是建設預定地」): 阿咪銀行 is
+  // one building in the shared city like any other lot (whoever owns 板橋新莊 builds it, both walk in
+  // and both use it; each player's loans stay their own, bank.js). Only the pre-built 貓貓金鋪 (`free`)
+  // stays each player's own. A 阿咪銀行 a player had built in their own save before still stands for them.
+  const personal = (id) => !!LOT[id]?.free;
   const foreignD = (d) => !!shared?.foreign(d);
   const foreignLot = (id) => !personal(id) && foreignD(LOT[id]?.district);
   const ownerName = (d) => (shared?.owner(d) ? shared.nameOfUid(shared.owner(d)) : '');
   let fview = {};
   const V = (id) => {
-    if (!foreignLot(id)) return R(id);
+    if (!foreignLot(id) || (LOT[id].bonus && R(id)?.built)) return R(id);
     if (id in fview) return fview[id];
     const p = shared.lot(id);
     return (fview[id] = p && (p.b || p.busy) ? { opt: p.busy || p.b, built: p.b || null, level: p.lv || (p.b ? 1 : 0), paid: 0, due: null, queued: false, foreign: true, busy: !!p.busy } : null);

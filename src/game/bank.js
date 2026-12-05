@@ -178,7 +178,10 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
     return true;
   }
   // 慢慢房屋 asks: can this house be bought with a 房貸 right now? '' = yes, else why not
-  const built = () => !!save.data.civic?.lots?.bank?.built;
+  // (共享世界, James 2026-12-05「阿咪銀行A不是已經蓋過了嗎」: the other player's 阿咪銀行 counts too;
+  // civic.js tells, setBuilt)
+  let builtElse = () => false;
+  const built = () => !!save.data.civic?.lots?.bank?.built || builtElse();
   const downOf = (price) => Math.ceil(price * BANK.house.down);
   function houseWhy(price) {
     if (!built()) return '蓋好阿咪銀行才能辦房貸';
@@ -307,7 +310,7 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
   function close() { panel.classList.remove('show'); }
   let wait = 0;
   return {
-    setRentOf: (f) => { rentOf = f; }, open, close, mortgage, rentFor, houseWhy, blocked, limit, downOf, payOff,
+    setRentOf: (f) => { rentOf = f; }, setBuilt: (f) => { builtElse = f; }, open, close, mortgage, rentFor, houseWhy, blocked, limit, downOf, payOff,
     update(dt) { wait -= dt; if (wait > 0) return; wait = 3; if (any()) tick(); },
     get state() { return B(); },
   };
