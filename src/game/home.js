@@ -1016,7 +1016,16 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     // keys: slide the view
     nudgeEdit(x, y, dt) { if (x || y) panTo({ px: 0, py: 0, x: editCam.x, z: editCam.z }, -x * dt * 110, y * dt * 110); },
     // d > 0: further away. A button press is one step; the wheel and a pinch give an amount.
-    zoomEdit(d, smooth = false) { editCam.dist = Math.min(84, Math.max(18, editCam.dist * (smooth ? Math.exp(d * 0.35) : d > 0 ? 1.12 : 1 / 1.12))); },
+    // a broken number in the overhead view (James 2026-12-05, see healView in main.js): back to the default
+    healEdit() {
+      if ([editCam.x, editCam.z, editCam.dist, editCam.yaw, editCam.turn].every(Number.isFinite)) return false;
+      editCam.turn = 0; editCam.yaw = 0;
+      editCam.x = (bounds.x0 + bounds.x1) / 2 || 0; editCam.z = (bounds.z0 + bounds.z1) / 2 + 0.9 || 1; editCam.dist = 46;
+      return true;
+    },
+    // 視角回正 while arranging: straight on, the whole room in view
+    resetEditView() { editCam.turn = 0; editCam.yaw = 0; editCam.x = (bounds.x0 + bounds.x1) / 2 || 0; editCam.z = (bounds.z0 + bounds.z1) / 2 + 0.9 || 1; editCam.dist = Math.min(72, Math.max(34, 29 / Math.max(0.35, dom.clientWidth / Math.max(1, dom.clientHeight)))); },
+    zoomEdit(d, smooth = false) { if (!Number.isFinite(d)) return; editCam.dist = Math.min(84, Math.max(18, editCam.dist * (smooth ? Math.exp(d * 0.35) : d > 0 ? 1.12 : 1 / 1.12))); },
     storage: () => save.data.storage,
     styles: () => save.data.styles,
     hooks,

@@ -1327,7 +1327,7 @@ $('cloud-login').onclick = () => cloud.login();
 $('cloud-sync').onclick = () => cloud.upload();
 $('cloud-logout').onclick = () => cloud.logout();
 cloudUi();
-$('btn-view-reset').onclick = () => { input.resetView(); $('menu').classList.remove('show'); };
+$('btn-view-reset').onclick = () => { input.resetView(); if (home.editing) home.resetEditView?.(); healView(); placeCamera(0, true); $('menu').classList.remove('show'); };
 // 卡點回歸 (James 2026-12-05): players slip through a wall into the empty space round the room.
 // In the house: back to the middle of the room the cat is in (or the nearest room, from outside
 // them all), on a spot no furniture stands on. In the mall or the classroom: back to where the cat
@@ -1656,7 +1656,27 @@ function farView() {
 }
 let classCamT = 0;
 const classCam = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
+// A broken number in the view (a phone can hand over a touch with odd coordinates) used to make
+// the camera NaN: the screen showed only the light-blue sky, and because the camera eases towards
+// its target from where it is, it stayed lost for good and 視角回正 did nothing (James 2026-12-05:
+// 「點擊要移動洗手台的時候會變藍屏卡住一下，然後重置視角沒有反應」). Now any such number is put
+// back to the default and the camera is placed again at once.
+const finite = (...v) => v.every((x) => Number.isFinite(x));
+const lastGoodPos = new THREE.Vector3();
+function healView() {
+  let bad = false;
+  if (!finite(view.yaw, view.yawShown)) { view.yaw = 0; view.yawShown = 0; bad = true; }
+  if (!finite(view.pitch, view.pitchShown)) { view.pitch = PITCH0; view.pitchShown = PITCH0; bad = true; }
+  if (!finite(zoom, zoomShown)) { zoom = 1; zoomShown = 1; bad = true; }
+  if (!finite(fppZ)) { fppZ = 1; bad = true; }
+  if (home.healEdit?.()) bad = true;
+  const c = camera.position;
+  const qn = camera.quaternion;
+  if (!finite(c.x, c.y, c.z, qn.x, qn.y, qn.z, qn.w, pivot.x, pivot.y, pivot.z, editLook.x, editLook.y, editLook.z)) bad = true;
+  return bad;
+}
 function placeCamera(dt, snap = false) {
+  if (!snap && healView()) { pivot.copy(player.pos); editLook.set(0, 0, 0); camera.quaternion.identity(); camera.position.set(player.pos.x, player.pos.y + 10, player.pos.z + 10); snap = true; }
   // the camera pulls back while driving (and looks ahead of the car); indoors it stays close
   const indoors = world.isIndoors(player.pos);
   camIndoors = indoors && !home.editing;
@@ -1843,6 +1863,7 @@ function fppBlend(dt, snap) {
 }
 const FPP_Z = [0.75, 2.4];
 function setZoom(z) {
+  if (!Number.isFinite(z)) return;
   if (fppActive()) { fppZ = Math.min(FPP_Z[1], Math.max(FPP_Z[0], fppZ * (z / zoom))); return; } // (behind the cat: nearer / further back)
   zoom = Math.min(Math.max(ZOOM_MAX, flatFit.z), Math.max(camIndoors ? ZOOM_MIN_IN : ZOOM_MIN, z));
 }
@@ -2150,6 +2171,10 @@ function frame(now) {
   const dt = Math.min(timer.getDelta(), 1 / 20);
   const t = timer.getElapsed();
   const inp = input.poll();
+  // a broken number from a touch never reaches the view or the cat (James 2026-12-05, see healView)
+  for (const k of ['x', 'y', 'lookX', 'lookY', 'zoom']) if (!Number.isFinite(inp[k])) inp[k] = 0;
+  if (healView()) placeCamera(0, true);
+  if (finite(player.pos.x, player.pos.y, player.pos.z)) lastGoodPos.copy(player.pos); else { player.teleport(lastGoodPos.clone()); placeCamera(0, true); }
   // (布置/施工: the wheel, a pinch and + / − zoom the overhead view instead)
   if (inp.zoom) { if (home.editing) home.zoomEdit(inp.zoom, true); else setZoom(zoom + inp.zoom); }
   if (!home.editing && (inp.lookX || inp.lookY)) turnView(inp.lookX, inp.lookY);
