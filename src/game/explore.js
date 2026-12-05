@@ -104,6 +104,137 @@ const LOST = [
   { name: '手套', color: '#c0504d', thanks: '我的手套！掉了一隻好冷。謝謝你～' },
 ];
 
+// ---- 每區至少 20 隻 (James 2026-12-05: every district has a 街貓街犬中心, so at least 20 street
+// animals in each; 街犬 is now called 街犬). The hand-made ones above, plus these, make 12 cats and 8
+// dogs in each district: 本里 (金門街・浮洲), 板橋新莊 (林家花園・車站・新莊), 三重, 士林 (with 外雙溪).
+// Each hangs around one secret place (near) and leads to that district's others; they stand further
+// along the street than the first ones (off) so they don't crowd. Models are only built once 小咪
+// first comes near (updateCat), so the 80 of them cost nothing far away.
+const CAT_COATS = {
+  orange: { coat: '#e39a4b', belly: '#f6dcbc' },
+  ginger: { coat: '#d9893a', belly: '#f0d0a0', stripes: '#a8602a' },
+  tabby: { coat: '#9a8468', belly: '#d9ccb6', stripes: '#5a4a3a' },
+  grey: { coat: '#8e9196', belly: '#c9cbce' },
+  greyTabby: { coat: '#9ea2a6', belly: '#dfe1e3', stripes: '#5f6368' },
+  black: { coat: '#2f2b2c', belly: '#3d3839', eyes: '#e0b030' },
+  tux: { coat: '#2f2b2c', belly: '#f4f1ea' },
+  white: { coat: '#f4f1ea', belly: '#ffffff' },
+  cream: { coat: '#e6cfb0', belly: '#f6ead8' },
+  calico: { coat: '#f4efe8', belly: '#ffffff', patches: ['#e08a3a', '#2f2b2c'] },
+  tortie: { coat: '#3d3230', belly: '#5a4a40', patches: ['#c8742f', '#e0a050'] },
+  cow: { coat: '#f4f1ea', belly: '#ffffff', patches: ['#2f2b2c', '#2f2b2c'] },
+};
+const DOG_COATS = {
+  black: { coat: '#2b2829', belly: '#3a3637' },
+  yellow: { coat: '#d6a45a', belly: '#f0d6a8' },
+  white: { coat: '#f2efe8', belly: '#ffffff' },
+  spot: { coat: '#f2efe8', belly: '#ffffff', patches: ['#2f2b2c', '#2f2b2c'] },
+  brown: { coat: '#7a4a2a', belly: '#b07a50' },
+  shiba: { coat: '#d0803a', belly: '#f6e6d0', prick: true },
+  grey: { coat: '#6f6a66', belly: '#a8a29c' },
+  tan: { coat: '#c99a5a', belly: '#f0dcb8' },
+  blackWhite: { coat: '#2b2829', belly: '#f2efe8' },
+  cream: { coat: '#e9d8b8', belly: '#f6ecd8' },
+};
+const AREA_SPOTS = {
+  home: ['gardenHome', 'roofHome', 'riverHome'],
+  banxin: ['gardenLin', 'roofStation', 'gardenTemple', 'roofXinzhuang', 'riverXinzhuang'],
+  sanchong: ['gardenSanchong', 'roofSanchong', 'riverSanchong'],
+  shilin: ['roofShilin', 'gardenShilin', 'riverShilin', 'gardenSCU', 'riverSCU'],
+};
+// [name, coat, near, desc]
+const MORE_CATS = {
+  home: [
+    ['布丁', 'cream', 'gardenHome', '金門街早餐店門口的奶油色貓，等蛋餅掉下來。'],
+    ['阿肥', 'orange', 'roofHome', '胖到跳不上冷氣機的橘貓，只好睡在機車坐墊上。'],
+    ['小虎', 'tabby', 'riverHome', '浮洲河堤草叢裡的虎斑，會抓蚱蜢。'],
+    ['芝麻', 'black', 'gardenHome', '巷口雜貨店的黑貓，老闆說牠會招財。'],
+    ['湯圓', 'white', 'riverHome', '河堤公園的白貓，晨跑的人都會跟牠打招呼。'],
+    ['咪寶', 'calico', 'gardenHome', '金門街花園裡的三花，喜歡躺在花盆中間。'],
+    ['雪球', 'greyTabby', 'roofHome', '屋頂上的灰虎斑，冬天會擠在熱水器旁邊。'],
+    ['豆花', 'cow', 'riverHome', '浮洲橋下的黑白貓，常常坐著看河。'],
+    ['橘醬', 'ginger', 'roofHome', '老公寓樓梯間的橘虎斑，每一層樓都有人餵。'],
+  ],
+  banxin: [
+    ['元宵', 'white', 'gardenLin', '林家花園池塘邊的白貓，盯著錦鯉看一整天。'],
+    ['墨墨', 'black', 'roofStation', '車站屋頂的黑貓，火車一來就豎起耳朵。'],
+    ['糖葫蘆', 'ginger', 'gardenTemple', '新莊老街糖葫蘆攤旁邊的橘虎斑。'],
+    ['球球', 'greyTabby', 'roofXinzhuang', '體育館外的灰虎斑，聽到哨音就跑。'],
+    ['蘆葦', 'tabby', 'riverXinzhuang', '躲在蘆葦叢裡的虎斑，很害羞。'],
+    ['鳳梨酥', 'orange', 'gardenTemple', '老餅店門口的橘貓，身上有奶油香。'],
+    ['月餅', 'calico', 'gardenLin', '林家花園假山上的三花，像在站崗。'],
+  ],
+  sanchong: [
+    ['油飯', 'ginger', 'gardenSanchong', '廟口油飯攤的橘虎斑，最愛香菇。'],
+    ['肉圓', 'orange', 'roofSanchong', '圓滾滾的橘貓，睡在頂樓水塔上。'],
+    ['老灰', 'grey', 'gardenSanchong', '廟埕最老的灰貓，香客都認識牠。'],
+    ['紅龜', 'tortie', 'gardenSanchong', '玳瑁貓，顏色像紅龜粿烤焦的邊。'],
+    ['小籠包', 'cream', 'riverSanchong', '疏洪道草地上的奶茶色小貓。'],
+    ['蚵仔', 'greyTabby', 'riverSanchong', '河堤的灰虎斑，聞到魚味就跑來。'],
+    ['黑糖糕', 'black', 'roofSanchong', '鐵皮屋頂上的黑貓，下午曬得發燙也不走。'],
+    ['綠豆', 'cow', 'gardenSanchong', '老街機車行的黑白貓，身上有機油味。'],
+    ['麵線', 'tabby', 'roofSanchong', '頂樓加蓋的虎斑，常常跟鴿子對看。'],
+    ['花生', 'calico', 'riverSanchong', '河濱公園的三花，會陪散步的人走一小段。'],
+  ],
+  shilin: [
+    ['雞排', 'ginger', 'roofShilin', '士林夜市雞排攤後面的橘虎斑。'],
+    ['大腸包', 'tabby', 'roofShilin', '夜市後巷的虎斑，聞到香腸就出現。'],
+    ['奶蓋', 'cream', 'riverShilin', '基隆河自行車道邊的奶茶色貓。'],
+    ['芋圓', 'greyTabby', 'gardenShilin', '芝山岩步道入口的灰虎斑。'],
+    ['書書', 'tux', 'gardenSCU', '東吳圖書館門口的賓士貓，期末考週特別多人摸。'],
+    ['溪溪', 'white', 'riverSCU', '外雙溪邊的白貓，喜歡聽溪水的聲音。'],
+    ['仙草', 'black', 'gardenShilin', '芝山岩老廟的黑貓，眼睛亮亮的。'],
+    ['蚵仔煎', 'tortie', 'roofShilin', '夜市蚵仔煎攤的玳瑁貓。'],
+  ],
+};
+const MORE_DOGS = {
+  home: [
+    ['阿福', 'yellow', 'gardenHome', '金門街市場口的黃狗，攤販都會留骨頭給牠。'],
+    ['黑輪', 'black', 'riverHome', '浮洲河堤的黑狗，跑得超快。'],
+    ['皮蛋', 'blackWhite', 'roofHome', '一樓機車行的狗，看到安全帽就搖尾巴。'],
+    ['旺財', 'brown', 'gardenHome', '巷口的看門狗，看到郵差就叫兩聲。'],
+    ['雪花', 'white', 'riverHome', '河堤上的白狗，下雨天會躲到橋下。'],
+    ['麻吉', 'tan', 'riverHome', '河堤自行車道的狗，跟著騎車的人跑。'],
+  ],
+  banxin: [
+    ['阿吉', 'shiba', 'roofStation', '車站前排班計程車司機養的柴犬。'],
+    ['老虎', 'yellow', 'gardenTemple', '廟口的大黃狗，名字很兇，其實很溫柔。'],
+    ['跳跳', 'spot', 'riverXinzhuang', '新莊河濱的花斑狗，看到飛盤就跳起來。'],
+  ],
+  sanchong: [
+    ['阿忠', 'yellow', 'gardenSanchong', '廟口的老黃狗，每天陪廟公開門。'],
+    ['黑妞', 'black', 'riverSanchong', '疏洪道的黑狗，最愛在草地上打滾。'],
+    ['肉鬆', 'cream', 'roofSanchong', '頂樓鐵皮屋的毛狗，叫聲很小聲。'],
+    ['菜頭', 'white', 'gardenSanchong', '市場菜攤的白狗，會幫忙顧菜。'],
+    ['大頭', 'brown', 'riverSanchong', '河堤的土狗，頭真的很大。'],
+    ['咖哩', 'tan', 'roofSanchong', '巷口咖哩飯店門口的狗。'],
+  ],
+  shilin: [
+    ['學長', 'cream', 'gardenSCU', '東吳校園裡最老的狗，學生都叫牠學長。'],
+    ['豪大', 'brown', 'roofShilin', '夜市大雞排攤的狗，體型也很大。'],
+    ['小芝', 'shiba', 'gardenShilin', '芝山岩的柴犬，每天陪阿伯爬山。'],
+    ['阿河', 'grey', 'riverShilin', '基隆河畔的灰狗，會等渡船。'],
+    ['石頭', 'spot', 'riverSCU', '外雙溪大石頭上曬太陽的花斑狗。'],
+    ['黑皮', 'black', 'roofShilin', '夜市收攤後巡邏的黑狗。'],
+  ],
+};
+const GATED = { sanchong: 'sanchong', shilin: 'shilin' }; // 本里 and 板橋新莊 are open from the start
+const FAR_OFF = [30, -32, 40, -42, 50, -52, 60, -62];
+for (const [list, more, dog] of [[STRAYS, MORE_CATS, false], [STRAY_DOGS, MORE_DOGS, true]]) {
+  for (const [area, rows] of Object.entries(more)) {
+    const n = {};
+    rows.forEach(([name, coat, near, desc], i) => {
+      const k = (n[near] = (n[near] ?? (dog ? 4 : 0)) + 1) - 1; // dogs take the further places
+      const at = near.endsWith('SCU') ? null : GATED[area];
+      list.push({
+        id: `${dog ? 'dog' : 'cat'}_${area}_${i}`, ...(dog ? { dog: true } : {}), ...(at ? { district: at } : {}),
+        name, ...(dog ? DOG_COATS : CAT_COATS)[coat], near, off: FAR_OFF[k % FAR_OFF.length] + Math.floor(k / FAR_OFF.length) * 8,
+        spots: [near, ...AREA_SPOTS[area].filter((sp) => sp !== near)].slice(0, 3), desc,
+      });
+    });
+  }
+}
+
 // ---- a street cat: small and simple (no rig), a bit smaller than 小咪 ----
 export function makeStray(def) {
   const g = new THREE.Group();
@@ -133,7 +264,7 @@ export function makeStray(def) {
   muzzle.position.set(0, -0.1, dog ? 0.42 : 0.33);
   head.add(muzzle);
   for (const s of [-1, 1]) {
-    if (dog && def.id !== 'dogShiba') {
+    if (dog && def.id !== 'dogShiba' && !def.prick) {
       const ear = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.38, 0.24), toon(def.ears || def.coat));
       ear.position.set(0.36 * s, 0.12, -0.02);
       ear.rotation.z = 0.35 * s;
@@ -444,14 +575,11 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
   for (const def of [...STRAYS, ...STRAY_DOGS]) {
     const at = homeOf(def);
     if (!at) continue;
-    const m = makeStray(def);
-    root.add(m.group);
     const c = {
-      def, m, hx: at[0], hz: at[1], x: at[0], z: at[1], heading: 0, speed: 0,
+      def, m: null, hx: at[0], hz: at[1], x: at[0], z: at[1], heading: 0, speed: 0,
       state: 'idle', t: Math.random() * 4, tx: at[0], tz: at[1], path: null, pi: 0, lead: null, waitT: 0,
       sp: { x: at[0], z: at[1] },
     };
-    m.group.position.set(c.x, 0, c.z);
     cats.push(c);
   }
   const catSave = (c) => { const e = E(); return e.cats[c.def.id] || (e.cats[c.def.id] = { fed: 0, day: 0, friend: false }); };
@@ -462,7 +590,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       name: `stray_${c.def.id}`, y: 0, r: 2.8,
       get x() { return c.x; },
       get z() { return c.z; },
-      enabled: () => c.state !== 'lead' && c.m.group.visible,
+      enabled: () => c.state !== 'lead' && !!c.m?.group.visible,
       get label() {
         const s = catSave(c);
         if (s.friend) return undiscovered(c).length ? `跟著${c.def.name}走（牠知道祕密的地方）` : `摸摸${c.def.name}`;
@@ -793,8 +921,9 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
   }
   function updateCat(c, dt, p) {
     const far = Math.abs(c.x - p.x) > 200 || Math.abs(c.z - p.z) > 200 || !openFor(c.def);
-    c.m.group.visible = !far;
-    if (far && c.state !== 'lead') { c.x = c.hx; c.z = c.hz; c.state = 'idle'; return; }
+    if (!far && !c.m) { c.m = makeStray(c.def); root.add(c.m.group); c.m.group.position.set(c.x, 0, c.z); } // built on first sight
+    if (c.m) c.m.group.visible = !far;
+    if ((far || !c.m) && c.state !== 'lead') { c.x = c.hx; c.z = c.hz; c.state = 'idle'; return; }
     const s = catSave(c);
     const dP = Math.hypot(p.x - c.x, p.z - c.z);
     let tx = c.x;

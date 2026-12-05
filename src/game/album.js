@@ -134,7 +134,7 @@ function buildPages() {
   const spots = SPOTS.map((s) => ({ id: s.id, name: s.name, desc: s.desc, flag: (ex) => (ex.spots || []).includes(s.id), pic: () => spotPic(s), hint: `${KIND[s.kind]}。街貓朋友會帶路。` }));
   const AREA = (id) => ({ gardenHome: '金門街', roofHome: '金門街', riverHome: '浮洲河堤', gardenLin: '林家花園', roofStation: '板橋車站', gardenTemple: '新莊老街', roofXinzhuang: '新莊體育館', riverXinzhuang: '新莊河濱', gardenSCU: '外雙溪', riverSCU: '外雙溪', riverSanchong: '三重疏洪道', gardenSanchong: '三重老廟', roofSanchong: '三重', riverShilin: '基隆河畔', gardenShilin: '芝山岩', roofShilin: '士林夜市' }[id] || '街上');
   const strays = STRAYS.map((c) => ({ id: c.id, name: `街貓・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, pic: () => strayPic(c), hint: `常在${AREA(c.near)}一帶出沒。餵牠三天就會變成朋友。` }));
-  const dogs = STRAY_DOGS.map((c) => ({ id: c.id, name: `街狗・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, pic: () => strayPic(c), hint: `常在${AREA(c.near)}一帶出沒。分牠三天吃的就會變成朋友。` }));
+  const dogs = STRAY_DOGS.map((c) => ({ id: c.id, name: `街犬・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, pic: () => strayPic(c), hint: `常在${AREA(c.near)}一帶出沒。分牠三天吃的就會變成朋友。` }));
   // 魚種圖鑑 (James 2026-12-05 河堤釣魚): every species once it's been caught (fishing.js)
   const WATER = { home: '浮洲大漢溪', xinzhuang: '新莊河濱', scu: '外雙溪', sanchong: '三重疏洪道' };
   const fish = FISH.map((f) => ({
@@ -158,7 +158,7 @@ function buildPages() {
     { key: 'fish', name: '魚種', list: fish },
     { key: 'busker', name: '藝人回禮', list: busker },
     { key: 'stray', name: '街貓朋友', list: strays },
-    { key: 'dog', name: '街狗朋友', list: dogs },
+    { key: 'dog', name: '街犬朋友', list: dogs },
     { key: 'crop', name: '作物', list: crops },
     { key: 'dish', name: '料理', list: dishes },
     { key: 'food', name: '小吃', list: foods },
@@ -251,10 +251,12 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     ['spotRiver', '河堤散步', '找到每一個河邊的祕密景點', 20, () => [kindSeen('river'), spotsOf('river').length]],
     ['stray1', '第一個街貓朋友', '和一隻街貓變成朋友', 10, () => [countSeen('stray'), 1]],
     ['stray5', '貓緣很好', '和 5 隻街貓變成朋友', 25, () => [countSeen('stray'), 5]],
-    ['strayAll', '街貓的老大', '每一隻街貓都是朋友', 60, () => [countSeen('stray'), total('stray')]],
-    ['dog1', '第一個街狗朋友', '和一隻街狗變成朋友', 10, () => [countSeen('dog'), 1]],
-    ['dog4', '狗狗也喜歡我', '和 4 隻街狗變成朋友', 25, () => [countSeen('dog'), 4]],
-    ['dogAll', '貓狗一家親', '每一隻街狗都是朋友', 50, () => [countSeen('dog'), total('dog')]],
+    ['strayAll', '街貓的老大', '每一隻街貓都是朋友', 150, () => [countSeen('stray'), total('stray')]],
+    ['dog1', '第一個街犬朋友', '和一隻街犬變成朋友', 10, () => [countSeen('dog'), 1]],
+    ['dog4', '狗狗也喜歡我', '和 4 隻街犬變成朋友', 25, () => [countSeen('dog'), 4]],
+    ['stray20', '街貓都認識我', '和 20 隻街貓變成朋友', 50, () => [countSeen('stray'), 20]],
+    ['dog12', '街犬的好朋友', '和 12 隻街犬變成朋友', 45, () => [countSeen('dog'), 12]],
+    ['dogAll', '貓狗一家親', '每一隻街犬都是朋友', 120, () => [countSeen('dog'), total('dog')]],
     // 河堤釣魚 (James 2026-12-05)
     ['fish1', '第一條魚', '在河堤釣到一條魚', 10, () => [countSeen('fish'), 1]],
     ['fish6', '小小釣手', '釣到 6 種不同的魚', 25, () => [countSeen('fish'), 6]],
