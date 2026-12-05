@@ -9,7 +9,7 @@ import { createWalkPilot } from './walkpilot.js';
 // crossings in the route. Each leg is walked with the same on-foot planner as the map's 走過去.
 // Pushing the stick (or 取消) hands control back.
 const RADIUS = 80; // how far round 小咪 a round reaches
-const MAX = 14; // things in one round
+const MAX = 14; // things in one round (one press)
 
 export function createCollect({ city, planner, player, pickups, farm, say }) {
   const pilot = createWalkPilot({ planner, city });
@@ -18,7 +18,6 @@ export function createCollect({ city, planner, player, pickups, farm, say }) {
   let cur = null;
   let got = 0;
   let pushT = 0;
-  let rounds = 0;
   const skipped = new Set();
 
   const things = () => [
@@ -85,18 +84,15 @@ export function createCollect({ city, planner, player, pickups, farm, say }) {
     cur = null;
     while (plan.length && !cur) { const q = plan.shift(); if (q.alive()) cur = q; }
     if (!cur) {
-      // round done: another round from here, if there's anything left nearby
-      plan = planFrom(player.pos);
-      rounds++;
-      cur = plan.shift() || null;
-      if (!cur || rounds > 30) { stop(got ? `附近撿完了！這趟一共撿了 ${got} 個。` : '附近沒有可以撿的東西了。'); return; }
+      // one press = one round (James 2026-12-05: 「不可能直接把全遊戲的給撿完吧」): at most MAX things
+      stop(got ? `這一輪撿完了！一共撿了 ${got} 個。還想撿的話再按一次「收集」。` : '附近沒有可以撿的東西了。');
+      return;
     }
     if (!pilot.start({ x: cur.x, z: cur.z, name: '回收物' }, player.pos, 0)) { skipped.add(cur.key); next(); }
   }
   function start() {
     skipped.clear();
     got = 0;
-    rounds = 0;
     plan = planFrom(player.pos);
     if (!plan.length) { say('附近沒有可以撿的東西。走遠一點再試試看。'); return false; }
     active = true;
