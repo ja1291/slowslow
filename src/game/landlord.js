@@ -1,16 +1,17 @@
-// 當房東 (James 2026-12-04/05): a house the cat owns but nobody lives in can be let. Small, steady,
-// never more than a day at work:
+// 當房東 (James 2026-12-04/05): a house the cat owns but nobody lives in can be let. Small and steady:
 //
-//   * rent a game day = RENT.rate (0.4%) of what the house is worth: its price (the 三合院 counts as
+//   * rent a game day = RENT.rate (0.7%) of what the house is worth: its price (the 三合院 counts as
 //     RENT.homeValue, a house built on bought land as the land + RENT.shell) plus the rooms the
-//     cat paid to add. 2900 → 12 條, 8600 → 34 條.
+//     cat paid to add. 2900 → 20 條, 8600 → 60 條. It was 0.4% (a house paid for itself in about
+//     290 days); James 2026-12-05: 「我希望回本快一點」, so 0.7% with the repairs left as they were:
+//     about 0.64% a day after repairs, a house pays for itself in about 155 days.
 //   * every morning at 07:00 the agency puts the rent in the mailbox (James 2026-12-05: 「可以每天早上
 //     7 點自動送到信箱嗎」): one 「房租」 letter with the 小魚乾 attached, taken out with 領取 like any
 //     gift. Rent nobody has taken yet moves into the newest letter, so there is only ever one. (The
 //     clock stops when the game is closed.)
 //   * about one day in ten the tenant reports something broken. The repair is a share of what the
 //     house is worth (James 2026-12-05: 「修繕費改為和房價成比例」): RENT.repair = 0.3–0.9%, so every
-//     house keeps about 85% of its rent. 2900 → 9–26 條, 8600 → 26–77 條. It comes out of the rent in
+//     house keeps about 91% of its rent. 2900 → 9–26 條, 8600 → 26–77 條. It comes out of the rent in
 //     the letter, never out of the cat's pocket; what one letter cannot cover waits for the next.
 //   * a let house cannot be walked into. Asking for it back takes until the next morning.
 //   * not the house the family lives in, not one still being built, not one the cat is standing in.
@@ -18,7 +19,7 @@ import { EXPANSIONS } from './expand.js';
 import { HOUSE_GRADES } from './realty.js';
 import { rnd } from './stocks.js';
 
-export const RENT = { rate: 0.004, homeValue: 3000, shell: 1200, repairChance: 0.1, repair: [0.003, 0.009], at: 7 * 60 };
+export const RENT = { rate: 0.007, homeValue: 3000, shell: 1200, repairChance: 0.1, repair: [0.003, 0.009], at: 7 * 60 };
 const BROKEN = ['水龍頭在漏水', '冷氣不冷了', '紗窗被貓抓破', '馬桶塞住了', '電燈一直閃', '門鎖卡住了', '熱水器點不著'];
 
 const RENT_MAIL = /^rent-/;

@@ -40,25 +40,25 @@ const BATH = {
 const KITCHEN = { stove: ['gasStove', -5.1, 0.5, 1], counter: ['kitchenCounter', 5.1, 0.7, 3], fridge: ['fridge', 4.8, -8.9, 0] };
 const ALL_ROOMS = ['bath', 'kitchen', 'living', 'collection'];
 export const HOUSE_GRADES = {
-  shell: { name: '毛胚', rooms: [], text: '自己蓋的房子，每個房間都要請工人擴建' },
-  basic: { name: '基本款', rooms: ['bath'], fit: { bath: [BATH.toilet, BATH.basin] }, text: '主屋加一間浴室（馬桶、洗手台裝好了），廚房、客廳、收藏室要自己請工人擴建' },
-  mid: { name: '附廚房客廳', rooms: ['bath', 'kitchen', 'living'], fit: { bath: [BATH.toilet, BATH.basin, BATH.tub] }, text: '附浴室（有浴缸）、廚房和客廳，收藏室可以自己請工人擴建' },
-  full: { name: '全配', rooms: ALL_ROOMS, fit: { bath: [BATH.toilet, BATH.vanity, BATH.tub, BATH.washer] }, text: '浴室（浴櫃、浴缸、洗衣機）、廚房、客廳、收藏室全部蓋好' },
+  shell: { name: '毛胚', rooms: [], short: '毛胚，房間都要自己擴建', text: '自己蓋的房子，每個房間都要請工人擴建' },
+  basic: { name: '基本款', rooms: ['bath'], fit: { bath: [BATH.toilet, BATH.basin] }, short: '基本款，附浴室', text: '主屋加一間浴室（馬桶、洗手台裝好了），廚房、客廳、收藏室要自己請工人擴建' },
+  mid: { name: '附廚房客廳', rooms: ['bath', 'kitchen', 'living'], fit: { bath: [BATH.toilet, BATH.basin, BATH.tub] }, short: '附浴室、廚房、客廳', text: '附浴室（有浴缸）、廚房和客廳，收藏室可以自己請工人擴建' },
+  full: { name: '全配', rooms: ALL_ROOMS, fit: { bath: [BATH.toilet, BATH.vanity, BATH.tub, BATH.washer] }, short: '全配，四個房間都附', text: '浴室（浴櫃、浴缸、洗衣機）、廚房、客廳、收藏室全部蓋好' },
   // 電梯大樓
   suite: {
     name: '精裝兩房', rooms: ALL_ROOMS, plan: 'two', wall: 'washi', floors: { main: ['e', 'w'], living: 'e' },
     fit: { bath: [BATH.toilet, BATH.vanity, BATH.tub, BATH.washer, BATH.mat], kitchen: [KITCHEN.stove, KITCHEN.counter] },
-    text: '兩房一廳，客廳人字拼木地板、和紙牆；浴室、廚房、客廳、收藏室都有，瓦斯爐、流理台、浴缸、洗衣機裝好了',
+    short: '精裝兩房，四個房間都附', text: '兩房一廳，客廳人字拼木地板、和紙牆；浴室、廚房、客廳、收藏室都有，瓦斯爐、流理台、浴缸、洗衣機裝好了',
   },
   deluxe: {
     name: '豪華三房', rooms: ALL_ROOMS, plan: 'three', wall: 'molding', floors: { main: ['e', 'h', 'm'], living: 'e', collection: 'e' },
     fit: { bath: [BATH.washlet, BATH.vanity, BATH.tub, BATH.shower, BATH.washer, BATH.mat], kitchen: [KITCHEN.stove, KITCHEN.counter, KITCHEN.fridge] },
-    text: '三房一廳，歐式線板牆、人字拼和檜木地板、一間和室；廚房三件式、免治馬桶、浴缸、淋浴間都裝好了',
+    short: '豪華三房，歐式裝潢、淋浴間', text: '三房一廳，歐式線板牆、人字拼和檜木地板、一間和室；廚房三件式、免治馬桶、浴缸、淋浴間都裝好了',
   },
   grand: {
     name: '頂級三房', rooms: ALL_ROOMS, plan: 'three', wall: 'marbleWall', floors: { main: ['b', 'e', 'h'], bath: 'b', kitchen: 'b', living: 'e', collection: 'e' },
     fit: { bath: [BATH.washlet, BATH.vanity, BATH.spa, BATH.shower, BATH.washer, BATH.shelf], kitchen: [KITCHEN.stove, KITCHEN.counter, KITCHEN.fridge] },
-    text: '三房一廳，整層大理石牆和大理石地板，臥室人字拼、書房檜木；按摩浴缸、淋浴間、免治馬桶、廚房三件式全部裝好，買了直接住',
+    short: '頂級三房，大理石、按摩浴缸', text: '三房一廳，整層大理石牆和大理石地板，臥室人字拼、書房檜木；按摩浴缸、淋浴間、免治馬桶、廚房三件式全部裝好，買了直接住',
   },
 };
 const HOUSE_GRADE = ['basic', 'mid', 'mid', 'basic', 'full', 'full', 'basic', 'mid', 'mid', 'full'];

@@ -99,23 +99,28 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     if (SHOPS[current].realty && realty) {
       const here = realty.homePos();
       for (const type of ['house', 'apt', 'land']) {
-        head(type === 'house' ? '透天厝（買了就能住：已隔間、粉刷、鋪木地板、裝好窗戶，每間都有浴室。越高級的附的房間越多）' : type === 'apt' ? '電梯大樓（高樓層的一戶，房間全部蓋好，越貴的裝潢和設備越豪華）' : '空地（便宜，但要請施工隊蓋外殼：400 條＋磚塊 120、水泥 80、木板 60、玻璃 12）');
+        head(type === 'house' ? '透天厝（買了就能住，每間都有浴室）' : type === 'apt' ? '電梯大樓（房間全部蓋好，越貴越豪華）' : '空地（蓋外殼另付 400 條＋磚塊 120、水泥 80、木板 60、玻璃 12）');
         for (const p of realty.props.filter((q) => q.type === type)) {
           const mine = realty.owned(p.id);
           const far = Math.round(Math.hypot(p.door.x - here.x, p.door.z - here.z) / GEO / 10) * 10; // map units → metres
           const later = !mine && realty.forSale && !realty.forSale(p);
-          row(p.name, `${type === 'house' ? `兩層樓透天・${HOUSE_GRADES[p.grade].name}：${HOUSE_GRADES[p.grade].text}` : type === 'apt' ? `${p.tower.floors} 層電梯大樓・${HOUSE_GRADES[p.grade].name}：${HOUSE_GRADES[p.grade].text}` : '空地'}・離三合院約 ${far} 公尺${mine ? '・已經是你的了' : ''}${later ? `・${realty.gate.name(p.district)}開放後才賣` : ''}`, p.price, !mine && !later && fish >= p.price, mine ? '已購買' : later ? '還沒開賣' : `售價 ${p.price} 條`, () => { if (realty.buy(p.id)) { say(type === 'land' ? `買下${p.name}了！到現場請施工隊蓋房子。` : type === 'apt' ? `買下${p.name}了！到大樓門口搭電梯上樓，選單裡可以設定停車的家。` : `買下${p.name}了！走到門口就能進去，選單裡可以設定停車的家。`); render(); } });
+          // James 2026-12-05: 「房屋每日收租應該列在購買時的說明區，原先的說明可以再簡短一點」: one short
+          // line on what the house is, one on what it brings in when let (當房東, landlord.js)
+          const what = type === 'land' ? '空地' : HOUSE_GRADES[p.grade].short;
+          const dist = far >= 1000 ? `${(far / 1000).toFixed(1)} 公里` : `${far} 公尺`;
+          const rent = landlord ? `<br>${type === 'land' ? '蓋好後' : ''}日租 ${landlord.rentOf(p.id)} 條・修繕 ${landlord.repairOf(p.id).join('～')} 條` : '';
+          row(p.name, `${what}・離家 ${dist}${later ? `・${realty.gate.name(p.district)}開放後才賣` : ''}${rent}`, p.price, !mine && !later && fish >= p.price, mine ? '已購買' : later ? '還沒開賣' : `售價 ${p.price} 條`, () => { if (realty.buy(p.id)) { say(type === 'land' ? `買下${p.name}了！到現場請施工隊蓋房子。` : type === 'apt' ? `買下${p.name}了！到大樓門口搭電梯上樓，選單裡可以設定停車的家。` : `買下${p.name}了！走到門口就能進去，選單裡可以設定停車的家。`); render(); } });
         }
       }
     }
     // 當房東 (James 2026-12-05): the houses nobody lives in can be let from here
     if (SHOPS[current].realty && realty && landlord) {
-      head('當房東（沒住的房子可以租出去，每天早上 7 點房租寄到信箱；大約每 10 天修一次東西，修繕費從房租扣）');
+      head('當房東（沒住的房子可出租：每天早上 7 點房租寄到信箱，約 10 天修繕一次，從房租扣。出租中不能進屋，收回要等隔天早上）');
       for (const id of landlord.all()) {
         const rent = landlord.rentOf(id);
         const let2 = landlord.isLet(id);
         const no = landlord.why(id);
-        row(realty.nameOf(id), let2 ? (landlord.ending(id) ? '房客明天早上 7 點搬走' : `出租中・日租 ${rent} 條`) : no ? `日租 ${rent} 條・${no}` : `日租 ${rent} 條・修繕一次 ${landlord.repairOf(id).join('～')} 條・出租中不能進屋，收回要等到隔天早上`, rent,
+        row(realty.nameOf(id), let2 ? (landlord.ending(id) ? '房客明天早上 7 點搬走' : `出租中・日租 ${rent} 條`) : no ? `日租 ${rent} 條・${no}` : `日租 ${rent} 條・修繕一次 ${landlord.repairOf(id).join('～')} 條`, rent,
           let2 ? !landlord.ending(id) : !no, let2 ? (landlord.ending(id) ? '收回中' : '收回房子') : '出租', () => { if (let2 ? landlord.end(id) : landlord.start(id)) render(); });
       }
     }
