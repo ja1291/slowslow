@@ -1,3 +1,4 @@
+import { offerErrand } from './errand.js';
 import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { MATERIALS } from './furniture.js';
@@ -272,7 +273,12 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
     const m = save.data.mats || (save.data.mats = {});
     const lack = Object.entries(cost).filter(([k, n]) => (m[k] || 0) < n).map(([k, n]) => `${MATERIALS[k].name} ${n - (m[k] || 0)}`);
     if (save.data.fish < fish) lack.unshift(`小魚乾 ${fish - save.data.fish}`);
-    if (lack.length) { game.say(`還差：${lack.join('、')}。材料在五金行買。`); return false; }
+    if (lack.length) {
+      // 跑跑腿 (James 2026-12-05): short only of materials → offer to fetch them
+      if (save.data.fish >= fish && offerErrand(cost)) return false;
+      game.say(`還差：${lack.join('、')}。材料在五金行買。`);
+      return false;
+    }
     for (const [k, n] of Object.entries(cost)) m[k] -= n;
     if (fish) save.addFish(-fish);
     save.update({ mats: m });

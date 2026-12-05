@@ -1,3 +1,4 @@
+import { initErrand } from './errand.js';
 import { initBuffs, grantBuff } from './buffs.js';
 import * as THREE from 'three';
 import { createCat } from '../cat.js';
@@ -807,6 +808,8 @@ function confirmCard(text, yes, no, labels = {}) {
   c.querySelector('[data-n]').onclick = () => { c.classList.remove('show'); no?.(); };
 }
 build.setConfirm(confirmCard);
+// 跑跑腿 (James 2026-12-05): buys missing building materials for 5%, see errand.js
+initErrand({ save, confirm: confirmCard, say: (t) => thoughts.say(t), onChange: () => build.hooks.onChange?.() });
 
 // ---- 預覽 (James 2026-12-04): try before committing ----
 // 施工預覽: build for free, see it, then 確認施工 (charged) or 取消預覽 (all undone)
@@ -816,7 +819,7 @@ function draftRow(info = build.draftInfo()) {
   const need = build.costText(info.need) || '沒有';
   const back = build.costText(info.back);
   const lack = build.costText(info.lack);
-  row.innerHTML = `<p class="draft-cost">預覽中・預計消耗：${need}${back ? `・退回：${back}` : ''}${lack ? `<br><b class="warn">還差：${lack}</b>` : ''}</p><div class="btns"><button class="chip" id="draft-cancel">取消預覽</button><button class="chip buy" id="draft-ok" ${info.ok ? '' : 'disabled'}>確認施工</button></div>`;
+  row.innerHTML = `<p class="draft-cost">預覽中・預計消耗：${need}${back ? `・退回：${back}` : ''}${lack ? `<br><b class="warn">還差：${lack}</b>` : ''}</p><div class="btns"><button class="chip" id="draft-cancel">取消預覽</button><button class="chip buy" id="draft-ok">${info.ok ? '確認施工' : '🛵 缺料，請跑跑腿'}</button></div>`;
   $('draft-cancel').onclick = () => build.cancelDraft();
   $('draft-ok').onclick = () => build.confirmDraft();
 }

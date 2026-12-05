@@ -1,3 +1,4 @@
+import { offerErrand } from './errand.js';
 import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { freshHouse } from './build.js';
@@ -415,6 +416,8 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   function buildShell(p) {
     const m = save.data.mats || {};
     const lack = Object.entries(BUILD_SHELL.mats).filter(([k, n]) => (m[k] || 0) < n);
+    // 跑跑腿 (James 2026-12-05): enough 小魚乾 for the crew, short only of materials → offer to fetch them
+    if (save.data.fish >= BUILD_SHELL.cost && lack.length && offerErrand(BUILD_SHELL.mats, { then: () => buildShell(p) })) return;
     if (save.data.fish < BUILD_SHELL.cost || lack.length) {
       thoughts.say(`施工隊說要 ${BUILD_SHELL.cost} 條工錢，加上磚塊 120、水泥 80、木板 60、玻璃 12。${lack.length ? `材料還差：${lack.map(([k, n]) => `${{ brick: '磚塊', cement: '水泥', wood: '木板', glass: '玻璃' }[k]} ${n - (m[k] || 0)}`).join('、')}。` : ''}${save.data.fish < BUILD_SHELL.cost ? `小魚乾持有 ${save.data.fish}。` : ''}`);
       return;

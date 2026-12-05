@@ -1,3 +1,4 @@
+import { offerErrand } from './errand.js';
 import * as THREE from 'three';
 import { HOME } from './world.js';
 import { onTouchReset } from './input.js';
@@ -328,7 +329,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     persist(); // (the sets into the house first, so the difference is up to date)
     refreshDraft();
     const info = draftInfo();
-    if (!info.ok) { game.say(`材料還不夠：${costText(info.lack)}。去巷口五金行買，或先取消預覽。`); return false; }
+    if (!info.ok) { if (!offerErrand(draft.cost, { then: () => confirmDraft() })) game.say(`材料還不夠：${costText(info.lack)}。去巷口五金行買，或先取消預覽。`); return false; }
     for (const [k, n] of Object.entries(draft.cost)) M()[k] = Math.max(0, (M()[k] || 0) - n);
     delete S().draftOf;
     draft = null;
@@ -353,7 +354,8 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   }
   const refund = (cost) => { const out = {}; for (const [k, n] of Object.entries(cost)) out[k] = Math.floor(n / 2); return out; };
   function notEnough(cost) {
-    game.say(`材料不夠，還差${costText(missing(cost))}。巷口五金行有賣。`);
+    // 跑跑腿 (James 2026-12-05, errand.js): offer to have the missing materials fetched
+    if (!offerErrand(cost)) game.say(`材料不夠，還差${costText(missing(cost))}。巷口五金行有賣。`);
   }
 
   // ---------------------------------------------------------------- the scene

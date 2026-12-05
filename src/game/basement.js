@@ -1,3 +1,4 @@
+import { offerErrand } from './errand.js';
 import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { HOME } from './world.js';
@@ -174,7 +175,7 @@ export function createBasement(scene, { world, city, save, game, thoughts, realt
     for (const [k, q] of Object.entries(QUOTES)) {
       const done = B()[k];
       const lack = lackOf(q);
-      const can = !done && !busy && !lack.length && save.data.fish >= q.fish;
+      const can = !done && !busy && save.data.fish >= q.fish; // short of materials → 跑跑腿 (James 2026-12-05)
       html += `<div class="quote"><b>${q.name}${done ? '（已完成）' : busy?.kind === k ? '（施工中）' : ''}</b><small>${q.desc}</small><small>售價 ${q.fish} 條・消耗 ${Object.entries(q.mats).map(([m, n]) => `${MAT_NAME[m]} ${n}`).join('、')}・工期 ${q.days} 天</small>${!done && lack.length ? `<small class="warn">材料還差：${lack.join('、')}</small>` : ''}${!done && save.data.fish < q.fish ? `<small class="warn">小魚乾持有 ${save.data.fish}，還差 ${q.fish - save.data.fish}</small>` : ''}<button class="chip ${can ? 'buy' : ''}" data-k="${k}" ${can ? '' : 'disabled'}>${done ? '已完成' : busy ? (busy.kind === k ? '施工中' : '等另一項做完') : '開工'}</button></div>`;
     }
     html += '<button class="chip" data-k="x">再想想</button>';
@@ -184,7 +185,8 @@ export function createBasement(scene, { world, city, save, game, thoughts, realt
   }
   function start(k) {
     const q = QUOTES[k];
-    if (B().busy || B()[k] || lackOf(q).length || save.data.fish < q.fish) return;
+    if (B().busy || B()[k] || save.data.fish < q.fish) return;
+    if (lackOf(q).length) { offerErrand(q.mats, { then: () => start(k) }); return; }
     save.addFish(-q.fish);
     const m = save.data.mats;
     for (const [mk, n] of Object.entries(q.mats)) m[mk] -= n;

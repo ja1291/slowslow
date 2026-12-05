@@ -1,3 +1,4 @@
+import { offerErrand } from './errand.js';
 import { freeFurniture } from './audit.js';
 import * as THREE from 'three';
 import { toon } from '../parts.js';
@@ -336,7 +337,12 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom,
     const m = save.data.mats || {};
     const lack = Object.entries(c.mats).filter(([k, n]) => (m[k] || 0) < n).map(([k, n]) => `${MAT_NAME[k]} ${n - (m[k] || 0)}`);
     if (save.data.fish < c.fish) lack.unshift(`小魚乾 ${c.fish - save.data.fish}`);
-    if (lack.length) { game.say(`還差：${lack.join('、')}。材料在巷口五金行買。`); return false; }
+    if (lack.length) {
+      // 跑跑腿 (James 2026-12-05): short only of materials → offer to fetch them
+      if (save.data.fish >= c.fish && offerErrand(c.mats)) return false;
+      game.say(`還差：${lack.join('、')}。材料在巷口五金行買。`);
+      return false;
+    }
     for (const [k, n] of Object.entries(c.mats)) m[k] -= n;
     save.addFish(-c.fish);
     save.update({ mats: m });
