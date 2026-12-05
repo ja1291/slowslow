@@ -2375,7 +2375,7 @@ $('btn-stock').onclick = () => {
   menuFold(box, on);
 };
 // ---- 當房東 (James 2026-12-05): see landlord.js; let and taken back at 慢慢房屋 or at the door ----
-const landlord = createLandlord({ save, clock, realty, world, thoughts, onChange: () => { hud(); realty.redraw?.(); } });
+const landlord = createLandlord({ save, clock, realty, world, mail, thoughts, onChange: () => { hud(); realty.redraw?.(); } });
 shop.setLandlord(landlord);
 moneyRef = { stocks, landlord };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----

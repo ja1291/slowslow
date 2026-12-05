@@ -109,12 +109,12 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     }
     // 當房東 (James 2026-12-05): the houses nobody lives in can be let from here
     if (SHOPS[current].realty && realty && landlord) {
-      head('當房東（沒住的房子可以租出去，每天早上 7 點收租；大約每 10 天要付一次修繕費 20～60 條）');
+      head('當房東（沒住的房子可以租出去，每天早上 7 點房租寄到信箱；大約每 10 天修一次東西，修繕費從房租扣）');
       for (const id of landlord.all()) {
         const rent = landlord.rentOf(id);
         const let2 = landlord.isLet(id);
         const no = landlord.why(id);
-        row(realty.nameOf(id), let2 ? (landlord.ending(id) ? '房客明天早上 7 點搬走' : `出租中・日租 ${rent} 條`) : no ? `日租 ${rent} 條・${no}` : `日租 ${rent} 條・出租中不能進屋，收回要等到隔天早上`, rent,
+        row(realty.nameOf(id), let2 ? (landlord.ending(id) ? '房客明天早上 7 點搬走' : `出租中・日租 ${rent} 條`) : no ? `日租 ${rent} 條・${no}` : `日租 ${rent} 條・修繕一次 ${landlord.repairOf(id).join('～')} 條・出租中不能進屋，收回要等到隔天早上`, rent,
           let2 ? !landlord.ending(id) : !no, let2 ? (landlord.ending(id) ? '收回中' : '收回房子') : '出租', () => { if (let2 ? landlord.end(id) : landlord.start(id)) render(); });
       }
     }

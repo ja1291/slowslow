@@ -27,6 +27,7 @@ export function createMail({ save, give, onChange, dom }) {
   // letters written to this player alone (a student's thank-you, a neighbour's return gift) live
   // in the save, newest first, above the ones sent to everybody
   let sent = [];
+  let open = null; // the letter unfolded in the panel
   const own = () => M().own || [];
   const all = () => [...own(), ...sent];
   const unread = () => all().filter((m) => !M().read.includes(m.id) || (m.gifts?.length && !M().claimed.includes(m.id))).length;
@@ -39,6 +40,21 @@ export function createMail({ save, give, onChange, dom }) {
     mails = all();
     onChange?.(unread());
     if (dom.panel.classList.contains('show')) render();
+  }
+  // take the player's own letters that match out of the box (the daily rent letter replaces the one
+  // before it); says which of them still had their gifts inside
+  function drop(match) {
+    const m = M();
+    const out = (m.own || []).filter(match).map((letter) => ({ letter, claimed: m.claimed.includes(letter.id) }));
+    if (!out.length) return out;
+    const ids = out.map((o) => o.letter.id);
+    m.own = m.own.filter((x) => !ids.includes(x.id));
+    m.read = m.read.filter((id) => !ids.includes(id));
+    m.claimed = m.claimed.filter((id) => !ids.includes(id));
+    if (ids.includes(open)) open = null;
+    save.update({ mail: m });
+    mails = all();
+    return out;
   }
   async function fetchMail() {
     if (!navigator.onLine) return;
@@ -61,7 +77,6 @@ export function createMail({ save, give, onChange, dom }) {
     save.flush();
     onChange?.(unread());
   }
-  let open = null;
   function render() {
     const list = dom.list;
     if (!mails.length) { list.innerHTML = '<li class="empty">信箱是空的。</li>'; return; }
@@ -92,5 +107,5 @@ export function createMail({ save, give, onChange, dom }) {
   fetchMail();
   setInterval(fetchMail, 5 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchMail(); });
-  return { show, unread, post, refresh: fetchMail, get mails() { return mails; } };
+  return { show, unread, post, drop, refresh: fetchMail, get mails() { return mails; } };
 }
