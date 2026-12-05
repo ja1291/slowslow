@@ -43,8 +43,12 @@ export const weekdayOf = (day) => (day - 1) % 7; // day 1 is a Monday (same as �
 const isWeekend = (day) => weekdayOf(day) >= 5;
 const PER_DAY = 2;
 const OPEN = [8 * 60, 20 * 60]; // weekend shifts start between 08:00 and 20:00
-// weekday evenings (James 2026-12-04): 19:00–21:00, one hour a time, half the weekend pay
-const EVENING = [19 * 60, 21 * 60];
+// weekday evenings (James 2026-12-04): one hour a time, half the weekend pay;
+// James 2026-12-05 「講師跟家教只限18:00-20:00 其他工作是18:00-24:00」 (was 19:00–21:00 for all)
+const EVENING = [18 * 60, 24 * 60];
+const TEACH = ['homework', 'hints', 'talk']; // 家教 and 研習講師: students and teachers go home early
+const eveningOf = (job) => (job && TEACH.includes(job.id) ? [18 * 60, 20 * 60] : EVENING);
+const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 // what a job is in the current mode: weekends as listed, weekday evenings 1 hour at half pay
 export function shiftOf(job, evening) {
   if (!evening) return job;
@@ -60,19 +64,21 @@ export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, o
   const doneToday = () => (S().day === clock.day ? S().done : 0);
   let running = null;
 
-  function status() {
+  // `job`: that job's own evening hours on a weekday (without one: is anything open at all)
+  function status(job = null) {
     const day = clock.day;
     const wd = DAYS[weekdayOf(day)];
     const m = clock.dayMin;
     const used = doneToday() >= PER_DAY;
     if (!isWeekend(day)) {
-      // a one-hour shift has to finish by about 21:00: the last one starts by 20:15 (a little slack for
-      // the first shift's results card, James 2026-12-05, so two shifts from 19:00 always fit)
+      // a one-hour shift has to finish by the end of its window: the last one starts 45 min before (a little slack for
+      // the first shift's results card, James 2026-12-05, so two shifts from 18:00 always fit)
       const head = '平日晚上兼差';
-      if (m < EVENING[0]) return { ok: false, evening: true, head, why: `星期${wd}，平日晚上 19:00～21:00 才能接（每次 1 小時，薪水是假日的一半）。` };
-      if (m > EVENING[1] - 45) return { ok: false, evening: true, head, why: `星期${wd}，今晚的兼差時間過了，明天 19:00 再來。` };
+      const E = eveningOf(job);
+      if (m < E[0]) return { ok: false, evening: true, head, why: `星期${wd}，平日晚上 18:00 起才能接（家教、講師到 20:00，其他到 24:00；每次 1 小時，薪水是假日的一半）。` };
+      if (m > E[1] - 45) return { ok: false, evening: true, head, why: job ? `${job.name}平日只到 ${hhmm(E[1])}，今晚過了。` : `星期${wd}，今晚的兼差時間過了，明天 18:00 再來。` };
       if (used) return { ok: false, evening: true, head, why: `星期${wd}，今晚已經兼差 ${PER_DAY} 次了，休息一下吧。` };
-      return { ok: true, evening: true, head, why: `星期${wd}晚上・每次 1 小時、薪水是假日的一半・今晚還能接 ${PER_DAY - doneToday()} 次` };
+      return { ok: true, evening: true, head, why: `星期${wd}晚上・每次 1 小時、薪水是假日的一半・家教講師到 20:00、其他到 24:00・今晚還能接 ${PER_DAY - doneToday()} 次` };
     }
     const head = '假日兼差';
     if (m < OPEN[0] || m >= OPEN[1]) return { ok: false, head, why: `星期${wd}，現在店家和學校都還沒開（08:00～20:00 才能接）。` };
@@ -86,20 +92,20 @@ export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, o
   let shownWhy = '';
   setInterval(() => {
     if (!shownBox?.isConnected || !shownBox.classList.contains('show') || running) return;
-    if (status().why !== shownWhy) render(shownBox);
+    if (status().why + SIDE_JOBS.map((j) => status(j).ok).join() !== shownWhy) render(shownBox);
   }, 1500);
   function render(box) {
     const st = status();
     shownBox = box;
-    shownWhy = st.why;
+    shownWhy = st.why + SIDE_JOBS.map((j) => status(j).ok).join();
     box.innerHTML = `<p class="side-head"><b>${st.head}</b><small>${st.why}</small></p>`
-      + SIDE_JOBS.map((j0) => shiftOf(j0, st.evening)).map((j) => `<button class="chip side-job" data-id="${j.id}" ${st.ok ? '' : 'disabled'}><span class="ic">${j.icon}</span><span class="t"><b>${j.name}</b><small>${j.desc}</small></span><span class="pay">🐟 ${j.pay[0]}～${j.pay[1]}<small>${j.hours} 小時</small></span></button>`).join('');
+      + SIDE_JOBS.map((j0) => shiftOf(j0, st.evening)).map((j) => `<button class="chip side-job" data-id="${j.id}" ${st.ok && status(j).ok ? '' : 'disabled'}><span class="ic">${j.icon}</span><span class="t"><b>${j.name}</b><small>${j.desc}</small></span><span class="pay">🐟 ${j.pay[0]}～${j.pay[1]}<small>${j.hours} 小時</small></span></button>`).join('');
     box.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => start(SIDE_JOBS.find((j) => j.id === b.dataset.id)); });
   }
 
   function start(job0) {
     if (running) return;
-    const st = status();
+    const st = status(job0);
     if (!st.ok) { thoughts.say(st.why); return; }
     const job = shiftOf(job0, st.evening);
     const why = canGo();
