@@ -225,9 +225,10 @@ export function createBentoStall(scene, { world, player, bubbles, save }) {
           w.spoke = true;
           if (w.kind === 'buy') {
             const r = w.onServe?.();
-            if (r) { bubbles.show(w.say, r.said, w.f.h + 1.2, 3); lala.pack = 2; if (lala.on) lalaLine(r.lala, 3); }
+            if (r?.none) { bubbles.show(w.say, r.said, w.f.h + 1.2, 3); if (lala.on) lalaLine(r.lala, 3); } // too dear for them today
+            else if (r) { bubbles.show(w.say, r.said, w.f.h + 1.2, 3); lala.pack = 2; if (lala.on) lalaLine(r.lala, 3); }
             else bubbles.show(w.say, '啊，賣完了……', w.f.h + 1.2, 2.5);
-            if (r) { const b = bag(); b.position.set(0.85, 1.6, 0.3); (w.f.arms?.[1] || w.f.group).add(b); }
+            if (r && !r.none) { const b = bag(); b.position.set(0.85, 1.6, 0.3); (w.f.arms?.[1] || w.f.group).add(b); }
           } else bubbles.show(w.say, pick(LOOK_LINES), w.f.h + 1.2, 2.4);
         }
         if (w.wait <= 0) { w.state = 'out'; w.path = w.out; }

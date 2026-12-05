@@ -44,10 +44,16 @@ export function priceOf(key) {
   let v = 0;
   for (const [n, k] of Object.entries(d.uses)) {
     if (SELL[n]) v += SELL[n] * k;
-    else if (FISHV[n]) { const f = FISHV[n]; v += k ** 0.6 * (2 + 12 / Math.sqrt(f.w) + f.hard * 2); } // the rarer and harder, the dearer
+    else if (FISHV[n]) { const f = FISHV[n]; v += k ** 0.6 * (4 + 18 / Math.sqrt(f.w) + f.hard * 3); } // the rarer and harder, the dearer
   }
-  return Math.min(22, Math.max(5, Math.round(3 + 0.6 * v)));
+  // in proportion to what went in (James 2026-12-05 「依照菜價的比例調整…魚跟蛋居然差不多價格 範圍可以從3-20元」):
+  // 蔥油餅 3, 番茄炒蛋 5, 水果盤 13, 清蒸吳郭魚 9, 鯽魚湯 13, 紅燒草魚 16, 三杯鰻魚／鹽烤香魚 20
+  return Math.min(20, Math.max(3, Math.round(0.64 * v)));
 }
+// 「貴的不能賣太多」: dishes from PRICY up sell at most PRICY_DAY servings a day, one at a time;
+// after that customers find them too dear
+export const PRICY = 14;
+const PRICY_DAY = 2;
 const keyByName = Object.fromEntries(Object.entries(DISHES).map(([k, d]) => [d.name, k]));
 
 // ---- the customers ----
@@ -148,9 +154,16 @@ export function createBento({ trips = null, save, clock, lala, bubbles, phone, m
     const s = S();
     const have = Object.entries(s.shelf).filter(([, n]) => n > 0).map(([k]) => k);
     if (!have.length || !lalaHere()) { s.today.missed += 1; return null; }
-    const fav = have.filter((k) => cust.likes.includes(DISHES[k].name));
-    const k = fav.length ? pick(fav) : pick(have);
-    const qty = Math.random() < 0.2 && s.shelf[k] >= 2 ? 2 : 1;
+    const pricyLeft = PRICY_DAY - (s.today.pricy || 0);
+    const can = have.filter((k) => priceOf(k) < PRICY || pricyLeft > 0);
+    if (!can.length) { s.today.missed += 1; return { none: true, said: pick(['「今天的都好貴喔……下次再買。」', '「嗯……有沒有便宜一點的？」', '「荷包扁扁的，改天吧。」']), lala: '下次準備便宜一點的菜～' }; }
+    const fav = can.filter((k) => cust.likes.includes(DISHES[k].name));
+    // most people go for the cheaper ones (their favourite aside)
+    const wpick = (list) => { const ws = list.map((k) => 1 / priceOf(k)); let r = Math.random() * ws.reduce((a, b) => a + b, 0); for (let i = 0; i < list.length; i++) { if ((r -= ws[i]) <= 0) return list[i]; } return list[0]; };
+    const k = fav.length ? pick(fav) : wpick(can);
+    const pricy = priceOf(k) >= PRICY;
+    const qty = !pricy && Math.random() < 0.2 && s.shelf[k] >= 2 ? 2 : 1;
+    if (pricy) s.today.pricy = (s.today.pricy || 0) + 1;
     const base = priceOf(k) * qty;
     const tip = fav.length ? Math.round(base * 0.3) : 0;
     const total = base + tip;
@@ -177,7 +190,7 @@ export function createBento({ trips = null, save, clock, lala, bubbles, phone, m
     const lvAfter = LEVELS.filter((l) => S().sold >= l.need).length;
     if (lvAfter > lvBefore && !late) thoughts.say(`便當小舖升級「${LEVELS[lvAfter - 1].name}」！以後每天有 ${LEVELS[lvAfter - 1].guests} 位客人。`);
     stall?.setStock(shelfCount());
-    const out = { said: /^[「（]/.test(said) ? said : `「${said}」`, lala: `${name}${qty > 1 ? '兩份' : ''}，謝謝光臨！+${total} 條${tip ? ' 💝' : ''}` };
+    const out = { none: false, said: /^[「（]/.test(said) ? said : `「${said}」`, lala: `${name}${qty > 1 ? '兩份' : ''}，謝謝光臨！+${total} 條${tip ? ' 💝' : ''}` };
     if (late) return out;
     // what the cat sees: the customer at the stall, 拉拉 packing it (bento-stall.js)
     if (stallSees()) {
@@ -308,10 +321,10 @@ export function createBento({ trips = null, save, clock, lala, bubbles, phone, m
     el.innerHTML = `<p class="side-head"><b>🍱 便當小舖・${L.name}</b><small>拉拉在三合院門口擺便當攤：把自己煮的菜擺上架，鄰居和下班的同事會走過來買。${state}</small><small>${booked}</small></p>
       <div class="bt-sum"><span>今天賣出 <b>${s.today.n}</b> 份・<b>${s.today.fish}</b> 條</span><span>一共賣出 ${s.sold} 份${nx ? `・再 ${nx.need - s.sold} 份升「${nx.name}」（每天 ${nx.guests} 位客人）` : '・最高等級'}</span></div>
       <button class="chip ${s.till ? 'buy' : ''} bt-till" ${s.till ? '' : 'disabled'}>🪙 錢筒 ${s.till} 條${s.till ? '・倒出來' : ''}</button>
-      <p class="bt-h">架上（${shelfCount()}/${SHELF_MAX}）</p>
-      ${shelf.length ? shelf.map(([k, n]) => `<div class="bt-row">${img(iconOf('food', k))}<span class="t"><b>${DISHES[k].name} ×${n}</b><small>一份 ${priceOf(k)} 條</small></span><button class="chip" data-un="${k}">收回</button></div>`).join('') : '<small class="bt-empty">架上空空的。下面挑背包裡煮好的菜擺上去。</small>'}
+      <p class="bt-h">架上（${shelfCount()}/${SHELF_MAX}）<small class="bt-note">${PRICY} 條以上的高價菜一天最多賣 ${PRICY_DAY} 份（今天 ${s.today.pricy || 0}/${PRICY_DAY}）</small></p>
+      ${shelf.length ? shelf.map(([k, n]) => `<div class="bt-row">${img(iconOf('food', k))}<span class="t"><b>${DISHES[k].name} ×${n}</b><small>一份 ${priceOf(k)} 條${priceOf(k) >= PRICY ? '・高價菜' : ''}</small></span><button class="chip" data-un="${k}">收回</button></div>`).join('') : '<small class="bt-empty">架上空空的。下面挑背包裡煮好的菜擺上去。</small>'}
       <p class="bt-h">背包裡煮好的菜</p>
-      ${inBag.length ? inBag.map(([k, c]) => `<div class="bt-row">${img(iconOf('food', k))}<span class="t"><b>${DISHES[k].name}</b><small>持有 ${c}・一份 ${priceOf(k)} 條${DISHES[k].fish ? '・魚料理' : ''}</small></span><button class="chip buy" data-up="${k}" data-n="1">上架 1</button>${c > 1 ? `<button class="chip" data-up="${k}" data-n="${c}">全部</button>` : ''}</div>`).join('') : '<small class="bt-empty">背包裡沒有自己煮的菜。在家裡的瓦斯爐煮菜（一鍋 2 份），釣到的魚也能煮。</small>'}
+      ${inBag.length ? inBag.map(([k, c]) => `<div class="bt-row">${img(iconOf('food', k))}<span class="t"><b>${DISHES[k].name}</b><small>持有 ${c}・一份 ${priceOf(k)} 條${DISHES[k].fish ? '・魚料理' : ''}${priceOf(k) >= PRICY ? '・高價菜' : ''}</small></span><button class="chip buy" data-up="${k}" data-n="1">上架 1</button>${c > 1 ? `<button class="chip" data-up="${k}" data-n="${c}">全部</button>` : ''}</div>`).join('') : '<small class="bt-empty">背包裡沒有自己煮的菜。在家裡的瓦斯爐煮菜（一鍋 2 份），釣到的魚也能煮。</small>'}
       ${s.log?.length ? `<p class="bt-h">今天的客人</p>${s.log.map((x) => `<small class="bt-log">${x.t}・+${x.f}${x.tip ? ' 💝' : ''}<i>${/^[「（]/.test(x.said) ? x.said : `「${x.said}」`}</i></small>`).join('')}` : ''}
       <details class="bt-regs"><summary>熟客（來 3／10／25 次會寄回禮）</summary>${ALL.map((c) => { const n = s.regs[c.id] || 0; const h = REG.filter((r) => n >= r).length; return `<small>${c.icon} ${c.name}${c.co ? '（同事・平日下班）' : ''}・來過 ${n} 次 ${'♥'.repeat(h)}${'♡'.repeat(3 - h)}${n ? `・最愛：${c.likes.join('、')}` : ''}</small>`; }).join('')}</details>`;
     el.querySelector('.bt-till').onclick = collect;

@@ -1052,3 +1052,4 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .mailbox header .mail-clear { margin-right: 6px; font-size: 12px; }
 .mailbox header .mail-clear:disabled { opacity: 0.4; }
 .mailbox header .mail-clear.warn { background: #e8664f; color: #fff; }
+.bento-pick .bt-h .bt-note { display: block; font-weight: 400; font-size: 10.5px; opacity: 0.75; }
