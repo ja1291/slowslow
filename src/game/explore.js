@@ -647,10 +647,10 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       name: `stray_${c.def.id}`, y: 0, r: 2.8,
       get x() { return c.x; },
       get z() { return c.z; },
-      enabled: () => c.state !== 'lead' && !!c.m?.group.visible,
+      enabled: () => !['lead', 'fetch', 'pounce', 'sitwith'].includes(c.state) && !!c.m?.group.visible,
       get label() {
         const s = catSave(c);
-        if (s.friend) return undiscovered(c).length ? `跟著${c.def.name}走（牠知道祕密的地方）` : `摸摸${c.def.name}`;
+        if (s.friend) return `陪${c.def.name}（摸摸・玩・散步${undiscovered(c).length ? '・帶路' : ''}）`;
         if (s.day === clock.day) return `摸摸${c.def.name}`;
         const f = foodInBag();
         return f ? `餵${c.def.name}${f}` : `跟${c.def.name}打招呼`;
@@ -668,6 +668,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     const s = catSave(c);
     const n = c.def.name;
     const w = said(c);
+    hideToys(c);
     c.state = 'idle';
     c.t = 3;
     face(c, player.pos.x, player.pos.z);
@@ -680,22 +681,19 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
         persist();
         if (s.bond === BOND_TO_VISIT) setTimeout(() => thoughts.say(`${n}好像把我當家人了。說不定哪天會來家裡找我。`), 2600);
       }
-      const todo = undiscovered(c);
-      if (todo.length) { startLead(c, todo[0]); return; }
-      bubbles.show(c.sp, w.purr, c.def.dog ? 2.7 : 1.9, 2);
-      player.setMood('smile', 2);
-      needs?.bump('fun', 4);
-      thoughts.say(`${n}知道的地方都去過了。現在只是單純的好朋友。`);
+      bubbles.show(c.sp, w.purr, bh(c), 2);
+      if (c.def.dog) sfx?.woof?.(1); else sfx?.meow?.(1.1);
+      openPet(c);
       return;
     }
     if (s.day === clock.day) {
-      bubbles.show(c.sp, w.meh, c.def.dog ? 2.7 : 1.9, 1.6);
+      bubbles.show(c.sp, w.meh, bh(c), 1.6);
       thoughts.say(`${n}今天吃過了，明天再來。`);
       return;
     }
     const f = foodInBag();
     if (!f) {
-      bubbles.show(c.sp, w.ask, c.def.dog ? 2.7 : 1.9, 1.6);
+      bubbles.show(c.sp, w.ask, bh(c), 1.6);
       thoughts.say(`${n}${w.bag}……身上沒有乾乾、罐罐或肉泥，下次帶來。`);
       return;
     }
@@ -709,11 +707,11 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     needs?.bump('fun', 6);
     if (s.fed >= FEEDS_TO_FRIEND) {
       s.friend = true;
-      bubbles.show(c.sp, w.love, c.def.dog ? 2.7 : 1.9, 2.5);
+      bubbles.show(c.sp, w.love, bh(c), 2.5);
       thoughts.say(`${n}${w.befriend}。我們是朋友了！牠好像想帶我去哪裡。`);
       hooks.onFriend?.(c.def);
     } else {
-      bubbles.show(c.sp, '（大口吃）', c.def.dog ? 2.7 : 1.9, 2);
+      bubbles.show(c.sp, '（大口吃）', bh(c), 2);
       thoughts.say(`${c.def.dog ? `分了一點${f}給${n}` : `${n}吃了${f}`}。${s.fed === 1 ? '還是有點怕我。' : '靠近一點了。'}（${s.fed}/${FEEDS_TO_FRIEND}）`);
     }
     persist();
@@ -727,9 +725,243 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     c.lead = sp;
     c.state = 'lead';
     c.waitT = 0;
-    bubbles.show(c.sp, said(c).lead, c.def.dog ? 2.7 : 1.9, 2.5);
+    bubbles.show(c.sp, said(c).lead, bh(c), 2.5);
     thoughts.say(`${c.def.name}往前走了幾步，回頭看我。跟上去！`);
   }
+
+  // ---- time with a friend (James 2026-12-05: 「增加跟街貓街犬的互動」) ----
+  // brush, play (a feather wand for a cat, a ball to fetch for a dog), a treat, sit together,
+  // a walk round the streets, or let it lead to a secret place. The first of each per animal per day
+  // counts for more; after that it's still nice, just smaller.
+  const bh = (c) => (c.def.dog ? 2.7 : 1.9);
+  const pcss = document.createElement('style');
+  pcss.textContent = `
+  .petmenu { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom)); width: min(360px, 94vw); background: #fffdf8; border-radius: 18px; padding: 10px 12px 12px; z-index: 40; display: none; text-align: center; box-shadow: 0 10px 30px rgba(43,45,51,0.22); font-size: 14px; }
+  .petmenu.show { display: block; }
+  .petmenu .who { font-weight: 700; font-size: 16px; }
+  .petmenu .sub { font-size: 12px; opacity: 0.7; margin: 2px 0 8px; }
+  .petmenu .sub b { color: #e0607e; font-weight: 400; letter-spacing: 1px; }
+  .petmenu .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .petmenu .grid .chip { font-size: 14px; min-height: 44px; padding: 6px 8px; white-space: normal; line-height: 1.3; }
+  .petmenu .grid .chip small { display: block; font-size: 11px; opacity: 0.6; }
+  .petmenu .chip:disabled { opacity: 0.45; }
+  `;
+  document.head.appendChild(pcss);
+  const pel = document.createElement('div');
+  pel.className = 'petmenu';
+  document.body.appendChild(pel);
+  let petOf = null;
+  function closePet() { petOf = null; pel.classList.remove('show'); }
+  function openPet(c) {
+    const s = catSave(c);
+    const dog = !!c.def.dog;
+    const f = foodInBag();
+    const done = (k) => s[k] === clock.day;
+    const b = s.bond || 0;
+    const hearts = b > 5 ? `♥ ×${b}` : '♥'.repeat(b) + '♡'.repeat(5 - b);
+    const opts = [
+      ['brush', '🪮 梳梳毛', done('brushDay') ? '今天梳過了' : '牠最喜歡'],
+      ['play', dog ? '🎾 丟球' : '🪶 逗貓棒', done('playDay') ? '再玩一次' : dog ? '牠會撿回來' : '看牠撲'],
+      ['sit', '🪑 一起坐一下', '在牠旁邊休息'],
+      ['walk', c.walk ? '🏠 散步到這裡' : '🐾 一起散步', c.walk ? `走了 ${Math.round(c.walkD || 0)} 公尺` : '牠會跟著我走'],
+      ['treat', '🍖 給點心', f || '背包沒有'],
+    ];
+    if (undiscovered(c).length) opts.push(['lead', '🗺️ 帶我去', '牠知道祕密的地方']);
+    pel.innerHTML = `<div class="who">${c.def.name}</div><div class="sub">好感 <b>${hearts}</b></div>
+      <div class="grid">${opts.map(([k, l, sub]) => `<button class="chip" data-a="${k}"${k === 'treat' && !f ? ' disabled' : ''}>${l}<small>${sub}</small></button>`).join('')}</div>
+      <button class="chip" data-a="x">先這樣</button>`;
+    pel.querySelectorAll('button').forEach((bt) => { bt.onclick = () => { const a = bt.dataset.a; closePet(); if (a !== 'x') petDo(c, a); }; });
+    petOf = c;
+    pel.classList.add('show');
+  }
+  const BRUSH = {
+    cat: ['{n}舒服到眼睛瞇成一條線，梳下一大團毛。', '{n}翻過來露出肚子……這是陷阱嗎？', '梳完之後{n}的毛亮亮的，一直舔我的手。'],
+    dog: ['{n}躺平讓我梳，後腳一直踢。', '梳下來的毛都可以再做一隻{n}了。', '{n}梳完甩甩身體，好像很滿意。'],
+  };
+  // the toys: one feather wand and one ball, shared, shown only while playing
+  const wand = new THREE.Group();
+  {
+    const string = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.2, 4), toon('#8a7a6a'));
+    string.position.y = 0.6;
+    wand.add(string);
+    const fm = toon('#ee8aa8');
+    for (let i = 0; i < 3; i++) {
+      const fe = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.42, 5), i === 1 ? toon('#f6c84c') : fm);
+      fe.position.y = -0.15;
+      fe.rotation.set(Math.PI + (i - 1) * 0.4, 0, (i - 1) * 0.3);
+      wand.add(fe);
+    }
+    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), toon('#e0b23a'));
+    wand.add(bell);
+    wand.scale.setScalar(2);
+    wand.visible = false;
+    root.add(wand);
+  }
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 9), toon('#cfe04a'));
+  ball.castShadow = true;
+  ball.visible = false;
+  root.add(ball);
+  function hideToys(c) {
+    if (c.state === 'pounce') wand.visible = false;
+    if (c.state === 'fetch') ball.visible = false;
+  }
+  // a straight run on free pavement: no road, no water, nothing in the way
+  const clearLine = (ax, az, bx, bz) => {
+    const L = Math.hypot(bx - ax, bz - az);
+    const n = Math.max(1, Math.ceil(L / 2));
+    for (let i = 1; i <= n; i++) if (!freeAt(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n, 0.6)) return false;
+    return true;
+  };
+  function petDo(c, a) {
+    const s = catSave(c);
+    const n = c.def.name;
+    const dog = !!c.def.dog;
+    const first = (k) => { if (s[k] === clock.day) return false; s[k] = clock.day; persist(); return true; };
+    face(c, player.pos.x, player.pos.z);
+    if (a === 'lead') { const todo = undiscovered(c); if (todo.length) startLead(c, todo[0]); return; }
+    if (a === 'brush') {
+      const f1 = first('brushDay');
+      c.state = 'brush';
+      c.t = 4.5;
+      bubbles.show(c.sp, dog ? '（瞇眼，後腳一直踢）' : '呼嚕呼嚕……（翻肚）', bh(c), 3);
+      if (dog) sfx?.woof?.(1); else sfx?.purr?.(4);
+      player.setMood('smile', 4);
+      needs?.bump('fun', f1 ? 8 : 2);
+      thoughts.say(pick(Math.random, BRUSH[dog ? 'dog' : 'cat']).replaceAll('{n}', n));
+      return;
+    }
+    if (a === 'play') {
+      const f1 = first('playDay');
+      needs?.bump('energy', -2);
+      if (!dog) {
+        // the wand dangles between us; the cat wiggles and pounces
+        const p = player.pos;
+        const d = Math.hypot(p.x - c.x, p.z - c.z) || 1;
+        const k = Math.min(1.6, d * 0.6);
+        c.toyAt = [c.x + ((p.x - c.x) / d) * k, c.z + ((p.z - c.z) / d) * k];
+        c.toyPx = (p.z - c.z) / d;
+        c.toyPz = -(p.x - c.x) / d;
+        c.state = 'pounce';
+        c.t = 6;
+        c.first = f1;
+        wand.visible = true;
+        sfx?.meow?.(1.25);
+        bubbles.show(c.sp, '喵！（屁股扭扭）', bh(c), 2);
+        thoughts.say(`我揮著逗貓棒，${n}屁股扭扭……撲！`);
+        return;
+      }
+      startFetch(c, f1);
+      return;
+    }
+    if (a === 'treat') {
+      const f = foodInBag();
+      if (!f) return;
+      save.addItem(f, -1);
+      if ((save.data.bag[f] || 0) <= 0) delete save.data.bag[f];
+      const f1 = first('treatDay');
+      c.state = 'eat';
+      c.t = 4;
+      sfx?.eat?.();
+      player.setMood('smile', 3);
+      needs?.bump('fun', f1 ? 6 : 2);
+      bubbles.show(c.sp, '（大口吃）', bh(c), 2);
+      thoughts.say(`${n}吃了${f}，吃完舔舔嘴巴，${dog ? '尾巴搖個不停。' : '蹭了蹭我的腳。'}`);
+      return;
+    }
+    if (a === 'sit') {
+      // sit on the pavement right beside it, both looking the same way
+      const h = c.heading;
+      let at = null;
+      for (const side of [1, -1]) {
+        const x = c.x + Math.cos(h) * 1.3 * side;
+        const z = c.z - Math.sin(h) * 1.3 * side;
+        if (freeAt(x, z, 0.5)) { at = [x, z]; break; }
+      }
+      at = at || [player.pos.x, player.pos.z];
+      const f1 = first('sitDay');
+      player.rest({ x: at[0], y: player.pos.y, z: at[1], action: 'sit', mood: 'smile', face: h, kind: 'rest', line: `在${n}旁邊坐下。${dog ? '牠把下巴靠在我腳上。' : '牠靠過來，尾巴繞著我。'}` });
+      c.state = 'sitwith';
+      c.t = 1.5;
+      c.purrT = 6;
+      if (!dog) sfx?.purr?.(3);
+      needs?.bump('fun', f1 ? 6 : 2);
+      return;
+    }
+    if (a === 'walk') {
+      if (c.walk) { endWalk(c, 'asked'); return; }
+      for (const o of cats) if (o.walk) endWalk(o, 'swap');
+      c.walk = true;
+      c.walkD = 0;
+      c.state = 'follow';
+      first('walkDay');
+      s.walks = (s.walks || 0) + 1;
+      persist();
+      bubbles.show(c.sp, dog ? '汪汪！（尾巴狂搖）' : '喵～', bh(c), 2);
+      if (dog) sfx?.woof?.(2);
+      thoughts.say(`${n}跟在我後面。去哪裡走走好呢？（走太遠牠會自己回家）`);
+    }
+  }
+  function endWalk(c, why) {
+    if (!c.walk) return;
+    c.walk = false;
+    const m = Math.round(c.walkD || 0);
+    if (m >= 30) { needs?.bump('fun', Math.min(15, Math.round(m / 25))); player.setMood('smile', 2); }
+    if (why === 'asked') thoughts.say(`跟${c.def.name}說再見，牠慢慢走回去了。今天一起走了大約 ${m} 公尺。`);
+    else if (why === 'far') thoughts.say(`${c.def.name}走到這裡就不肯再走了，回頭往家的方向跑。（一起走了大約 ${m} 公尺）`);
+    else if (why === 'home') thoughts.say(`${c.def.name}在門口看我進去，然後自己回去了。（一起走了大約 ${m} 公尺）`);
+    if (c.state === 'follow') c.state = 'home';
+  }
+  function startFetch(c, f1) {
+    const p = player.pos;
+    const base = Math.atan2(c.x - p.x, c.z - p.z);
+    let to = null;
+    for (let k = 0; k < 16 && !to; k++) {
+      const a = base + (Math.random() - 0.5) * (k < 8 ? 1.3 : 4);
+      const L = k < 12 ? 9 + Math.random() * 7 : 4 + Math.random() * 3;
+      const x = c.x + Math.sin(a) * L;
+      const z = c.z + Math.cos(a) * L;
+      if (clearLine(c.x, c.z, x, z)) to = [x, z];
+    }
+    if (!to) {
+      // too tight for a throw (or the street is right there): a tug of war instead
+      c.state = 'brush';
+      c.t = 3;
+      needs?.bump('fun', f1 ? 8 : 2);
+      bubbles.show(c.sp, '（咬住球不放）', bh(c), 2);
+      thoughts.say(`這裡太窄了，球丟出去會滾到馬路上。改成跟${c.def.name}拔河。`);
+      return;
+    }
+    c.state = 'fetch';
+    c.fetch = { ph: 'fly', k: 0, fx: p.x, fz: p.z, tx: to[0], tz: to[1], first: f1 };
+    ball.position.set(p.x, 1, p.z);
+    ball.visible = true;
+    sfx?.woof?.(2);
+    bubbles.show(c.sp, '汪！', bh(c), 1.4);
+    thoughts.say(`球丟出去囉！${c.def.name}衝了出去。`);
+  }
+
+  // roaming (James 2026-12-05: 「讓他們的遊走範圍加大」): from its corner it strolls a few legs along
+  // the pavement and round corners, out to ~65 (a dog ~85) from home, never onto a road, then rests
+  function pickLeg(c) {
+    const R = c.def.dog ? 85 : 65;
+    const dh = Math.hypot(c.x - c.hx, c.z - c.hz);
+    for (let k = 0; k < 8; k++) {
+      let a = c.heading + (Math.random() - 0.5) * (k < 4 ? 1.6 : Math.PI * 2);
+      if (dh > R * 0.7 && k < 5) a = Math.atan2(c.hx - c.x, c.hz - c.z) + (Math.random() - 0.5) * 1.2;
+      const L = k < 6 ? 5 + Math.random() * 12 : 2 + Math.random() * 3;
+      const x = c.x + Math.sin(a) * L;
+      const z = c.z + Math.cos(a) * L;
+      if (Math.hypot(x - c.hx, z - c.hz) > R) continue;
+      if (clearLine(c.x, c.z, x, z)) return [x, z];
+    }
+    return null;
+  }
+  const napHour = (h) => (h >= 12 && h < 15) || h >= 22 || h < 5;
+  let plx = 0;
+  let plz = 0;
+  let pvx = 0;
+  let pvz = 0;
+  let pStill = 0;
 
   // ---- daily events ----
   const spotAt = (id) => { const s = spotById(id); return s ? [s.x, s.z] : null; };
@@ -1024,7 +1256,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       m.group.rotation.y = a;
       doorRoot.add(m.group);
       visitor = { c, m, t: 45 };
-      bubbles.show({ x: m.group.position.x, z: m.group.position.z }, said(c).love, c.def.dog ? 2.7 : 1.9, 3);
+      bubbles.show({ x: m.group.position.x, z: m.group.position.z }, said(c).love, bh(c), 3);
       thoughts.say(`叮咚！有人按門鈴……是${c.def.name}！牠在門口放了東西。`);
       toldParcel = true;
     }
@@ -1083,8 +1315,21 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     lastIndoors = indoors;
     doorstepUpdate(dt);
     root.visible = !indoors;
-    if (indoors) return;
+    if (indoors) {
+      if (petOf) closePet();
+      for (const c of cats) if (c.walk) endWalk(c, 'home');
+      return;
+    }
     const p = player.pos;
+    if (dt > 0) {
+      const k = Math.min(1, dt * 4);
+      pvx += ((p.x - plx) / dt - pvx) * k;
+      pvz += ((p.z - plz) / dt - pvz) * k;
+      pStill = Math.hypot(p.x - plx, p.z - plz) < dt * 0.4 ? pStill + dt : 0;
+    }
+    plx = p.x;
+    plz = p.z;
+    if (petOf && Math.hypot(petOf.x - p.x, petOf.z - p.z) > 6) closePet();
     checkT -= dt;
     if (checkT <= 0) {
       checkT = 0.25;
@@ -1105,22 +1350,32 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
   }
   function updateCat(c, dt, p) {
     const far = Math.abs(c.x - p.x) > 200 || Math.abs(c.z - p.z) > 200 || !openFor(c.def);
-    if (!far && !c.m) { c.m = makeStray(c.def); root.add(c.m.group); c.m.group.position.set(c.x, 0, c.z); } // built on first sight
+    if (!far && !c.m) { c.m = makeStray(c.def); root.add(c.m.group); c.m.group.position.set(c.x, 0, c.z); c.lowK = 0; } // built on first sight
     if (c.m) c.m.group.visible = !far;
-    if ((far || !c.m) && c.state !== 'lead') { c.x = c.hx; c.z = c.hz; c.state = 'idle'; return; }
+    if ((far || !c.m) && c.state !== 'lead') {
+      if (c.walk) endWalk(c, 'far');
+      hideToys(c);
+      c.x = c.hx; c.z = c.hz; c.state = 'idle';
+      return;
+    }
     const s = catSave(c);
     const dP = Math.hypot(p.x - c.x, p.z - c.z);
+    const homeD = Math.hypot(c.x - c.hx, c.z - c.hz);
+    const outside = player.pos.y < 2 && !world.isFlat?.(p);
     let tx = c.x;
     let tz = c.z;
     let speed = 0;
     c.t -= dt;
+    c.pose = null; // 'low' lying down, 'sniff' nose to the ground, 'groom', 'brush' (chin up)
+    c.hop = 0;
+    if (c.walk && (!outside || dP > 60 || homeD > 350)) endWalk(c, 'far');
     if (c.state === 'lead') {
       const goal = c.path[c.pi];
       if (dP > 16) {
         // wait for 小咪, looking back
         c.waitT += dt;
         face(c, p.x, p.z);
-        if (c.waitT > 1.5 && c.waitT < 1.5 + dt * 1.5) bubbles.show(c.sp, said(c).wait, c.def.dog ? 2.7 : 1.9, 1.6);
+        if (c.waitT > 1.5 && c.waitT < 1.5 + dt * 1.5) bubbles.show(c.sp, said(c).wait, bh(c), 1.6);
         if (dP > 70) { c.state = 'idle'; c.lead = null; thoughts.say(`${c.def.name}等不到我，自己走掉了。下次再找牠帶路。`); }
       } else {
         c.waitT = 0;
@@ -1134,33 +1389,119 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
             c.state = 'arrived';
             c.t = 25;
             c.lead = null;
-            bubbles.show(c.sp, said(c).here, c.def.dog ? 2.7 : 1.9, 2.5);
+            bubbles.show(c.sp, said(c).here, bh(c), 2.5);
             thoughts.say(sp.def.kind === 'roof' ? (c.def.dog ? `${c.def.name}對著屋角的箱子一直叫……箱子、冷氣機，好像可以一路跳上屋頂！` : `${c.def.name}跳上箱子，又跳上冷氣機……原來可以爬上屋頂！`) : `${c.def.name}停下來了。這裡是……`);
           }
         }
       }
     } else if (c.state === 'eat') {
       if (c.t <= 0) c.state = 'idle';
-    } else if (s.friend && dP < 22 && Math.hypot(c.x - c.hx, c.z - c.hz) < 120 && player.pos.y < 2) {
-      // a friend: trots after 小咪 round its patch, keeping a little way off
+    } else if (c.state === 'brush') {
+      c.pose = 'brush';
+      if (c.t <= 0) { c.state = 'idle'; c.t = 3; }
+    } else if (c.state === 'pounce') {
+      // the wand swings and bobs; the cat tracks it and springs when it dips low
+      const sw = Math.sin(t * 2.3) * 0.9;
+      wand.position.set(c.toyAt[0] + c.toyPx * sw, 0.35 + Math.abs(Math.sin(t * 3.1)) * 1.1, c.toyAt[1] + c.toyPz * sw);
+      face(c, wand.position.x, wand.position.z);
+      c.hop = wand.position.y < 0.75 ? Math.max(0, Math.sin(t * 9)) * 0.55 : 0;
+      c.pose = wand.position.y < 0.75 ? null : 'crouch';
+      if (c.t <= 0 || dP > 8) {
+        wand.visible = false;
+        c.state = 'idle';
+        c.t = 3;
+        if (dP <= 8) {
+          needs?.bump('fun', c.first ? 12 : 4);
+          player.setMood('smile', 3);
+          bubbles.show(c.sp, '喵嗚～（抓到了！）', bh(c), 2);
+          thoughts.say(`${c.def.name}終於抓到羽毛，抱著猛踢。玩得好開心。`);
+        }
+      }
+    } else if (c.state === 'fetch') {
+      const F = c.fetch;
+      if (dP > 40) { ball.visible = false; c.state = 'idle'; c.t = 2; }
+      else if (F.ph === 'fly') {
+        F.k += dt / 0.9;
+        const k = Math.min(1, F.k);
+        ball.position.set(F.fx + (F.tx - F.fx) * k, 1 + Math.sin(Math.PI * k) * 3 - k * 0.78, F.fz + (F.tz - F.fz) * k);
+        tx = F.tx; tz = F.tz; speed = k > 0.25 ? 9 : 0;
+        if (k >= 1) F.ph = 'get';
+      } else if (F.ph === 'get') {
+        tx = F.tx; tz = F.tz; speed = 9;
+        if (Math.hypot(F.tx - c.x, F.tz - c.z) < 0.9) F.ph = 'back';
+      } else {
+        tx = p.x; tz = p.z; speed = 7.5;
+        ball.position.set(c.x + Math.sin(c.heading) * 1.05, 0.95, c.z + Math.cos(c.heading) * 1.05);
+        if (dP < 2.2) {
+          ball.position.set(c.x + Math.sin(c.heading) * 1.3, 0.22, c.z + Math.cos(c.heading) * 1.3);
+          setTimeout(() => { if (c.state !== 'fetch') ball.visible = false; }, 1500);
+          c.state = 'idle';
+          c.t = 3;
+          face(c, p.x, p.z);
+          needs?.bump('fun', F.first ? 12 : 4);
+          player.setMood('smile', 3);
+          sfx?.woof?.(2);
+          bubbles.show(c.sp, '汪汪！（再丟一次！）', bh(c), 2);
+          thoughts.say(`${c.def.name}把球叼回來，放在我腳邊，尾巴搖得好用力。`);
+        }
+      }
+    } else if (c.state === 'sitwith') {
+      c.pose = 'low';
+      c.purrT -= dt;
+      if (c.purrT <= 0) { c.purrT = 8 + Math.random() * 6; bubbles.show(c.sp, c.def.dog ? '（打了個大呵欠）' : '呼嚕……', bh(c), 2); if (!c.def.dog) sfx?.purr?.(3); }
+      if (c.t <= 0 && (!player.restKind() || dP > 3)) { c.state = 'idle'; c.t = 2; }
+    } else if (outside && (c.walk || s.friend && dP < 22 && homeD < 120)) {
+      // a friend trots after 小咪 (on a walk: anywhere, until it's too far from home), and doesn't
+      // just trail behind: it stops to sniff, runs ahead, a dog circles, and when she stops it lies down beside her
       c.state = 'follow';
-      if (dP > 4) { tx = p.x; tz = p.z; speed = Math.min(9, dP * 1.4); }
+      c.antT = (c.antT ?? 4) - dt;
+      if (c.antT <= 0) {
+        c.antT = 5 + Math.random() * 6;
+        const r = Math.random();
+        c.ant = r < 0.3 ? 'sniff' : r < 0.55 ? 'ahead' : r < 0.72 && c.def.dog ? 'circle' : null;
+        c.antD = c.ant === 'sniff' ? 1.8 : 2.6;
+      }
+      if (c.ant) { c.antD -= dt; if (c.antD <= 0) c.ant = null; }
+      const pv = Math.hypot(pvx, pvz);
+      if (pStill > 2 && dP < 5) { c.pose = 'low'; }
+      else if (pStill > 0.6 && dP < 4.5) { face(c, p.x, p.z); }
+      else if (c.ant === 'sniff' && dP < 12) { c.pose = 'sniff'; }
+      else if (c.ant === 'ahead' && pv > 1.5) { tx = p.x + (pvx / pv) * 5; tz = p.z + (pvz / pv) * 5; speed = 9.5; }
+      else if (c.ant === 'circle' && dP < 8) { const a = t * 2.4; tx = p.x + Math.sin(a) * 3; tz = p.z + Math.cos(a) * 3; speed = 7; }
+      else if (dP > 3.5) { tx = p.x; tz = p.z; speed = Math.min(9.5, dP * 1.4); }
     } else {
-      // at home: sit, groom, wander a few steps
-      if (c.state === 'follow' || c.state === 'arrived' && c.t <= 0) { c.state = 'home'; }
+      if (c.state === 'follow' || c.state === 'arrived' && c.t <= 0) c.state = 'home';
       if (c.state === 'home') {
         tx = c.hx;
         tz = c.hz;
         speed = 4;
-        if (Math.hypot(c.x - c.hx, c.z - c.hz) < 1.5) c.state = 'idle';
-        if (Math.hypot(c.x - c.hx, c.z - c.hz) > 60 && dP > 40) { c.x = c.hx; c.z = c.hz; c.state = 'idle'; }
-      } else if (c.state === 'idle' || c.state === 'wander') {
+        if (homeD < 1.5) c.state = 'idle';
+        if (homeD > 60 && dP > 40) { c.x = c.hx; c.z = c.hz; c.state = 'idle'; }
+      } else if (c.state === 'nap') {
+        c.pose = 'low';
+        if (c.t <= 0) { c.state = 'idle'; c.t = 2; }
+      } else if (c.state === 'idle' || c.state === 'stroll') {
         if (c.t <= 0) {
-          c.t = 3 + Math.random() * 5;
-          if (Math.random() < 0.5) { c.state = 'wander'; c.tx = c.hx + (Math.random() - 0.5) * 8; c.tz = c.hz + (Math.random() - 0.5) * 8; } else c.state = 'idle';
+          const r = Math.random();
+          const napP = napHour(clock.dayMin / 60) ? 0.4 : 0.1;
+          const leg = r >= napP && r < napP + 0.55 ? pickLeg(c) : null;
+          if (r < napP) { c.state = 'nap'; c.t = 15 + Math.random() * 30; }
+          else if (leg) { c.state = 'stroll'; [c.tx, c.tz] = leg; c.legs = 1 + Math.floor(Math.random() * 4); c.t = 25; }
+          else { c.state = 'idle'; c.t = 3 + Math.random() * 5; c.groom = Math.random() < 0.5; }
         }
-        if (c.state === 'wander') { tx = c.tx; tz = c.tz; speed = 2.2; if (Math.hypot(tx - c.x, tz - c.z) < 0.5) c.state = 'idle'; }
-        if (dP < 5 && c.state === 'idle') face(c, p.x, p.z);
+        if (c.state === 'stroll') {
+          tx = c.tx;
+          tz = c.tz;
+          speed = c.def.dog ? 3 : 2.4;
+          if (Math.hypot(tx - c.x, tz - c.z) < 0.5) {
+            const leg = --c.legs > 0 ? pickLeg(c) : null;
+            if (leg) [c.tx, c.tz] = leg;
+            else { c.state = 'idle'; c.t = 2 + Math.random() * 5; c.groom = Math.random() < 0.5; }
+          }
+        } else {
+          if (c.groom) c.pose = 'groom';
+          if (dP < 5) face(c, p.x, p.z);
+        }
       }
     }
     if (speed > 0) {
@@ -1169,25 +1510,46 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       const d = Math.hypot(dx, dz);
       if (d > 0.05) {
         const step = Math.min(d, speed * dt);
-        c.x += (dx / d) * step;
-        c.z += (dz / d) * step;
+        const nx = c.x + (dx / d) * step;
+        const nz = c.z + (dz / d) * step;
+        // keep off the road: only a friend right at 小咪's side crosses with her; going home or
+        // leading the way may cross; everyone else waits at the kerb
+        const mayCross = c.state === 'lead' || c.state === 'home' || c.state === 'follow' && dP < 10;
+        if (!mayCross && city.roadAt(nx, nz, 0) && !city.roadAt(c.x, c.z, 0)) {
+          speed = 0;
+          if (c.state === 'stroll') { c.state = 'idle'; c.t = 1 + Math.random() * 2; }
+        } else {
+          c.x = nx;
+          c.z = nz;
+          if (c.walk) c.walkD = (c.walkD || 0) + step;
+        }
         const want = Math.atan2(dx, dz);
         c.heading += Math.atan2(Math.sin(want - c.heading), Math.cos(want - c.heading)) * Math.min(1, dt * 10);
-      }
+      } else speed = 0;
     }
     c.speed += ((speed > 0 ? speed : 0) - c.speed) * Math.min(1, dt * 8);
+    const low = c.pose === 'low';
+    c.lowK += ((low ? 1 : 0) - c.lowK) * Math.min(1, dt * 4);
     const g = c.m.group;
-    g.position.set(c.x, 0, c.z);
+    g.position.set(c.x, -0.32 * c.lowK + c.hop, c.z);
     g.rotation.y = c.heading;
     c.sp.x = c.x;
     c.sp.z = c.z;
-    // legs, tail and head
+    // legs, tail, head; lying down tucks the legs under (below the pavement) and curls the tail
     const swing = c.speed > 0.3 ? Math.sin(t * (6 + c.speed)) * 0.6 : 0;
     c.m.legs.forEach((l, k) => { l.rotation.x = k === 0 || k === 3 ? swing : -swing; });
-    c.m.tail.rotation.z = Math.sin(t * 2 + c.hx) * 0.4;
-    c.m.tail.rotation.x = c.state === 'follow' || c.state === 'lead' ? -0.15 : -0.5;
-    c.m.head.rotation.x = c.state === 'eat' ? 0.6 + Math.sin(t * 8) * 0.1 : 0;
-    c.m.body.position.y = c.state === 'idle' && c.speed < 0.2 ? 0.68 : 0.75;
+    const happy = c.state === 'follow' || c.state === 'lead' || c.state === 'brush' || c.state === 'fetch' || c.state === 'pounce';
+    c.m.tail.rotation.z = Math.sin(t * (c.def.dog && happy ? 9 : 2) + c.hx) * (c.state === 'nap' ? 0.1 : 0.4);
+    c.m.tail.rotation.x = happy ? -0.15 : low ? -1.1 : -0.5;
+    const hx = c.state === 'eat' ? 0.6 + Math.sin(t * 8) * 0.1
+      : c.pose === 'sniff' ? 0.7 + Math.sin(t * 6) * 0.08
+      : c.pose === 'brush' ? -0.35 + Math.sin(t * 3) * 0.05
+      : c.pose === 'crouch' ? -0.2
+      : c.state === 'nap' ? 0.45 : 0;
+    c.m.head.rotation.x += (hx - c.m.head.rotation.x) * Math.min(1, dt * 8);
+    c.m.head.rotation.y = c.pose === 'groom' ? Math.sin(t * 2.5) * 0.6 : c.pose === 'brush' ? Math.sin(t * 1.7) * 0.25 : 0;
+    c.m.body.position.y = c.pose === 'crouch' ? 0.62 : c.state === 'idle' && c.speed < 0.2 ? 0.68 : 0.75;
+    c.m.body.scale.y = c.state === 'nap' ? 0.75 * (1 + Math.sin(t * 1.6) * 0.03) : 0.75;
   }
 
   return {

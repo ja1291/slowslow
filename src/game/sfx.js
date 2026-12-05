@@ -302,6 +302,16 @@ export function createSfx({ enabled = true } = {}) {
       o.stop(s + dur + 0.05);
       vib.stop(s + dur + 0.05);
     },
+    // a street dog's bark (James 2026-12-05 street-animal play): a short, dull voice drop plus breath
+    woof(n = 2) {
+      if (!ok('woof', 400)) return;
+      for (let i = 0; i < n; i++) {
+        const t = i * rnd(0.22, 0.3);
+        const f = rnd(300, 380);
+        tone({ type: 'sawtooth', f, f2: f * 0.55, t, dur: 0.13, vol: 0.05, attack: 0.008 });
+        noise({ t, dur: 0.12, vol: 0.05, type: 'bandpass', f: 900, f2: 500, q: 1.2, attack: 0.006 });
+      }
+    },
     purr(sec = 3) {
       if (!ok('purr', 1000)) return;
       // a low rumble pulsing about 25 times a second
