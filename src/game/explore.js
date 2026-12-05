@@ -873,12 +873,16 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     };
     cats.push(c);
   }
+  // done for today (fed, or a friend already spent time with): it wanders off and leaves room for the
+  // others (James 2026-12-05: 「如果街貓街犬已被滿足需求 會離開小咪旁邊」)
+  const satisfied = (c) => { const s = catSave(c); return s.friend ? s.bondDay === clock.day : s.day === clock.day; };
   const catSave = (c) => { const e = E(); return e.cats[c.def.id] || (e.cats[c.def.id] = { fed: 0, day: 0, friend: false }); };
   const foodInBag = () => CAT_FOOD.find((n) => (save.data.bag?.[n] || 0) > 0);
   const undiscovered = (c) => c.def.spots.map(spotById).filter((s) => s && !s.found() && openFor(s.def)).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z));
   for (const c of cats) {
     world.interactables.push({
-      name: `stray_${c.def.id}`, y: 0, r: 2.8,
+      name: `stray_${c.def.id}`, y: 0,
+      get r() { return satisfied(c) ? 1.3 : 2.8; }, // the ones done for today don't crowd the button
       get x() { return c.x; },
       get z() { return c.z; },
       enabled: () => !['lead', 'fetch', 'pounce', 'sitwith'].includes(c.state) && !!c.m?.group.visible,
@@ -1772,7 +1776,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       c.purrT -= dt;
       if (c.purrT <= 0) { c.purrT = 8 + Math.random() * 6; bubbles.show(c.sp, c.def.dog ? '（打了個大呵欠）' : '呼嚕……', bh(c), 2); if (!c.def.dog) sfx?.purr?.(3); }
       if (c.t <= 0 && (!player.restKind() || dP > 3)) { c.state = 'idle'; c.t = 2; }
-    } else if (outside && (c.walk || s.friend && dP < 22 && homeD < 120)) {
+    } else if (outside && (c.walk || s.friend && !satisfied(c) && dP < 22 && homeD < 120)) {
       // a friend trots after 小咪 (on a walk: anywhere, until it's too far from home), and doesn't
       // just trail behind: it stops to sniff, runs ahead, a dog circles, and when she stops it lies down beside her
       c.state = 'follow';
@@ -1803,6 +1807,18 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
         c.pose = 'low';
         if (c.t <= 0) { c.state = 'idle'; c.t = 2; }
       } else if (c.state === 'idle' || c.state === 'stroll') {
+        if (c.state === 'idle' && dP < 8 && satisfied(c)) {
+          // move off a little way, away from 小咪
+          const away = Math.atan2(c.x - p.x, c.z - p.z);
+          for (let k = 0; k < 10; k++) {
+            const a = away + (Math.random() - 0.5) * (k < 6 ? 1.2 : 2.6);
+            const L = 10 + Math.random() * 6;
+            const x = c.x + Math.sin(a) * L;
+            const z = c.z + Math.cos(a) * L;
+            if (clearLine(c.x, c.z, x, z)) { c.state = 'stroll'; c.tx = x; c.tz = z; c.legs = 1; c.t = 20; break; }
+          }
+          if (c.state === 'idle') { const leg = pickLeg(c); if (leg) { c.state = 'stroll'; [c.tx, c.tz] = leg; c.legs = 2; c.t = 20; } }
+        }
         if (c.t <= 0) {
           const r = Math.random();
           const napP = napHour(clock.dayMin / 60) ? 0.4 : 0.1;
