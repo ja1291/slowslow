@@ -475,6 +475,7 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom,
 
   return {
     items, update, harvest, water,
+    livePackets: () => live, // seed / 肥料 packets lying in the parks now (collect.js)
     get state() { return F(); },
     // parks with a packet lying in them today (for the map)
     packetParks: () => live.filter((l, k) => live.findIndex((m) => m.i === l.i) === k).map((l) => ({ name: `${parks[l.i].name || '公園'} 🌱`, x: l.x, z: l.z, kind: 'park' })),

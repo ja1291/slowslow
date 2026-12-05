@@ -102,5 +102,10 @@ export function createPickups(scene, city, save, { count = 900 } = {}) {
     });
   }
 
-  return { update, hooks, list };
+  return {
+    update, hooks, list,
+    // for 收集 (collect.js)
+    remaining: () => list.filter((p) => !picked.has(p.id)),
+    isPicked: (id) => picked.has(id),
+  };
 }

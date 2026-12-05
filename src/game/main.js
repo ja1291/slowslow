@@ -13,6 +13,7 @@ import { SCOOTER } from './scooter.js';
 import { createTraffic } from './traffic.js';
 import { createPeople, createBubbles } from './npc.js';
 import { createPickups } from './pickups.js';
+import { createCollect } from './collect.js';
 import { createSave, fresh, describe, when, SNAP_NAMES } from './save.js';
 import { createCloud } from './cloud.js';
 import { createReporter, snapshot } from './report.js';
@@ -172,6 +173,7 @@ let extraPlaces = []; // more named map places added by other systems (stalls, g
 let realtyRef = null;
 let officeRef = null;
 let walkPilotRef = null;
+let collectRef = null;
 const mallRefs = [];
 let hungerRef = null; // 肚子餓 (James 2026-12-05, hunger.js)
 let bathingRef = null; // 家人洗澡 (James 2026-12-05, bathing.js)
@@ -315,6 +317,7 @@ const LINES_OUT = { car: '停好了。我的車技越來越好了。', scooter: 
 const rideTmp = new THREE.Vector3();
 function getIn(v) {
   if (walkPilotRef?.active) walkPilotRef.stop(); // walking somewhere on its own ends when it gets on
+  if (collectRef?.active) collectRef.stop();
   v.enter();
   sfx.carDoor(v === moto ? 'moto' : 'car');
   ride = v;
@@ -1236,12 +1239,17 @@ $('auto-skip').onclick = () => {
     thoughts.say(v === moto ? `一路順風，${there}。` : `一路順暢，${there}。`);
   });
 };
-$('auto-cancel').onclick = () => { if (explore.leadFollow?.active) { explore.leadFollow.stop(); thoughts.say('好，我自己跟上去。'); return; } if (walkPilot.active) { walkPilot.stop(); input.setRun(false); thoughts.say('好，我自己走。'); return; } autopilot.stop(); thoughts.say('好，我自己開。'); };
+$('auto-cancel').onclick = () => { if (collectRef?.active) { collectRef.stop(`好，先撿到這裡。這趟撿了 ${collectRef.got} 個。`); input.setRun(false); return; } if (explore.leadFollow?.active) { explore.leadFollow.stop(); thoughts.say('好，我自己跟上去。'); return; } if (walkPilot.active) { walkPilot.stop(); input.setRun(false); thoughts.say('好，我自己走。'); return; } autopilot.stop(); thoughts.say('好，我自己開。'); };
 autopilot.hooks.onArrive = (d) => { thoughts.say(d.id === 'scu' ? '到學校了！下車就能進愛徒樓上班。' : `到了，${d.name}！`); player.setMood('smile', 3); if (d.id === 'scu') lala.notice('arrive'); };
 autopilot.hooks.onFail = () => thoughts.say('咦，找不到路過去……');
 // ---- tap a place on the big map (James 2026-12-04): go there however the cat is travelling ----
 const walkPilot = createWalkPilot({ planner: summonPilot, city });
 walkPilotRef = walkPilot;
+// 收集 (James 2026-12-05): a button on the left while 小咪 is out on foot by herself (collect.js)
+const collect = createCollect({ city, planner: summonPilot, player, pickups, farm, say: (t) => thoughts.say(t) });
+collectRef = collect;
+const collectBtn = $('btn-collect');
+collectBtn.onclick = () => { if (walkPilot.active) walkPilot.stop(); collect.start(); };
 walkPilot.hooks.onArrive = (d) => { thoughts.say(`走到了，${d.name}！`); player.setMood('smile', 2.5); input.setRun(false); };
 walkPilot.hooks.onFail = () => thoughts.say('這裡走不過去耶……');
 function goByMap(d) {
@@ -2393,6 +2401,12 @@ function frame(now) {
     player.update(dt, NO_INPUT);
   } else {
     for (const v of rides) v.update(dt, v === summon?.v ? summonDrive(dt) : NO_INPUT);
+    if (collect.active) {
+      if (Math.hypot(inp.x, inp.y) > 0.35 || home.editing) { collect.stop(`好，先撿到這裡。這趟撿了 ${collect.got} 個。`); input.setRun(false); } else {
+        const w = collect.steer(dt, player.pos);
+        if (w) { inp.x = w.x; inp.y = w.y; inp.run = w.run && !player.stamina().exhausted; }
+      }
+    }
     const lf = explore.leadFollow;
     if (lf?.active) {
       // following a street friend to a secret place by itself (explore.js); the stick takes over
@@ -2456,12 +2470,14 @@ function frame(now) {
   fishing.update();
   updateLights();
   autoBtn.classList.toggle('show', !!ride && !autopilot.active);
-  autoStatus.classList.toggle('show', autopilot.active || walkPilot.active || !!explore.leadFollow?.active);
+  autoStatus.classList.toggle('show', autopilot.active || walkPilot.active || !!explore.leadFollow?.active || collect.active);
+  collectBtn.classList.toggle('show', !ride && !indoors && !collect.active && !walkPilot.active && !explore.leadFollow?.active && !home.editing && !player.restKind() && player.pos.y < 2);
   { const sk = $('auto-skip'); const on = canSkip(); sk.style.display = on ? '' : 'none'; const lb = on && !ride ? (homeish(walkPilot.dest) && !assetOf(walkPilot.dest) ? '快速到家' : '快速抵達') : '跳過車程'; if (sk.textContent !== lb) sk.textContent = lb; }
   if (autopilot.active) autoText.textContent = `${autopilot.vehicle === moto ? '🛵' : '🚗'} 往${autopilot.dest.name.replace(/（.*）/, '')}・${km(autopilot.remaining())} 公里`;
   else if (walkPilot.active) autoText.textContent = `🐾 走去${walkPilot.dest.name}`;
   else if (explore.leadFollow?.active) autoText.textContent = `🐾 跟著${explore.leadFollow.name}走`;
-  minimap.setPath(autopilot.active ? autopilot.route.pts : walkPilot.active ? walkPilot.path() : null);
+  else if (collect.active) autoText.textContent = `🧺 收集中・已撿 ${collect.got} 個`;
+  minimap.setPath(autopilot.active ? autopilot.route.pts : walkPilot.active ? walkPilot.path() : collect.active ? collect.path() : null);
   home.animate(t);
   clock.update(dt, { sleeping: ['sleep', 'deepsleep', 'cuddle'].includes(player.restKind()) });
   clockEl.textContent = clock.label();
@@ -2806,7 +2822,7 @@ shelterRef = createShelter(scene, { civic: civicRef, world, city, save, clock, n
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');

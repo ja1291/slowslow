@@ -321,6 +321,9 @@ html, body {
 /* self-driving */
 .auto-btn { display: none; position: fixed; left: 16px; bottom: calc(176px + env(safe-area-inset-bottom)); font-size: 14px; padding: 8px 16px; z-index: 3; background: #9cc3de; font-weight: 700; }
 .auto-btn.show { display: inline-block; }
+/* 收集 (James 2026-12-05): same corner as 自動駕駛, which only shows while riding */
+.collect-btn { display: none; position: fixed; left: 16px; bottom: calc(176px + env(safe-area-inset-bottom)); font-size: 14px; padding: 8px 16px; z-index: 3; background: #f3dca4; font-weight: 700; }
+.collect-btn.show { display: inline-block; }
 .auto-status { position: fixed; left: 50%; transform: translateX(-50%); top: auto; bottom: calc(186px + env(safe-area-inset-bottom)); max-width: 92vw; overflow: hidden; text-overflow: ellipsis; display: none; align-items: center; gap: 10px; background: rgba(255,253,248,0.92); border: 1px solid rgba(43,45,51,0.15); border-radius: 999px; padding: 4px 6px 4px 14px; font-size: 13px; white-space: nowrap; z-index: 3; }
 .auto-status.show { display: flex; }
 .dest-item small { white-space: nowrap; }
