@@ -125,8 +125,30 @@ export function stepMarket(S, m) {
       sum += v;
       h.div = (h.div || 0) + v; // (James 2026-12-05: show what the holding has paid, not just its price)
     }
-    sum = Math.round(sum);
-    if (sum > 0) { out.cash += sum; out.lines.push(`股市配息：收到 ${sum} 條小魚乾。`); }
+    // (James 2026-12-05: 「股市都是以複利的方式進行 不用強制玩家領出」) 配息 is reinvested as more shares
+    // of the same stock at today's price (no fee), so it compounds. Only up to the holdings cap: what
+    // would go over it, and odd lots, still come as 小魚乾.
+    let room = Math.max(0, RULES.cap - worth(S));
+    let cash = 0;
+    let more = 0;
+    for (const s of STOCKS) {
+      const h = S.hold[s.id];
+      if (!h?.n) continue;
+      const p = S.px[s.id];
+      // the part too small for a whole share waits in the holding (h.pend) for the next payout
+      const v = h.n * p * s.div + (h.pend || 0);
+      const n = Math.floor(Math.min(v, room) / p);
+      h.pend = room - n * p >= p ? v - n * p : 0;
+      h.n += n;
+      h.cost += n * p; // a reinvested share counts as bought, so 價差 does not count the 配息 twice
+      room -= n * p;
+      more += n * p;
+      cash += v - n * p - h.pend;
+    }
+    cash = Math.round(cash);
+    more = Math.round(more);
+    if (cash > 0) out.cash += cash;
+    if (sum >= 1) out.lines.push(`股市配息 ${Math.round(sum)} 條：${more ? `${more} 條自動買回股票（複利）` : ''}${more && cash ? '，' : ''}${cash ? `${cash} 條進錢包${room < 1 ? '（持股已到上限）' : ''}` : ''}。`);
   }
   // 配股: the two furthest above their fair value; the price is marked down to match
   if (m > 0 && m % RULES.splitEvery === 0) {
@@ -179,8 +201,9 @@ export function sell(S, id, n) {
   if (h.div) h.div -= (h.div * n) / h.n;
   h.cost -= part;
   h.n -= n;
+  const left = !h.n ? Math.round(h.pend || 0) : 0; // 配息 still waiting to be reinvested
   if (!h.n) delete S.hold[id];
-  return { n, fish: got - fee, fee, gain: Math.round(got - fee - part) };
+  return { n, fish: got - fee + left, fee, gain: Math.round(got - fee - part) };
 }
 
 // ---- the menu box ----
