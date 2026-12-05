@@ -456,9 +456,42 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
       h.doors.push(`v,${cellI(2)},${cellJ(-2)}`);
     }
     h.floor = f.join('');
-    const items = (gr.fit?.[k] || []).filter(([id]) => CATALOG[id]).map(([id, px, pz, q], n) => ({ uid: n + 1, id, x: px, z: pz, q, y: 0, on: false }));
+    // every 浴室 comes with a toilet and a basin, a self-built one too (James 2026-12-05: 新房子都要有基礎的衛浴設備)
+    const items = (gr.fit?.[k] || (k === 'bath' ? HOUSE_GRADES.basic.fit.bath : [])).filter(([id]) => CATALOG[id]).map(([id, px, pz, q], n) => ({ uid: n + 1, id, x: px, z: pz, q, y: 0, on: false }));
     return { house: h, homeItems: items, wall: gr.wall || x.wall || 'plain' };
   }
+  // bathrooms built before that rule: the toilet and basin go in now, where the plumbing is; if
+  // something already stands there, they go into storage instead (James 2026-12-05)
+  function plumbOldBaths() {
+    const rooms = save.data.realty?.rooms || {};
+    const BASIC = HOUSE_GRADES.basic.fit.bath;
+    const kinds = { toilet: ['toilet', 'washlet'], basin: ['basin', 'vanity'] };
+    let placed = 0;
+    let stored = 0;
+    for (const [base, rs] of Object.entries(rooms)) {
+      const d = rs?.bath;
+      const done = save.data.plumbed || (save.data.plumbed = []);
+      if (!d || done.includes(base)) continue;
+      const active = realty.active === `${base}:bath`;
+      const list = active ? save.data.homeItems : (d.homeItems = d.homeItems || []);
+      for (const [id, x, z, q] of BASIC) {
+        if (!CATALOG[id]) continue;
+        const kind = Object.values(kinds).find((ids) => ids.includes(id)) || [id];
+        if (list.some((r) => kind.includes(r.id))) continue;
+        const blocked = list.some((r) => !CATALOG[r.id]?.wall && Math.hypot(r.x - x, r.z - z) < 1.6);
+        if (blocked) { save.data.storage[id] = (save.data.storage[id] || 0) + 1; stored++; continue; }
+        list.push({ uid: list.reduce((m, r) => Math.max(m, r.uid || 0), 0) + 1, id, x, z, q, y: 0, on: false });
+        placed++;
+      }
+      done.push(base);
+      if (active && placed) home.reload?.();
+    }
+    if (placed || stored) {
+      save.update({ realty: save.data.realty, storage: save.data.storage, homeItems: save.data.homeItems, plumbed: save.data.plumbed });
+      setTimeout(() => thoughts.say(`浴室裝好基本的衛浴設備了：${placed ? '馬桶和洗手台已經擺進去' : ''}${placed && stored ? '，' : ''}${stored ? `有 ${stored} 件因為位置被占用，先放進倉庫` : ''}。`), 6000);
+    }
+  }
+  plumbOldBaths();
   function finish(base, k, quiet = false) {
     const x = EXPANSIONS[base][k];
     reserve(base, k);
