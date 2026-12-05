@@ -1122,7 +1122,7 @@ $('dest-close').onclick = () => destPanel.classList.remove('show');
 // clock moves on 20 game minutes and the tank pays for the distance skipped.
 const SKIP_MIN = 20;
 // (and home again: James 2026-12-05)
-const canSkip = () => autopilot.active && ['scu', 'home'].includes(autopilot.dest?.id) && ride === autopilot.vehicle && autopilot.remaining() > 500;
+const canSkip = () => autopilot.active && ['scu', 'home', 'civic'].includes(autopilot.dest?.id) && ride === autopilot.vehicle && autopilot.remaining() > 500;
 $('auto-skip').onclick = () => {
   if (!canSkip() || fading) return;
   fade(() => {
@@ -1145,7 +1145,7 @@ $('auto-skip').onclick = () => {
     clock.set(Math.floor(m / 1440) + 1, Math.floor((m % 1440) / 60), Math.floor(m % 60));
     autopilot.start(d, v);
     placeCamera(0, true);
-    const there = d.id === 'home' ? '快到家了' : '快到東吳了';
+    const there = d.id === 'home' ? '快到家了' : d.id === 'civic' ? `快到${d.name}了` : '快到東吳了';
     thoughts.say(v === moto ? `一路順風，${there}。` : `一路順暢，${there}。`);
   });
 };
@@ -1177,6 +1177,27 @@ function goByMap(d) {
     const out = inMallAny(player.pos) ? world.places.mallOut : world.places.lobbyOut;
     fade(() => { player.teleport(out.pos, out.heading); placeCamera(0, true); begin(); });
   } else begin();
+}
+// 城市建設「前往」 (James 2026-12-05: a quick way to get to a lot, without making the menu
+// harder to use): close by, walk; further than ~1 km on foot, get in the car (or the scooter
+// already underneath) and drive on autopilot, which shows the usual 跳過車程 button.
+function goToLot(d) {
+  $('menu')?.classList.remove('show');
+  const near = !ride && !world.isIndoors(player.pos) && Math.hypot(d.x - player.pos.x, d.z - player.pos.z) < 400;
+  if (ride || near) { goByMap(d); return; }
+  const dest = { id: 'civic', name: d.name, desc: '', x: d.x, z: d.z, park: true };
+  const drive = () => {
+    const v = car;
+    const vp = v.object.position;
+    if (!isFinite(vp.x) || Math.hypot(vp.x - player.pos.x, vp.z - player.pos.z) > 40) parkBeside(v);
+    getIn(v);
+    if (autopilot.start(dest, v)) thoughts.say(`開車去${d.name}，可以按「跳過車程」。`);
+    else thoughts.say('路線找不到……自己開吧。');
+  };
+  if (world.isIndoors(player.pos)) {
+    const out = inMallAny(player.pos) ? world.places.mallOut : world.places.lobbyOut;
+    fade(() => { player.teleport(out.pos, out.heading); placeCamera(0, true); drive(); });
+  } else drive();
 }
 // boxed in on the way (James 2026-12-04): say what's going on while it sorts itself out
 autopilot.hooks.onStuck = (lvl) => thoughts.say(lvl === 1 ? '前面卡住了，叭一下請他們讓讓。' : '這條路過不去，換一條走。');
@@ -2567,7 +2588,7 @@ const landlord = createLandlord({ save, clock, realty, world, player, mail, thou
 shop.setLandlord(landlord);
 moneyRef = { stocks, landlord };
 // ---- 城市建設 (James 2026-12-05, 中期規劃書): see civic.js ----
-civicRef = createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity, phone, mail, explore, fishing, realty, panel: $('civic'), onChange: () => hud() });
+civicRef = createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity, phone, mail, explore, fishing, realty, go: (d) => goToLot(d), panel: $('civic'), onChange: () => hud() });
 shelterRef = createShelter(scene, { civic: civicRef, world, city, save, clock, needs, thoughts, player, pick: pickMenu });
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----

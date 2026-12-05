@@ -866,7 +866,7 @@ function styleSample(key) {
   return g;
 }
 
-export function createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity = null, phone = null, mail = null, explore = null, fishing = null, realty = null, panel, onChange = () => {} }) {
+export function createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity = null, phone = null, mail = null, explore = null, fishing = null, realty = null, go = null, panel, onChange = () => {} }) {
   const root = new THREE.Group();
   scene.add(root);
   const CV = () => {
@@ -1661,6 +1661,9 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   const optPic = (id, opt) => snap(`civic:${id}:${opt}`, () => bare(modelOf(id, opt, 'brick', false)), { angle: 0.6, tilt: 0.45, pad: 1.1 });
   const stylePic = (key) => snap(`civicStyle:${key}`, () => styleSample(key), { angle: 0.5, tilt: 0.5, pad: 1.1 });
   const barHtml = (now, goal) => `<span class="civic-bar"><i style="width:${Math.round((now / Math.max(1, goal)) * 100)}%"></i></span>`;
+  // 前往 (James 2026-12-05): one small button on each lot takes 小咪 there. Far away on foot she
+  // gets in the car and drives on autopilot, and the drive can be skipped like the way to work.
+  const goBtn = (id) => (go && sites[id] ? [['📍 前往', () => { close(); go({ name: LOT[id].name.replace(/（.*）/, ''), x: sites[id].x, z: sites[id].z }); }, false]] : []);
   function row(title, desc, buttons, pic = null) {
     const li = document.createElement('li');
     li.className = `shop-item${pic !== null ? ' with-thumb' : ''}`;
@@ -1722,7 +1725,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       const lot = LOT[id];
       const r = R(id) || {};
       const s = stateOf(id);
-      row(`${lot.name}`, status(id), [['返回', () => { view = null; render(); }, false]], optPic(id, r.built || r.opt || Object.keys(lot.opts)[0]));
+      row(`${lot.name}`, status(id), [['返回', () => { view = null; render(); }, false], ...goBtn(id)], optPic(id, r.built || r.opt || Object.keys(lot.opts)[0]));
       if (!st) row('先選街道風格', '這一區還沒有風格。第一次選免費，選好才能開始捐。', [['去選', () => { view = 'style'; render(); }, true]]);
       if (s === 'funding' || s === 'rebuildFund') {
         const need = priceOf(id) - r.paid;
@@ -1759,7 +1762,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     }
     for (const lot of LOTS.filter((l) => l.district === district)) {
       const r = R(lot.id);
-      row(lot.name, status(lot.id), [['看看', () => { view = lot.id; render(); }, true]], r?.built ? optPic(lot.id, r.built) : r?.opt ? optPic(lot.id, r.opt) : optPic(lot.id, Object.keys(lot.opts)[0]));
+      row(lot.name, status(lot.id), [...goBtn(lot.id), ['看看', () => { view = lot.id; render(); }, true]], r?.built ? optPic(lot.id, r.built) : r?.opt ? optPic(lot.id, r.opt) : optPic(lot.id, Object.keys(lot.opts)[0]));
     }
     if (foot) foot.textContent = '每塊地可以挑想要的樣子，捐滿就開工；同一區一次蓋一塊。蓋好的地方會掛上你的名字。';
   }
