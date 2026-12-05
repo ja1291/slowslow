@@ -59,6 +59,7 @@ import { MODELS, modelOf, carKit, scooterKit, buildDisplay } from './vehicles.js
 import { createPhone } from './phone.js';
 import { createClock, dateOf, FESTIVALS } from './clock.js';
 import { createMall } from './mall.js';
+import { createMallFront } from './mallfront.js';
 import { loadCityCache, saveCityCache } from './citycache.js';
 import { createClassroom } from './classroom.js';
 import { createCareer, RANKS } from './career.js';
@@ -976,6 +977,9 @@ home.hooks.onSelect = (p) => {
 editHud();
 // 大遠百: walk up to it to shop (its home-goods floor)
 const mall = city.landmarks.find((l) => l.name === '大遠百');
+// 大遠百正門 (James 2026-12-06): a real glass entrance on the street side instead of a blank wall
+const mallFront = mall ? createMallFront(scene, { poly: mall.poly, roadAt: city.roadAt }) : null;
+if (mallFront) world.places.mallOut = { pos: mallFront.doorPos.clone(), heading: mallFront.heading };
 if (mall) {
   world.interactables.push({
     name: 'mall', label: '進入大遠百', x: 0, z: 0, y: 0, r: 0,
@@ -1012,7 +1016,8 @@ addDestination({ id: 'home', name: '家', desc: '金門街旁的大樓，車停�
 if (mall) {
   const cx = mall.poly.reduce((a, p) => a + p[0], 0) / mall.poly.length;
   const cz = mall.poly.reduce((a, p) => a + p[1], 0) / mall.poly.length;
-  addDestination({ id: 'mall', name: '大遠百', desc: '生活家居樓層：沙發、貓跳台、魚缸', x: cx, z: cz });
+  // drive to the front doors, not the middle of the block (James 2026-12-06)
+  addDestination({ id: 'mall', name: '大遠百', desc: '生活家居樓層：沙發、貓跳台、魚缸', x: mallFront ? mallFront.doorPos.x : cx, z: mallFront ? mallFront.doorPos.z : cz });
 }
 {
   // to the door of 愛徒樓 (where the cat works), parked right by it
@@ -2546,6 +2551,7 @@ function frame(now) {
   decoBtn.classList.toggle('show', world.isFlat(player.pos));
   // (catState follows the car while indoors; the shoppers need the cat itself)
   mallInside.update(dt, player.pos);
+  mallFront?.update(dt, player.pos);
   mall2.update(dt, player.pos);
   classroom.update(dt, t);
   office.update(dt, t);
@@ -2824,7 +2830,7 @@ shelterRef = createShelter(scene, { civic: civicRef, world, city, save, clock, n
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');
