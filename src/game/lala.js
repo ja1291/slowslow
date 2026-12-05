@@ -857,7 +857,18 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   function hungerUpdate(dt) {
     const st = S();
     const now = clock.total;
-    if (trip) { lastMin = now; return; } // away on a trip: no meals, no schedule messages
+    if (trip) { // away on a trip (or out at the 便當攤): no meals, no schedule messages
+      lastMin = now;
+      // she eats out (James 2026-12-05 「拉拉不在家卻喊肚子餓」): nothing asked of the cat, and every mealtime
+      // that comes round while she's out counts as eaten, so she doesn't come back starving
+      if (st.want && !st.delivery) { st.want = null; st.asked = 0; st.called = false; }
+      const dm = clock.dayMin;
+      if (!st.meals || st.meals.day !== clock.day) st.meals = { day: clock.day, done: [], extra: [] };
+      for (const [at, name] of [...MEALS, ...(st.meals.extra || [])]) if (dm >= at && dm < at + 240 && !st.meals.done.includes(name)) st.meals.done.push(name);
+      st.hunger = Math.max(st.hunger, 70);
+      st.lastAsk = now;
+      return;
+    }
     const gm = Math.max(0, now - lastMin); // game minutes since last frame
     lastMin = now;
     const asleep = state.kind === 'do' && state.act === 'sleep';

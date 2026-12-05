@@ -125,6 +125,7 @@ export function createHunger({ save, clock, needs, player, thoughts, game, phone
     // the family
     const h = S();
     const lst = lala.mealState;
+    if (lala.away && h.lala.since != null) { h.lala.since = null; persist(); } // eating out (James 2026-12-05)
     if (lst.want && !lala.away) { if (h.lala.since == null) { h.lala.since = clock.total; persist(); } } else if (!lst.want && h.lala.since != null) fed('lala');
     for (const who of ['lala', 'gao']) if (stageOf(who) >= 3 && !people[who].away) orderSelf(who);
   }, 2000);

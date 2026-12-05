@@ -301,6 +301,8 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       }
     }
     // nobody brought anything: he sorts himself out (instant noodles)
+    // out (work, a trip): he eats out, no noodles, no missed meal (James 2026-12-05)
+    if (g.want && state.kind === 'away') { g.meals.done.push(g.meal); g.want = null; g.hunger = Math.max(g.hunger ?? 60, 70); }
     if (g.want && clock.total - g.asked > 120) {
       g.meals.done.push(g.meal);
       g.want = null;
