@@ -389,6 +389,7 @@ body.editing .hud, body.editing .top, body.editing .minimap, body.editing .deco-
 .class-sum p { margin: 0; font-size: 14px; }
 .class-sum .pay { background: #fff1c7; border-radius: 10px; padding: 8px; }
 .class-sum .muted { color: #777; font-size: 12px; }
+.class-sum .said { font-size: 13px; line-height: 1.5; color: #5a4a3a; }
 .class-sum .buy { background: #f2c230; font-weight: 700; text-align: center; }
 
 /* phone */
@@ -432,6 +433,13 @@ body.editing .hud, body.editing .top, body.editing .minimap, body.editing .deco-
 .work-pick { display: none; width: 100%; gap: 8px; align-items: center; flex-wrap: wrap; background: #fff6da; border-radius: 12px; padding: 8px 10px; }
 .work-pick.show { display: flex; }
 .work-pick p { margin: 0; width: 100%; font-size: 13px; }
+/* 升職 (career.js): rank, pay and the next step's conditions at the top of the 上班 fold-out */
+.work-pick .career { width: 100%; display: flex; flex-direction: column; gap: 3px; padding-bottom: 6px; border-bottom: 1px dashed rgba(43, 45, 51, 0.18); }
+.work-pick .career ul { list-style: none; margin: 2px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 3px 12px; font-size: 12px; }
+.work-pick .career li { opacity: 0.75; }
+.work-pick .career li.ok { opacity: 1; color: #2f7d4f; }
+.work-pick .career .muted { font-size: 12px; opacity: 0.7; }
+.work-pick .career .go { font-weight: 700; color: #b0661a; }
 
 .needs .clock { align-self: center; margin-left: 6px; font-size: 12px; font-weight: 700; white-space: nowrap; color: #2f3440; }
 @media (max-width: 420px) { .top .logo { display: none; } }
@@ -578,6 +586,7 @@ body.building #edit-drawer, body.building #edit-styles { display: none; }
 .mailbox .mail .head b { display: block; font-size: 14px; }
 .mailbox .mail.new .head b { color: #c0392b; }
 .mailbox .mail small { display: block; font-size: 11px; opacity: 0.65; }
+.mailbox .mail p { white-space: pre-line; } /* a letter's own line breaks show */
 .mailbox .mail p { margin: 8px 0; font-size: 13px; line-height: 1.55; }
 .mailbox .mail .gifts { margin: 6px 0; font-size: 13px; font-weight: 700; }
 .mailbox .mail button { margin-top: 4px; }

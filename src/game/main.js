@@ -52,6 +52,7 @@ import { createPhone } from './phone.js';
 import { createClock, dateOf, FESTIVALS } from './clock.js';
 import { createMall } from './mall.js';
 import { createClassroom } from './classroom.js';
+import { createCareer, RANKS } from './career.js';
 import { createFarm } from './farm.js';
 import { createCourtyard } from './courtyard.js';
 import { createFestivals } from './festivals.js';
@@ -570,7 +571,24 @@ const inMallAny = (p) => mallInside.inside(p) || mall2.inside(p);
 world.places.mallOut = { pos: world.carSpot.pos.clone(), heading: 0 };
 // 東吳: the cat's workplace (classroom + 晤談室), entered through 愛徒樓
 let alumniRef = null; // the students who may write back one day (alumni.js)
-const classroom = createClassroom(scene, { save, bubbles, game, player, needs, clock, phone, atWork: () => atWorkNow(), onTalk: (script, score, crisis) => alumniRef?.met(script, score, crisis), onEvent: (e) => { lala.notice(e); if (e === 'paid') payMaterials(); if (e === 'paid') setTimeout(() => { persist('quiet'); cloud.pushSnap(save.snapshot('mark', '領薪水後')); }, 500); }, dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
+// 升職 (James 2026-12-05, career.js): the rank decides the day wage; the 主任 hands promotions over
+const career = createCareer({ save, clock, post: (l) => mail.post(l) });
+// the card after the hand-over: what changed; the 聘書 goes to the mailbox once it is closed, so the
+// new-letter envelope does not fly over the card
+function showPromotion(res) {
+  const el = $('class-sum');
+  const a = RANKS[res.from];
+  const b = RANKS[res.to];
+  el.innerHTML = `<h3>🎉 升職了！</h3><p><b>${a.title}</b> → <b>${b.title}</b></p><p class="said">老豬任：「${res.line}」</p><p class="pay">日薪 <b>${a.wage}</b> → <b>${b.wage}</b> 條小魚乾</p><p class="muted">聘書和升等獎金 ${res.bonus} 條會寄到信箱。${career.next() ? `下一階是「${career.next().title}」，條件在選單的「上班」裡。` : '這是健諮中心最高的位子了。老豬任轉任顧問，桌牌換回本名「王假玲」。'}</p><button class="chip buy" id="sum-ok">好</button>`;
+  popIn(el);
+  sfx.chime();
+  // her own thought once the card is out of the way; the 聘書 follows (and if another card takes
+  // this one's place first, the check below posts it)
+  el.querySelector('#sum-ok').onclick = () => { popOut(el); thoughts.say(res.think); setTimeout(() => career.deliver(), 2600); };
+  lala?.notice('promoted');
+  persist('quiet');
+}
+const classroom = createClassroom(scene, { save, bubbles, game, player, needs, clock, phone, career, atWork: () => atWorkNow(), onTalk: (script, score, crisis) => alumniRef?.met(script, score, crisis), onEvent: (e) => { lala.notice(e); if (e === 'paid') payMaterials(); if (e === 'paid') setTimeout(() => { persist('quiet'); cloud.pushSnap(save.snapshot('mark', '領薪水後')); }, 500); }, dom: { hud: $('class-hud'), quiz: $('quiz'), summary: $('class-sum') } });
 city.addColliders(classroom.colliders);
 world.colliders.push(...classroom.colliders);
 world.interactables.push(...classroom.items);
@@ -587,7 +605,7 @@ const festivals = createFestivals(scene, { world, save, clock, phone, game, need
 const festCity = createFestCity(scene, { city, clock });
 world.interactables.push(...farm.items);
 // 健諮中心辦公室: through 愛徒樓's door you're here first; the classroom and 晤談室 are next door
-const office = createOffice(scene, { save, bubbles, game, player, clock, needs });
+const office = createOffice(scene, { save, bubbles, game, player, clock, needs, career, onPromote: showPromotion });
 officeRef = office;
 city.addColliders(office.colliders);
 world.colliders.push(...office.colliders);
@@ -830,6 +848,10 @@ const mail = createMail({
 $('btn-mail').onclick = () => { $('menu').classList.remove('show'); mail.show(); };
 // ---- 學生的感謝信 (James 2026-12-04): see alumni.js ----
 alumniRef = createAlumni({ save, clock, mail, say: (t) => thoughts.say(t) });
+// a 聘書 the game was closed on before it was posted (once everything below exists: posting a
+// letter touches the mailbox flags and the menu badge)
+setTimeout(() => { if (career.owed()) career.deliver(); }, 1500);
+setInterval(() => { if (career.owed() && !career.fresh() && !$('class-sum').classList.contains('show')) career.deliver(); }, 5000);
 // ---- 圖鑑與成就 (James 2026-12-04): see album.js ----
 const album = createAlbum({ save, clock, home, say: (t) => thoughts.say(t), sfx, panel: $('album'), badge: $('album-badge'), give: giveGift });
 $('btn-album').onclick = () => { $('menu').classList.remove('show'); album.show(); };
@@ -1041,7 +1063,10 @@ function goToWork(v) {
 $('btn-work').onclick = () => {
   if ($('work-pick').classList.contains('show') && !$('work-pick')._folding) { menuFold($('work-pick'), false); return; }
   const done = classroom.today.paid;
-  $('work-pick').innerHTML = `<p>${done ? '今天的工作做完了，還是要去學校？' : `上班時間 08:00～18:00（現在 ${String(clock.hour).padStart(2, '0')}:${String(clock.minute).padStart(2, '0')}），怎麼去？`}</p><button class="chip" data-v="car">🚗 開車</button><button class="chip" data-v="moto">🛵 騎機車</button>`;
+  // 升職: the rank, the pay and what the next step asks for (career.js)
+  const nx = career.next();
+  const ladder = `<div class="career"><p><b>${career.title()}</b>・日薪 ${career.wage()} 條</p>${nx ? `<p class="muted">下一階：${nx.title}（日薪 ${nx.wage}・升等獎金 ${nx.bonus}）</p><ul>${career.rows().map((r) => `<li class="${r.ok ? 'ok' : ''}">${r.ok ? '✓' : '○'} ${r.text}</li>`).join('')}</ul>${career.waiting() ? '<p class="go">條件都達成了，上班時間到辦公室找主任。</p>' : career.rows().some((r) => r.key === 'letters' && !r.ok) ? '<p class="muted">感謝信是學生自己想寄才寄的，急不來；晤談接住的學生越多，信越多。</p>' : ''}` : '<p class="muted">已經是主任了。再往上是校長，校長沒有時間睡午覺，算了。</p>'}</div>`;
+  $('work-pick').innerHTML = `${ladder}<p>${done ? '今天的工作做完了，還是要去學校？' : `上班時間 08:00～18:00（現在 ${String(clock.hour).padStart(2, '0')}:${String(clock.minute).padStart(2, '0')}），怎麼去？`}</p><button class="chip" data-v="car">🚗 開車</button><button class="chip" data-v="moto">🛵 騎機車</button>`;
   menuFold($('work-pick'), true);
   $('work-pick').querySelectorAll('button').forEach((b) => { b.onclick = () => goToWork(b.dataset.v === 'moto' ? moto : car); });
 };
@@ -2490,4 +2515,4 @@ civicRef = createCivic(scene, { city, world, save, clock, game, player, needs, t
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

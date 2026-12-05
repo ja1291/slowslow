@@ -183,7 +183,7 @@ function buildVillager(s, look) {
   return { group: g, model, body, head, legs, arms, props, eyes };
 }
 
-export function createOffice(scene, { save, bubbles, game, player, clock, needs }) {
+export function createOffice(scene, { save, bubbles, game, player, clock, needs, career = null, onPromote = null }) {
   const root = new THREE.Group();
   scene.add(root);
   const X = OFFICE.x;
@@ -280,7 +280,10 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
       }
     }
   }
-  // the 主任's desk, on its own in the north-east corner
+  // the 主任's desk, on its own in the north-east corner. Once the cat is 主任 he stays on at it as
+  // 顧問, and the plate shows his own name, 王假玲 (James 2026-12-05)
+  const bossPlateFor = (text) => sign(text, '#8a6a4a', 1.4, 0.45, 15, 2.35, -10 + 1.31);
+  let bossPlate = null;
   {
     const x = 15;
     const z = -10;
@@ -289,12 +292,23 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
     box(1.2, 0.5, 1.2, x + 1.5, 2.0, z, '#fbfbf5', false, false);
     box(1.6, 1.4, 1.5, x, 0, z - 2.3, '#5a3f2c', false, false);
     box(1.6, 2.0, 0.3, x, 1.4, z - 3.0, '#5a3f2c', false, false);
-    sign('老豬任', '#8a6a4a', 1.4, 0.45, x, 2.35, z + 1.31);
+    bossPlate = bossPlateFor(career?.rank >= 5 ? '王假玲' : '老豬任');
     desks.push({ x, z, seat: { x, y: 1.2, z: z - 2.3 }, face: 0, row: -1, boss: true });
   }
   // the cat's own desk (the one by the window), a nameplate on it
   const mine = desks[7];
-  sign('小咪老師', '#e0a458', 1.8, 0.5, mine.x, 2.35, mine.z + 1.21);
+  // the plate says her rank (升職, career.js, James 2026-12-05); a new one grows in as the old shrinks
+  const plateFor = (text) => sign(text, '#e0a458', 1.8, 0.5, mine.x, 2.35, mine.z + 1.21);
+  let plate = plateFor(career?.plate() || '小咪老師');
+  const swaps = []; // { old, neu, t }: name plates changing
+  const drop = (m) => { root.remove(m); m.material.map.dispose(); m.material.dispose(); m.geometry.dispose(); };
+  function swapSign(old, neu) {
+    for (const s of swaps.filter((q) => q.neu === old)) { drop(s.old); s.old = null; s.t = 1; }
+    neu.scale.set(0.001, 0.001, 1);
+    swaps.push({ old, neu, t: 0 });
+    return neu;
+  }
+  function setPlate(text) { plate = swapSign(plate, plateFor(text)); }
   // copier (west wall), filing cabinets (north wall), tea corner (east wall), whiteboard (west wall),
   // the round table for case meetings (south)
   box(2.6, 3.0, 2.4, -20.2, 0, 8, '#d8d8d2');
@@ -533,27 +547,74 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
     rounds: '小咪啊，最近還習慣嗎？有事隨時來找我。',
   };
   const items = staff.map((c) => ({
-    name: 'colleague', y: 0, r: 3,
+    // (a promotion waiting: reachable from in front of his desk too, he sits behind it most of the day)
+    name: 'colleague', y: 0, get r() { return c.old && career?.waiting() ? 5.5 : 3; },
     get x() { return c.x + X; },
     get z() { return c.z + Z; },
-    get label() { return `跟${c.name}打招呼`; },
-    enabled: () => c.v.group.visible && c.hello <= 0,
+    get label() { return c.old && career?.waiting() ? '主任有事找你' : `跟${c.name}打招呼`; },
+    enabled: () => c.v.group.visible && (c.hello <= 0 || (c.old && !!career?.waiting() && !handing)),
     run: () => {
+      if (c.old && career?.waiting() && !handing) { handOver(c); return; }
       c.hello = 20;
       const s = c.state;
       const first = !c.met;
       c.met = true;
-      const intro = c.old ? '我是健諮中心主任，大家都叫我社交大王老豬任。' : `我是${c.name}，也是輔導老師。`;
+      const rk = career?.rank || 0;
+      const intro = c.old ? (rk >= 5 ? '我是王假玲，以前大家叫我老豬任。現在是顧問，主任是你啦。' : '我是健諮中心主任，大家都叫我社交大王老豬任。') : `我是${c.name}，也是輔導老師。`;
       // the pigs: not exactly warm
       const rude = c.species === 'pig' && !c.old;
       const PIG_HELLO = ['嗯，早。（沒抬頭）', '打招呼可以，工作不要丟給我。', '喔，是你喔。', '你今天看起來很閒耶。', '有事嗎？沒事我要去泡茶了。'];
-      const line = rude ? (first ? `${c.name}。${pick(PIG_HELLO)}` : pick(PIG_HELLO)) : first ? `${intro}${s.kind === 'do' ? HELLO[s.task] : '我去拿個東西。'}` : s.kind === 'do' ? HELLO[s.task] : pick(['小咪早～', '辛苦了！', '今天學生多嗎？']);
+      // what her rank changes in a hello (text only): the Shibas ask the 督導 for advice, the pigs
+      // cannot quite believe the 組長
+      const senior = first || Math.random() >= 0.4 ? ''
+        : c.old ? (rk >= 5 ? pick(['主任好～（叫得很開心）', '主任，校長找你吃飯，我就不去了。', '顧問的意思就是可以一直聊天。']) : '')
+          : rude ? (rk >= 5 ? '主任好！（立正）' : rk >= 4 ? '組長好……（小聲）貓也能當組長喔。' : '')
+            : rk >= 3 ? `${['督導', '組長', '主任'][rk - 3]}，這個個案可以請教你嗎？` : '';
+      const line = senior || (rude ? (first ? `${c.name}。${pick(PIG_HELLO)}` : pick(PIG_HELLO)) : first ? `${intro}${s.kind === 'do' ? HELLO[s.task] : '我去拿個東西。'}` : s.kind === 'do' ? HELLO[s.task] : pick(['小咪早～', '辛苦了！', '今天學生多嗎？']));
       bubbles.show(c.sp, line, headY(c) + 0.9, 3.5);
       needs?.bump('fun', 3);
       player.setMood('smile', 2);
       game.say(pick([`跟${c.name}打招呼。`, `${c.name}今天也很忙。`, '同事都好可愛。']));
     },
   }));
+  // ---- 王假玲 (James 2026-12-05: 「老豬任被取代後 名字改為 王假玲」) ----
+  // Once the cat is 主任, the old 主任 stays on as 顧問 under his own name: on his desk plate, on
+  // the button and in what he says. renameBoss(true) swaps the plate with the same grow/shrink.
+  function renameBoss(animate = false) {
+    const boss = staff.find((c) => c.old);
+    if (!boss || !(career?.rank >= 5) || boss.name === '王假玲') return;
+    boss.name = '王假玲';
+    boss.role = '健諮中心顧問';
+    if (animate && bossPlate) bossPlate = swapSign(bossPlate, bossPlateFor('王假玲'));
+  }
+  renameBoss();
+  // ---- 升職: the 主任 hands it over (career.js, James 2026-12-05) ----
+  // He calls her over once each time she walks in while a promotion is waiting; tapping him is the
+  // hand-over: a word from him, the plate on her desk changes, the others react one after another, and the
+  // card (main.js onPromote) says what changed. The 聘書 with the bonus comes by mail after the card.
+  let handing = false;
+  let called = false;
+  function handOver(c) {
+    const res = career.promote();
+    if (!res) return;
+    handing = true;
+    c.hello = 20;
+    c.cool = Math.max(c.cool, 14);
+    // his whole speech is on the card (a bubble is one line); here he just starts it
+    bubbles.show(c.sp, res.jump ? '小咪啊，不好意思……' : '小咪啊，恭喜！這個給你。', headY(c) + 0.9, 4);
+    player.setMood('smile', 6);
+    needs?.bump('fun', 12);
+    setTimeout(() => setPlate(career.plate()), 900);
+    if (res.to >= 5) setTimeout(() => renameBoss(true), 1500);
+    // the colleagues nearest to her say something, one after another (far ones would be off screen)
+    const near = (list) => list.filter((o) => o.v.group.visible).map((o) => [Math.hypot(player.pos.x - X - o.x, player.pos.z - Z - o.z), o]).filter(([d]) => d < 16).sort((a, b) => a[0] - b[0]).map(([, o]) => o);
+    const shibas = near(staff.filter((o) => o.species !== 'pig')).slice(0, 2);
+    const pig = near(staff.filter((o) => o.species === 'pig' && !o.old))[0];
+    const cheers = ['恭喜小咪！', '晚上請喝飲料！'];
+    shibas.forEach((o, i) => setTimeout(() => bubbles.show(o.sp, cheers[i], headY(o) + 0.9, 3), 1600 + i * 400));
+    if (pig) setTimeout(() => bubbles.show(pig.sp, res.to >= 5 ? '……主任好。（小聲）完了。' : '喔～升官了喔，好棒棒喔。', headY(pig) + 0.9, 3.2), 1600 + shibas.length * 400);
+    setTimeout(() => { handing = false; onPromote?.(res); }, 4600);
+  }
   // the cat's own chair
   items.push({
     name: 'myDesk', x: X + mine.seat.x, z: Z + mine.seat.z, y: 0, r: 2.6, label: '坐自己的位子',
@@ -590,7 +651,7 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
   const pigs = () => staff.filter((c) => c.species === 'pig' && !c.old);
   function dumpOnDesk() {
     const c = pick(pigs().filter((q) => q.state.kind === 'do' && q.state.at === 'desk'));
-    if (!c || save.data.office.pile >= 4) return;
+    if (!c || save.data.office.pile >= (career?.pileCap() ?? 4)) return;
     const spot = { x: mine.seat.x + 1.6, y: 0, z: mine.seat.z, face: -Math.PI / 2, pose: 'talk' };
     const p = path(c.x, c.z, spot.x, spot.z);
     if (!p) return;
@@ -618,6 +679,14 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
   const inside = (p) => Math.abs(p.x - X) < W / 2 + 2 && Math.abs(p.z - Z) < D / 2 + 2;
   let wasHours = null;
   function update(dt, t) {
+    for (let i = swaps.length - 1; i >= 0; i--) {
+      const s = swaps[i];
+      s.t = Math.min(1, s.t + dt / 0.4);
+      const k = s.t * s.t * (3 - 2 * s.t);
+      s.neu.scale.set(Math.max(0.001, k), Math.max(0.001, k), 1);
+      if (s.old) s.old.scale.set(Math.max(0.001, 1 - k), Math.max(0.001, 1 - k), 1);
+      if (s.t >= 1) { if (s.old) drop(s.old); swaps.splice(i, 1); }
+    }
     const m = clock.dayMin;
     const hours = m >= HOURS[0] && m < HOURS[1];
     if (hours !== wasHours) {
@@ -627,6 +696,13 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
     }
     if (!hours) return;
     if (inside(player.pos)) { dumpT -= dt; if (dumpT <= 0) { dumpT = 90 + Math.random() * 120; dumpOnDesk(); } }
+    // a promotion waiting: the 主任 calls her over, once each time she comes in
+    if (!inside(player.pos)) called = false;
+    else if (!called && career?.waiting()) {
+      const boss = staff.find((c) => c.old);
+      // (his bubble is usually off screen from the door, so the cat says it too)
+      if (boss?.v.group.visible) { called = true; bubbles.show(boss.sp, '小咪，來一下～', headY(boss) + 0.9, 4); game.say('主任好像在叫我……去他的位子找他。'); }
+    }
     for (const c of staff) {
       c.cool -= dt;
       c.hello -= dt;
@@ -644,7 +720,7 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
           if (s.i >= s.path.length) {
             c.state = s.then;
             if (c.state.dump) {
-              save.data.office.pile = Math.min(4, save.data.office.pile + 1);
+              save.data.office.pile = Math.min(Math.max(career?.pileCap() ?? 4, save.data.office.pile), save.data.office.pile + 1);
               save.update({ office: save.data.office });
               drawPile();
               c.cool = 20;
@@ -686,7 +762,7 @@ export function createOffice(scene, { save, bubbles, game, player, clock, needs 
         if (c.snark <= 0 && Math.hypot(player.pos.x - X - c.x, player.pos.z - Z - c.z) < 4.5) {
           c.snark = 45 + Math.random() * 40;
           c.cool = Math.max(c.cool, 8);
-          bubbles.show(c.sp, pick(SNARK), headY(c) + 0.9, 3.2);
+          bubbles.show(c.sp, pick(career?.rank >= 5 ? SNARK.filter((l) => !/老豬任/.test(l)) : SNARK), headY(c) + 0.9, 3.2);
         }
       }
       c.v.group.position.set(X + c.x, c.y, Z + c.z);

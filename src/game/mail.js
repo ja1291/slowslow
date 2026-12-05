@@ -36,7 +36,13 @@ export function createMail({ save, give, onChange, dom }) {
     const m = M();
     m.own = [letter, ...(m.own || []).filter((x) => x.id !== letter.id)];
     // keep the last 40; older ones that are read and emptied go first
-    if (m.own.length > 40) { const i = m.own.findLastIndex((x) => m.read.includes(x.id) && (!x.gifts?.length || m.claimed.includes(x.id))); m.own.splice(i >= 0 ? i : m.own.length - 1, 1); }
+    // (a letter with a gift still in it is never thrown away: the box just holds one more)
+    if (m.own.length > 40) {
+      const spent = (x) => x.id !== letter.id && (!x.gifts?.length || m.claimed.includes(x.id));
+      let i = m.own.findLastIndex((x) => m.read.includes(x.id) && spent(x));
+      if (i < 0) i = m.own.findLastIndex(spent);
+      if (i >= 0) m.own.splice(i, 1);
+    }
     save.update({ mail: m });
     mails = all();
     onChange?.(unread());

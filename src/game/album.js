@@ -186,6 +186,8 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
 
   // ---- milestones: [id, name, what to do, reward in 小魚乾, reached?] ----
   const job = () => save.data.job || {};
+  // 升職 (career.js): the rank once its card has been closed (pending = the 主任 is still handing it over)
+  const rankShown = () => { const c = save.data.career || {}; return c.pending ? c.pending.from : c.rank || 0; };
   const houses = () => {
     const out = [save.data.house];
     const r = save.data.realty;
@@ -223,7 +225,10 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
   const ACH = [
     ['firstPay', '第一份薪水', '完成一天的工作，領到薪水', 10, () => [days(), 1]],
     ['work7', '全勤一週', '累計上班 7 天', 40, () => [days(), 7]],
-    ['work30', '資深輔導老師', '累計上班 30 天', 120, () => [days(), 30]],
+    ['work30', '滿月的輔導老師', '累計上班 30 天', 120, () => [days(), 30]],
+    ['promo1', '轉正了', '升上專任輔導老師', 20, () => [Math.min(rankShown(), 1), 1]],
+    ['promoTop', '組長小咪', '升到諮商輔導組組長', 100, () => [Math.min(rankShown(), 4), 4]],
+    ['promoBoss', '小咪主任', '當上健諮中心主任', 150, () => [Math.min(rankShown(), 5), 5]],
     ['talk10', '傾聽者', '完成 10 場個別晤談', 30, () => [A().count.sessions || 0, 10]],
     ['talk50', '學生的靠山', '完成 50 場個別晤談', 100, () => [A().count.sessions || 0, 50]],
     ['firstWall', '第一面牆', '在家裡自己砌一段牆', 0, () => [most((h) => (h.walls || []).length), 1], [mat('brick', 10), mat('cement', 5)]],

@@ -1066,6 +1066,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
       paid: ['薪水入帳了嗎？好厲害🎉 今晚吃好一點！', '領薪水了！我的貓好會賺💰'],
       arrive: ['到學校了嗎？上班加油💪', '平安到了就好～'],
       crisis: ['聽說今天學校有學生出事……你還好嗎？要不要早點回家', '今天辛苦了，抱一個🫂'],
+      promoted: ['升職了？！我就知道我的貓最棒🎉 今晚加菜！', '恭喜升職～回家我要聽主任說了什麼😆'],
     }[what];
     if (L) setTimeout(() => phone.receive('lala', pick(L)), 2500);
   }

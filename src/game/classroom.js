@@ -79,7 +79,7 @@ const today = () => {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 };
 
-export function createClassroom(scene, { save, bubbles, game, player, needs, dom, clock, phone, atWork, onEvent = () => {}, onTalk = null }) {
+export function createClassroom(scene, { save, bubbles, game, player, needs, dom, clock, phone, atWork, onEvent = () => {}, onTalk = null, career = null }) {
   const root = new THREE.Group();
   scene.add(root);
   const X = CLASS.x;
@@ -284,8 +284,12 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     save.update({ job: {
       day: clock.day, done: 0, sessions: 0, stars: 0, talk: 0, paid: false, days: old.days || 0,
       // the next crisis: two or three days on from the last one
-      crisisDay: old.crisisDay && old.crisisDay >= clock.day ? old.crisisDay : clock.day + 2 + Math.floor(rand() * 2),
-      crisisAt: 9 * 60 + 30 + Math.floor(rand() * 7 * 60),
+      // (a crisis day she was not at work for carries over to the next day she is: it used to be
+      // pushed 2-3 days on every time, so a cat who finished her work in the morning and went home
+      // almost never got a call, and 升職 now counts them. 2026-12-05)
+      crisisDay: old.crisisDay ? Math.max(old.crisisDay, clock.day) : clock.day + 2 + Math.floor(rand() * 2),
+      // when: 10-60 minutes after she gets to work that day (rolled on arrival, see update)
+      crisisAt: null,
     } });
   }
   if (!save.data.job || save.data.job.day !== clock.day) newDay();
@@ -315,6 +319,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     const stars = c.score >= 110 ? 3 : c.score >= 55 ? 2 : 1;
     const j = job();
     save.update({ job: { ...j, done: j.done + 1, stars: j.stars + stars } });
+    career?.add('stars', stars); // 升職 (career.js)
     needs.bump('energy', -10);
     if (stars === 3) needs.bump('fun', 8);
     const pay = payday();
@@ -330,11 +335,17 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     const j = job();
     if (j.paid || j.done < CLASSES_PER_DAY || j.sessions < SESSIONS_PER_DAY) return '';
     const bonus = j.stars * 5 + j.talk;
-    const total = DAY_WAGE + bonus;
+    // the day wage goes by rank (升職, career.js, James 2026-12-05)
+    const wage = career ? career.wage() : DAY_WAGE;
+    const total = wage + bonus;
     save.addFish(total);
     save.update({ job: { ...j, paid: true, days: (j.days || 0) + 1 } });
     onEvent('paid');
-    return `<p class="pay">今日薪資 <b>${DAY_WAGE}</b> ＋ 獎金 <b>${bonus}</b> ＝ <b>${total}</b> 條小魚乾</p>`;
+    // one quiet line on the card that is shown anyway: a promotion waiting, or what is still short
+    const short = career?.missing();
+    // (the office empties at 18:15: after about 18:00 it is tomorrow's errand)
+    const step = !career ? '' : career.waiting() ? `<p class="muted">${clock.dayMin >= 18 * 60 ? '主任說明天上班時間到辦公室找他，好像是好消息。' : '主任請你到辦公室找他，好像是好消息。'}</p>` : short ? `<p class="muted">離「${career.next().title}」還差：${short}</p>` : '';
+    return `${career ? `<p class="muted">${career.title()}</p>` : ''}<p class="pay">今日薪資 <b>${wage}</b> ＋ 獎金 <b>${bonus}</b> ＝ <b>${total}</b> 條小魚乾</p>${step}`;
   }
   function showSummary(html) {
     summary.innerHTML = `${html}<button class="chip buy" id="sum-ok">好</button>`;
@@ -360,6 +371,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
         needs.bump('energy', -12);
         if (good) needs.love?.(2);
         onTalk?.(c.script, good ? 'good' : ok ? 'ok' : 'poor', true);
+        if (good || ok) career?.add('crisis');
         const j = job();
         save.update({ job: { ...j, crisisDay: clock.day + 2 + Math.floor(rand() * 2) } });
         showSummary(`<h3>突發事件：${c.script.topic}</h3>
@@ -378,6 +390,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
       const pts = score >= max * 0.8 ? 10 : score >= max * 0.5 ? 5 : 1;
       const jj = job();
       save.update({ job: { ...jj, sessions: jj.sessions + 1, talk: jj.talk + pts } });
+      if (pts >= 10) career?.add('good');
       needs.bump('energy', -5);
       onTalk?.(script, pts >= 10 ? 'good' : pts >= 5 ? 'ok' : 'poor', false);
       const pay = payday();
@@ -502,7 +515,8 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     visitor.group.visible = talking || !!crisis || sessionDue();
     // a crisis today, at its time, if the cat's at work (on campus or in here)
     const j = job();
-    if (!crisis && !talking && clock.day >= j.crisisDay && clock.dayMin >= j.crisisAt && working() && atWork()) {
+    if (!crisis && !talking && clock.day >= j.crisisDay && working() && atWork() && j.crisisAt == null) save.update({ job: { ...j, crisisAt: clock.dayMin + 10 + Math.floor(rand() * 50) } });
+    else if (!crisis && !talking && clock.day >= j.crisisDay && clock.dayMin >= j.crisisAt && working() && atWork()) {
       const script = pickFrom(CRISES, j.days + clock.day, 23);
       crisis = { script, due: clock.total + 60 };
       phone.ring('safety', script.call, () => {
@@ -519,7 +533,6 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
       save.update({ job: { ...job(), crisisDay: clock.day + 2 + Math.floor(rand() * 2) } });
       phone.receive('safety', `校安中心：${c.script.topic}的同學已由心理師接手，人很安全。之後請老師一起追蹤關懷。`);
     }
-    if (!crisis && clock.day > j.crisisDay && !working()) save.update({ job: { ...j, crisisDay: clock.day } }); // missed the day: next workday
     // students fidget
     for (const st of students) {
       const b = st.ev === 'sleep' ? -0.35 : st.ev === 'phone' ? -0.2 : 0;
