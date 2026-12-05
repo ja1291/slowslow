@@ -20,7 +20,7 @@ export const SIDE_JOBS = [
   },
   {
     id: 'bakery', icon: '🥐', name: '麵包店', hours: 4, pay: [40, 50], energy: 14, game: 'bakery',
-    desc: '一分鐘內一直點烤箱：出爐一個 1 條，有機會爆擊 ×2、×5。',
+    desc: '剛出爐的麵包放到對的架子上：放對一個 1 條，有機會爆擊 ×2、×5。',
     perTap: true, // James 2026-12-05: pay = what was baked, weekdays too
   },
   {
@@ -100,7 +100,7 @@ export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, o
     shownBox = box;
     shownWhy = st.why + SIDE_JOBS.map((j) => status(j).ok).join();
     box.innerHTML = `<p class="side-head"><b>${st.head}</b><small>${st.why}</small></p>`
-      + SIDE_JOBS.map((j0) => shiftOf(j0, st.evening)).map((j) => `<button class="chip side-job" data-id="${j.id}" ${st.ok && status(j).ok ? '' : 'disabled'}><span class="ic">${j.icon}</span><span class="t"><b>${j.name}</b><small>${j.desc}</small></span><span class="pay">${j.perTap ? '🐟 按一下 1 條' : `🐟 ${j.pay[0]}～${j.pay[1]}`}<small>${j.hours} 小時</small></span></button>`).join('');
+      + SIDE_JOBS.map((j0) => shiftOf(j0, st.evening)).map((j) => `<button class="chip side-job" data-id="${j.id}" ${st.ok && status(j).ok ? '' : 'disabled'}><span class="ic">${j.icon}</span><span class="t"><b>${j.name}</b><small>${j.desc}</small></span><span class="pay">${j.perTap ? `🐟 放對一個 1 條${st.evening ? '' : '・假日 ×1.5'}` : `🐟 ${j.pay[0]}～${j.pay[1]}`}<small>${j.hours} 小時</small></span></button>`).join('');
     box.querySelectorAll('[data-id]').forEach((b) => { b.onclick = () => start(SIDE_JOBS.find((j) => j.id === b.dataset.id)); });
   }
 
@@ -171,7 +171,8 @@ export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, o
       // how it went sets where in the range the pay lands (the lecture: a good day or an ordinary one)
       const score = mg ? mg.score() : 0.4 + Math.random() * 0.6;
       // 很餓 (James 2026-12-05): a hungry cat earns 8 成
-      const base = mg?.fish ? mg.fish() : job.pay[0] + Math.round((job.pay[1] - job.pay[0]) * score);
+      // 麵包店 (James 2026-12-05): what was shelved; on a weekend ×1.5 「假日的話酬勞是點擊結果*1.5」
+      const base = mg?.fish ? mg.fish() * (st.evening ? 1 : 1.5) : job.pay[0] + Math.round((job.pay[1] - job.pay[0]) * score);
       const pay = Math.round(base * (payMult?.() ?? 1));
       const stars = '★'.repeat(1 + Math.round(score * 2)).padEnd(3, '☆');
       card.querySelector(job.game ? '.side-mg' : '.side-stage').classList.add('done');

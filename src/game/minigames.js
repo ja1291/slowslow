@@ -4,7 +4,7 @@
 // thumb, nothing that needs a keyboard.
 //
 //   drinks   飲料店：照單選茶底、加料，再按節奏搖杯（綠色區間按「搖」），出杯拿小費
-//   bakery   麵包店：一分鐘內一直點烤箱，一個 1 條，每下獨立有 10% 爆擊 ×2、3% 爆擊 ×5
+//   bakery   麵包店：麵包一個個出爐，點對應名字的架子放上去；放對一個 1 條，10% 爆擊 ×2、3% 爆擊 ×5
 //   homework 家教・改作業：一張五題，點出算錯的題目圈起來，改好換下一張
 //   hints    家教・出題配對：學生卡住了，選一個讓他自己想通的提示（直接給答案只算一點點）
 
@@ -106,41 +106,75 @@ function drinks(root, say) {
 }
 
 // ---- 麵包店 ----------------------------------------------------------------------
-// James 2026-12-05 「一分鐘內 按幾個就拿到幾個小魚 然後每次都有獨立的有機會爆擊*2 或*5 *2的機率10% *5的機率3%」:
-// tap the oven for a minute; every bread is 1 條, and each tap on its own can come out ×2 (10%) or ×5 (3%).
+// James 2026-12-05 「一分鐘內 按幾個就拿到幾個小魚 …爆擊*2 的機率10% *5的機率3%」, then 「麵包店都改成類似
+// 配對式的工作方式」: bread comes out of the oven one at a time and goes on the shelf with its name (the
+// shelves move every 6). Every bread put on the right shelf is 1 條, and each one on its own can come
+// out ×2 (10%) or ×5 (3%). The wrong shelf earns nothing.
 export const BAKERY_CRIT = [[0.03, 5], [0.10, 2]];
 function bakery(root, say) {
-  const BREAD = ['🥐', '🍞', '🥖', '🥯', '🧁', '🍩'];
+  const BREAD = [['🥐', '可頌'], ['🍞', '吐司'], ['🥖', '法國麵包'], ['🥯', '貝果'], ['🧁', '杯子蛋糕'], ['🍩', '甜甜圈']];
+  let good = 0;
+  let bad = 0;
   let fish = 0;
-  let taps = 0;
   let crits = 0;
   let on = true;
+  let item;
   root.innerHTML = '';
   const count = h('p', 'mg-bake-count', '0 條');
-  const btn = h('button', 'chip buy mg-bake', '🥐');
+  const show = h('div', 'mg-bread');
   const fx = h('div', 'mg-bake-fx');
-  root.append(h('p', 'mg-note', '一直點烤箱，出爐一個 1 條，運氣好會爆擊 ×2、×5！'), count, btn, fx);
-  btn.onclick = () => {
-    if (!on) return;
-    taps++;
-    let r = Math.random();
-    let mult = 1;
-    for (const [p, m] of BAKERY_CRIT) { if (r < p) { mult = m; break; } r -= p; }
-    fish += mult;
-    if (mult > 1) { crits++; if (mult === 5) say('老闆：「這爐烤得太完美了！」'); }
-    count.textContent = `${fish} 條`;
-    btn.textContent = pick(BREAD);
-    btn.animate([{ transform: 'scale(0.92)' }, { transform: 'scale(1)' }], { duration: 120 });
-    const f = h('span', mult === 5 ? 'big' : mult === 2 ? 'mid' : '', mult > 1 ? `+${mult}！×${mult}` : '+1');
-    f.style.left = `${20 + Math.random() * 60}%`;
+  const shelves = h('div', 'mg-shelves');
+  root.append(h('p', 'mg-note', '把麵包放到對的架子：放對一個 1 條，有機會爆擊 ×2、×5！'), count, show, fx, shelves);
+  let order = shuffle(BREAD);
+  function drawShelves() {
+    shelves.innerHTML = '';
+    for (const [, name] of order) {
+      const b = h('button', 'chip mg-shelf', name);
+      b.onclick = () => put(name, b);
+      shelves.appendChild(b);
+    }
+  }
+  function next() {
+    let n;
+    do n = pick(BREAD); while (item && n[0] === item[0] && Math.random() < 0.7);
+    item = n;
+    show.textContent = item[0];
+    show.animate([{ transform: 'translateY(-14px) scale(0.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+  }
+  function float(text, cls) {
+    const f = h('span', cls, text);
+    f.style.left = `${30 + Math.random() * 40}%`;
     fx.appendChild(f);
     f.animate([{ transform: 'translateY(0)', opacity: 1 }, { transform: 'translateY(-46px)', opacity: 0 }], { duration: 700, easing: 'ease-out' }).onfinish = () => f.remove();
-  };
+  }
+  function put(name, btn) {
+    if (!on) return;
+    if (name === item[1]) {
+      good++;
+      let r = Math.random();
+      let mult = 1;
+      for (const [p, m] of BAKERY_CRIT) { if (r < p) { mult = m; break; } r -= p; }
+      fish += mult;
+      if (mult > 1) crits++;
+      if (mult === 5) say('老闆：「這爐烤得太完美了！」');
+      count.textContent = `${fish} 條`;
+      float(mult > 1 ? `+${mult}！×${mult}` : '+1', mult === 5 ? 'big' : mult === 2 ? 'mid' : '');
+      pop(btn);
+      if (good % 6 === 0) { order = shuffle(BREAD); drawShelves(); if (mult < 5) say('老闆：「架子換一下位置喔！」'); }
+    } else {
+      bad++;
+      shake(btn);
+      say(`那是${item[1]}，不是${name}。`);
+    }
+    next();
+  }
+  drawShelves();
+  next();
   return {
-    score: () => clamp01(taps / 200),
-    fish: () => fish, // pay is exactly what was baked, not a place in the range
+    score: () => clamp01((good - bad) / 30),
+    fish: () => fish, // pay is what was shelved, not a place in the range
     stop() { on = false; },
-    get detail() { return `出爐 ${taps} 個${crits ? `、爆擊 ${crits} 次` : ''}`; },
+    get detail() { return `擺對 ${good} 個${bad ? `、放錯 ${bad} 個` : ''}${crits ? `、爆擊 ${crits} 次` : ''}`; },
   };
 }
 
