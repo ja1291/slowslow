@@ -5,7 +5,7 @@
 //   * 8 shares, 20–120 條 a share. One price a game day, set at 09:00: usually within ±3%,
 //     never more than ±10% (漲跌停). Prices come from the save's own seed and the day number,
 //     so reloading the page cannot reroll them.
-//   * Each share drifts back toward its own fair value, which grows 0.1% a day. News (a new item
+//   * Each share drifts back toward its own fair value, which grows 0.2% a day. News (a new item
 //     on about two days in five) moves one share 4–7% on the day it breaks and usually a little
 //     more for a day or two; by the time it is in the paper most of the move is done.
 //   * 配息 every 7 days, 0.5–1.2% of the price (by share). 配股 every 28 days: the two shares that
@@ -20,17 +20,20 @@
 // (James 2026-12-05: 「股市的收益如何提升 30% 左右」, he picked 「股息 ×1.6」 from three ways: the
 // dividends were 0.5–1.2% a week, now 0.8–1.9%. Holding 5000 條 goes from about 13 to 17 條 a game
 // day, with fewer losing weeks; trading well goes from about 24 to 28.)
+// (James 2026-12-05 again: 「股票收益我覺得要再高一點」. Fair value now grows 0.2% a day (was 0.1%)
+// and dividends are ×1.2 again (about 1–2.3% a week). Same holding sim: about 15 → 23 條 a game day,
+// losing weeks 21% → 12%. Still under half a day at work.)
 export const STOCKS = [
-  { id: 'tjd', name: '台雞電', what: '晶片', base: 100, vol: 0.022, div: 0.01 },
-  { id: 'hh', name: '紅海', what: '代工', base: 40, vol: 0.024, div: 0.013 },
-  { id: 'lhk', name: '聯花科', what: '手機晶片', base: 90, vol: 0.03, div: 0.008 },
-  { id: 'tdd', name: '台達店', what: '電源', base: 60, vol: 0.022, div: 0.011 },
-  { id: 'fbj', name: '富幫金', what: '金融', base: 30, vol: 0.015, div: 0.016 },
-  { id: 'chd', name: '中花電', what: '電信', base: 50, vol: 0.012, div: 0.019 },
-  { id: 'cr', name: '常榮', what: '航運', base: 45, vol: 0.034, div: 0.01 },
-  { id: 'ty', name: '桶一', what: '食品', base: 35, vol: 0.014, div: 0.016 },
+  { id: 'tjd', name: '台雞電', what: '晶片', base: 100, vol: 0.022, div: 0.012 },
+  { id: 'hh', name: '紅海', what: '代工', base: 40, vol: 0.024, div: 0.016 },
+  { id: 'lhk', name: '聯花科', what: '手機晶片', base: 90, vol: 0.03, div: 0.01 },
+  { id: 'tdd', name: '台達店', what: '電源', base: 60, vol: 0.022, div: 0.013 },
+  { id: 'fbj', name: '富幫金', what: '金融', base: 30, vol: 0.015, div: 0.019 },
+  { id: 'chd', name: '中花電', what: '電信', base: 50, vol: 0.012, div: 0.023 },
+  { id: 'cr', name: '常榮', what: '航運', base: 45, vol: 0.034, div: 0.012 },
+  { id: 'ty', name: '桶一', what: '食品', base: 35, vol: 0.014, div: 0.019 },
 ];
-export const RULES = { cap: 5000, fee: 0.01, limit: 0.1, growth: 0.001, pull: 0.02, divEvery: 7, splitEvery: 28, split: 0.02, newsChance: 0.4, open: 9 * 60 };
+export const RULES = { cap: 5000, fee: 0.01, limit: 0.1, growth: 0.002, pull: 0.02, divEvery: 7, splitEvery: 28, split: 0.02, newsChance: 0.4, open: 9 * 60 };
 
 const GOOD = [
   (n) => `${n}的新產品大賣，訂單排到明年`,
