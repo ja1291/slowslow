@@ -27,6 +27,8 @@
 // rise is ×2 (RULES.up) and each fall ×1.5 (RULES.down), dividends ×2 (about 2–4.6% a week). Same sim:
 // about 23 → 47 條 a game day, losing weeks 12% → 10%, but a losing week costs about 129 條 (was 68),
 // worst week about −690. Close to a day at work now, his call.)
+// (James 2026-12-05, picked on a card: holdings cap 5000 → 20000. Rates unchanged; a full holding
+// now averages about 188 條 a game day, a losing week about −520.)
 export const STOCKS = [
   { id: 'tjd', name: '台雞電', what: '晶片', base: 100, vol: 0.022, div: 0.024 },
   { id: 'hh', name: '紅海', what: '代工', base: 40, vol: 0.024, div: 0.032 },
@@ -37,7 +39,7 @@ export const STOCKS = [
   { id: 'cr', name: '常榮', what: '航運', base: 45, vol: 0.034, div: 0.024 },
   { id: 'ty', name: '桶一', what: '食品', base: 35, vol: 0.014, div: 0.038 },
 ];
-export const RULES = { cap: 5000, fee: 0.01, limit: 0.1, growth: 0.002, up: 2, down: 1.5, pull: 0.02, divEvery: 7, splitEvery: 28, split: 0.02, newsChance: 0.4, open: 9 * 60 };
+export const RULES = { cap: 20000, fee: 0.01, limit: 0.1, growth: 0.002, up: 2, down: 1.5, pull: 0.02, divEvery: 7, splitEvery: 28, split: 0.02, newsChance: 0.4, open: 9 * 60 };
 
 const GOOD = [
   (n) => `${n}的新產品大賣，訂單排到明年`,
