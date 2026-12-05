@@ -940,3 +940,9 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .homelv-list li b { font-size: 13px; }
 .homelv-list li small { font-size: 11px; opacity: 0.7; }
 .homelv-list li span { grid-column: 1 / -1; font-size: 12px; line-height: 1.45; }
+/* James 2026-12-05「螢幕中那個區塊點擊就會閃退重置」: the hidden 新版本 card's buttons still took taps
+   (.chip turns pointer events back on), so a tap in the middle of the screen pressed an invisible
+   「立即更新」 and reloaded the game. While the card is hidden, nothing in it can be touched. */
+.update-banner:not(.show) { visibility: hidden; }
+.update-banner:not(.show) * { pointer-events: none !important; }
+.mail-pop, .mail-pop * { pointer-events: none !important; }
