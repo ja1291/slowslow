@@ -43,7 +43,11 @@ export function createLandlord({ save, clock, realty, world, player, mail, thoug
     for (const [k, x] of Object.entries(EXPANSIONS[id] || {})) if (realty.hasRoom(id, k) && !came.includes(k)) v += x.fish;
     return v;
   }
-  const rentOf = (id) => Math.round(valueOf(id) * RENT.rate);
+  // 台北市 (士林) rents about 20% more again on top of its higher price (James 2026-12-05:
+  // 「北市地段房租可以再提高約2成」); the 房貸 instalment keeps using the plain rent (baseRentOf)
+  const TAIPEI = 1.2;
+  const baseRentOf = (id) => Math.round(valueOf(id) * RENT.rate);
+  const rentOf = (id) => Math.round(valueOf(id) * RENT.rate * (prop(id)?.district === 'shilin' ? TAIPEI : 1));
   const repairOf = (id) => RENT.repair.map((r) => Math.max(1, Math.round(valueOf(id) * r))); // [least, most]
   const isLet = (id) => !!L()[id];
   // why this house cannot be let just now ('' = it can)
@@ -144,7 +148,7 @@ export function createLandlord({ save, clock, realty, world, player, mail, thoug
   return {
     setBank: (b) => { bank = b; },
     update(dt) { wait -= dt; if (wait > 0) return; wait = 3; if (Object.keys(L()).length) settle(); },
-    all, rentOf, repairOf, isLet, why, start, end,
+    all, rentOf, baseRentOf, repairOf, isLet, why, start, end,
     ending: (id) => L()[id]?.ending != null,
     total: () => Object.keys(L()).reduce((a, id) => a + rentOf(id), 0),
   };
