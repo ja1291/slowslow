@@ -27,7 +27,7 @@ const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 function souvenirs() {
   const S = {};
   const mk = (id, name, desc, kind, build, extra = {}) => {
-    S[id] = { name, price: 30, sold: [], souvenir: true, cat: kind === 'wall' ? 'wall' : kind === 'big' ? 'furniture' : 'small', small: kind === 'small', wall: kind === 'wall', wallY: 4.4, points: 10, w: kind === 'big' ? 1.8 : 1.0, d: kind === 'big' ? 1.8 : kind === 'wall' ? 0.2 : 1.0, desc: `旅行紀念品・${desc}`, build, solids: kind === 'big' ? [[-0.8, 0.8, -0.8, 0.8, 0, 1.0]] : [], use: null, ...extra };
+    S[id] = { name, price: 30, sold: [], souvenir: true, cat: kind === 'wall' ? 'wall' : kind === 'big' ? 'furniture' : 'small', small: kind === 'small', size: kind === 'big' ? 'm' : undefined, wall: kind === 'wall', wallY: 4.4, points: 10, w: kind === 'big' ? 1.8 : 1.0, d: kind === 'big' ? 1.8 : kind === 'wall' ? 0.2 : 1.0, desc: `旅行紀念品・${desc}`, build, solids: kind === 'big' ? [[-0.8, 0.8, -0.8, 0.8, 0, 1.0]] : [], use: null, ...extra };
   };
   const base = (g, col = '#3b3e46') => add(g, new THREE.CylinderGeometry(0.38, 0.42, 0.1, 14), M(col), 0, 0.05, 0);
   const tower = (col, h, w) => (g) => { base(g); for (let k = 0; k < 4; k++) { const t = 1 - k / 4; add(g, B(w * t, h / 4, w * t), M(col), 0, 0.1 + h / 8 + (k * h) / 4, 0); } add(g, new THREE.ConeGeometry(0.04, 0.3, 6), M(col), 0, 0.1 + h + 0.15, 0); };
@@ -114,7 +114,7 @@ export const CATALOG = {
     use: null,
   },
   plant: {
-    name: '盆栽', price: 10, sold: ['shop', 'green', 'plants'], cat: 'furniture', points: 5, w: 1.4, d: 1.4, desc: '龜背芋，葉子很大片。（不能咬）',
+    name: '盆栽', size: 'm', price: 10, sold: ['shop', 'green', 'plants'], cat: 'furniture', points: 5, w: 1.4, d: 1.4, desc: '龜背芋，葉子很大片。（不能咬）',
     build(g) {
       add(g, new THREE.CylinderGeometry(0.6, 0.48, 1.1, 10), M('#d9d4ca'), 0, 0.55, 0);
       const leaf = M('#5f9a58');
@@ -182,7 +182,7 @@ export const CATALOG = {
     use: { label: '爬到最高層', kind: 'play', y: 7.4, action: 'loaf', mood: 'smile', line: '最高的地方，是我的。', hop: true, from: 4.9 },
   },
   aquarium: {
-    name: '魚缸', price: 30, sold: ['pet'], cat: 'furniture', points: 12, w: 3.2, d: 1.6, desc: '兩條小金魚。可以看，不能吃。',
+    name: '魚缸', size: 'm', price: 30, sold: ['pet'], cat: 'furniture', points: 12, w: 3.2, d: 1.6, desc: '兩條小金魚。可以看，不能吃。',
     build(g) {
       add(g, B(3.2, 1.6, 1.6), M('#8a6a4a'), 0, 0.8, 0);
       const glass = add(g, B(3.0, 1.7, 1.4), new THREE.MeshLambertMaterial({ color: '#9fd0e6', transparent: true, opacity: 0.45 }), 0, 2.45, 0);
@@ -226,7 +226,7 @@ export const CATALOG = {
     use: { label: '跳上茶几', kind: 'rest', y: 1.5, action: 'sit', mood: 'smile', line: '茶几上面是我的展示台。', hop: true },
   },
   lowcab: {
-    name: '矮櫃', price: 20, sold: ['furniture'], cat: 'furniture', points: 7, w: 4.0, d: 1.4, desc: '兩格抽屜的矮櫃，上面可以放小東西。',
+    name: '矮櫃', cabinet: true, price: 20, sold: ['furniture'], cat: 'furniture', points: 7, w: 4.0, d: 1.4, desc: '兩格抽屜的矮櫃，上面可以放小東西。',
     surface: { y: 2.2, w: 3.8, d: 1.2 },
     build(g) {
       add(g, B(4.0, 2.2, 1.4), M('#e8e1d3'), 0, 1.1, 0);
@@ -491,7 +491,7 @@ export const CATALOG = {
     use: { label: '跳上塑膠椅', kind: 'rest', y: 1.05, action: 'sit', mood: 'smile', line: '坐在這裡，好像在等辦桌上菜。', hop: true },
   },
   oldTV: {
-    name: '木殼老電視', price: 80, sold: ['furniture'], style: 'tw', tier: 1, cat: 'furniture', points: 10, w: 2.4, d: 1.8, desc: '有四隻腳和兩個旋鈕，要拍一拍才會有畫面。',
+    name: '木殼老電視', size: 'm', price: 80, sold: ['furniture'], style: 'tw', tier: 1, cat: 'furniture', points: 10, w: 2.4, d: 1.8, desc: '有四隻腳和兩個旋鈕，要拍一拍才會有畫面。',
     surface: { y: 2.4, w: 2.0, d: 1.3 },
     build(g) {
       const wood = M('#8a5a32');
@@ -549,7 +549,7 @@ export const CATALOG = {
     use: { label: '窩進絲絨沙發', kind: 'sleep', y: 1.62, action: 'loaf', mood: 'smile', line: '好軟……這就是有錢貓的生活嗎。', hop: true, at: [0, 0.5] },
   },
   marbleTable: {
-    name: '大理石邊桌', price: 280, sold: ['euro'], style: 'eu', tier: 4, cat: 'furniture', points: 16, w: 2.2, d: 2.2, desc: '白色大理石桌面，金色細腳。',
+    name: '大理石邊桌', cabinet: true, price: 280, sold: ['euro'], style: 'eu', tier: 4, cat: 'furniture', points: 16, w: 2.2, d: 2.2, desc: '白色大理石桌面，金色細腳。',
     surface: { y: 2.0, w: 1.8, d: 1.8 },
     build(g) {
       const c = document.createElement('canvas');
@@ -639,7 +639,7 @@ export const CATALOG = {
     use: { label: '鑽進公主床', kind: 'deepsleep', y: 0.85, action: 'loaf', mood: 'asleep', line: '紗帳裡面，世界好安靜。晚安。' },
   },
   stoneSculpture: {
-    name: '抽象石雕', price: 720, sold: ['euro'], style: 'eu', tier: 5, cat: 'furniture', points: 20, w: 1.6, d: 1.6, desc: '白色大理石的抽象雕塑，藝術家說像一隻在睡覺的貓。',
+    name: '抽象石雕', size: 'm', price: 720, sold: ['euro'], style: 'eu', tier: 5, cat: 'furniture', points: 20, w: 1.6, d: 1.6, desc: '白色大理石的抽象雕塑，藝術家說像一隻在睡覺的貓。',
     build(g) {
       add(g, B(1.4, 1.6, 1.4), M('#e8e4dc'), 0, 0.8, 0);
       const s = add(g, new THREE.TorusKnotGeometry(0.42, 0.16, 48, 8, 2, 3), M('#f4f2ee'), 0, 2.3, 0);
@@ -717,7 +717,7 @@ export const CATALOG = {
     use: { label: '坐進紙袋', kind: 'sleep', y: 0.6, action: 'sit', mood: 'smile', line: '這個袋子剛剛好是我的尺寸。', hop: true },
   },
   tallCab: {
-    name: '高櫃', price: 0, sold: [], cat: 'furniture', points: 5, w: 3, d: 2.2, starter: true, surface: { y: 3.1, w: 2.8, d: 2.0 }, desc: '高高的木櫃，上面可以放小東西，也可以放貓。',
+    name: '高櫃', cabinet: true, price: 0, sold: [], cat: 'furniture', points: 5, w: 3, d: 2.2, starter: true, surface: { y: 3.1, w: 2.8, d: 2.0 }, desc: '高高的木櫃，上面可以放小東西，也可以放貓。',
     build(g) {
       add(g, B(3, 3.1, 2.2), M('#c79a68'), 0, 1.55, 0);
       add(g, B(1.3, 2.6, 0.05), M('#b48c62'), -0.7, 1.5, 1.11);
@@ -839,27 +839,27 @@ const potBase = (g, color, h) => {
 };
 Object.assign(CATALOG, {
   potMarigold: {
-    name: '萬壽菊盆栽', price: 10, sold: [], cat: 'furniture', points: 5, w: 1.2, d: 1.2, desc: '自己種的，橘橘的很有精神。',
+    name: '萬壽菊盆栽', size: 'm', price: 10, sold: [], cat: 'furniture', points: 5, w: 1.2, d: 1.2, desc: '自己種的，橘橘的很有精神。',
     build(g) { const top = potBase(g, '#f0a020', 0.5); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; add(g, new THREE.SphereGeometry(0.2, 8, 6), M('#f0a020'), Math.cos(a) * 0.25, top, Math.sin(a) * 0.25); } },
     solids: [[-0.55, 0.55, -0.55, 0.55, 0, 1.4]],
   },
   potSunflower: {
-    name: '向日葵盆栽', price: 14, sold: [], cat: 'furniture', points: 7, w: 1.2, d: 1.2, desc: '自己種的，永遠朝著窗戶。',
+    name: '向日葵盆栽', size: 'm', price: 14, sold: [], cat: 'furniture', points: 7, w: 1.2, d: 1.2, desc: '自己種的，永遠朝著窗戶。',
     build(g) { const top = potBase(g, '#f6cf2a', 1.6); const f = add(g, new THREE.CylinderGeometry(0.5, 0.5, 0.12, 16), M('#f6cf2a'), 0, top, 0.1); f.rotation.x = Math.PI / 2.4; const c = add(g, new THREE.CylinderGeometry(0.25, 0.25, 0.14, 12), M('#6b4423'), 0, top, 0.14); c.rotation.x = Math.PI / 2.4; },
     solids: [[-0.55, 0.55, -0.55, 0.55, 0, 2.6]],
   },
   potRose: {
-    name: '玫瑰盆栽', price: 20, sold: [], cat: 'furniture', points: 9, w: 1.2, d: 1.2, desc: '自己種的，花了三天，香香的。',
+    name: '玫瑰盆栽', size: 'm', price: 20, sold: [], cat: 'furniture', points: 9, w: 1.2, d: 1.2, desc: '自己種的，花了三天，香香的。',
     build(g) { const top = potBase(g, '#d9304a', 0.8); for (const [x, z, y] of [[0, 0, 0], [0.25, 0.1, -0.15], [-0.22, -0.1, -0.1]]) add(g, new THREE.SphereGeometry(0.2, 10, 8), M('#d9304a'), x, top + y, z); },
     solids: [[-0.55, 0.55, -0.55, 0.55, 0, 1.8]],
   },
   potTulip: {
-    name: '鬱金香盆栽', price: 16, sold: [], cat: 'furniture', points: 7, w: 1.2, d: 1.2, desc: '自己種的，粉粉的杯子花。',
+    name: '鬱金香盆栽', size: 'm', price: 16, sold: [], cat: 'furniture', points: 7, w: 1.2, d: 1.2, desc: '自己種的，粉粉的杯子花。',
     build(g) { const top = potBase(g, '#ef6f9a', 0.7); for (const [x, z, y] of [[0, 0, 0.05], [0.22, 0.12, -0.08], [-0.2, -0.1, -0.05], [0.05, -0.24, -0.12]]) { const f = add(g, new THREE.CylinderGeometry(0.14, 0.08, 0.28, 8), M('#ef6f9a'), x, top + y, z); f.castShadow = true; } },
     solids: [[-0.55, 0.55, -0.55, 0.55, 0, 1.7]],
   },
   potHydrangea: {
-    name: '繡球花盆栽', price: 22, sold: [], cat: 'furniture', points: 10, w: 1.2, d: 1.2, desc: '自己種的，一大球藍紫色，梅雨季的味道。',
+    name: '繡球花盆栽', size: 'm', price: 22, sold: [], cat: 'furniture', points: 10, w: 1.2, d: 1.2, desc: '自己種的，一大球藍紫色，梅雨季的味道。',
     build(g) { const top = potBase(g, '#7d9be0', 0.5); for (const [x, z, y, c] of [[0, 0, 0.1, '#7d9be0'], [0.28, 0.1, -0.05, '#a48fe0'], [-0.26, -0.08, -0.05, '#8fb4ea'], [0.02, -0.28, -0.08, '#a48fe0'], [-0.05, 0.28, -0.06, '#8fb4ea']]) add(g, new THREE.SphereGeometry(0.26, 10, 8), M(c), x, top + y, z); },
     solids: [[-0.6, 0.6, -0.6, 0.6, 0, 1.6]],
   },
@@ -869,7 +869,7 @@ Object.assign(CATALOG, {
 // (二口瓦斯爐 about NT$5,400, a 流理台 NT$7,200, a fridge NT$12,600).
 Object.assign(CATALOG, {
   gasStove: {
-    name: '瓦斯爐', price: 120, sold: ['kitchen'], cat: 'furniture', points: 6, w: 2.6, d: 1.6, desc: '二口檯面爐，下面是收納櫃。擺在家裡就能用菜圃收成煮飯。',
+    name: '瓦斯爐', size: 'm', price: 120, sold: ['kitchen'], cat: 'furniture', points: 6, w: 2.6, d: 1.6, desc: '二口檯面爐，下面是收納櫃。擺在家裡就能用菜圃收成煮飯。',
     build(g) {
       add(g, B(2.6, 2.4, 1.6), M('#e9e6df'), 0, 1.2, 0);
       add(g, B(2.62, 0.12, 1.62), M('#3b3e46'), 0, 2.46, 0);
@@ -886,7 +886,7 @@ Object.assign(CATALOG, {
     use: { label: '用瓦斯爐煮飯', cook: true, near: 1.6 },
   },
   kitchenCounter: {
-    name: '流理台', price: 160, sold: ['kitchen'], cat: 'furniture', points: 6, w: 3.2, d: 1.6, surface: { y: 2.5, w: 3.0, d: 1.4 }, desc: '不鏽鋼水槽加料理檯面，切菜洗碗都在這。',
+    name: '流理台', cabinet: true, price: 160, sold: ['kitchen'], cat: 'furniture', points: 6, w: 3.2, d: 1.6, surface: { y: 2.5, w: 3.0, d: 1.4 }, desc: '不鏽鋼水槽加料理檯面，切菜洗碗都在這。',
     build(g) {
       add(g, B(3.2, 2.4, 1.6), M('#e9e6df'), 0, 1.2, 0);
       add(g, B(3.22, 0.12, 1.62), M('#c9ccd2'), 0, 2.46, 0);

@@ -130,6 +130,13 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
 
   // ---------------------------------------------------------------- geometry helpers
   const build = (id) => { const g = new THREE.Group(); CATALOG[id].build(g); return g; };
+  // how tall a piece's model is (measured once), for the ceiling rule
+  const CEILING = 8.6;
+  const heights = {};
+  const heightOf = (id) => {
+    if (heights[id] == null) { const g = build(id); heights[id] = new THREE.Box3().setFromObject(g).max.y; g.traverse((o) => o.geometry?.dispose()); }
+    return heights[id];
+  };
   function rectOf(id, x, z, q) {
     const [w, d] = footprint(id, q);
     return [x - w / 2, x + w / 2, z - d / 2, z + d / 2];
@@ -200,18 +207,31 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     x = (fine ? fineSnap : snap)(x);
     z = (fine ? fineSnap : snap)(z);
     const r = rectOf(id, x, z, q);
-    if (it.small) {
-      // over a table / cabinet / bookshelf: goes on top of it
+    // on top of furniture (James 2026-12-05): 小 things go on any 檯面; 中 things (TV, fish tank,
+    // flower pots, the gas stove …) only on cabinets (矮櫃、高櫃、流理台、大理石邊桌); big
+    // furniture and the cat's own things (litter, bowl, bed, box) stay on the floor. No towers:
+    // a piece that has things on it doesn't go up onto another, and a piece that's up on another
+    // has no room on top. Nothing may reach the ceiling.
+    const mid = it.size === 'm';
+    if (it.small || mid) {
       for (const p of placed) {
-        if (skip(p) || !CATALOG[p.rec.id].surface) continue;
+        const host = CATALOG[p.rec.id];
+        if (skip(p) || !host.surface || p.rec.parent) continue;
         const s = surfaceRect(p);
         if (x < s[0] || x > s[1] || z < s[2] || z > s[3]) continue;
-        let ok = r[0] >= s[0] - 0.01 && r[1] <= s[1] + 0.01 && r[2] >= s[2] - 0.01 && r[3] <= s[3] + 0.01;
-        for (const o of placed) {
+        const y = host.surface.y + (p.rec.y || 0);
+        const res = { x, z, q, y, parent: p.rec.uid, ok: true, why: '' };
+        const no = (why) => Object.assign(res, { ok: false, why });
+        const tol = mid ? 0.35 : 0.01; // a TV or a tank may stick out over the edge a little
+        if (mid && !host.cabinet) no(`「${host.name}」上面只能放小東西，${it.name}要放在櫃子或流理台上`);
+        else if (ignore && placed.some((o) => o.rec.parent === ignore.rec.uid)) no(`${it.name}上面還有東西，不能再疊上去`);
+        else if (!(r[0] >= s[0] - tol && r[1] <= s[1] + tol && r[2] >= s[2] - tol && r[3] <= s[3] + tol)) no(`「${host.name}」上面放不下了`);
+        else if (y + heightOf(id) > CEILING) no('會頂到天花板');
+        else for (const o of placed) {
           if (skip(o) || o.rec.parent !== p.rec.uid) continue;
-          if (overlap(r, rectOf(o.rec.id, o.rec.x, o.rec.z, o.rec.q))) ok = false;
+          if (overlap(r, rectOf(o.rec.id, o.rec.x, o.rec.z, o.rec.q))) { no(`「${host.name}」上面放不下了`); break; }
         }
-        return { x, z, q, y: CATALOG[p.rec.id].surface.y + (p.rec.y || 0), parent: p.rec.uid, ok, why: ok ? '' : `「${CATALOG[p.rec.id].name}」上面放不下了` };
+        return res;
       }
     }
     let ok = !(r[0] < ROOM.x0 || r[1] > ROOM.x1 || r[2] < ROOM.z0 || r[3] > ROOM.z1);
