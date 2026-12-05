@@ -46,7 +46,7 @@ export function goldRoom(G, fish) {
   return Math.max(0, Math.min(byCap, Math.floor(fish / p)));
 }
 
-export function createGold({ save, stocks, thoughts, panel, onChange }) {
+export function createGold({ save, stocks, thoughts, panel, onChange, post = null, day = () => '' }) {
   const G = () => save.data.gold || null;
   const body = panel.querySelector('.gold-body');
   let block = () => ''; // 阿咪銀行: no buying while a loan is out (bank.js)
@@ -58,7 +58,24 @@ export function createGold({ save, stocks, thoughts, panel, onChange }) {
     const S = stocks.state;
     if (!G()) save.update({ gold: freshGold(S.seed, S.m) });
     const g = G();
-    if (S.m > g.m) { stepGold(g, S.idx, S.m); persist(); if (panel.classList.contains('show')) render(); }
+    if (S.m > g.m) { stepGold(g, S.idx, S.m); overflow(g); persist(); if (panel.classList.contains('show')) render(); }
+  }
+  // James 2026-12-06「金價因漲價超過無法存回帳戶裡的話直接寄信給玩家」: when the price carries what is held
+  // past the cap, the part over it is bought back at the shop's price and the 小魚乾 come by letter
+  function overflow(g) {
+    if (!post || !(g.n > 0) || g.n * g.px <= GOLD.cap) return;
+    const n = Math.min(g.n, Math.ceil((g.n * g.px - GOLD.cap) / g.px));
+    const got = Math.round(n * sellPx(g));
+    const part = (g.cost * n) / g.n;
+    g.cost -= part;
+    g.n -= n;
+    if (!g.n) g.cost = 0;
+    const gain = Math.round(got - part);
+    post({
+      id: `gold-over-${g.m}`, title: `金價大漲！超過上限的黃金換成 ${got} 條 🐟`, from: '貓貓金鋪', date: day(),
+      body: `您好：\n\n今天金價漲到每錢 ${g.px} 條，您存的黃金超過了 ${GOLD.cap} 條的上限。超過的 ${n} 錢已經照收購價 ${sellPx(g)} 條幫您賣出，共 ${got} 條（${gain >= 0 ? `賺 ${gain}` : `賠 ${-gain}`}），請收下。\n\n剩下 ${g.n} 錢還放在金鋪裡。\n\n貓貓金鋪 敬上`,
+      gifts: [{ kind: 'fish', n: got }],
+    });
   }
   const spark = (h) => {
     if (!h || h.length < 2) return '';

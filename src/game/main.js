@@ -2856,7 +2856,7 @@ shop.setLandlord(landlord);
 moneyRef = { stocks, landlord };
 // ---- 城市建設 (James 2026-12-05, 中期規劃書): see civic.js ----
 // ---- 貓貓金鋪 (James 2026-12-05): see gold.js; opened from the civic lot once it's built ----
-const gold = createGold({ save, stocks, thoughts, panel: $('gold'), onChange: () => hud() });
+const gold = createGold({ save, stocks, thoughts, panel: $('gold'), onChange: () => hud(), post: (l) => mail.post(l), day: () => `第 ${clock.day} 天` });
 moneyRef.gold = gold;
 // ---- 阿咪銀行 (James 2026-12-05): see bank.js; loans at the civic lot, 房貸 at 慢慢房屋 ----
 const bank = createBank({ save, clock, mail, thoughts, wage: () => career.wage(),
