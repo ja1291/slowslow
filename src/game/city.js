@@ -1081,6 +1081,31 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     if (n) findLot(n.x + 40, n.z + 30, 20, 16, { search: 320, purpose, late: true, extra });
   }
 
+  // 祕密景點 (James 2026-12-05: 「請再擴增秘密基地 每區至少要有10個以上」): eight more lots round
+  // each area (explore.js MORE_SPOTS, purpose spot_<area>_<i>), found after every other lot and
+  // `late`, so nothing older moves
+  {
+    const lmAt = (n) => { const l = MAP.landmarks.find((q) => q.n === n && (q.p || q.at)); if (!l) return null; if (!l.p) return [l.at[0] * GEO, l.at[1] * GEO]; const xs = l.p.map((q) => q[0] * GEO); const zs = l.p.map((q) => q[1] * GEO); return [xs.reduce((a, v) => a + v, 0) / xs.length, zs.reduce((a, v) => a + v, 0) / zs.length]; };
+    const st = lmAt('板橋車站') || [home.x - 700, home.z + 300];
+    const xz = lmAt('新莊體育館') || [home.x - 1500, home.z - 400];
+    const SPOT_MORE = [
+      ['home', [[home.x, home.z]], 8, false],
+      ['banxin', [st, xz], 6, false],
+      ['sanchong', [[690, -1300]], 8, false],
+      ['shilin', [[2240, -2700]], 6, true],
+      ['luzhou', [[50, -2420]], 8, true],
+      ['tamsui', [[-1250, -6250]], 8, true],
+    ];
+    for (const [area, centres, n, extra] of SPOT_MORE) {
+      for (let i = 0; i < n; i++) {
+        const [cx, cz] = centres[i % centres.length];
+        const a = 0.4 + (i * Math.PI * 2) / n;
+        const d = 150 + (i % 3) * 80;
+        findLot(cx + Math.cos(a) * d, cz + Math.sin(a) * d, 16, 14, { search: 360, purpose: `spot_${area}_${i}`, late: true, extra });
+      }
+    }
+  }
+
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);
   const bldgs = [];

@@ -21,7 +21,7 @@ import { toon, withOutline } from '../parts.js';
 export const STYLE_NAMES = { us: '美式', jp: '日式', tw: '台式' };
 export const SLOT_NAMES = { hat: '頭部', face: '面部', top: '衣服', bottom: '褲子（裙子）', shoes: '鞋子', neck: '脖子' };
 // where a piece is sold, for the hints
-export const shopOf = (c) => (c.shop === 'glasses' ? '慢慢眼鏡行' : c.shop === 'shoes' ? '鞋店' : `${STYLE_NAMES[c.style]}服飾`);
+export const shopOf = (c) => (c.spot ? '祕密景點' : c.shop === 'glasses' ? '慢慢眼鏡行' : c.shop === 'shoes' ? '鞋店' : `${STYLE_NAMES[c.style]}服飾`);
 
 export const CLOTHES = {
   // ---- 美式 ----
@@ -51,6 +51,11 @@ export const CLOTHES = {
   twFloral: { name: '碎花裙', style: 'tw', slot: 'bottom', price: 26, fit: 'f', bottom: { color: '#e9c6c6', cut: 'skirt', print: 'flower', ink: '#c0504d' }, desc: '菜市場買的，但是很好看。' },
   twTrackPants: { name: '運動長褲（藏青）', style: 'tw', slot: 'bottom', price: 22, bottom: { color: '#1f2c4a', cut: 'pants' }, desc: '兩側白線，在家穿最對。' },
   twFlowerDress: { name: '碎花洋裝', style: 'tw', slot: 'top', onepiece: 'skirt', fit: 'f', price: 36, top: { color: '#f3e3c8', print: 'flower', ink: '#d2667a', sleeves: 'short' }, desc: '阿嬤說這件最襯膚色。' },
+  // 祕密景點的限定款 (James 2026-12-05): not sold (shop 'spot' matches no counter); found in the secret places
+  spPawTee: { name: '貓掌印花T', slot: 'top', shop: 'spot', spot: true, gift: true, price: 0, top: { color: '#fbe3ea', print: 'paw', ink: '#e98aa5', sleeves: 'short' }, desc: '粉粉的，印滿了小貓掌。' },
+  spCatEars: { name: '貓耳毛帽', slot: 'hat', shop: 'spot', spot: true, gift: true, price: 0, hat: { kind: 'catEar', color: '#f3e6d0' }, desc: '戴上去就跟小咪一樣有耳朵了。' },
+  spStarDress: { name: '星星洋裝', slot: 'top', onepiece: 'skirt', fit: 'f', shop: 'spot', spot: true, gift: true, price: 0, top: { color: '#34407a', print: 'dot', ink: '#f6d27a', sleeves: 'short' }, desc: '深藍色的布上灑滿小星星，像淡水的夜空。' },
+  spBunnySlippers: { name: '兔兔拖鞋', slot: 'shoes', shop: 'spot', spot: true, gift: true, price: 0, shoes: { color: '#fbe9ef', accent: '#f3a6b8', kind: 'slipper' }, desc: '毛茸茸的，走路沒有聲音。' },
   twStraw: { name: '斗笠', style: 'tw', slot: 'hat', price: 18, hat: { kind: 'straw', color: '#d9b878' }, desc: '種菜的時候戴，遮陽一流。' },
   // ---- 鞋店 ----
   shCanvas: { name: '白色帆布鞋', style: 'us', slot: 'shoes', shop: 'shoes', price: 40, shoes: { color: '#f4f2ec', accent: '#d8d2c4' }, desc: '百搭，髒了也好看。' },
@@ -90,6 +95,12 @@ export const CAT_WEAR = {
   // 明星墨鏡 (James 2026-12-05 「全服發放一副墨鏡，貓用的」): mailed to every save, not sold
   catGoldShades: { name: '金框明星墨鏡', slot: 'face', eyewear: 'shades', price: 0, gift: true, color: '#d4a63a', desc: '營運團隊寄來的金框墨鏡。戴上它，走在路上大家都會多看兩眼。' },
   catGradCap: { name: '學士帽', slot: 'hat', price: 0, gift: true, color: '#23262f', desc: '營運團隊寄來的畢業禮物。戴上它，今天也是很會讀書的一天。' },
+  // 祕密景點的限定款 (James 2026-12-05: 「服裝（另外製作的特殊款，盡量可愛一點）」): not sold; found in the secret places
+  catLeaf: { name: '葉子小帽', slot: 'hat', price: 0, gift: true, spot: true, color: '#7fbf5a', desc: '祕密花園撿到的大葉子，戴在頭上剛剛好遮太陽。' },
+  catBunny: { name: '兔耳髮箍', slot: 'hat', price: 0, gift: true, spot: true, color: '#fbe9ef', desc: '貓戴兔耳朵，四隻耳朵一起動。' },
+  catSakura: { name: '櫻花髮夾', slot: 'hat', price: 0, gift: true, spot: true, color: '#f6b8c8', desc: '兩朵小櫻花夾在耳朵旁邊，春天限定的可愛。' },
+  catCape: { name: '小英雄披風', slot: 'neck', price: 0, gift: true, spot: true, color: '#d8505a', desc: '紅色小披風，跑起來會飄。巷弄小英雄出動！' },
+  catFishBib: { name: '小魚圍兜', slot: 'neck', price: 0, gift: true, spot: true, color: '#8fc6e8', desc: '繡著一條小魚的圍兜。吃罐罐不怕弄髒。' },
 };
 
 export const PERSON_SLOTS = ['hat', 'face', 'top', 'bottom', 'shoes'];
@@ -174,6 +185,20 @@ export function printTexture(base, p) {
       g.beginPath(); g.arc(x, y, 2.4, 0, Math.PI * 2); g.fill();
       g.fillStyle = p.ink;
     }
+    rep = [3, 2];
+  }
+  if (p.kind === 'paw') {
+    // little cat paws: a pad and four toes
+    for (const [x, y] of [[14, 14], [46, 22], [26, 46], [56, 54]]) {
+      g.beginPath(); g.ellipse(x, y + 2, 4.5, 3.6, 0, 0, Math.PI * 2); g.fill();
+      for (const [dx, dy] of [[-5, -4], [-2, -7], [2, -7], [5, -4]]) { g.beginPath(); g.arc(x + dx, y + dy, 1.8, 0, Math.PI * 2); g.fill(); }
+    }
+    rep = [3, 2];
+  }
+  if (p.kind === 'dot') {
+    // tiny stars (five-pointed), scattered
+    const star = (x, y, r) => { g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5; const rr = k % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); };
+    for (const [x, y, r] of [[10, 10, 4], [40, 16, 3], [26, 34, 4.5], [54, 40, 3], [12, 52, 3.5], [44, 58, 4]]) star(x, y, r);
     rep = [3, 2];
   }
   if (p.kind === 'band') { g.fillRect(0, 22, 64, 14); rep = [1, 1]; }
@@ -274,6 +299,15 @@ export function personHat(h) {
   } else if (h.kind === 'bucket') {
     mk(new THREE.CylinderGeometry(0.72, 0.92, 0.6, 20), 0, 0.62, 0);
     mk(new THREE.CylinderGeometry(1.28, 1.28, 0.05, 24), 0, 0.33, 0);
+  } else if (h.kind === 'catEar') {
+    // a soft beanie with two cat ears (pink inside)
+    mk(new THREE.SphereGeometry(0.93, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), 0, 0.2, 0);
+    for (const s of [-1, 1]) {
+      const ear = mk(new THREE.ConeGeometry(0.3, 0.5, 4), s * 0.5, 1.0, 0);
+      ear.rotation.z = -s * 0.3;
+      const inner = mk(new THREE.ConeGeometry(0.17, 0.3, 4), s * 0.5, 0.98, 0.1, toon('#f3a6b8'));
+      inner.rotation.z = -s * 0.3;
+    }
   } else if (h.kind === 'straw') {
     // 斗笠: a wide shallow cone
     mk(new THREE.ConeGeometry(1.6, 0.75, 24), 0, 0.82, 0);
@@ -354,6 +388,49 @@ export function catWear(head) {
         mk(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 14, 1, true), 0, 0.5, -0.04, gold).material.side = THREE.DoubleSide;
         for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; mk(new THREE.ConeGeometry(0.05, 0.12, 4), Math.cos(a) * 0.19, 0.61, -0.04 + Math.sin(a) * 0.19, gold, 0); }
         mk(new THREE.SphereGeometry(0.04, 8, 6), 0, 0.52, 0.17, toon('#c0392b'), 0);
+        break;
+      }
+      case 'catLeaf': {
+        const leaf = mk(new THREE.SphereGeometry(0.42, 12, 8), 0, 0.42, -0.04);
+        leaf.scale.set(1, 0.12, 0.75);
+        leaf.rotation.z = 0.15;
+        mk(new THREE.CylinderGeometry(0.015, 0.02, 0.2, 5), 0.02, 0.52, -0.04, toon('#5f8f3a'), 0);
+        mk(new THREE.BoxGeometry(0.6, 0.01, 0.02), 0, 0.47, -0.04, toon('#5f9a4a'), 0);
+        break;
+      }
+      case 'catBunny': {
+        mk(new THREE.TorusGeometry(0.33, 0.025, 6, 20, Math.PI), 0, 0.28, -0.05, toon('#f3a6b8'), 0).rotation.y = Math.PI / 2;
+        for (const s of [-1, 1]) {
+          const e = mk(new THREE.SphereGeometry(0.1, 10, 8), s * 0.12, 0.72, -0.05);
+          e.scale.set(0.9, 2.8, 0.6);
+          e.rotation.z = -s * 0.15;
+          const inner = mk(new THREE.SphereGeometry(0.06, 8, 6), s * 0.12, 0.72, 0.0, toon('#f3a6b8'), 0);
+          inner.scale.set(0.8, 2.8, 0.4);
+          inner.rotation.z = -s * 0.15;
+        }
+        break;
+      }
+      case 'catSakura': {
+        for (const s of [-1, 1]) {
+          const cx = s * 0.3;
+          for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; mk(new THREE.SphereGeometry(0.05, 8, 6), cx + Math.cos(a) * 0.06, 0.36 + Math.sin(a) * 0.06, 0.12, mat, 0); }
+          mk(new THREE.SphereGeometry(0.03, 6, 5), cx, 0.36, 0.15, toon('#f7e27a'), 0);
+        }
+        break;
+      }
+      case 'catCape': {
+        mk(new THREE.TorusGeometry(0.32, 0.04, 6, 18), 0, -0.36, 0.02).rotation.x = Math.PI / 2 - 0.25;
+        const cape = mk(new THREE.BoxGeometry(0.62, 0.05, 0.7), 0, -0.42, -0.4);
+        cape.rotation.x = 0.35;
+        mk(new THREE.SphereGeometry(0.05, 8, 6), 0, -0.44, 0.33, toon('#e6b422'), 0);
+        break;
+      }
+      case 'catFishBib': {
+        mk(new THREE.TorusGeometry(0.32, 0.035, 6, 18), 0, -0.36, 0.02).rotation.x = Math.PI / 2 - 0.25;
+        const bib = mk(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 14, 1, false, 0, Math.PI), 0, -0.5, 0.3);
+        bib.rotation.set(Math.PI / 2 - 0.3, 0, Math.PI);
+        const fish = mk(new THREE.SphereGeometry(0.05, 8, 6), 0, -0.55, 0.35, toon('#f08a3a'), 0);
+        fish.scale.set(1.8, 0.8, 0.5);
         break;
       }
       case 'catGradCap': {

@@ -3,7 +3,8 @@ import { toon } from '../parts.js';
 import { mulberry } from './city.js';
 import { makePerson } from './npc.js';
 import { gridPlan } from './walkpilot.js';
-import { seedName } from './furniture.js';
+import { seedName, CATALOG } from './furniture.js';
+import { CLOTHES, CAT_WEAR } from './wardrobe.js';
 
 // 探索 (James 2026-12-05): three things to find on foot.
 //
@@ -157,6 +158,88 @@ export const AREA_SPOTS = {
   luzhou: ['gardenLuzhou', 'roofLuzhou', 'riverLuzhou'],
   tamsui: ['riverTamsui', 'gardenTamsui', 'roofTamsui'],
 };
+// 祕密景點的寶物 (James 2026-12-05: 「解鎖秘密基地的好處是裡面會隨機刷出一些好東西 好的獎勵有特殊裝飾品
+// 或是服裝…普通的話就是魚乾（10-20個）或是罐罐（1-2個）」): the rare ones, made just for this
+export const SPOT_LOOT = [
+  ...Object.entries(CATALOG).filter(([, it]) => it.spot).map(([key, it]) => ({ key, kind: 'furniture', name: it.name, desc: it.desc })),
+  ...Object.entries(CAT_WEAR).filter(([, it]) => it.spot).map(([key, it]) => ({ key, kind: 'catWear', name: it.name, desc: it.desc })),
+  ...Object.entries(CLOTHES).filter(([, it]) => it.spot).map(([key, it]) => ({ key, kind: 'clothes', name: it.name, desc: it.desc })),
+];
+const LOOT_DAILY = 0.5; // the chance each found place has something today
+const LOOT_RARE = 0.12; // the chance that something is one of the rare things (while any are left)
+// how many found, for the 圖鑑 achievements
+export const SPOT_MILESTONES = [5, 10, 20, 30, 45];
+// ---- more secret places (James 2026-12-05: 「請再擴增秘密基地 每區至少要有10個以上」) ----
+// eight more to each area, on lots city.js keeps free last of all (purpose spot_<area>_<i>, see
+// city.js SPOT_MORE), so every older lot and building stays where it was.
+// [kind, style, name, line, desc, seed]  style: a garden's pond / shrine / plain; a roof's wall colour
+export const MORE_SPOTS = {
+  home: [
+    ['garden', 'pond', '巷底的錦鯉池', '巷子走到底，居然有一個小池塘！錦鯉游過來以為我要餵牠。', '巷子底的小水池，有三條胖錦鯉。', 'tulip'],
+    ['roof', '#e3c9a8', '麵包店的頂樓', '一爬上來就聞到奶油香，樓下的麵包剛出爐。', '早上會飄來麵包香的頂樓。'],
+    ['garden', 'shrine', '土地公廟旁的小空地', '小小的土地公廟旁邊，有人放了一張板凳。拜一下好了。', '巷口土地公廟旁邊的空地，阿伯常來泡茶。', 'marigold'],
+    ['roof', '#cfd6dc', '水塔下的陰涼處', '水塔的影子剛好遮住太陽，躺在這裡好涼。', '大水塔下面，夏天最涼的地方。'],
+    ['garden', 'plain', '阿嬤的盆栽巷', '整條巷子都是阿嬤種的盆栽，繡球花開得好大朵。', '阿嬤把巷子當花園，種滿了盆栽。', 'hydrangea'],
+    ['roof', '#d9c2c2', '曬棉被的頂樓', '整排棉被曬得暖烘烘，鑽進去就不想出來了。', '天氣好的時候，整個頂樓都在曬棉被。'],
+    ['garden', 'pond', '社區後面的小水池', '社區後面有個小水池，烏龜在石頭上曬太陽。', '社區大樓後面的水池，住著一家烏龜。', 'rose'],
+    ['roof', '#bfc9b8', '看得到 101 的屋頂', '站在這裡，遠遠看得到 101！晚上一定很漂亮。', '天氣好的時候看得到 101 的屋頂。'],
+  ],
+  banxin: [
+    ['garden', 'shrine', '老街旁的小土地公', '新莊老街的巷子裡，藏著一間只有我膝蓋高的土地公廟。', '老街巷子裡的迷你土地公廟。', 'marigold'],
+    ['roof', '#d8cbb4', '府中站上面的屋頂', '腳下是捷運站，樓下的人走來走去，好像螞蟻。', '府中捷運站旁邊的老屋頂。'],
+    ['garden', 'pond', '文化公園的祕密角落', '公園最裡面的角落，有一個沒人知道的小池塘。', '板橋文化公園深處的小池塘。', 'sunflower'],
+    ['roof', '#e0d2c0', '老戲院的屋頂', '這棟以前是戲院，招牌上的字都褪色了。', '老戲院頂樓，看得到舊招牌。'],
+    ['garden', 'plain', '新莊廟街的後院', '廟街後面的院子，曬著一整排菜脯。好香！', '老店後院，曬滿了菜脯和蘿蔔乾。', 'tulip'],
+    ['roof', '#c9d2d8', '體育館旁的天台', '聽得到體育館裡的加油聲，好熱鬧。', '比賽的時候聽得到歡呼聲的天台。'],
+  ],
+  sanchong: [
+    ['garden', 'shrine', '先嗇宮後的小巷', '廟後面的小巷，香爐的煙慢慢飄。好安靜。', '先嗇宮後面的小巷，有一張石椅。', 'marigold'],
+    ['roof', '#e3c9a8', '三和夜市上的屋頂', '腳下是夜市，香味一直飄上來。肚子餓了。', '三和夜市旁邊的屋頂，晚上很香。'],
+    ['garden', 'pond', '菜市場後面的小池', '市場後面有個小池子，阿伯在這裡洗菜。', '菜市場後面的洗菜池，旁邊種著九層塔。', 'sunflower'],
+    ['roof', '#cfd6dc', '鐵工廠的鐵皮屋頂', '鐵皮屋頂被曬得好燙！腳掌要燒起來了。', '老鐵工廠的鐵皮屋頂，下午很燙。'],
+    ['garden', 'plain', '機車行旁的小花圃', '機車行老闆在店旁邊種花，還用輪胎當花盆。', '用舊輪胎當花盆的小花圃。', 'rose'],
+    ['roof', '#d9c2c2', '頂樓的鴿子籠', '好多鴿子！咕咕咕……好想撲過去。', '頂樓加蓋的鴿舍，鴿子一大群。'],
+    ['garden', 'pond', '疏洪道邊的小水塘', '草叢裡有一個小水塘，青蛙呱呱叫。', '疏洪道公園旁的小水塘，晚上很多青蛙。', 'lily'],
+    ['roof', '#bfc9b8', '看得到台北橋的屋頂', '從這裡看得到台北橋，機車瀑布一路往台北去。', '早上看得到台北橋機車瀑布的屋頂。'],
+  ],
+  shilin: [
+    ['garden', 'shrine', '慈諴宮旁的小埕', '夜市旁邊的廟埕，阿嬤在這裡賣玉蘭花。', '慈諴宮旁邊的小廟埕，有玉蘭花香。', 'lavender'],
+    ['roof', '#e3c9a8', '夜市招牌後面', '躲在大招牌後面，整個夜市的燈都在腳下。', '士林夜市大招牌後面的屋頂。'],
+    ['garden', 'pond', '官邸旁的小池', '樹好多，池子裡有鴨子。這裡好像森林。', '士林官邸旁邊的小池塘，有一群鴨子。', 'hydrangea'],
+    ['roof', '#cfd6dc', '捷運高架旁的天台', '捷運從旁邊開過去，乘客好像在對我揮手！', '士林捷運高架旁邊的天台。'],
+    ['garden', 'plain', '花市後面的苗圃', '花市後面還有一個苗圃，到處都是小盆栽。', '花市後面的苗圃，花香好濃。', 'orchid'],
+    ['roof', '#d9c2c2', '老眷村的屋頂', '紅瓦屋頂連成一片，像回到很久以前。', '老眷村的紅瓦屋頂。'],
+  ],
+  luzhou: [
+    ['garden', 'shrine', '湧蓮寺後的小庭院', '湧蓮寺後面的院子，觀音像靜靜地看著我。', '湧蓮寺後面的小庭院，很安靜。', 'lily'],
+    ['roof', '#e3c9a8', '切仔麵店的頂樓', '從煙囪飄出來的是滷肉香……好想下去吃。', '老麵店頂樓，煙囪飄出滷肉香。'],
+    ['garden', 'pond', '古井旁的小水池', '老井旁邊有一個小水池，水好清。', '老街古井旁邊的小水池。', 'sunflower'],
+    ['roof', '#cfd6dc', '市場上的鐵皮屋頂', '下面是傳統市場，叫賣聲一直傳上來。', '蘆洲市場上面的鐵皮屋頂。'],
+    ['garden', 'plain', '老街的曬穀場', '以前是曬穀場，現在種了一排向日葵。', '老街旁的舊曬穀場，種了向日葵。', 'sunflower'],
+    ['roof', '#d9c2c2', '燕尾屋脊旁', '燕尾翹得好高，燕子在這裡築巢。', '古厝燕尾屋脊旁邊，燕子來來去去。'],
+    ['garden', 'pond', '疏洪道的蓮花池', '一整池的蓮花！葉子大到可以當傘。', '疏洪道公園裡的蓮花池。', 'lily'],
+    ['roof', '#bfc9b8', '看得到觀音山的屋頂', '遠遠就是觀音山，傍晚山會變成紫色。', '蘆洲最高的老公寓頂樓。'],
+  ],
+  tamsui: [
+    ['garden', 'shrine', '福佑宮後的石階', '廟後面的石階一路往上，貓咪最喜歡爬樓梯了。', '福佑宮後面的老石階。', 'orchid'],
+    ['roof', '#e3c9a8', '阿給店的屋頂', '樓下就是阿給店，客人排好長。', '老街阿給店的二樓屋頂。'],
+    ['garden', 'pond', '真理街的小池塘', '老樹下的小池塘，學生坐在旁邊看書。', '真理大學旁邊老樹下的小池塘。', 'hydrangea'],
+    ['roof', '#cfd6dc', '渡船頭旁的倉庫頂', '渡輪開過去，浪一波一波打在岸邊。', '渡船頭旁邊的老倉庫屋頂。'],
+    ['garden', 'plain', '紅樓旁的小花園', '紅色的洋樓前面有個小花園，蝴蝶蘭開了。', '老洋樓前面的小花園。', 'orchid'],
+    ['roof', '#d9c2c2', '老街的瓦片屋頂', '一片一片的瓦片，走起來喀啦喀啦響。', '老街上的瓦片屋頂。'],
+    ['garden', 'shrine', '清水巖的小巷', '小巷子彎彎曲曲，盡頭是一間老廟。', '清水巖附近的彎曲小巷。', 'marigold'],
+    ['roof', '#bfc9b8', '看得到漁人碼頭的屋頂', '遠遠看得到情人橋，晚上會亮起來吧。', '看得到漁人碼頭情人橋的屋頂。'],
+  ],
+};
+const MORE_DISTRICT = { sanchong: 'sanchong', shilin: 'shilin', luzhou: 'luzhou', tamsui: 'tamsui' };
+for (const [area, rows] of Object.entries(MORE_SPOTS)) {
+  rows.forEach(([kind, style, name, line, desc, seed], i) => {
+    const id = `${kind}_${area}_${i}`;
+    SPOTS.push({ id, lot: `spot_${area}_${i}`, kind, name, line, desc, fish: 10 + (i % 3) * 2 + (MORE_DISTRICT[area] ? 2 : 0), ...(seed ? { seed } : {}), ...(kind === 'garden' ? { style } : { wall: style }), ...(MORE_DISTRICT[area] ? { district: MORE_DISTRICT[area] } : {}), area });
+    AREA_SPOTS[area].push(id);
+  });
+}
+for (const [area, ids] of Object.entries(AREA_SPOTS)) for (const id of ids) { const s = SPOTS.find((q) => q.id === id); if (s) s.area = s.area || area; }
 // [name, coat, near, desc]
 const MORE_CATS = {
   home: [
@@ -284,10 +367,15 @@ for (const [list, more, dog] of [[STRAYS, MORE_CATS, false], [STRAY_DOGS, MORE_D
       list.push({
         id: `${dog ? 'dog' : 'cat'}_${area}_${i}`, ...(dog ? { dog: true } : {}), ...(at ? { district: at } : {}),
         name, ...(dog ? DOG_COATS : CAT_COATS)[coat], near, off: FAR_OFF[k % FAR_OFF.length] + Math.floor(k / FAR_OFF.length) * 8,
-        spots: [near, ...AREA_SPOTS[area].filter((sp) => sp !== near)].slice(0, 3), desc,
+        spots: [near, ...AREA_SPOTS[area].filter((sp) => sp !== near)], desc,
       });
     });
   }
+}
+// every street animal knows every secret place in its area (the nearest one not found yet first)
+for (const def of [...STRAYS, ...STRAY_DOGS]) {
+  const area = Object.keys(AREA_SPOTS).find((a) => AREA_SPOTS[a].includes(def.near));
+  if (area) def.spots = [...new Set([...def.spots, ...AREA_SPOTS[area]])];
 }
 
 // ---- a street cat: small and simple (no rig), a bit smaller than 小咪 ----
@@ -393,7 +481,7 @@ function makeTex(text, bg, fg = '#ffffff', w = 256, h = 64) {
   return t;
 }
 
-export function createExplore(scene, { city, world, save, clock, game, player, needs, bubbles, thoughts, home, sfx }) {
+export function createExplore(scene, { city, world, save, clock, game, player, needs, bubbles, thoughts, home, sfx, give }) {
   const root = new THREE.Group();
   scene.add(root);
   const E = () => {
@@ -514,7 +602,26 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       path.position.set(0, 0.06, 3);
       g.add(path);
       const flowers = ['#f0a020', '#d9304a', '#f6cf2a', '#c27ab0', '#ffffff'];
+      if (def.style === 'pond') {
+        // a little pond on the left with a few fat carp
+        const pond = new THREE.Mesh(new THREE.CircleGeometry(2.2, 18).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#6fa8c8' }));
+        pond.position.set(-3.4, 0.08, 0.6);
+        g.add(pond);
+        const rim = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.6, 18).rotateX(-Math.PI / 2), toon('#a9a49a'));
+        rim.position.set(-3.4, 0.1, 0.6);
+        g.add(rim);
+        for (const [fx, fz, c] of [[-3.9, 0.2, '#f08a3a'], [-2.8, 1.2, '#ffffff'], [-3.2, -0.3, '#e85a3a']]) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), toon(c)); f.scale.set(1, 0.4, 2); f.position.set(fx, 0.12, fz); g.add(f); }
+      }
+      if (def.style === 'shrine') {
+        // a knee-high 土地公 shrine at the back, red with a little roof and incense
+        box(g, 1.6, 1.4, 1.2, 1.6, 0, -5.4, '#c8463a');
+        box(g, 2.0, 0.25, 1.6, 1.6, 1.4, -5.4, '#6f4a3a');
+        box(g, 0.6, 0.6, 0.1, 1.6, 0.5, -4.78, '#f6d27a');
+        box(g, 0.5, 0.35, 0.5, 1.6, 0, -4.3, '#8a7a6a');
+        solid(g, 1.6, -5.2, 2, 1.6, 1.8);
+      }
       for (let k = 0; k < 18; k++) {
+        if (def.style === 'pond' && k % 2 === 0) continue;
         const f = new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 5), toon(flowers[k % flowers.length]));
         const side = k % 2 ? 1 : -1;
         f.position.set(side * (3.2 + (k % 3) * 0.9), 0.4, -5 + Math.floor(k / 2) * 0.9);
@@ -535,11 +642,12 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       box(g, 0.8, 0.7, 0.8, -4.8, 1.8, 2.5, '#fff1c9');
       sp.entry = { x: at.x, z: at.z, r: 5 };
       sp.inside = (p) => Math.hypot(p.x - at.x, p.z - at.z) < 5 && p.y < 2;
+      sp.lootAt = (() => { const q = new THREE.Vector3(2.2, 0, 0.5).applyMatrix4(g.matrixWorld); return { x: q.x, y: 0, z: q.z }; })();
       world.interactables.push({ name: `spotBench_${def.id}`, y: 0, r: 2.6, label: '坐長椅', enabled: () => sp.found(), ...(() => { const p = new THREE.Vector3(-2, 0, -3.6).applyMatrix4(g.matrixWorld); return { x: p.x, z: p.z }; })(), run: () => { const p = new THREE.Vector3(-2, 0, -4.6).applyMatrix4(g.matrixWorld); game.rest({ x: p.x, y: 0.95, z: p.z, action: 'sit', mood: 'smile', line: '坐一下。這裡好安靜。', hop: true, kind: 'rest', face: g.rotation.y }); } });
     } else if (def.kind === 'roof') {
       // an old two-storey with a flat tin roof; crates and an AC unit at the front corner are the steps
       const H = 7.2;
-      box(g, 12, H, 10, 0, 0, -1.5, '#d8cbb4');
+      box(g, 12, H, 10, 0, 0, -1.5, def.wall || '#d8cbb4');
       box(g, 12.4, 0.4, 10.4, 0, H, -1.5, '#9aa3ab');
       solid(g, 0, -1.5, 12, H + 0.4, 10);
       for (const [x, y] of [[-3.5, 2.5], [3.5, 2.5], [-3.5, 5.3], [3.5, 5.3]]) {
@@ -573,6 +681,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       const c = new THREE.Vector3(0, 0, -1.5).applyMatrix4(g.matrixWorld);
       sp.entry = (() => { const p = new THREE.Vector3(7.4, 0, 5).applyMatrix4(g.matrixWorld); return { x: p.x, z: p.z, r: 3 }; })();
       sp.inside = (p) => p.y > roofY - 0.5 && Math.hypot(p.x - c.x, p.z - c.z) < 8;
+      sp.lootAt = (() => { const q = new THREE.Vector3(2, 0, -1).applyMatrix4(g.matrixWorld); return { x: q.x, y: roofY, z: q.z }; })();
       // a hint at the bottom: it looks climbable
       sp.hintAt = sp.entry;
     } else {
@@ -590,6 +699,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       }
       sp.entry = { x: at.x, z: at.z, r: 4.5 };
       sp.inside = (p) => Math.hypot(p.x - at.x, p.z - at.z) < 4.5;
+      sp.lootAt = (() => { const q = new THREE.Vector3(-2, 0, -0.5).applyMatrix4(g.matrixWorld); return { x: q.x, y: 0.4, z: q.z }; })();
       world.interactables.push({ name: `spotSit_${def.id}`, y: 0.4, r: 2.6, label: '坐著看河', enabled: () => sp.found(), ...(() => { const p = new THREE.Vector3(1.5, 0, -1.6).applyMatrix4(g.matrixWorld); return { x: p.x, z: p.z }; })(), run: () => { const p = new THREE.Vector3(1.5, 0, -2.5).applyMatrix4(g.matrixWorld); game.rest({ x: p.x, y: 1.2, z: p.z, action: 'sit', mood: 'smile', line: '看河水慢慢流。', hop: true, kind: 'rest', face: g.rotation.y + Math.PI }); } });
     }
     spots.push(sp);
@@ -598,6 +708,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
 
   // a later district's places, cats and dogs stay out of reach until it opens (civic.js sets gate.open)
   const gate = { open: () => true };
+  const feedsNeeded = () => FEEDS_TO_FRIEND;
   const openFor = (def) => !def.district || gate.open(def.district);
   function discover(sp) {
     const e = E();
@@ -610,7 +721,98 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     player.setMood('smile', 3);
     needs?.bump('fun', 15);
     thoughts.say(`發現祕密景點「${sp.def.name}」！${sp.def.line}`);
+    if (SPOT_MILESTONES.includes(e.spots.length)) setTimeout(() => { sfx?.chime?.(); thoughts.say(`找到 ${e.spots.length} 個祕密景點了！圖鑑有成就可以領。`); }, 5200);
+    rollLoot(true);
     hooks.onFind?.(sp.def);
+  }
+
+  // ---- 寶物: each game day, about half the places already found have something lying there ----
+  // save: explore.loot = [rare keys found], explore.drops = { day, at: { spotId: { k, n } | taken } }
+  const lootRoot = new THREE.Group();
+  root.add(lootRoot);
+  const lootMesh = {};
+  const giftModel = (rare) => {
+    const g = new THREE.Group();
+    const bx = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 0.7), toon(rare ? '#f3a6b8' : '#e9d3a0'));
+    bx.position.y = 0.3;
+    bx.castShadow = true;
+    g.add(bx);
+    const rib = toon(rare ? '#e6b422' : '#d8505a');
+    for (const r of [0, Math.PI / 2]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.58, 0.12), rib); b.position.y = 0.3; b.rotation.y = r; g.add(b); }
+    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.04, 6, 12), rib);
+    bow.position.y = 0.66;
+    g.add(bow);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 8), new THREE.MeshBasicMaterial({ color: rare ? '#ffd6e6' : '#fff4c0', transparent: true, opacity: 0.25, depthWrite: false }));
+    glow.position.y = 0.4;
+    g.add(glow);
+    g.userData.glow = glow;
+    return g;
+  };
+  function rollLoot(fresh = false) {
+    const e = E();
+    e.loot = e.loot || [];
+    if (!e.drops || e.drops.day !== clock.day) e.drops = { day: clock.day, at: {} };
+    for (const sp of spots) {
+      if (!sp.found() || !sp.lootAt || sp.def.id in e.drops.at) continue;
+      // a place found just now always has something waiting (a welcome); others half the time
+      const isNew = fresh && e.spots[e.spots.length - 1] === sp.def.id;
+      if (!isNew && Math.random() > LOOT_DAILY) { e.drops.at[sp.def.id] = null; continue; }
+      const left = SPOT_LOOT.filter((l) => !e.loot.includes(l.key) && !Object.values(e.drops.at).some((d) => d?.k === l.key));
+      if (left.length && Math.random() < LOOT_RARE) e.drops.at[sp.def.id] = { k: left[Math.floor(Math.random() * left.length)].key };
+      else if (Math.random() < 0.6) e.drops.at[sp.def.id] = { k: 'fish', n: 10 + Math.floor(Math.random() * 11) };
+      else e.drops.at[sp.def.id] = { k: '罐罐', n: 1 + Math.floor(Math.random() * 2) };
+    }
+    persist();
+    syncLoot();
+  }
+  function syncLoot() {
+    const at = E().drops?.at || {};
+    for (const sp of spots) {
+      const d = at[sp.def.id];
+      const want = !!d && !d.taken;
+      let m = lootMesh[sp.def.id];
+      if (want && !m) {
+        m = lootMesh[sp.def.id] = giftModel(d.k !== 'fish' && d.k !== '罐罐');
+        m.position.set(sp.lootAt.x, sp.lootAt.y, sp.lootAt.z);
+        lootRoot.add(m);
+      }
+      if (m) m.visible = want;
+    }
+  }
+  function takeLoot(sp) {
+    const e = E();
+    const d = e.drops?.at?.[sp.def.id];
+    if (!d || d.taken) return;
+    d.taken = true;
+    const rare = SPOT_LOOT.find((l) => l.key === d.k);
+    if (rare) {
+      e.loot.push(rare.key);
+      give?.(rare.kind === 'furniture' ? { kind: 'furniture', key: rare.key, n: 1 } : { kind: 'clothes', key: rare.key });
+      sfx?.chime?.();
+      player.setMood('smile', 4);
+      needs?.bump('fun', 15);
+      thoughts.say(`閃閃發亮的盒子裡是……「${rare.name}」！${rare.kind === 'furniture' ? '放進儲藏室了，可以拿回家布置。' : '收進衣櫥了，快去換上！'}（限定款）`);
+    } else if (d.k === 'fish') {
+      save.addFish(d.n);
+      sfx?.coin?.(2);
+      thoughts.say(`盒子裡有 ${d.n} 條小魚乾！大概是街貓藏的私房錢。`);
+    } else {
+      save.addItem(d.k, d.n);
+      sfx?.pickup?.();
+      thoughts.say(`盒子裡有 ${d.n} 個${d.k}！今天的點心有著落了。`);
+    }
+    persist();
+    syncLoot();
+    hooks.onLoot?.(d);
+  }
+  for (const sp of spots) {
+    if (!sp.lootAt) continue;
+    world.interactables.push({
+      name: `spotLoot_${sp.def.id}`, x: sp.lootAt.x, z: sp.lootAt.z, y: sp.lootAt.y, r: 2.2,
+      get label() { const d = E().drops?.at?.[sp.def.id]; return d && SPOT_LOOT.some((l) => l.key === d.k) ? '打開閃閃發亮的盒子' : '打開小盒子'; },
+      enabled: () => { const e = E(); const d = e.drops?.day === clock.day && e.drops.at[sp.def.id]; return !!d && !d.taken && sp.found(); },
+      run: () => takeLoot(sp),
+    });
   }
 
   // ---- street cats ----
@@ -641,7 +843,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
   }
   const catSave = (c) => { const e = E(); return e.cats[c.def.id] || (e.cats[c.def.id] = { fed: 0, day: 0, friend: false }); };
   const foodInBag = () => CAT_FOOD.find((n) => (save.data.bag?.[n] || 0) > 0);
-  const undiscovered = (c) => c.def.spots.map(spotById).filter((s) => s && !s.found() && openFor(s.def));
+  const undiscovered = (c) => c.def.spots.map(spotById).filter((s) => s && !s.found() && openFor(s.def)).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z));
   for (const c of cats) {
     world.interactables.push({
       name: `stray_${c.def.id}`, y: 0, r: 2.8,
@@ -705,14 +907,14 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     c.t = 4;
     player.setMood('smile', 2);
     needs?.bump('fun', 6);
-    if (s.fed >= FEEDS_TO_FRIEND) {
+    if (s.fed >= feedsNeeded()) {
       s.friend = true;
       bubbles.show(c.sp, w.love, bh(c), 2.5);
       thoughts.say(`${n}${w.befriend}。我們是朋友了！牠好像想帶我去哪裡。`);
       hooks.onFriend?.(c.def);
     } else {
       bubbles.show(c.sp, '（大口吃）', bh(c), 2);
-      thoughts.say(`${c.def.dog ? `分了一點${f}給${n}` : `${n}吃了${f}`}。${s.fed === 1 ? '還是有點怕我。' : '靠近一點了。'}（${s.fed}/${FEEDS_TO_FRIEND}）`);
+      thoughts.say(`${c.def.dog ? `分了一點${f}給${n}` : `${n}吃了${f}`}。${s.fed === 1 ? '還是有點怕我。' : '靠近一點了。'}（${s.fed}/${feedsNeeded()}）`);
     }
     persist();
   }
@@ -726,8 +928,31 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     c.state = 'lead';
     c.waitT = 0;
     bubbles.show(c.sp, said(c).lead, bh(c), 2.5);
-    thoughts.say(`${c.def.name}往前走了幾步，回頭看我。跟上去！`);
+    thoughts.say(`${c.def.name}往前走了幾步，回頭看我。我就跟著牠走吧！（推搖桿可以自己走）`);
+    lf.c = c;
+    lf.crumbs = [{ x: c.x, z: c.z }];
   }
+  // 自動跟隨 (James 2026-12-05: 「貓咪帶玩家去秘密基地…要有自動跟隨功能」): while a friend leads
+  // the way, 小咪 walks its exact track by herself (main.js pushes the stick), a few steps behind;
+  // touching the stick hands it back
+  const lf = { c: null, crumbs: [] };
+  const leadFollow = {
+    get active() { return !!lf.c; },
+    get name() { return lf.c?.def.name || ''; },
+    stop() { lf.c = null; lf.crumbs = []; },
+    steer(dt, pos) {
+      const c = lf.c;
+      if (!c || c.state !== 'lead') { leadFollow.stop(); return null; }
+      while (lf.crumbs.length > 1 && Math.hypot(lf.crumbs[0].x - pos.x, lf.crumbs[0].z - pos.z) < 1.6) lf.crumbs.shift();
+      const dC = Math.hypot(c.x - pos.x, c.z - pos.z);
+      if (dC < 3.2) return { x: 0, y: 0, run: false };
+      const q = lf.crumbs[0] || c;
+      const dx = q.x - pos.x;
+      const dz = q.z - pos.z;
+      const d = Math.hypot(dx, dz) || 1;
+      return { x: dx / d, y: -dz / d, run: dC > 9 };
+    },
+  };
 
   // ---- time with a friend (James 2026-12-05: 「增加跟街貓街犬的互動」) ----
   // brush, play (a feather wand for a cat, a ball to fetch for a dog), a treat, sit together,
@@ -904,6 +1129,8 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
   function endWalk(c, why) {
     if (!c.walk) return;
     c.walk = false;
+    c.walkFar = false;
+    c.riding = false;
     const m = Math.round(c.walkD || 0);
     if (m >= 30) { needs?.bump('fun', Math.min(15, Math.round(m / 25))); player.setMood('smile', 2); }
     if (why === 'asked') thoughts.say(`跟${c.def.name}說再見，牠慢慢走回去了。今天一起走了大約 ${m} 公尺。`);
@@ -1309,9 +1536,12 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     });
   }
 
-  function update(dt, { indoors }) {
+  let rideNow = null; // where the passenger sits while 小咪 drives or rides (main.js), else null
+  function update(dt, { indoors, ride = null }) {
+    rideNow = ride;
     t += dt;
     if (clock.day !== evDay) makeEvents(clock.day);
+    if (E().drops?.day !== clock.day) rollLoot();
     lastIndoors = indoors;
     doorstepUpdate(dt);
     root.visible = !indoors;
@@ -1347,8 +1577,48 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       if (ev.kind === 'busker') ev.g.children.forEach((o) => { if (o.userData.float != null) o.position.y = 3 + ((t * 0.6 + o.userData.float * 0.4) % 3); });
     }
     for (const c of cats) updateCat(c, dt, p);
+    for (const m of Object.values(lootMesh)) if (m.visible && Math.abs(m.position.x - p.x) < 120 && Math.abs(m.position.z - p.z) < 120) { m.rotation.y += dt * 0.8; m.userData.glow.scale.setScalar(1 + Math.sin(t * 3) * 0.15); }
   }
   function updateCat(c, dt, p) {
+    // 一起上車 (James 2026-12-05: 「如果有動物跟隨小咪的話 騎車會是雙載狀態 開車會跟著一起上車」): the friend
+    // out on a walk hops on the back of the scooter, or into the passenger seat, and hops off again with her
+    if (c.walk && rideNow && c.m) {
+      if (!c.riding) {
+        if (Math.hypot(p.x - c.x, p.z - c.z) > 60) { endWalk(c, 'far'); return; }
+        c.riding = true;
+        c.walkFar = true;
+        hideToys(c);
+        c.state = 'follow';
+        bubbles.show(c.sp, c.def.dog ? '汪！' : '喵！', bh(c), 1.5);
+        const line = rideNow.moto ? `${c.def.name}跳上機車後座坐好了。雙載出發！` : `${c.def.name}跳進副駕駛座，把頭靠在窗邊。`;
+        setTimeout(() => thoughts.say(line), 2600); // after 小咪's own line on getting in
+      }
+      const g = c.m.group;
+      c.x = rideNow.x;
+      c.z = rideNow.z;
+      c.heading = rideNow.h;
+      c.sp.x = c.x;
+      c.sp.z = c.z;
+      c.lowK = 1;
+      g.visible = true;
+      g.position.set(c.x, rideNow.y - 0.32 * (c.def.dog ? 0.6 : 1), c.z);
+      g.rotation.y = c.heading;
+      c.m.legs.forEach((l) => { l.rotation.x = 0; });
+      c.m.tail.rotation.z = Math.sin(t * 2) * 0.3;
+      c.m.head.rotation.x = 0;
+      c.m.head.rotation.y = Math.sin(t * 0.7) * 0.4;
+      return;
+    }
+    if (c.riding) {
+      c.riding = false;
+      // off again beside 小咪, still out on the walk
+      for (const a of [Math.PI / 2, -Math.PI / 2, Math.PI, 0]) {
+        const x = p.x + Math.sin(c.heading + a) * 1.6;
+        const z = p.z + Math.cos(c.heading + a) * 1.6;
+        if (!city.inWater(x, z)) { c.x = x; c.z = z; break; }
+      }
+      if (c.walk) thoughts.say(`${c.def.name}也跟著跳下來了。`);
+    }
     const far = Math.abs(c.x - p.x) > 200 || Math.abs(c.z - p.z) > 200 || !openFor(c.def);
     if (!far && !c.m) { c.m = makeStray(c.def); root.add(c.m.group); c.m.group.position.set(c.x, 0, c.z); c.lowK = 0; } // built on first sight
     if (c.m) c.m.group.visible = !far;
@@ -1368,7 +1638,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     c.t -= dt;
     c.pose = null; // 'low' lying down, 'sniff' nose to the ground, 'groom', 'brush' (chin up)
     c.hop = 0;
-    if (c.walk && (!outside || dP > 60 || homeD > 350)) endWalk(c, 'far');
+    if (c.walk && (!outside || dP > 60 || (!c.walkFar && homeD > 350))) endWalk(c, 'far');
     if (c.state === 'lead') {
       const goal = c.path[c.pi];
       if (dP > 16) {
@@ -1379,6 +1649,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
         if (dP > 70) { c.state = 'idle'; c.lead = null; thoughts.say(`${c.def.name}等不到我，自己走掉了。下次再找牠帶路。`); }
       } else {
         c.waitT = 0;
+        if (lf.c === c) { const last = lf.crumbs[lf.crumbs.length - 1]; if (!last || Math.hypot(last.x - c.x, last.z - c.z) > 1.5) lf.crumbs.push({ x: c.x, z: c.z }); }
         tx = goal.x;
         tz = goal.z;
         speed = dP < 6 ? 7.5 : 5.5;
@@ -1553,7 +1824,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
   }
 
   return {
-    update, hooks, spots, cats, gate,
+    update, hooks, spots, cats, gate, leadFollow,
     // the map: found secret places and today's events
     places: () => [
       ...spots.filter((s) => s.found()).map((s) => ({ name: s.def.name, x: s.x, z: s.z, kind: 'park', major: false })),
@@ -1563,11 +1834,12 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     get friends() { return Object.values(E().cats).filter((s) => s.friend).length; },
     debug: {
       tp: (id) => { const s = spotById(id); return s ? { ...s.entry, inside: s.def.kind } : null; },
-      feed: (id, n = 3) => { const c = cats.find((q) => q.def.id === id); const s = catSave(c); s.fed = n; s.friend = n >= FEEDS_TO_FRIEND; s.day = 0; persist(); return c; },
+      feed: (id, n = 3) => { const c = cats.find((q) => q.def.id === id); const s = catSave(c); s.fed = n; s.friend = n >= feedsNeeded(); s.day = 0; persist(); return c; },
       cat: (id) => cats.find((q) => q.def.id === id),
       events: () => events.map((e) => ({ id: e.id, kind: e.kind, name: e.name, x: e.x, z: e.z })),
       newDay: () => makeEvents(clock.day),
       deliver: (away) => deliver(away ? 'away' : true),
+      loot: (id, k, n = 1) => { const e = E(); e.drops = e.drops?.day === clock.day ? e.drops : { day: clock.day, at: {} }; e.drops.at[id] = { k, n }; persist(); syncLoot(); return spotById(id)?.lootAt; },
     },
   };
 }

@@ -288,6 +288,7 @@ const LINES_IN = {
   scooter: ['安全帽戴好了，耳朵有點擠。', '騎車吹風最舒服了。', '小白，出發！'],
 };
 const LINES_OUT = { car: '停好了。我的車技越來越好了。', scooter: '機車停好，腳架放下。' };
+const rideTmp = new THREE.Vector3();
 function getIn(v) {
   if (walkPilotRef?.active) walkPilotRef.stop(); // walking somewhere on its own ends when it gets on
   v.enter();
@@ -1149,7 +1150,7 @@ $('auto-skip').onclick = () => {
     thoughts.say(v === moto ? `一路順風，${there}。` : `一路順暢，${there}。`);
   });
 };
-$('auto-cancel').onclick = () => { if (walkPilot.active) { walkPilot.stop(); input.setRun(false); thoughts.say('好，我自己走。'); return; } autopilot.stop(); thoughts.say('好，我自己開。'); };
+$('auto-cancel').onclick = () => { if (explore.leadFollow?.active) { explore.leadFollow.stop(); thoughts.say('好，我自己跟上去。'); return; } if (walkPilot.active) { walkPilot.stop(); input.setRun(false); thoughts.say('好，我自己走。'); return; } autopilot.stop(); thoughts.say('好，我自己開。'); };
 autopilot.hooks.onArrive = (d) => { thoughts.say(d.id === 'scu' ? '到學校了！下車就能進愛徒樓上班。' : `到了，${d.name}！`); player.setMood('smile', 3); if (d.id === 'scu') lala.notice('arrive'); };
 autopilot.hooks.onFail = () => thoughts.say('咦，找不到路過去……');
 // ---- tap a place on the big map (James 2026-12-04): go there however the cat is travelling ----
@@ -2076,7 +2077,7 @@ extraPlaces.push(...stalls.places());
 extraPlaces.push(...createBathShop(scene, { city, world }).places());
 const parks = createParks(scene, { city, world, home: world.carSpot.pos });
 // 探索 (James 2026-12-05): secret places, street cats, each day's little happenings
-const explore = createExplore(scene, { city, world, save, clock, game, player, needs, bubbles, thoughts, sfx, home: world.carSpot.pos });
+const explore = createExplore(scene, { city, world, save, clock, game, player, needs, bubbles, thoughts, sfx, home: world.carSpot.pos, give: (g) => giveGift(g) });
 // 河堤釣魚 (James 2026-12-05): on the three riverbank decks
 const fishing = createFishing({ explore, world, save, clock, game, player, needs, thoughts, sfx });
 fishing.setIcons(iconByName);
@@ -2252,6 +2253,14 @@ function frame(now) {
     player.update(dt, NO_INPUT);
   } else {
     for (const v of rides) v.update(dt, v === summon?.v ? summonDrive(dt) : NO_INPUT);
+    const lf = explore.leadFollow;
+    if (lf?.active) {
+      // following a street friend to a secret place by itself (explore.js); the stick takes over
+      if (Math.hypot(inp.x, inp.y) > 0.35 || home.editing) { lf.stop(); thoughts.say('好，我自己跟上去。'); } else {
+        const w = lf.steer(dt, player.pos);
+        if (w) { inp.x = w.x; inp.y = w.y; inp.run = w.run && !player.stamina().exhausted; }
+      }
+    }
     if (walkPilot.active) {
       // pushing the stick yourself takes over
       if (Math.hypot(inp.x, inp.y) > 0.35 || home.editing) { walkPilot.stop(); input.setRun(false); thoughts.say('好，我自己走。'); } else {
@@ -2290,16 +2299,24 @@ function frame(now) {
   people.update(dt, catState);
   events.update(dt, { driving: player.isDriving(), focus, camera });
   if (!indoors) pickups.update(dt, catState);
-  explore.update(dt, { indoors });
+  // a street friend out on a walk rides along: pillion on the scooter, the passenger seat in a car
+  let rideSeat = null;
+  if (ride) {
+    const st = ride.seat(rideTmp);
+    const h = ride.heading;
+    rideSeat = ride === moto ? { x: st.x - Math.sin(h) * 1.3, y: st.y - 0.1, z: st.z - Math.cos(h) * 1.3, h, moto: true } : { x: st.x - Math.cos(h) * 1.6, y: st.y - 0.2, z: st.z + Math.sin(h) * 1.6, h, moto: false };
+  }
+  explore.update(dt, { indoors, ride: rideSeat });
   civicRef?.update(dt, { indoors });
   shelterRef?.update(dt);
   fishing.update();
   updateLights();
   autoBtn.classList.toggle('show', !!ride && !autopilot.active);
-  autoStatus.classList.toggle('show', autopilot.active || walkPilot.active);
+  autoStatus.classList.toggle('show', autopilot.active || walkPilot.active || !!explore.leadFollow?.active);
   $('auto-skip').style.display = canSkip() ? '' : 'none';
   if (autopilot.active) autoText.textContent = `${autopilot.vehicle === moto ? '🛵' : '🚗'} 往${autopilot.dest.name.replace(/（.*）/, '')}・${km(autopilot.remaining())} 公里`;
   else if (walkPilot.active) autoText.textContent = `🐾 走去${walkPilot.dest.name}`;
+  else if (explore.leadFollow?.active) autoText.textContent = `🐾 跟著${explore.leadFollow.name}走`;
   minimap.setPath(autopilot.active ? autopilot.route.pts : walkPilot.active ? walkPilot.path() : null);
   home.animate(t);
   clock.update(dt, { sleeping: ['sleep', 'deepsleep', 'cuddle'].includes(player.restKind()) });

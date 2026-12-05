@@ -1301,3 +1301,73 @@ export function footprint(id, q) {
   const it = CATALOG[id];
   return q % 2 ? [it.d, it.w] : [it.w, it.d];
 }
+
+// 祕密景點的限定寶物 (James 2026-12-05: 「解鎖秘密基地的好處是裡面會隨機刷出一些好東西 好的獎勵有特殊裝飾品」):
+// not sold anywhere; they turn up now and then in a secret place already found (explore.js SPOT_LOOT)
+Object.assign(CATALOG, {
+  spotLantern: {
+    name: '巷弄石燈籠', size: 'm', price: 0, sold: [], spot: true, cat: 'furniture', points: 12, w: 1.2, d: 1.2, desc: '祕密花園裡撿到的小石燈籠，晚上會透出暖暖的光。',
+    build(g) {
+      add(g, B(0.9, 0.25, 0.9), M('#a9a49a'), 0, 0.12, 0);
+      add(g, new THREE.CylinderGeometry(0.18, 0.22, 0.9, 8), M('#b7b2a8'), 0, 0.7, 0);
+      add(g, B(0.8, 0.55, 0.8), M('#fff1c9'), 0, 1.42, 0);
+      add(g, new THREE.ConeGeometry(0.75, 0.45, 4), M('#9a958c'), 0, 1.92, 0, Math.PI / 4);
+      add(g, new THREE.SphereGeometry(0.1, 8, 6), M('#9a958c'), 0, 2.2, 0);
+    },
+    solids: [[-0.45, 0.45, -0.45, 0.45, 0, 2.2]],
+    use: null,
+  },
+  spotShrine: {
+    name: '迷你土地公廟', size: 'm', price: 0, sold: [], spot: true, cat: 'furniture', points: 15, w: 1.6, d: 1.3, desc: '巷口的土地公分了一間小小的給你，保佑家裡平平安安。',
+    build(g) {
+      add(g, B(1.4, 0.3, 1.1), M('#9a8a7a'), 0, 0.15, 0);
+      add(g, B(1.2, 1.0, 0.9), M('#c8463a'), 0, 0.8, 0);
+      add(g, B(0.5, 0.5, 0.05), M('#f6d27a'), 0, 0.8, 0.46);
+      const roof = add(g, B(1.6, 0.18, 1.3), M('#6f4a3a'), 0, 1.4, 0);
+      void roof;
+      for (const s of [-1, 1]) add(g, new THREE.ConeGeometry(0.12, 0.35, 4), M('#6f4a3a'), s * 0.78, 1.6, 0.55);
+      add(g, new THREE.CylinderGeometry(0.15, 0.12, 0.2, 10), M('#d9b450'), 0, 0.4, 0.6);
+    },
+    solids: [[-0.7, 0.7, -0.55, 0.55, 0, 1.6]],
+    use: null,
+  },
+  spotKoi: {
+    name: '錦鯉小水缸', size: 'm', price: 0, sold: [], spot: true, cat: 'furniture', points: 14, w: 1.6, d: 1.6, desc: '巷底錦鯉池的小分身，三條胖錦鯉游來游去。（不能撈）',
+    build(g) {
+      add(g, new THREE.CylinderGeometry(0.8, 0.65, 0.9, 16), M('#3f6f8a'), 0, 0.45, 0);
+      add(g, new THREE.CylinderGeometry(0.7, 0.7, 0.04, 16), M('#7fbcd8'), 0, 0.86, 0);
+      for (const [x, z, c, r] of [[0.25, 0.1, '#f08a3a', 0.3], [-0.2, 0.25, '#ffffff', 1.5], [-0.05, -0.3, '#e85a3a', 2.6]]) { const f = add(g, new THREE.SphereGeometry(0.12, 8, 6), M(c), x, 0.88, z, r); f.scale.set(0.6, 0.4, 1.4); }
+      const lily = add(g, new THREE.CylinderGeometry(0.18, 0.18, 0.02, 10), M('#5f9a4a'), 0.35, 0.9, -0.2);
+      void lily;
+    },
+    solids: [[-0.8, 0.8, -0.8, 0.8, 0, 0.9]],
+    use: { label: '看錦鯉', kind: 'play', y: 0, action: 'sit', mood: 'smile', line: '錦鯉游過來……又游走了。看一整天都不會膩。' },
+  },
+  spotVane: {
+    name: '貓咪風向雞', size: 'm', price: 0, sold: [], spot: true, cat: 'furniture', points: 12, w: 1.0, d: 1.0, desc: '老屋頂上撿到的鐵皮風向標，上面站的不是雞，是一隻貓。',
+    build(g) {
+      add(g, B(0.7, 0.1, 0.7), M('#5a5a5e'), 0, 0.05, 0);
+      add(g, new THREE.CylinderGeometry(0.04, 0.04, 2.2, 6), M('#5a5a5e'), 0, 1.15, 0);
+      for (const [x, z] of [[0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]]) add(g, B(0.04, 0.04, 0.3), M('#5a5a5e'), x * 0.6, 1.6, z * 0.6, x ? Math.PI / 2 : 0);
+      const cat = M('#3a3a3e');
+      add(g, B(0.7, 0.3, 0.06), cat, 0, 2.3, 0);
+      add(g, new THREE.SphereGeometry(0.17, 8, 6), cat, 0.38, 2.45, 0).scale.set(1, 1, 0.35);
+      for (const s of [-1, 1]) add(g, new THREE.ConeGeometry(0.06, 0.14, 3), cat, 0.38 + s * 0.08, 2.64, 0);
+      add(g, B(0.06, 0.4, 0.05), cat, -0.38, 2.5, 0);
+    },
+    solids: [[-0.35, 0.35, -0.35, 0.35, 0, 2.6]],
+    use: null,
+  },
+  spotFlowerCart: {
+    name: '小花車', size: 'm', price: 0, sold: [], spot: true, cat: 'furniture', points: 16, w: 2.2, d: 1.4, desc: '阿嬤的盆栽巷撿到的木頭小花車，開滿了小花。',
+    build(g) {
+      add(g, B(2, 0.6, 1.2), M('#b8875a'), 0, 0.75, 0);
+      for (const s of [-1, 1]) { const w = add(g, new THREE.CylinderGeometry(0.4, 0.4, 0.1, 14), M('#7a5a3e'), s * 0.6, 0.4, 0.65); w.rotation.x = Math.PI / 2; }
+      add(g, B(0.08, 0.9, 0.08), M('#7a5a3e'), -1.05, 0.9, -0.5);
+      const fl = ['#f3a6b8', '#f7e27a', '#ffffff', '#b6d7f0', '#e0607e'];
+      for (let k = 0; k < 14; k++) add(g, new THREE.SphereGeometry(0.15, 8, 6), M(fl[k % 5]), -0.8 + (k % 7) * 0.27, 1.15 + (k % 3) * 0.05, k < 7 ? -0.25 : 0.25);
+    },
+    solids: [[-1.05, 1.05, -0.65, 0.65, 0, 1.3]],
+    use: null,
+  },
+});

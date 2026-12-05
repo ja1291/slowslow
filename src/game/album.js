@@ -9,7 +9,7 @@ import { iconOf } from './icons.js';
 import { img } from './thumbs.js';
 import { thumbOf } from './shop.js';
 import { CLOTHES, CAT_WEAR, SLOT_NAMES, shopOf } from './wardrobe.js';
-import { SPOTS, STRAYS, STRAY_DOGS, makeStray, BUSKERS } from './explore.js';
+import { SPOTS, STRAYS, STRAY_DOGS, makeStray, BUSKERS, SPOT_MILESTONES, AREA_SPOTS, SPOT_LOOT } from './explore.js';
 import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { snap } from './thumbs.js';
@@ -81,6 +81,8 @@ function spotPic(s) {
       g.fillStyle = '#9a6a42'; g.fillRect(r(0.3), r(0.72), r(0.4), r(0.05)); g.fillRect(r(0.33), r(0.77), r(0.03), r(0.08)); g.fillRect(r(0.64), r(0.77), r(0.03), r(0.08)); // bench
       const fl = { marigold: '#f2a33a', rose: '#e0607a', sunflower: '#f5cf3a' }[s.seed] || '#f08aa8';
       for (let k = 0; k < 14; k++) { g.fillStyle = k % 3 ? fl : '#ffffff'; g.beginPath(); g.arc(r(0.05 + rnd() * 0.9), r(0.86 + rnd() * 0.12), r(0.025), 0, 7); g.fill(); }
+      if (s.style === 'pond') { g.fillStyle = '#6fa8c8'; g.beginPath(); g.ellipse(r(0.25), r(0.86), r(0.18), r(0.07), 0, 0, 7); g.fill(); g.fillStyle = '#f08a3a'; g.fillRect(r(0.22), r(0.85), r(0.05), r(0.02)); }
+      if (s.style === 'shrine') { g.fillStyle = '#c8463a'; g.fillRect(r(0.7), r(0.6), r(0.14), r(0.12)); g.fillStyle = '#6f4a3a'; g.fillRect(r(0.68), r(0.57), r(0.18), r(0.04)); }
     } else if (s.kind === 'roof') {
       for (let k = 0; k < 6; k++) { const h = 0.2 + rnd() * 0.25; g.fillStyle = ['#b9c2cc', '#a9b3bd', '#c8cfd6'][k % 3]; g.fillRect(r(k * 0.17), r(0.62 - h), r(0.15), r(h + 0.1)); g.fillStyle = '#f6e7a8'; g.fillRect(r(k * 0.17 + 0.04), r(0.66 - h), r(0.03), r(0.03)); }
       g.fillStyle = '#7f9aa8'; g.beginPath(); g.moveTo(0, r(0.62)); g.lineTo(n, r(0.55)); g.lineTo(n, n); g.lineTo(0, n); g.fill(); // tin roof
@@ -122,13 +124,13 @@ function buildPages() {
   const potIds = new Set(Object.values(CROPS).map((c) => c.pot).filter(Boolean));
   const furniture = Object.entries(CATALOG).filter(([k, it]) => !it.souvenir && !potIds.has(k)).map(([k, it]) => ({
     id: k, name: it.name, item: k, desc: it.desc, pic: () => thumbOf('item', k),
-    hint: (it.sold || []).length ? `${shopNames(it.sold) || '大遠百的專櫃'}有賣。` : it.starter ? '一開始就有。' : '不是買來的，要靠別的方式得到。',
+    hint: (it.sold || []).length ? `${shopNames(it.sold) || '大遠百的專櫃'}有賣。` : it.spot ? '限定裝飾。店裡買不到，偶爾會在祕密景點撿到。' : it.starter ? '一開始就有。' : '不是買來的，要靠別的方式得到。',
   }));
   // clothes and the cat's accessories (James 2026-12-04, with the 學士帽): counted once they're in
   // the wardrobe
   const wear = [
-    ...Object.entries(CAT_WEAR).map(([k, c]) => ({ id: k, name: c.name, worn: k, desc: c.desc, pic: () => thumbOf('catWear', k), hint: c.gift ? '小咪的配件。店裡買不到，只在信箱的禮物裡出現過。' : c.slot === 'face' ? '小咪的面部配件。大遠百 2F「慢慢眼鏡行」和「小咪的衣櫥」有賣。' : '小咪的配件。大遠百 2F「小咪的衣櫥」有賣。' })),
-    ...Object.entries(CLOTHES).map(([k, c]) => ({ id: k, name: c.name, worn: k, desc: c.desc, pic: () => thumbOf('clothes', k), hint: `${c.onepiece ? '連身（衣服＋褲裙）' : SLOT_NAMES[c.slot]}。大遠百 2F 的${shopOf(c)}有賣。` })),
+    ...Object.entries(CAT_WEAR).map(([k, c]) => ({ id: k, name: c.name, worn: k, desc: c.desc, pic: () => thumbOf('catWear', k), hint: c.spot ? '小咪的限定配件。店裡買不到，偶爾會在祕密景點撿到。' : c.gift ? '小咪的配件。店裡買不到，只在信箱的禮物裡出現過。' : c.slot === 'face' ? '小咪的面部配件。大遠百 2F「慢慢眼鏡行」和「小咪的衣櫥」有賣。' : '小咪的配件。大遠百 2F「小咪的衣櫥」有賣。' })),
+    ...Object.entries(CLOTHES).map(([k, c]) => ({ id: k, name: c.name, worn: k, desc: c.desc, pic: () => thumbOf('clothes', k), hint: c.spot ? `${c.onepiece ? '連身（衣服＋褲裙）' : SLOT_NAMES[c.slot]}。限定款，店裡買不到，偶爾會在祕密景點撿到。` : `${c.onepiece ? '連身（衣服＋褲裙）' : SLOT_NAMES[c.slot]}。大遠百 2F 的${shopOf(c)}有賣。` })),
   ];
   // 探索 (James 2026-12-05): the secret places found, and the street cats made friends with
   const KIND = { garden: '藏在巷子裡的小地方', roof: '要爬上去才看得到', river: '在河邊' };
@@ -153,6 +155,12 @@ function buildPages() {
     pic: () => snap(`civic:${l.id}:${Object.keys(l.opts)[0]}`, () => civicBare(civicModel(l.id, Object.keys(l.opts)[0], 'brick', false)), { angle: 0.6, tilt: 0.45, pad: 1.1 }),
     hint: `選單「城市建設」，捐小魚乾蓋${l.name}（${l.fish} 條，有 ${Object.keys(l.opts).length} 種樣子可以挑）。`,
   }));
+  // 祕密寶物 (James 2026-12-05): the limited things found in the secret places
+  const loot = SPOT_LOOT.map((l) => ({
+    id: `loot_${l.key}`, name: l.name, desc: l.desc, flag: (ex) => (ex.loot || []).includes(l.key),
+    pic: () => thumbOf(l.kind === 'furniture' ? 'item' : l.kind, l.key),
+    hint: `限定${l.kind === 'furniture' ? '裝飾' : l.kind === 'catWear' ? '的小咪配件' : '服裝'}。祕密景點偶爾會出現閃閃發亮的東西，撿起來看看。`,
+  }));
   // 動物之家 (James 2026-12-05): each district's 招牌動物, once played with (shelter.js)
   const shelter = STAR_LIST.map((st) => ({
     id: `star_${st.id}`, name: st.name, shelter: st.id, desc: st.desc,
@@ -163,6 +171,7 @@ function buildPages() {
     { key: 'civic', name: '城市建設', list: civic },
     { key: 'shelter', name: '動物之家', list: shelter },
     { key: 'spot', name: '祕密景點', list: spots },
+    { key: 'loot', name: '祕密寶物', list: loot },
     { key: 'fish', name: '魚種', list: fish },
     { key: 'busker', name: '藝人回禮', list: busker },
     { key: 'stray', name: '街貓朋友', list: strays },
@@ -263,7 +272,10 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     ['food8', '巷口美食家', '吃過 8 種小吃', 0, () => [countSeen('food'), 8], [crop('strawberry', 2), crop('watermelon', 1)]],
     ['foodAll', '什麼都吃過', '每一種小吃都買過', 20, () => [countSeen('food'), total('food')], [crop('strawberry', 4), crop('watermelon', 2), crop('corn', 4)]],
     ['spot3', '小小探險家', '找到 3 個祕密景點', 15, () => [countSeen('spot'), 3]],
-    ['spotAll', '城市的祕密', '每一個祕密景點都找到了', 60, () => [countSeen('spot'), total('spot')]],
+    // 收集 (James 2026-12-05: 「再配上成就或圖鑑系統的解鎖」)
+    ...SPOT_MILESTONES.map((n) => [`spot${n}`, `祕密景點 ${n} 個`, `找到 ${n} 個祕密景點`, Math.round(n * 4 + 10), () => [countSeen('spot'), n]]),
+    ['spotAll', '城市的祕密', '每一個祕密景點都找到了', 500, () => [countSeen('spot'), total('spot')]],
+    ...Object.entries({ home: '本里', banxin: '板橋新莊', sanchong: '三重', shilin: '士林', luzhou: '蘆洲', tamsui: '淡水' }).map(([area, name]) => [`spotArea_${area}`, `${name}的祕密`, `找到${name}每一個祕密景點`, 80, () => [seenOf('spot').filter((id) => AREA_SPOTS[area].includes(id)).length, AREA_SPOTS[area].length]]),
     ['spotGarden', '巷弄裡的花園', '找到每一個藏在巷子裡的小花園', 20, () => [kindSeen('garden'), spotsOf('garden').length]],
     ['spotRoof', '屋頂上的貓', '爬上每一個老屋頂', 25, () => [kindSeen('roof'), spotsOf('roof').length]],
     ['spotRiver', '河堤散步', '找到每一個河邊的祕密景點', 20, () => [kindSeen('river'), spotsOf('river').length]],
