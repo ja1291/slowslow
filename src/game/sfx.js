@@ -332,12 +332,14 @@ export function createSfx({ enabled = true } = {}) {
     // a jump is the push of the back legs and the air past the fur, not a rising "boing"
     jump() { if (!ok('jump', 150)) return; noise({ dur: 0.05, vol: 0.06, f: 500 }); noise({ t: 0.02, dur: 0.16, vol: 0.045, type: 'bandpass', f: 700, f2: 1800, q: 0.8, attack: 0.04 }); },
     land() { if (!ok('land', 150)) return; thud({ w: 0.25, vol: 0.07 }); },
-    // paws are soft: barely there indoors, a little grit outside
+    // paws are soft (James 2026-12-05: 「貓咪走路的聲音改一下 現在太刺耳太假」): the hissy bursts of noise
+    // are gone. A pad landing is a low, rounded pat with no click at the start (it swells in over
+    // 15 ms) and nothing above about 400 Hz; outside, a breath of grit under it, much quieter.
     step(run, outdoors = false) {
       if (!ready()) return;
-      const v = run ? 0.07 : 0.045;
-      if (outdoors) noise({ dur: 0.045, vol: v, type: 'bandpass', f: rnd(1100, 1600), q: 1.1, pan: rnd(-0.1, 0.1) });
-      else noise({ dur: 0.04, vol: v, f: rnd(450, 650), q: 0.7, pan: rnd(-0.1, 0.1) });
+      const v = (run ? 0.05 : 0.035) * rnd(0.8, 1.1);
+      noise({ dur: 0.09, vol: v, f: rnd(260, 360), q: 0.5, attack: 0.015, pan: rnd(-0.08, 0.08) });
+      if (outdoors) noise({ t: 0.01, dur: 0.06, vol: v * 0.12, type: 'bandpass', f: rnd(1800, 2400), q: 0.7, attack: 0.02 });
     },
     horn(kind) {
       if (!ok('horn', 350)) return;
@@ -558,7 +560,7 @@ export function createSfx({ enabled = true } = {}) {
   // sounds were turned on in a hurry once; keep the old name "pop" (fishing called it) meaning a bite
   S.pop = S.bite;
   // the quiet ones, brought up to be heard on a phone (multiplier on that sound alone)
-  const BOOST = { click: 3, step: 8, jump: 2.6, land: 2.2, door: 2.6, lift: 4.5, turn: 3, place: 2.2, bump: 2.3, paper: 1.7, scratch: 3, eat: 2.5, lick: 3.5, tile: 2.6, paint: 2.8, window: 1.9, saw: 1.9, carDoor: 2, elevator: 2.4, dishwasher: 2, reel: 1.8, pickup: 1.3 };
+  const BOOST = { click: 3, step: 2.5, jump: 2.6, land: 2.2, door: 2.6, lift: 4.5, turn: 3, place: 2.2, bump: 2.3, paper: 1.7, scratch: 3, eat: 2.5, lick: 3.5, tile: 2.6, paint: 2.8, window: 1.9, saw: 1.9, carDoor: 2, elevator: 2.4, dishwasher: 2, reel: 1.8, pickup: 1.3 };
   for (const [k, b] of Object.entries(BOOST)) {
     const f = S[k];
     S[k] = (...a) => {
