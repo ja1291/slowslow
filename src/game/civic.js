@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { DAILY_USE, eventOn } from './visitors.js';
+import { play as sfx } from './sfx.js';
 import { snap, img } from './thumbs.js';
 import { makeStray } from './explore.js';
 import { FISH } from './fishing.js';
@@ -35,17 +36,17 @@ export const DISTRICTS = {
   home: { name: '本里', full: '本里（金門街一帶）' },
   banxin: { name: '板橋新莊', full: '板橋新莊', need: { built: ['home', 3] }, needText: '本里先蓋好 3 項' },
   // 三重: 高市長 ♥3, 150 recyclables handed to him in all, 3 built in 本里, then the 淨灘 with him
-  sanchong: { name: '三重', full: '三重（重陽路一帶）', need: { built: ['home', 3], hearts: ['gao', 3], recycled: 150, task: 'cleanup' }, needText: '本里蓋好 3 項、高市長 ♥3、交給高市長的回收物累計 150 件，再陪高市長去三重疏洪道淨灘' },
+  sanchong: { name: '三重', full: '三重（重陽路一帶）', need: { built: ['home', 3], hearts: ['gao', 3], recycled: 150, task: 'cleanup' }, needText: '本里蓋好 3 項、高市長 ♥3、交給高市長的回收物累計 150 件（或本里全部蓋好），再陪高市長去三重疏洪道淨灘' },
 };
-// 士林: 上班滿 40 天, 3 thank-you letters from former students, and the 外雙溪親水步道 paid for and
+// 士林: 上班滿 25 天 (or 3 縫合 missions; was 40), 2 thank-you letters (was 3) from former students, and the 外雙溪親水步道 paid for and
 // built (that lot can be built before 士林 opens, once the rest is done: `opener`)
-DISTRICTS.shilin = { name: '士林', full: '士林（士林夜市、芝山岩一帶）', need: { workdays: 40, letters: 3, lot: 'creek' }, needText: '上班滿 40 天、收到 3 封學生的感謝信，再捐建「外雙溪親水步道」', opened: '學校請你到士林社區做心理健康宣導。士林的建設預定地開放了！' };
+DISTRICTS.shilin = { name: '士林', full: '士林（士林夜市、芝山岩一帶）', need: { workdays: 25, letters: 2, lot: 'creek' }, needText: '上班滿 25 天（或完成 3 項縫合計畫）、收到 2 封學生的感謝信，再捐建「外雙溪親水步道」', opened: '學校請你到士林社區做心理健康宣導。士林的建設預定地開放了！' };
 // 蘆洲: 拉拉 ♥5, 3 built in 三重, then 拉拉's wish: a bowl of 切仔麵 from 蘆洲 (the noodle shop sells
 // that one bowl before 蘆洲 opens)
 DISTRICTS.luzhou = { name: '蘆洲', full: '蘆洲（李宅古厝、蘆洲老街一帶）', need: { built: ['sanchong', 3], hearts: ['lala', 5], task: 'noodle' }, needText: '三重蓋好 3 項、拉拉 ♥5，再幫拉拉到蘆洲外帶一碗切仔麵', opened: '拉拉吃了切仔麵，說小時候的味道都回來了。蘆洲的里長聽說了，蘆洲的建設預定地開放了！' };
 // 淡水: 10 kinds of fish in the 圖鑑, 3 built in 蘆洲, then the 淡水河濱步道橋 in three phases (it can be
 // paid for before 淡水 opens: `opener`)
-DISTRICTS.tamsui = { name: '淡水', full: '淡水（老街、紅毛城、漁人碼頭）', need: { fishkinds: 10, built: ['luzhou', 3], lot: 'bridge' }, needText: '釣過 10 種魚、蘆洲蓋好 3 項，再分三期捐建「淡水河濱步道橋」', opened: '河濱步道橋通了！淡水的建設預定地開放了，去看夕陽吧。' };
+DISTRICTS.tamsui = { name: '淡水', full: '淡水（老街、紅毛城、漁人碼頭）', need: { fishkinds: 8, built: ['luzhou', 3], lot: 'bridge' }, needText: '釣過 8 種魚（或完成河濱自行車道三重→蘆洲段）、蘆洲蓋好 3 項，再分三期捐建「淡水河濱步道橋」', opened: '河濱步道橋通了！淡水的建設預定地開放了，去看夕陽吧。' };
 // the one-off things a district asks for (task in DISTRICTS.need). who: who asks (by phone, once
 // everything else is done); pile tasks: rubbish to pick up at a secret place (where); fetch tasks:
 // something to collect at a district shop (fixture) before that shop has opened
@@ -304,6 +305,18 @@ for (const [d, lot, near] of [['home', 'civicShelterHome', '街貓之家旁邊']
 const LOT = Object.fromEntries(LOTS.map((l) => [l.id, l]));
 const READY_AT = 7 * 60;
 const dueOf = (startMin, days) => (Math.floor(startMin / 1440) + days) * 1440 + READY_AT;
+// 建設節奏 (James 2026-12-05: 「花費魚乾建設城市的速度跟回本的曲線不太平滑，導致只能開著遊戲乾等時間」,
+// he took all four fixes A–D): a build of 300 條 or less is done the same evening (20:00, or three
+// hours from now if it is started late); anything bigger takes half its listed days (at least 1).
+const SMALL = 300;
+const buildDays = (days) => Math.max(1, Math.ceil(days / 2));
+const buildDue = (startMin, fish, days) => {
+  if (fish <= SMALL) { const eve = Math.floor(startMin / 1440) * 1440 + 20 * 60; return eve - startMin >= 180 ? eve : startMin + 180; }
+  return dueOf(startMin, buildDays(days));
+};
+const spanText = (fish, days) => (fish <= SMALL ? '當天晚上' : `${buildDays(days)} 天`);
+const AFTER_KINDS = ['photo', 'talk'];
+const RUSH = 10; // 趕工: 10 條 for every hour of work left (like the 三合院's 擴建)
 const STYLE_DAYS = 2;
 const STYLE_EVERY = 30;
 const CAT_LOOKS = [
@@ -959,6 +972,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     c.style = c.style || {};
     c.daily = c.daily || { day: 0, done: [] };
     c.tasks = c.tasks || {};
+    c.after = c.after || {};
     return c;
   };
   const persist = () => { save.update({ civic: CV() }); onChange(); };
@@ -980,8 +994,23 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   const daysOf = (id) => (phaseOf(id) != null ? LOT[id].phases[phaseOf(id)].days : LOT[id].days);
   const phaseText = (id) => (phaseOf(id) != null ? `第 ${phaseOf(id) + 1}/${LOT[id].phases.length} 期・` : '');
   const dayOfDue = (due) => Math.floor(due / 1440) + 1;
+  const whenDone = (due) => { const hm = `${String(Math.floor((due % 1440) / 60)).padStart(2, '0')}:${String(due % 60).padStart(2, '0')}`; return dayOfDue(due) === clock.day ? `今天 ${hm}` : dayOfDue(due) === clock.day + 1 ? `明天 ${hm}` : `第 ${dayOfDue(due)} 天 ${hm}`; };
+  const rushCost = (id) => { const r = R(id); return r?.due != null ? Math.max(RUSH, Math.ceil((r.due - clock.total) / 60) * RUSH) : 0; };
+  function rush(id) {
+    const r = R(id);
+    if (stateOf(id) !== 'busy') return;
+    const n = rushCost(id);
+    if ((save.data.fish || 0) < n) { tell(`趕工要 ${n} 條（每小時 ${RUSH} 條），身上只有 ${Math.floor(save.data.fish || 0)} 條。`); return; }
+    save.addFish(-n);
+    sfx('pay');
+    r.due = Math.floor(clock.total);
+    persist();
+    say(`付了 ${n} 條趕工費，工人加緊趕工，馬上就好！`);
+    render();
+  }
   const optName = (id, opt) => LOT[id].opts[opt]?.name || '';
-  const busyIn = (district) => LOTS.find((l) => l.district === district && stateOf(l.id) === 'busy');
+  // two builds at a time in a district (James 2026-12-05, A); the third waits
+  const busyIn = (district) => { const b = LOTS.filter((l) => l.district === district && stateOf(l.id) === 'busy'); return b.length >= 2 ? b[0] : null; };
   const builtIn = (district) => LOTS.filter((l) => l.district === district && R(l.id)?.built);
   const say = (t) => thoughts.say(t);
 
@@ -1015,9 +1044,11 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     const out = [];
     if (n.built) { const k = builtIn(n.built[0]).length; out.push({ key: 'built', text: `${DISTRICTS[n.built[0]].name}蓋好 ${Math.min(k, n.built[1])}/${n.built[1]} 項`, ok: k >= n.built[1] }); }
     if (n.hearts) { const h = affinity?.heartsOf?.(n.hearts[0]) ?? 0; out.push({ key: 'hearts', text: `${HEART_NAME[n.hearts[0]]} ♥${Math.min(h, n.hearts[1])}/${n.hearts[1]}`, ok: h >= n.hearts[1] }); }
-    if (n.recycled) { const k = save.data.recycled || 0; out.push({ key: 'recycled', text: `交給高市長的回收物 ${Math.min(k, n.recycled)}/${n.recycled} 件`, ok: k >= n.recycled }); }
-    if (n.workdays) { const k = save.data.job?.days || 0; out.push({ key: 'workdays', text: `上班 ${Math.min(k, n.workdays)}/${n.workdays} 天`, ok: k >= n.workdays }); }
-    if (n.fishkinds) { const names = new Set(FISH.map((f) => f.name)); const k = Object.keys(save.data.fishing?.caught || {}).filter((nm) => names.has(nm)).length; out.push({ key: 'fishkinds', text: `釣過 ${Math.min(k, n.fishkinds)}/${n.fishkinds} 種魚`, ok: k >= n.fishkinds }); }
+    // D (James 2026-12-05): the slow conditions each have a quicker way round
+    const stitched = save.data.stitch?.done || [];
+    if (n.recycled) { const k = save.data.recycled || 0; const all = LOTS.filter((l) => l.district === 'home'); const allHome = all.every((l) => R(l.id)?.built); out.push({ key: 'recycled', text: `交給高市長的回收物 ${Math.min(k, n.recycled)}/${n.recycled} 件（或本里 ${all.length} 項全部蓋好）`, ok: k >= n.recycled || allHome }); }
+    if (n.workdays) { const k = save.data.job?.days || 0; out.push({ key: 'workdays', text: `上班 ${Math.min(k, n.workdays)}/${n.workdays} 天（或完成 3 項縫合計畫 ${Math.min(3, stitched.length)}/3）`, ok: k >= n.workdays || stitched.length >= 3 }); }
+    if (n.fishkinds) { const names = new Set(FISH.map((f) => f.name)); const k = Object.keys(save.data.fishing?.caught || {}).filter((nm) => names.has(nm)).length; out.push({ key: 'fishkinds', text: `釣過 ${Math.min(k, n.fishkinds)}/${n.fishkinds} 種魚（或完成自行車道三重→蘆洲段）`, ok: k >= n.fishkinds || stitched.includes('bike2') }); }
     if (n.letters) { const k = save.data.alumni?.n || 0; out.push({ key: 'letters', text: `學生的感謝信 ${Math.min(k, n.letters)}/${n.letters} 封`, ok: k >= n.letters }); }
     if (n.task) out.push({ key: 'task', text: TASKS[n.task].text, ok: !!CV().tasks[n.task], task: n.task });
     if (n.lot) out.push({ key: 'lot', text: `捐建「${LOT[n.lot].name}」`, ok: !!R(n.lot)?.built });
@@ -1110,7 +1141,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     const lot = LOT[id];
     const r = R(id);
     const s = stateOf(id);
-    if (s === 'busy') return ['施工中', `${optName(id, r.opt)}`, `第 ${dayOfDue(r.due)} 天早上 7 點完工`];
+    if (s === 'busy') return ['施工中', `${optName(id, r.opt)}`, `${whenDone(r.due)} 完工`];
     if (s === 'queued') return ['等待開工', optName(id, r.opt), '等這一區的工程做完'];
     if (s === 'funding' || s === 'rebuildFund') return [phaseOf(id) ? `第 ${phaseOf(id) + 1} 期募資中` : '募資中', optName(id, r.opt), `${r.paid} / ${priceOf(id)} 條`];
     if (s === 'built') return [optName(id, r.built), `捐贈：林慢慢`, lot.effect.split('，')[0].slice(0, 14)];
@@ -1168,6 +1199,42 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (back && mail) mail.post({ id: 'goldRefund', title: '貓貓金鋪的捐款退還', from: '高市長', date: `第 ${clock.day} 天`, body: `林慢慢你好：\n\n貓貓金鋪改成由老闆自己出錢蓋了，你之前捐的 ${back} 條全部退給你。謝謝你！\n\n金鋪已經開門了，在板橋車站附近。`, gifts: [{ kind: 'fish', n: back }] });
   }
   for (const id of Object.keys(sites)) show(id);
+
+  // ---- B (James 2026-12-05): something to do once a place is built. 小咪 goes back once: takes a
+  // photo of it finished, or hears what the first people using it think. A little 小魚乾 (5% of
+  // what it cost, 10–60) and 高市長's affection. ----
+  const AFTER_TALK = ['好棒喔，以後每天都要來！', '終於有這個了，謝謝你！', '我帶孫子來的，他玩得好開心。', '聽說是林慢慢捐的？好厲害的貓。', '以前這裡空空的，現在好熱鬧。', '我要拍照傳給我女兒看。'];
+  const afterOf = (id) => (CV().after[id] && R(id)?.built && stateOf(id) !== 'busy' ? CV().after[id] : null);
+  const afterPay = (id) => Math.max(10, Math.min(60, Math.round(LOT[id].fish * 0.05)));
+  const afterText = (id) => (afterOf(id)?.kind === 'talk' ? `💬 完工任務：去聽聽第一批來用的人怎麼說（+${afterPay(id)} 條）` : `📸 完工任務：去拍一張完工照（+${afterPay(id)} 條）`);
+  function afterNear() {
+    for (const id of Object.keys(CV().after)) {
+      if (!afterOf(id) || !sites[id]) continue;
+      if (Math.hypot(sites[id].x - player.pos.x, sites[id].z - player.pos.z) < Math.max(LOT[id].w, LOT[id].d) / 2 + 8) return id;
+    }
+    return null;
+  }
+  if (world) {
+    world.interactables.push({
+      name: 'civicAfter', y: 0, r: 30,
+      get x() { const id = afterNear(); return id ? player.pos.x : 1e9; },
+      get z() { const id = afterNear(); return id ? player.pos.z : 1e9; },
+      enabled: () => !!afterNear(),
+      get label() { const id = afterNear(); return id ? (afterOf(id).kind === 'talk' ? `💬 聽聽大家怎麼說：${optName(id, R(id).built)}` : `📸 拍完工照：${optName(id, R(id).built)}`) : ''; },
+      run: () => {
+        const id = afterNear();
+        if (!id) return;
+        const a = afterOf(id);
+        const n = afterPay(id);
+        delete CV().after[id];
+        save.addFish(n);
+        affinity?.add('gao', 3, '');
+        if (a.kind === 'talk') { sfx('paper'); say(`路過的人說：「${AFTER_TALK[(id.length + clock.day) % AFTER_TALK.length]}」高市長聽了很高興，給了 ${n} 條。`); }
+        else { sfx('shutter'); say(`喀嚓！拍了一張「${optName(id, R(id).built)}」的完工照，傳給高市長。他回了 ${n} 條當謝禮。`); }
+        persist();
+      },
+    });
+  }
 
   // ---- a district's own shops (FIXTURES): shuttered until it opens ----
   const fixtures = [];
@@ -1471,8 +1538,8 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   function start(id) {
     const r = recOf(id);
     r.queued = false;
-    r.due = dueOf(clock.total, daysOf(id));
-    say(`「${optName(id, r.opt)}」${phaseText(id)}開工了！第 ${dayOfDue(r.due)} 天早上 7 點完工。`);
+    r.due = buildDue(clock.total, priceOf(id), daysOf(id));
+    say(`「${optName(id, r.opt)}」${phaseText(id)}開工了！${whenDone(r.due)}完工。`);
   }
   // 擴建 (動物之家): the next level, paid into upPaid and built like the rest
   // function declarations (hoisted): the lots are drawn further up while the civic module is still
@@ -1494,15 +1561,23 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     r.upPaid = (r.upPaid || 0) + n;
     if (r.upPaid >= nx.fish) {
       if (busyIn(LOT[id].district)) { r.upPaid = nx.fish; say('募滿了！等這一區的工程做完就擴建。'); }
-      else { r.upgrading = true; r.due = dueOf(clock.total, nx.days); say(`擴建開工了！第 ${dayOfDue(r.due)} 天早上 7 點變成 Lv${levelOf(id) + 1}「${SHELTER_LEVELS[levelOf(id)]}」。`); }
+      else { r.upgrading = true; r.due = buildDue(clock.total, nx.fish, nx.days); say(`擴建開工了！${whenDone(r.due)}變成 Lv${levelOf(id) + 1}「${SHELTER_LEVELS[levelOf(id)]}」。`); }
     } else say(`捐了 ${n} 條擴建「${LOT[id].name}」。還差 ${nx.fish - r.upPaid} 條。`);
     persist();
     show(id);
     render();
   }
+  // C (James 2026-12-05): a 完工紅包 of 10% of what that piece of work cost, the day it's done
+  function redEnvelope(id, cost, what) {
+    const n = Math.max(1, Math.round(cost * 0.1));
+    save.addFish(n);
+    phone?.receive('gao', `${what}完工了，市府發 ${n} 條完工紅包給你（花費的一成）。🧧`);
+    return n;
+  }
   function finish(id) {
     const r = recOf(id);
     if (r.upgrading) {
+      redEnvelope(id, nextLevel(id)?.fish || 0, `${LOT[id].name}擴建`);
       r.upgrading = false;
       r.level = levelOf(id) + 1;
       r.upPaid = 0;
@@ -1515,6 +1590,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       return;
     }
     const ph = phaseOf(id);
+    redEnvelope(id, priceOf(id), ph != null && ph + 1 < LOT[id].phases.length ? `${LOT[id].name}第 ${ph + 1} 期` : optName(id, r.opt));
     if (ph != null && ph + 1 < LOT[id].phases.length) {
       // one phase done: the next one is paid for the same way (same version)
       r.phase = ph + 1;
@@ -1529,7 +1605,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     }
     const first = !r.built;
     r.built = r.opt;
-    if (first) { r.since = clock.day; if (LOT[id].levels) { r.level = 1; setTimeout(() => onLevel(id, 1), 0); } }
+    if (first) { r.since = clock.day; if (LOT[id].levels) { r.level = 1; setTimeout(() => onLevel(id, 1), 0); } if (!LOT[id].free) CV().after[id] = { kind: AFTER_KINDS[(LOTS.indexOf(LOT[id]) + clock.day) % AFTER_KINDS.length] }; }
     r.due = null;
     r.paid = 0;
     persist();
@@ -1893,15 +1969,15 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   function status(id) {
     const r = R(id);
     const s = stateOf(id);
-    if (s === 'busy' && r.upgrading) return `🚧 擴建中：Lv${levelOf(id) + 1}「${SHELTER_LEVELS[levelOf(id)]}」，第 ${dayOfDue(r.due)} 天早上 7 點完工`;
-    if (s === 'busy') return `🚧 施工中：${optName(id, r.opt)}，第 ${dayOfDue(r.due)} 天早上 7 點完工`;
-    if (s === 'queued') return `⏳ 募滿了，等這一區的工程做完就開工（${optName(id, r.opt)}）`;
+    if (s === 'busy' && r.upgrading) return `🚧 擴建中：Lv${levelOf(id) + 1}「${SHELTER_LEVELS[levelOf(id)]}」，${whenDone(r.due)}完工（趕工 ${rushCost(id)} 條就馬上好）`;
+    if (s === 'busy') return `🚧 施工中：${optName(id, r.opt)}，${whenDone(r.due)}完工（趕工 ${rushCost(id)} 條就馬上好）`;
+    if (s === 'queued') return `⏳ 募滿了，這一區已經有兩項在蓋，等其中一項做完就開工（${optName(id, r.opt)}）`;
     if (s === 'funding') return `${phaseText(id)}募資中：${optName(id, r.opt)} ${barHtml(r.paid, priceOf(id))}${r.paid} / ${priceOf(id)} 條`;
     if (s === 'rebuildFund') return `改建募資中：${optName(id, r.opt)} ${barHtml(r.paid, priceOf(id))}${r.paid} / ${priceOf(id)} 條`;
     if (s === 'built') return `✅ ${optName(id, r.built)}${LOT[id].levels ? `・Lv${levelOf(id)}「${SHELTER_LEVELS[levelOf(id) - 1]}」` : ''}・${LOT[id].effect}`;
     if (LOT[id].last && !lotOpen(LOT[id])) return `🔒 ${lotWhy(LOT[id])}才開放・售價 ${LOT[id].fish} 條・${LOT[id].effect}`;
-    if (LOT[id].phases) return `分 ${LOT[id].phases.length} 期：${LOT[id].phases.map((q) => `${q.fish} 條／${q.days} 天`).join('、')}・${LOT[id].effect}`;
-    return `售價 ${LOT[id].fish} 條・工期 ${LOT[id].days} 天・${LOT[id].effect}`;
+    if (LOT[id].phases) return `分 ${LOT[id].phases.length} 期：${LOT[id].phases.map((q) => `${q.fish} 條／${spanText(q.fish, q.days)}`).join('、')}・${LOT[id].effect}`;
+    return `售價 ${LOT[id].fish} 條・工期 ${spanText(LOT[id].fish, LOT[id].days)}・${LOT[id].effect}`;
   }
   function render() {
     if (!panel.classList.contains('show')) return;
@@ -1941,7 +2017,8 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       const lot = LOT[id];
       const r = R(id) || {};
       const s = stateOf(id);
-      row(`${lot.name}`, status(id), [['返回', () => { view = null; render(); }, false], ...goBtn(id)], optPic(id, r.built || r.opt || Object.keys(lot.opts)[0]));
+      row(`${lot.name}`, status(id), [['返回', () => { view = null; render(); }, false], ...goBtn(id), ...(s === 'busy' ? [[`🔨 趕工 ${rushCost(id)} 條`, () => rush(id), true]] : [])], optPic(id, r.built || r.opt || Object.keys(lot.opts)[0]));
+      if (afterOf(id)) row(afterText(id), '走到那裡就能做，做完有小魚乾和高市長的好感。', goBtn(id));
       if (!st) row('先選街道風格', '這一區還沒有風格。第一次選免費，選好才能開始捐。', [['去選', () => { view = 'style'; render(); }, true]]);
       if (s === 'funding' || s === 'rebuildFund') {
         const need = priceOf(id) - r.paid;
@@ -1956,7 +2033,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       if (nx && s === 'built') {
         const lv = levelOf(id);
         const need = nx.fish - (r.upPaid || 0);
-        row(`擴建到 Lv${lv + 1}：${SHELTER_LEVELS[lv]}`, `${lv === 1 ? '可以照顧街上受傷、生病的小動物，招牌動物也會住進來。' : '可以認養招牌動物回家，還會開「愛心小舖」，賣動物區的擺飾。'}<br>${barHtml(r.upPaid || 0, nx.fish)}${r.upPaid || 0} / ${nx.fish} 條・工期 ${nx.days} 天`, [
+        row(`擴建到 Lv${lv + 1}：${SHELTER_LEVELS[lv]}`, `${lv === 1 ? '可以照顧街上受傷、生病的小動物，招牌動物也會住進來。' : '可以認養招牌動物回家，還會開「愛心小舖」，賣動物區的擺飾。'}<br>${barHtml(r.upPaid || 0, nx.fish)}${r.upPaid || 0} / ${nx.fish} 條・工期 ${spanText(nx.fish, nx.days)}`, [
           ['捐 50', () => upgrade(id, 50), false],
           [`補足 ${need}`, () => upgrade(id, need), true],
         ]);
@@ -1968,7 +2045,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
         const label = isBuilt ? '✅ 現在的樣子' : isPick ? '⭐ 正在募資' : '';
         const price = r.built ? `改成這個 ${Math.ceil(lot.fish / 2)} 條（半價）` : lot.phases ? `分 ${lot.phases.length} 期，共 ${lot.fish} 條` : `售價 ${lot.fish} 條`;
         const taken = lot.shop && !isBuilt && !isPick ? shopTaken(k, id) : null;
-        row(`${o.name}${label ? `　${label}` : ''}`, `${o.desc}<br>${taken ? `已經開在「${taken.name}」了` : `${price}・工期 ${lot.phases && !r.built ? lot.phases.map((q) => q.days).join('＋') : lot.days} 天`}`, isBuilt || locked || taken || (phaseOf(id) > 0 && r.opt !== k) ? [] : [
+        row(`${o.name}${label ? `　${label}` : ''}`, `${o.desc}<br>${taken ? `已經開在「${taken.name}」了` : `${price}・工期 ${lot.phases && !r.built ? lot.phases.map((q) => spanText(q.fish, q.days)).join('＋') : spanText(r.built ? Math.ceil(lot.fish / 2) : lot.fish, lot.days)}`}`, isBuilt || locked || taken || (phaseOf(id) > 0 && r.opt !== k) ? [] : [
           ['在現場看看', () => tryOpt(id, k), false],
           ...(isPick ? [] : [['選這個', () => { choose(id, k); list.scrollTop = 0; if (!styleOf(lot.district) && R(id)?.opt === k) tell(`選好${o.name}了。捐款前要先選這一區的街道風格，按上面的「去選」。`); else render(); }, true]]),
         ], optPic(id, k));
@@ -1978,9 +2055,9 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     }
     for (const lot of LOTS.filter((l) => l.district === district)) {
       const r = R(lot.id);
-      row(lot.name, status(lot.id), [...goBtn(lot.id), ['看看', () => { view = lot.id; render(); }, true]], r?.built ? optPic(lot.id, r.built) : r?.opt ? optPic(lot.id, r.opt) : optPic(lot.id, Object.keys(lot.opts)[0]));
+      row(lot.name, status(lot.id) + (afterOf(lot.id) ? `<br>${afterText(lot.id)}` : ''), [...goBtn(lot.id), ...(stateOf(lot.id) === 'busy' ? [[`🔨 趕工 ${rushCost(lot.id)} 條`, () => rush(lot.id), false]] : []), ['看看', () => { view = lot.id; render(); }, true]], r?.built ? optPic(lot.id, r.built) : r?.opt ? optPic(lot.id, r.opt) : optPic(lot.id, Object.keys(lot.opts)[0]));
     }
-    if (foot) foot.textContent = '每塊地可以挑想要的樣子，捐滿就開工；同一區一次蓋一塊。蓋好的地方會掛上你的名字。';
+    if (foot) foot.textContent = '每塊地可以挑想要的樣子，捐滿就開工；同一區可以同時蓋兩塊，300 條以下當天晚上就好，也可以付錢趕工。完工會發 10% 紅包。';
   }
   function open(id = null) { endTry(); view = id; notice = ''; if (id && LOT[id]) district = LOT[id].district; panel.classList.add('show'); render(); }
   function close() { panel.classList.remove('show'); }
@@ -2027,7 +2104,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
         const q = LOTS.find((l) => l.district === district && R(l.id)?.queued);
         if (q) { start(q.id); persist(); show(q.id); render(); }
         const u = !q && LOTS.find((l) => l.district === district && nextLevel(l.id) && (R(l.id).upPaid || 0) >= nextLevel(l.id).fish && R(l.id).due == null);
-        if (u) { const r = R(u.id); r.upgrading = true; r.due = dueOf(clock.total, nextLevel(u.id).days); persist(); show(u.id); render(); }
+        if (u) { const r = R(u.id); r.upgrading = true; r.due = buildDue(clock.total, nextLevel(u.id).fish, nextLevel(u.id).days); persist(); show(u.id); render(); }
       }
       const s = CV().style[district];
       if (s?.next && now >= s.next.due) {
@@ -2066,6 +2143,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     builtCount: (district = null) => LOTS.filter((l) => (!district || l.district === district) && R(l.id)?.built).length,
     places: () => [
       ...Object.values(sites).map((s) => ({ name: R(s.lot.id)?.built ? optName(s.lot.id, R(s.lot.id).built) : `建設預定地：${s.lot.name}`, x: s.x, z: s.z, kind: R(s.lot.id)?.built ? 'park' : 'work', major: false })),
+      ...Object.keys(CV().after).filter((id) => afterOf(id) && sites[id]).map((id) => ({ name: afterOf(id).kind === 'talk' ? '完工任務：聽大家怎麼說' : '完工任務：拍完工照', x: sites[id].x, z: sites[id].z, kind: 'work', major: true })),
       ...fixtures.filter((f) => districtOpen(f.fx.district)).map((f) => ({ name: f.fx.name, x: f.x, z: f.z, kind: 'food', major: false })),
       ...tasks.filter((t) => taskReady(t.district)).map((t) => { const p = new THREE.Vector3().setFromMatrixPosition(t.g.matrixWorld); return { name: TASKS[t.key].mark || TASKS[t.key].name, x: p.x, z: p.z, kind: 'work', major: true }; }),
     ],
