@@ -148,6 +148,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
       head('種子（放進背包，到三合院旁的菜圃種）');
       for (const [k, c] of Object.entries(CROPS)) {
         if (farmShop === 'veg' && c.kind !== 'veg') continue;
+        if (!!c.rare !== !!SHOPS[current].rare && !(SHOPS[current].rare && c.kind === 'flower')) continue; // 士林花市: every flower, the rare ones only there
         const n = save.data.bag[seedName(k)] || 0;
         const out = c.kind === 'veg' ? `收成 3 份，一份賣 ${c.sell} 條` : `收成一盆盆栽，可以擺在家裡，或賣給植栽店一盆 ${c.buy} 條`;
         row(seedName(k), `${c.days} 天長好，每天要澆水・${out}${n ? `・持有 ${n}` : ''}`, c.seed, fish >= c.seed, `售價 ${c.seed} 條`, () => buyBag(seedName(k), c.seed), iconOf('seed', k));

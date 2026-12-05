@@ -827,6 +827,10 @@ export const CROPS = {
   watermelon: { name: '西瓜', days: 3, seed: 4, sell: 12, kind: 'veg', color: '#3f7f3a' },
   tulip: { name: '鬱金香', days: 2, seed: 4, buy: 13, kind: 'flower', pot: 'potTulip', color: '#ef6f9a' },
   hydrangea: { name: '繡球花', days: 3, seed: 5, buy: 18, kind: 'flower', pot: 'potHydrangea', color: '#7d9be0' },
+  // 士林花市 only (James 2026-12-05 中期規劃書): rare, so `rare` keeps them off the other shops
+  lavender: { name: '薰衣草', days: 2, seed: 5, buy: 16, kind: 'flower', pot: 'potLavender', color: '#9a7ad0', rare: true },
+  lily: { name: '百合', days: 3, seed: 7, buy: 22, kind: 'flower', pot: 'potLily', color: '#f6f0e4', rare: true },
+  orchid: { name: '蝴蝶蘭', days: 3, seed: 9, buy: 28, kind: 'flower', pot: 'potOrchid', color: '#d870b0', rare: true },
 };
 export const seedName = (key) => `${CROPS[key].name}種子`;
 export const FERTILIZER = { name: '肥料', price: 2, desc: '撒在菜圃：快一天長好，收成多一份。' };
@@ -857,6 +861,21 @@ Object.assign(CATALOG, {
     name: '鬱金香盆栽', size: 'm', price: 16, sold: [], cat: 'furniture', points: 7, w: 1.2, d: 1.2, desc: '自己種的，粉粉的杯子花。',
     build(g) { const top = potBase(g, '#ef6f9a', 0.7); for (const [x, z, y] of [[0, 0, 0.05], [0.22, 0.12, -0.08], [-0.2, -0.1, -0.05], [0.05, -0.24, -0.12]]) { const f = add(g, new THREE.CylinderGeometry(0.14, 0.08, 0.28, 8), M('#ef6f9a'), x, top + y, z); f.castShadow = true; } },
     solids: [[-0.55, 0.55, -0.55, 0.55, 0, 1.7]],
+  },
+  potLavender: {
+    name: '薰衣草盆栽', size: 'm', price: 18, sold: [], cat: 'furniture', points: 9, w: 1.2, d: 1.2, desc: '自己種的，摸一下手上都是香味。',
+    build(g) { const top = potBase(g, '#9a7ad0', 0.6); for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; const f = add(g, new THREE.CylinderGeometry(0.05, 0.07, 0.5, 6), M('#9a7ad0'), Math.cos(a) * 0.22, top + 0.1, Math.sin(a) * 0.22); f.rotation.z = Math.cos(a) * 0.2; } },
+    solids: [[-0.55, 0.55, -0.55, 0.55, 0, 1.7]],
+  },
+  potLily: {
+    name: '百合盆栽', size: 'm', price: 26, sold: [], cat: 'furniture', points: 11, w: 1.2, d: 1.2, desc: '自己種的，白色的大花，整個房間都是香味。',
+    build(g) { const top = potBase(g, '#f6f0e4', 1.0); for (const [x, z, y] of [[0, 0, 0.05], [0.24, 0.1, -0.1], [-0.22, -0.12, -0.08]]) { const f = add(g, new THREE.ConeGeometry(0.2, 0.36, 6), M('#f6f0e4'), x, top + y, z); f.rotation.x = Math.PI; } },
+    solids: [[-0.55, 0.55, -0.55, 0.55, 0, 2.0]],
+  },
+  potOrchid: {
+    name: '蝴蝶蘭盆栽', size: 'm', price: 32, sold: [], cat: 'furniture', points: 13, w: 1.2, d: 1.2, desc: '自己種的，一串粉紫色的蝴蝶停在枝上。',
+    build(g) { const top = potBase(g, '#d870b0', 1.0); for (let i = 0; i < 5; i++) { const f = add(g, new THREE.SphereGeometry(0.16, 8, 6), M(i % 2 ? '#e9a0d0' : '#d870b0'), 0.1 + i * 0.08, top - i * 0.12, 0); f.scale.set(1.3, 0.8, 0.5); } },
+    solids: [[-0.55, 0.55, -0.55, 0.55, 0, 2.0]],
   },
   potHydrangea: {
     name: '繡球花盆栽', size: 'm', price: 22, sold: [], cat: 'furniture', points: 10, w: 1.2, d: 1.2, desc: '自己種的，一大球藍紫色，梅雨季的味道。',
@@ -1021,6 +1040,9 @@ export const SHOPS = {
   civicSweets: { name: '貓掌甜點', greet: '店員：每一塊蛋糕上面都有一個貓掌印喔～', stall: true },
   // 三重 (James 2026-12-05 中期規劃書): open once 三重 is (civic.js)
   sanStall: { name: '三重古早味', greet: '阿姨：滷肉飯大碗小碗？豬血湯加不加韭菜？', stall: true },
+  // 士林 (James 2026-12-05 中期規劃書)
+  shilinStall: { name: '士林夜市小吃', greet: '老闆：大餅包小餅剛包好，蚵仔煎要不要加蛋？', stall: true },
+  flowerMarket: { name: '士林花市', greet: '花農阿伯：這幾種花外面買不到喔，種子都是我自己留的。', farm: 'plants', rare: true },
   sanWholesale: { name: '三重建材批發行', greet: '老闆：批發價啦！一次買 20 份以上打 85 折。', mats: true },
   realty: { name: '慢慢房屋', greet: '房仲：貓咪要買房？我們這邊有透天和空地，看您預算～', realty: true },
   hardware: { name: '巷口五金行', greet: '蓋房子要的東西這裡都有，老闆說貓咪也可以賒帳（騙你的）。' },
@@ -1059,6 +1081,8 @@ export const LALA_FOOD = {
   waffle: { name: '鬆餅', price: 2, sold: ['civicCafe'], fill: 30, desc: '淋上蜂蜜，配咖啡剛好。' },
   pudding: { name: '雞蛋布丁', price: 1, sold: ['civicSweets'], fill: 15, desc: '焦糖在底下，倒過來會晃。' },
   strawberryCake: { name: '草莓蛋糕', price: 3, sold: ['civicSweets'], fill: 25, desc: '一整顆草莓放在最上面。' },
+  bigCake: { name: '大餅包小餅', price: 2, sold: ['shilinStall'], fill: 30, desc: '酥餅壓碎包進潤餅皮，士林夜市才有。' },
+  oysterOmelet: { name: '蚵仔煎', price: 2, sold: ['shilinStall'], fill: 30, desc: '蚵仔、蛋和青菜，淋上甜甜的紅醬。' },
   luRouFan: { name: '滷肉飯', price: 1, sold: ['sanStall'], fill: 30, desc: '三重的滷肉飯，肥肉滷到入口即化。' },
   pigBloodSoup: { name: '豬血湯', price: 1, sold: ['sanStall'], fill: 20, desc: '加韭菜和酸菜，湯頭很清。' },
   migao: { name: '米糕', price: 2, sold: ['sanStall'], fill: 30, desc: '糯米蒸得油亮，上面一片滷肉和肉鬆。' },

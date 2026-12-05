@@ -18,8 +18,8 @@ const MAP = (() => {
   const names = new Set(BASE_MAP.landmarks.map((l) => l.n));
   return {
     ...BASE_MAP,
-    roads: [...BASE_MAP.roads, ...(DISTRICT_MAP.roads || []).filter((r) => !ids.has(r.id))],
-    parks: [...BASE_MAP.parks, ...(DISTRICT_MAP.parks || [])],
+    roads: [...BASE_MAP.roads, ...(DISTRICT_MAP.roads || []).filter((r) => !ids.has(r.id)).map((r) => ({ ...r, x: 1 }))],
+    parks: [...BASE_MAP.parks, ...(DISTRICT_MAP.parks || []).filter((p) => !BASE_MAP.parks.some((q) => q.n && q.n === p.n)).map((p) => ({ ...p, x: 1 }))],
     landmarks: [...BASE_MAP.landmarks, ...(DISTRICT_MAP.landmarks || []).filter((l) => !names.has(l.n))],
   };
 })();
@@ -212,7 +212,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     const total = r.ow ? Math.max(1, Math.min(3, r.l)) : Math.max(2, Math.min(6, r.l || ROAD[r.k].lanes));
     roads.push({
       id: r.id, name: r.n, kind: r.k, oneway: !!r.ow, bridge: !!r.b, elevated,
-      lanes: total, half: (total * LANE) / 2, pts: r.p.map(g), ends: r.e,
+      lanes: total, half: (total * LANE) / 2, pts: r.p.map(g), ends: r.e, extra: !!r.x,
     });
   }
   // One width per street: OSM tags lanes per piece, so a street would bulge and pinch every block.
@@ -436,7 +436,9 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
       segGrid.add(s, Math.min(ax, bx) - m, Math.min(az, bz) - m, Math.max(ax, bx) + m, Math.max(az, bz) + m);
     }
   }
-  roads.forEach(indexRoad);
+  // the later districts' streets are indexed after the commute legs below, so the legs (and every
+  // lot placed along them) come out exactly as they did before those streets were added
+  roads.filter((r) => !r.extra).forEach(indexRoad);
 
   // the commute wherever the downloaded network doesn't cover it (三重 north, 士林)
   {
@@ -479,6 +481,25 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
       }
     }
     flush();
+    // a later district's street that runs along a commute leg (or another street) would be drawn
+    // twice: leave it out, index the rest
+    for (let i = roads.length - 1; i >= 0; i--) {
+      const r = roads[i];
+      if (!r.extra) continue;
+      let n = 0;
+      let hit = 0;
+      for (let k = 0; k < r.pts.length - 1; k++) {
+        const [ax, az] = r.pts[k];
+        const [bx, bz] = r.pts[k + 1];
+        const m = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 6));
+        for (let j = 0; j < m; j++) { n++; if (roadAt(ax + ((bx - ax) * j) / m, az + ((bz - az) * j) / m, 2)) hit++; }
+      }
+      // round 東吳 (the end of the commute) the office's stalls, gas station and secret places were
+      // placed along the commute legs: no later streets there, so they stay exactly where they were
+      const [ex, ez] = rp[rp.length - 1];
+      if ((n && hit / n > 0.6) || r.pts.some(([x, z]) => Math.hypot(x - ex, z - ez) < 320)) roads.splice(i, 1);
+    }
+    for (const r of roads) if (r.extra) indexRoad(r);
     // name the commute legs from OSRM steps (nearest step start)
     for (const r of roads) {
       if (!r.route) continue;
@@ -501,14 +522,14 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   }
   const tmpW = [];
   const inWater = (x, z) => waterGrid.query(x, z, x, z, tmpW).some((w) => pointInPoly(x, z, w.poly));
-  const parks = MAP.parks.map((p) => ({ name: p.n, poly: p.p.map(g) }));
+  const parks = MAP.parks.map((p) => ({ name: p.n, poly: p.p.map(g), extra: !!p.x }));
   for (const p of parks) {
     const xs = p.poly.map((q) => q[0]);
     const zs = p.poly.map((q) => q[1]);
     parkGrid.add(p, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs));
   }
   const tmpP = [];
-  const inPark = (x, z) => parkGrid.query(x, z, x, z, tmpP).some((p) => pointInPoly(x, z, p.poly));
+  const inPark = (x, z, base = false) => parkGrid.query(x, z, x, z, tmpP).some((p) => !(base && p.extra) && pointInPoly(x, z, p.poly));
 
   // ---- ground ----
   let bx0 = Infinity; let bx1 = -Infinity; let bz0 = Infinity; let bz1 = -Infinity;
@@ -832,6 +853,9 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   const shopKeep = { x: home.x + home.ux * 36 + home.nx * (home.half + 18), z: home.z + home.uz * 36 + home.nz * (home.half + 18), r: 16 };
   // the row of shops down the street the other way (五金行, 機車行, 汽車展示中心; James 2026-12-04)
   const rowKeeps = [-30, -47, -70, -94, -113].map((a) => ({ x: home.x + home.ux * a + home.nx * (home.half + 13), z: home.z + home.uz * a + home.nz * (home.half + 13), r: a === -70 ? 18 : 13 }));
+  // 外雙溪 by 臨溪路: the riverbank deck (explore.js riverSCU) and the 親水步道 lot beside it (civic.js)
+  // stay clear of the buildings the 士林 streets (districts.json) bring along
+  rowKeeps.push({ x: 3011, z: -2891, r: 60 });
 
   // ---- lots kept free for things the game puts in the city (James 2026-12-04): gas stations
   // now; food stalls, houses for sale later. A lot sits beside a road, its front on the kerb.
@@ -887,11 +911,13 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
     return Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t) < far;
   }));
-  function findLot(tx, tz, w, d, { search = 260, purpose = '', clearOf = 0, late = false } = {}) {
+  // extra: may use the later districts' streets too (everything placed before them doesn't, so it
+  // stays where it was)
+  function findLot(tx, tz, w, d, { search = 260, purpose = '', clearOf = 0, late = false, extra = false } = {}) {
     let best = null;
     let bd = Infinity;
     for (const r of roads) {
-      if (r.elevated || r.bridge || r.kind === 'footway') continue;
+      if (r.elevated || r.bridge || r.kind === 'footway' || (r.extra && !extra)) continue;
       for (let i = 0; i < r.pts.length - 1; i++) {
         const [ax, az] = r.pts[i];
         const [bx, bz] = r.pts[i + 1];
@@ -911,7 +937,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
             const cx = x + nx * off;
             const cz = z + nz * off;
             const rad = Math.hypot(w, d) / 2;
-            if (inWater(cx, cz) || inPark(cx, cz) || inCampus(cx, cz, rad + 4)) continue;
+            if (inWater(cx, cz) || inPark(cx, cz, !extra) || inCampus(cx, cz, rad + 4)) continue;
             const hit = roadAt(cx, cz, rad * 0.9);
             if (hit && hit.road !== r) continue;
             if (roadAt(cx + nx * d * 0.4, cz + nz * d * 0.4, w / 2)) continue;
@@ -996,6 +1022,18 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
       ['house7', [880, -1380], 26, 22],
     ];
     for (const [purpose, at, w, d] of SAN) findLot(at[0], at[1], w, d, { search: 360, purpose });
+    // 士林 (fourth stage): round 士林夜市 and 芝山岩 (streets from districts.json)
+    const SHILIN = [
+      ['shilinStall', [2215, -2560], 12, 9],
+      ['flowerMarket', [2270, -2640], 14, 12],
+      ['civicShop4', [2190, -2650], 14, 12],
+      ['civicGarden2', [2330, -2760], 18, 14],
+      ['spotRoofShilin', [2160, -2720], 16, 14],
+      ['spotGardenShilin', [2428, -3200], 16, 14],
+      ['house8', [2300, -2860], 26, 22],
+      ['house9', [2600, -2950], 26, 22],
+    ];
+    for (const [purpose, at, w, d] of SHILIN) findLot(at[0], at[1], w, d, { search: 360, purpose, extra: true });
   }
   // 電梯大樓 (James 2026-12-05): five towers with a flat for sale in each (realty.js), a little
   // further out than the houses. Found after every other lot, so no older lot moves; and `late`

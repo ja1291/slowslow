@@ -406,7 +406,7 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom,
     const f = F();
     if (f.park.slot !== slot) f.park = { slot, day: clock.day, got: [] };
     live = [];
-    const keys = Object.keys(CROPS);
+    const keys = Object.keys(CROPS).filter((k) => !CROPS[k].rare); // 士林花市 only (James 2026-12-05)
     parks.forEach((p, i) => {
       for (let n = 0; n < PER; n++) {
         const id = i * PER + n;

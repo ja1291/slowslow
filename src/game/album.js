@@ -132,7 +132,7 @@ function buildPages() {
   // 探索 (James 2026-12-05): the secret places found, and the street cats made friends with
   const KIND = { garden: '藏在巷子裡的小地方', roof: '要爬上去才看得到', river: '在河邊' };
   const spots = SPOTS.map((s) => ({ id: s.id, name: s.name, desc: s.desc, flag: (ex) => (ex.spots || []).includes(s.id), pic: () => spotPic(s), hint: `${KIND[s.kind]}。街貓朋友會帶路。` }));
-  const AREA = (id) => ({ gardenHome: '金門街', roofHome: '金門街', riverHome: '浮洲河堤', gardenLin: '林家花園', roofStation: '板橋車站', gardenTemple: '新莊老街', roofXinzhuang: '新莊體育館', riverXinzhuang: '新莊河濱', gardenSCU: '外雙溪', riverSCU: '外雙溪', riverSanchong: '三重疏洪道', gardenSanchong: '三重老廟', roofSanchong: '三重' }[id] || '街上');
+  const AREA = (id) => ({ gardenHome: '金門街', roofHome: '金門街', riverHome: '浮洲河堤', gardenLin: '林家花園', roofStation: '板橋車站', gardenTemple: '新莊老街', roofXinzhuang: '新莊體育館', riverXinzhuang: '新莊河濱', gardenSCU: '外雙溪', riverSCU: '外雙溪', riverSanchong: '三重疏洪道', gardenSanchong: '三重老廟', roofSanchong: '三重', riverShilin: '基隆河畔', gardenShilin: '芝山岩', roofShilin: '士林夜市' }[id] || '街上');
   const strays = STRAYS.map((c) => ({ id: c.id, name: `街貓・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, pic: () => strayPic(c), hint: `常在${AREA(c.near)}一帶出沒。餵牠三天就會變成朋友。` }));
   const dogs = STRAY_DOGS.map((c) => ({ id: c.id, name: `街狗・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, pic: () => strayPic(c), hint: `常在${AREA(c.near)}一帶出沒。分牠三天吃的就會變成朋友。` }));
   // 魚種圖鑑 (James 2026-12-05 河堤釣魚): every species once it's been caught (fishing.js)
@@ -265,6 +265,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     ['civic3', '熱心里民', '蓋好 3 個城市建設', 0, () => [countSeen('civic'), 3], [mat('brick', 15), mat('wood', 15)]],
     ['civicHome', '本里的好鄰居', '本里 6 個建設預定地都蓋好了', 50, () => [civicIn('home'), 6], [mat('brick', 25), mat('cement', 25), mat('wood', 25)]],
     ['civicBanxin', '板橋新莊的推手', '板橋新莊 3 個建設預定地都蓋好了', 60, () => [civicIn('banxin'), 3], [mat('brick', 30), mat('cement', 30), mat('glass', 10)]],
+    ['civicShilin', '士林的老朋友', '士林 3 個建設預定地都蓋好了', 60, () => [civicIn('shilin'), 3], [mat('wood', 30), mat('glass', 15), mat('paint', 10)]],
     ['civicSanchong', '三重的好朋友', '三重 4 個建設預定地都蓋好了', 70, () => [civicIn('sanchong'), 4], [mat('brick', 40), mat('cement', 30), mat('wood', 30)]],
     ['findAll', '撿寶達人', '路邊的每一種東西都撿過', 20, () => [countSeen('find'), total('find')], [item(FERTILIZER.name, 4)]],
     ['furn20', '布置控', '擁有過 20 種家具', 0, () => [countSeen('furniture'), 20], [mat('wood', 30), mat('glass', 6)]],
