@@ -910,6 +910,64 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   // stay clear of the buildings the 士林 streets (districts.json) bring along
   rowKeeps.push({ x: 3011, z: -2891, r: 60 });
 
+  // ---- 起始地 永和 (James 2026-12-06「在永和蓋一條家的街」「以後新玩家也可以自選起始地」): a second
+  // street for the 三合院 and its shops, on a 永和 street (gen 2), picked like 金門街 above but
+  // checking the whole frontage: every reserved circle clear of other streets, water, parks and
+  // landmarks, all on one straight piece of road. Its circles only keep gen-2 buildings and lots
+  // away, so nothing older moves. Same circles as 金門街 plus the ground of the 三合院 expansion
+  // (慢慢旅社 behind the house, the moved 菜圃: the expansion thread's numbers, homeFrame z from the
+  // street centre = half + 12.2 + z).
+  const keepsOf = (h) => {
+    const P = (a, b, r) => ({ x: h.x + h.ux * a + h.nx * b, z: h.z + h.uz * a + h.nz * b, r });
+    return [P(0, h.half + 22, 30), P(36, h.half + 18, 16), ...[-30, -47, -70, -94, -113].map((a) => P(a, h.half + 13, a === -70 ? 18 : 13)), P(0, h.half + 53.2, 14), P(34, h.half + 43.2, 13)];
+  };
+  const homeYonghe = (() => {
+    const [tx, tz] = [1856, 840]; // 永和's centre (NEW_DISTRICTS2)
+    let best = null;
+    let bd = Infinity;
+    for (const r of roads) {
+      if (r.gen !== 2 || r.district !== 'yonghe' || r.elevated || r.bridge || r.kind === 'footway' || !r.name) continue;
+      // the street as one line measured along its length (its pieces are short): the frontage
+      // from 135 behind to 60 ahead must stay within 2.5 of a straight line
+      const cum = [0];
+      for (let i = 1; i < r.pts.length; i++) cum.push(cum[i - 1] + Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]));
+      const len = cum.at(-1);
+      if (len < 200) continue;
+      const posAt = (sA) => {
+        let i = 1;
+        while (i < cum.length - 1 && cum[i] < sA) i++;
+        const k = (sA - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]);
+        return [r.pts[i - 1][0] + (r.pts[i][0] - r.pts[i - 1][0]) * k, r.pts[i - 1][1] + (r.pts[i][1] - r.pts[i - 1][1]) * k];
+      };
+      for (let t = 135; t <= len - 60; t += 8) {
+        const [x, z] = posAt(t);
+        const d = Math.hypot(x - tx, z - tz);
+        if (d > bd) continue;
+        const [x0, z0] = posAt(t - 135);
+        const [x1, z1] = posAt(t + 60);
+        const L = Math.hypot(x1 - x0, z1 - z0);
+        const ux = (x1 - x0) / L;
+        const uz = (z1 - z0) / L;
+        let straight = true;
+        for (let q = t - 135; q <= t + 60 && straight; q += 10) { const [px, pz] = posAt(q); if (Math.abs((px - x) * -uz + (pz - z) * ux) > 2.5) straight = false; }
+        if (!straight) continue;
+        for (const sd of [1, -1]) {
+          const h = { x, z, ux, uz, nx: -uz * sd, nz: ux * sd, half: r.half, road: r.name };
+          const ok = keepsOf(h).every((k) => {
+            const hit = roadAt(k.x, k.z, k.r * 0.9);
+            if (hit && hit.road.name !== r.name) return false;
+            if (inWater(k.x, k.z) || inPark(k.x, k.z, false, false, 2)) return false;
+            return !lmSolids.some((l) => k.x > l.b[0] - k.r && k.x < l.b[1] + k.r && k.z > l.b[2] - k.r && k.z < l.b[3] + k.r);
+          });
+          if (ok) { bd = d; best = h; }
+        }
+      }
+    }
+    return best;
+  })();
+  const keeps2 = homeYonghe ? keepsOf(homeYonghe) : [];
+  const inKeep2 = (cx, cz, rad) => keeps2.some((k) => Math.hypot(cx - k.x, cz - k.z) < k.r + rad);
+
   // ---- lots kept free for things the game puts in the city (James 2026-12-04): gas stations
   // now; food stalls, houses for sale later. A lot sits beside a road, its front on the kerb.
   const lots = [];
@@ -1037,6 +1095,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
             if (roadAt(cx + nx * d * 0.4, cz + nz * d * 0.4, w / 2, only)) continue;
             if (Math.hypot(cx - homeKeep.x, cz - homeKeep.z) < homeKeep.r + rad || Math.hypot(cx - shopKeep.x, cz - shopKeep.z) < shopKeep.r + rad) continue;
             if (rowKeeps.some((k) => Math.hypot(cx - k.x, cz - k.z) < k.r + rad)) continue;
+            if (maxGen >= 2 && inKeep2(cx, cz, rad)) continue;
             if (lots.some((l) => Math.hypot(cx - l.x, cz - l.z) < l.r + rad + 4)) continue;
             if (clearOf && nearElevated(cx, cz, clearOf)) continue;
             if (lmSolids.some((l) => !(l.gen > maxGen) && (extra || !l.newd) && cx > l.b[0] - rad && cx < l.b[1] + rad && cz > l.b[2] - rad && cz < l.b[3] + rad && pointInPoly(cx, cz, l.poly))) continue;
@@ -1365,6 +1424,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     if (Math.hypot(cx - homeKeep.x, cz - homeKeep.z) < homeKeep.r + rad) return false;
     if (Math.hypot(cx - shopKeep.x, cz - shopKeep.z) < shopKeep.r + rad) return false;
     for (const k of rowKeeps) if (Math.hypot(cx - k.x, cz - k.z) < k.r + rad) return false;
+    if (level >= 2 && inKeep2(cx, cz, rad)) return false;
     for (const k of lots) if (!k.late && Math.hypot(cx - k.x, cz - k.z) < k.r + rad + 2) return false;
     for (const l of lmSolids) {
       if ((old && l.newd) || l.gen > level) continue;
@@ -1703,7 +1763,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   const toCache = !cache || !cacheOk || !fromCache ? { lots: rec.lots, bldgs: Float64Array.from(rec.bldgs.flatMap((b) => [b.x, b.z, b.w, b.d, b.h, b.ang, b.r, b.nd ? 2 : b.dead ? 1 : 0])), nRand: rec.nRand } : null;
   return {
     root, solids, roads, route, zones, bounds, roadAt, inWater, inPark, segGrid, updateOccluders,
-    addSolid, addColliders, buildingCount: bldgs.length, landmarks: lmSolids, home, campus,
+    addSolid, addColliders, buildingCount: bldgs.length, landmarks: lmSolids, home, homes: { kinmen: home, ...(homeYonghe ? { yonghe: homeYonghe } : {}) }, campus,
     waterPolys: water, parkPolys: parks.map((p) => p.poly), parkNames: parks.map((p) => p.name || ''), lots, routeLen,
     toCache, fromCache: !!cache && cacheOk && fromCache, wakeDistricts,
   };

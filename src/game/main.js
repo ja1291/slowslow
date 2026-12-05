@@ -161,7 +161,14 @@ function cloudUi() {
 // 讀取加速 (James 2026-12-05): lots and buildings as worked out last time on this build (citycache.js)
 const city = createCity(scene, { cache: await loadCityCache() });
 if (city.toCache) setTimeout(() => saveCityCache(city.toCache), 5000);
+// 起始地 (James 2026-12-06「以後新玩家也可以自選起始地」): the 三合院 and its street of shops stand
+// at 金門街 (板橋) or on a street in 永和 (city.homes), as the save says (save.data.homeAt)
+const HOME_AT = city.homes?.[save.data.homeAt] ? save.data.homeAt : 'kinmen';
+if (HOME_AT !== 'kinmen') city.home = city.homes[HOME_AT];
 const world = createWorld(scene, city.home);
+// moved house (起始地 changed): the cat, the car and the scooter start at the new home
+if (save.data.homeFrom && save.data.homeFrom !== HOME_AT) save.update({ place: 'flat', pos: null, driving: false, car: null, moto: null });
+save.update({ homeFrom: HOME_AT });
 city.addColliders(world.colliders);
 city.addColliders([world.homeSolid, world.shopSolid, ...(world.rowSolids || [])].filter(Boolean));
 const zones = [...world.zones, ...city.zones];
@@ -1577,6 +1584,30 @@ resetGo.onclick = async () => {
   save.replace(next);
   location.href = location.pathname;
 };
+// 起始地 (James 2026-12-06): a brand-new save picks where home is, once, before playing. 永和 also
+// makes 永和 the starting district (open at once, builds half price: civic.js starter).
+const START_PLACES = { kinmen: '板橋・金門街', yonghe: '永和・環河東路' };
+function pickStart(key) {
+  if (!city.homes?.[key]) key = 'kinmen';
+  save.update({ homeAt: key, ...(key === 'yonghe' ? { starter: 'yonghe' } : {}) });
+  save.flush();
+  $('start-card').classList.remove('show');
+  if (key !== HOME_AT) { location.href = location.pathname; return; }
+  thoughts.say(`我家在${START_PLACES[key]}，出門逛逛吧！`);
+}
+if (!save.data.homeAt && (save.data.playtime || 0) < 120 && !save.data.invitedAt && city.homes?.yonghe) {
+  const box = $('start-picks');
+  box.innerHTML = '';
+  for (const [k, name] of Object.entries(START_PLACES)) {
+    if (!city.homes[k]) continue;
+    const b = document.createElement('button');
+    b.className = 'chip buy';
+    b.textContent = name;
+    b.onclick = () => pickStart(k);
+    box.appendChild(b);
+  }
+  $('start-card').classList.add('show');
+}
 // 存檔紀錄: every snapshot on this device and in the account, newest first; pick one to go back to
 const restoreCard = $('restore-card');
 const restoreList = $('restore-list');
@@ -2835,7 +2866,7 @@ stitchRef = createStitch(scene, { civic: civicRef, city, save, clock, mail, affi
 shelterRef = createShelter(scene, { civic: civicRef, world, city, save, clock, needs, thoughts, player, pick: pickMenu });
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 shared.attach({ civic: civicRef, mail });
-sharedPanel = createSharedPanel({ shared, civic: civicRef, save, panel: $('world'), say: (t) => thoughts.say(t), login: () => cloud.login() });
+sharedPanel = createSharedPanel({ shared, civic: civicRef, save, panel: $('world'), say: (t) => thoughts.say(t), login: () => cloud.login(), homeMove: (d) => (d && d !== HOME_AT && city.homes?.[d] && START_PLACES[d] ? { name: START_PLACES[d], go: () => { persist('quiet'); save.snapshot('mark', '搬家前'); pickStart(d); } } : null) });
 $('btn-world').onclick = () => { $('menu').classList.remove('show'); sharedPanel.open(); };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });

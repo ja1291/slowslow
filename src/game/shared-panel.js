@@ -5,7 +5,7 @@ import { GIFTS_PER_DAY, MAX_PLAYERS } from './shared.js';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export function createSharedPanel({ shared, civic, save, panel, say = () => {}, login = () => {} }) {
+export function createSharedPanel({ shared, civic, save, panel, say = () => {}, login = () => {}, homeMove = null }) {
   const list = panel.querySelector('.shop-list');
   const foot = panel.querySelector('footer');
   panel.querySelector('.close').onclick = () => panel.classList.remove('show');
@@ -82,6 +82,9 @@ export function createSharedPanel({ shared, civic, save, panel, say = () => {}, 
         row(esc(key), `背包裡有 ${n} 個`, left > 0 ? [['送 1 個', () => gift(key, 1), false], ...(n >= 5 ? [['送 5 個', () => gift(key, 5), false]] : [])] : []);
       }
     }
+    // 你的第一區是永和: the 三合院 can move there too (James 2026-12-06「在永和蓋一條家的街」)
+    const mv = homeMove?.(shared.starter);
+    if (mv) row(`🏡 把家搬到${mv.name}`, `三合院和旁邊那排商店會整個搬到${mv.name}，家裡的家具、菜圃、院子的布置都跟著搬。車子和機車會停回新家門口。`, [['搬家', () => mv.go(), true]]);
     if (leaving) {
       row('確定要離開共享世界？', '這個存檔會回到一個人玩：對方的建設不會再顯示，你蓋的東西都還在。世界裡已經登記的區不會改。', [['確定離開', () => { leaving = false; shared.leave(); say('離開共享世界了。'); render(); }, true], ['取消', () => { leaving = false; render(); }, false]]);
     } else row('', '', [['離開共享世界', () => { leaving = true; render(); }, false]]);
