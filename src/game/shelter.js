@@ -36,7 +36,16 @@ const PATIENTS = [
   { name: '被魚線纏住的鴿子', kind: 'bird', color: '#9ea2a6', well: '鴿子腳上的魚線拆掉了，咕咕咕地飛走。' },
   { name: '肚子不舒服的小黃狗', kind: 'puppy', color: '#d6a45a', well: '小黃狗吃得下飯了，搖著尾巴回家。' },
 ];
-const MAX_HOME = 3;
+// 動物區 (James 2026-12-05: "房屋也應該要能擴建動物區吧？不然家門口很擁擠"): the empty ground beside the
+// left 護龍 of the 三合院. James: "一樣要花小魚干擴建" and "不擴建之前會先塞在家門口庭院": until it's built
+// up to 3 adopted animals live crowded in the 埕 by the front door; 動物小院 moves them out there and
+// takes 4, 動物樂園 all 6. Paid in 小魚乾 at the sign there and built by day like everything else.
+export const PEN = [
+  { name: '動物小院', fish: 800, days: 2, cap: 4, desc: '圍一圈白色木柵欄，鋪草地，放一間小木屋和水碗。認養的動物搬出家門口的庭院，可以住 4 隻。' },
+  { name: '動物樂園', fish: 1500, days: 3, cap: 6, desc: '擴建成小樂園：鴨子和鵝的小水池、兔子窩、海鷗的棲木、貓跳台和狗屋。六隻招牌動物都住得下。' },
+];
+const PEN_RECT = { x0: -29, x1: -17, z0: 8.5, z1: 19.5 }; // the compound's frame (x along the street, z from the 埕's front)
+const capOf = (lv) => (lv ? PEN[lv - 1].cap : 3);
 const BOND = 3;
 
 // ---- the animals that aren't cats or dogs: small and simple ----
@@ -77,7 +86,7 @@ export function starModel(star, scale = 1) {
   return m;
 }
 
-export function createShelter(scene, { civic, world, save, clock, needs, thoughts, player, pick }) {
+export function createShelter(scene, { civic, world, city = null, save, clock, needs, thoughts, player, pick }) {
   const S = () => {
     const s = save.data.shelter || (save.data.shelter = {});
     s.met = s.met || [];
@@ -237,7 +246,8 @@ export function createShelter(scene, { civic, world, save, clock, needs, thought
   function adopt(star) {
     const s = S();
     if (s.home.includes(star.id)) return;
-    if (s.home.length >= MAX_HOME) { say(`家裡院子已經住了 ${MAX_HOME} 隻了。先把一隻送回牠的動物之家，才能接${star.name}回家。`); return; }
+    const cap = capOf(penLevel());
+    if (s.home.length >= cap) { say(penLevel() < PEN.length ? `家裡已經住了 ${cap} 隻，住不下了。到三合院旁邊的空地蓋${PEN[penLevel()].name}，就能住 ${PEN[penLevel()].cap} 隻（或先把一隻送回動物之家）。` : `家裡已經住了 ${cap} 隻了。先把一隻送回牠的動物之家，才能接${star.name}回家。`); return; }
     s.home.push(star.id);
     if (!s.ever.includes(star.id)) s.ever.push(star.id);
     persist();
@@ -251,7 +261,127 @@ export function createShelter(scene, { civic, world, save, clock, needs, thought
   const F = world.homeFrame;
   const pets = {}; // id -> { m, x, z, tx, tz, wait }
   const yard = (x, z) => { const [wx, wz] = F.at(x, F.front + z); return [wx, wz]; };
-  const randYard = () => { let x = -7 + Math.random() * 14; if (Math.abs(x) < 1.6) x = Math.sign(x || 1) * (1.6 + Math.random() * 2); return [x, 1.5 + Math.random() * 9]; };
+  const randYard = () => {
+    if (penLevel()) return [PEN_RECT.x0 + 0.8 + Math.random() * (PEN_RECT.x1 - PEN_RECT.x0 - 1.6), PEN_RECT.z0 + 0.8 + Math.random() * (PEN_RECT.z1 - PEN_RECT.z0 - 1.6)];
+    let x = -7 + Math.random() * 14; if (Math.abs(x) < 1.6) x = Math.sign(x || 1) * (1.6 + Math.random() * 2); return [x, 1.5 + Math.random() * 9];
+  };
+  // ---- the 動物區 beside the house ----
+  const P = () => { const p = save.data.pen || (save.data.pen = { level: 0, due: null }); return p; };
+  const penLevel = () => P().level || 0;
+  const READY = 7 * 60;
+  const penRoot = new THREE.Group();
+  if (F) {
+    const [ox, oz] = F.at(0, F.front);
+    penRoot.matrixAutoUpdate = false;
+    penRoot.matrix.set(F.u[0], 0, F.n[0], ox, 0, 1, 0, 0, F.u[1], 0, F.n[1], oz, 0, 0, 0, 1);
+    scene.add(penRoot);
+    penRoot.updateMatrixWorld(true);
+  }
+  let penShown = null;
+  let penKey = '';
+  const penSolids = [];
+  function drawPen() {
+    if (!F) return;
+    const p = P();
+    const key = `${p.level}|${p.due != null}`;
+    if (key === penKey) return;
+    penKey = key;
+    if (penShown) { penRoot.remove(penShown); penShown = null; }
+    const g = new THREE.Group();
+    const part = (geo, c, x, y, z) => { const o = new THREE.Mesh(geo, typeof c === 'string' ? toon(c) : c); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+    const { x0, x1, z0, z1 } = PEN_RECT;
+    const cx = (x0 + x1) / 2;
+    const cz = (z0 + z1) / 2;
+    if (p.due != null) {
+      part(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2), '#b9a58a', cx, 0.03, cz);
+      for (let k = 0; k < 7; k++) part(new THREE.BoxGeometry(1.4, 1, 0.12), k % 2 ? '#f4f2ec' : '#e0703a', x0 + 1 + k * 1.6, 0.5, z0);
+      part(new THREE.ConeGeometry(1.2, 1.1, 10), '#d9c08a', cx - 3, 0.55, cz + 2);
+      part(new THREE.BoxGeometry(1.2, 1.2, 1.2), '#e0b030', cx + 3, 0.6, cz + 2);
+    } else if (p.level) {
+      part(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2), '#8fbf6a', cx, 0.04, cz).castShadow = false;
+      // the white fence, with a gate toward the 埕
+      const post = (x, z) => part(new THREE.BoxGeometry(0.14, 1.1, 0.14), '#f4f2ec', x, 0.55, z);
+      for (let x = x0; x <= x1 + 0.01; x += 1) { post(x, z1); if (Math.abs(x - cx) > 1.2) post(x, z0); }
+      for (let z = z0; z <= z1 + 0.01; z += 1) { post(x0, z); post(x1, z); }
+      for (const y of [0.4, 0.85]) {
+        part(new THREE.BoxGeometry(x1 - x0, 0.08, 0.06), '#f4f2ec', cx, y, z1);
+        for (const [a, b] of [[x0, cx - 1.2], [cx + 1.2, x1]]) part(new THREE.BoxGeometry(b - a, 0.08, 0.06), '#f4f2ec', (a + b) / 2, y, z0);
+        for (const x of [x0, x1]) part(new THREE.BoxGeometry(0.06, 0.08, z1 - z0), '#f4f2ec', x, y, cz);
+      }
+      // a little wooden house, water bowls, a tree
+      part(new THREE.BoxGeometry(3, 2, 2.4), '#a0764a', x0 + 2.4, 1, z1 - 2);
+      part(new THREE.ConeGeometry(2.4, 1.3, 4), '#7a3f2f', x0 + 2.4, 2.65, z1 - 2).rotation.y = Math.PI / 4;
+      part(new THREE.BoxGeometry(1, 1.2, 0.08), '#3a2f28', x0 + 2.4, 0.6, z1 - 0.78);
+      for (const x of [cx - 1, cx + 0.2]) { part(new THREE.CylinderGeometry(0.4, 0.32, 0.2, 12), '#e9e2cf', x, 0.1, z0 + 1.6); part(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 12), '#6fb0d8', x, 0.2, z0 + 1.6); }
+      part(new THREE.CylinderGeometry(0.25, 0.32, 2.2, 8), '#6b5040', x1 - 1.6, 1.1, z1 - 1.8);
+      part(new THREE.SphereGeometry(1.6, 10, 8), '#4f8a3a', x1 - 1.6, 3, z1 - 1.8);
+      if (p.level >= 2) {
+        const pond = part(new THREE.CylinderGeometry(2, 2, 0.06, 20), '#6fb0d8', cx + 2.5, 0.06, cz - 0.5);
+        pond.scale.z = 0.7;
+        for (let k = 0; k < 10; k++) part(new THREE.SphereGeometry(0.22, 6, 5), '#9a968c', cx + 2.5 + Math.cos(k * 0.63) * 2.05, 0.1, cz - 0.5 + Math.sin(k * 0.63) * 1.45);
+        part(new THREE.BoxGeometry(1.6, 0.9, 1.1), '#d9b48a', x0 + 1.4, 0.45, z0 + 2.2); // 兔子窩
+        part(new THREE.BoxGeometry(1.7, 0.1, 1.2), '#7a3f2f', x0 + 1.4, 0.95, z0 + 2.2);
+        part(new THREE.CylinderGeometry(0.08, 0.08, 2.6, 6), '#7a5a3e', cx - 2.5, 1.3, z1 - 1.2); // 棲木
+        part(new THREE.BoxGeometry(1.4, 0.1, 0.12), '#7a5a3e', cx - 2.5, 2.5, z1 - 1.2);
+        for (const [h, x] of [[0.8, 0], [1.6, 0.6], [2.4, 0]]) part(new THREE.BoxGeometry(1, 0.18, 1), '#d9b48a', cx + 0.5 + x, h, z1 - 1.3); // 貓跳台
+        part(new THREE.CylinderGeometry(0.12, 0.12, 2.4, 6), '#d9c39a', cx + 0.8, 1.2, z1 - 1.3);
+        part(new THREE.BoxGeometry(1.6, 1.3, 1.6), '#c98a5a', x1 - 1.4, 0.65, z0 + 2); // 狗屋
+        part(new THREE.ConeGeometry(1.35, 0.8, 4), '#7a3f2f', x1 - 1.4, 1.7, z0 + 2).rotation.y = Math.PI / 4;
+      }
+    } else {
+      // the empty ground: a low rope round it
+      part(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2), '#a8977c', cx, 0.03, cz).castShadow = false;
+      for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) part(new THREE.BoxGeometry(0.18, 0.9, 0.18), '#c9a46a', x, 0.45, z);
+      for (const z of [z0, z1]) part(new THREE.BoxGeometry(x1 - x0, 0.05, 0.05), '#e0703a', cx, 0.75, z);
+      for (const x of [x0, x1]) part(new THREE.BoxGeometry(0.05, 0.05, z1 - z0), '#e0703a', x, 0.75, cz);
+    }
+    // the sign by the gate
+    part(new THREE.BoxGeometry(0.12, 1.8, 0.12), '#7a5a3e', cx + 2, 0.9, z0 - 0.4);
+    part(new THREE.BoxGeometry(1.6, 0.8, 0.08), '#f6efe0', cx + 2, 1.6, z0 - 0.4);
+    penRoot.add(g);
+    penShown = g;
+    // the fence is solid (the gate stays open)
+    for (const b of penSolids) b.enabled = false;
+    penSolids.length = 0;
+    if (p.level && city) {
+      const box = (ax, az, bx, bz) => {
+        const pts = [F.at(ax, F.front + az), F.at(bx, F.front + bz)];
+        const b = { min: new THREE.Vector3(Math.min(pts[0][0], pts[1][0]) - 0.1, 0, Math.min(pts[0][1], pts[1][1]) - 0.1), max: new THREE.Vector3(Math.max(pts[0][0], pts[1][0]) + 0.1, 1.1, Math.max(pts[0][1], pts[1][1]) + 0.1), enabled: true };
+        penSolids.push(b);
+      };
+      box(x0, z1, x1, z1); box(x0, z0, x0, z1); box(x1, z0, x1, z1); box(x0, z0, cx - 1.2, z0); box(cx + 1.2, z0, x1, z0);
+      city.addColliders(penSolids);
+    }
+  }
+  function penMenu() {
+    const p = P();
+    const lv = penLevel();
+    if (p.due != null) { say(`${PEN[lv].name}施工中，第 ${Math.floor(p.due / 1440) + 1} 天早上 7 點完工。`); return; }
+    const opts = [];
+    const nx = PEN[lv];
+    if (nx) {
+      opts.push({ label: `${lv ? '擴建' : '蓋'}${nx.name}（${nx.fish} 條・${nx.days} 天）`, run: () => {
+        if ((save.data.fish || 0) < nx.fish) { say(`${nx.name}要 ${nx.fish} 條小魚乾，身上只有 ${Math.floor(save.data.fish || 0)} 條。`); return; }
+        save.addFish(-nx.fish);
+        p.due = (Math.floor(clock.total / 1440) + nx.days) * 1440 + READY;
+        save.update({ pen: p });
+        drawPen();
+        say(`${nx.name}開工了！${nx.desc.split('。')[0]}。第 ${Math.floor(p.due / 1440) + 1} 天早上 7 點完工。`);
+      } });
+    }
+    const home = S().home.map((id) => starOf(id)?.name).filter(Boolean);
+    opts.push({ label: `（現在可以住 ${capOf(lv)} 隻${home.length ? `：${home.join('、')}` : ''}）`, run: () => say(nx ? nx.desc : '六隻招牌動物都住得下了。') });
+    pick(lv ? PEN[lv - 1].name : '動物區預定地', opts);
+  }
+  if (F) {
+    const [sx, sz] = F.at((PEN_RECT.x0 + PEN_RECT.x1) / 2 + 2, F.front + PEN_RECT.z0 - 1.2);
+    world.interactables.push({
+      name: 'petPen', x: sx, z: sz, y: 0, r: 3,
+      get label() { const p = P(); return p.due != null ? '動物區施工中' : penLevel() >= PEN.length ? `${PEN[PEN.length - 1].name}` : penLevel() ? `擴建成${PEN[penLevel()].name}` : '動物區預定地（給認養的動物住）'; },
+      run: () => penMenu(),
+    });
+  }
+  drawPen();
   function drawHome() {
     if (!F) return;
     const s = S();
@@ -308,7 +438,17 @@ export function createShelter(scene, { civic, world, save, clock, needs, thought
     if (tick <= 0) {
       tick = 1;
       rollPatients();
-      for (const P of Object.values(places)) drawPlace(P);
+      for (const Pl of Object.values(places)) drawPlace(Pl);
+      if (Object.keys(pets).length !== S().home.length) drawHome();
+      const pn = P();
+      if (pn.due != null && clock.total >= pn.due) {
+        pn.due = null;
+        pn.level = (pn.level || 0) + 1;
+        save.update({ pen: pn });
+        drawPen();
+        for (const pet of Object.values(pets)) { [pet.x, pet.z] = randYard(); [pet.tx, pet.tz] = [pet.x, pet.z]; }
+        say(`${PEN[pn.level - 1].name}蓋好了！認養的動物可以住 ${capOf(pn.level)} 隻。`);
+      }
     }
     if (!F) return;
     const near = Object.keys(pets).length && Math.hypot(player.pos.x - yard(0, 6)[0], player.pos.z - yard(0, 6)[1]) < 120;
