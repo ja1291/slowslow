@@ -18,7 +18,7 @@ export const FISH = [
   { id: 'grass', name: '草魚', where: ['home', 'xinzhuang'], w: 3, cm: [30, 70], hard: 2, color: '#6f7a5a', belly: '#c4c8a8', desc: '長長的，吃水草長大。' },
   { id: 'loach', name: '泥鰍', where: ['home', 'xinzhuang'], w: 3, cm: [8, 18], hard: 2, color: '#7a6a4a', belly: '#b8a880', long: true, desc: '滑溜溜的，抓不住！' },
   { id: 'catfish', name: '鯰魚', where: ['home', 'xinzhuang'], w: 1.5, cm: [30, 80], hard: 3, color: '#4f4a44', belly: '#8a847a', whiskers: true, desc: '有長長的鬍鬚，跟我一樣。' },
-  { id: 'eel', name: '白鰻', where: ['xinzhuang'], w: 1, cm: [40, 90], hard: 3, color: '#5a6a5a', belly: '#c8d0c0', long: true, desc: '新莊河濱才釣得到的鰻魚，很少見。' },
+  { id: 'eel', name: '白鰻', where: ['xinzhuang', 'tamsui'], w: 1, cm: [40, 90], hard: 3, color: '#5a6a5a', belly: '#c8d0c0', long: true, desc: '新莊河濱才釣得到的鰻魚，很少見。' },
   { id: 'zacco', name: '溪哥', where: ['scu'], w: 9, cm: [8, 18], hard: 1, color: '#8a9aa8', belly: '#e0e6ea', fin: '#d8604a', desc: '外雙溪最多的魚，公的身上有漂亮的橘紅色。' },
   { id: 'shrimp', name: '溪蝦', where: ['scu'], w: 7, cm: [3, 8], hard: 1, color: '#a8a088', belly: '#d8d0b8', shrimp: true, desc: '躲在石頭縫裡的小蝦子。' },
   { id: 'opsariichthys', name: '馬口魚', where: ['scu'], w: 4, cm: [10, 22], hard: 2, color: '#6a7a8a', belly: '#d8dee4', fin: '#4a7ab0', desc: '嘴巴大大的，身上有藍色的條紋。' },
@@ -29,14 +29,18 @@ export const FISH = [
   // 蘆洲 (fifth stage): the 疏洪道 by the old ferry, where the sea fish come up on the tide
   { id: 'seaBass', name: '鱸魚', where: ['luzhou'], w: 4, cm: [25, 60], hard: 2, color: '#8a96a0', belly: '#eef0f0', desc: '漲潮時從河口游上來的鱸魚，一咬就往外衝。' },
   { id: 'yellowfinBream', name: '黃鰭鯛', where: ['luzhou'], w: 3, cm: [15, 35], hard: 2, color: '#a8aab0', belly: '#e8e8e0', fin: '#e8c040', desc: '鰭是黃色的，阿伯叫牠「黃錫鯛」，很會偷吃餌。' },
+  // 淡水 (sixth stage): the river mouth, salt water on the tide
+  { id: 'mudskipper', name: '花跳', where: ['tamsui'], w: 8, cm: [8, 15], hard: 1, color: '#6f6a52', belly: '#c9c2a0', desc: '在泥灘上跳來跳去的彈塗魚，眼睛長在頭頂上。' },
+  { id: 'blackBream', name: '黑鯛', where: ['tamsui'], w: 3, cm: [20, 45], hard: 3, color: '#4a4f56', belly: '#b8bcc0', desc: '釣客都叫牠「黑格」，很聰明，很難釣。' },
+  { id: 'sandShrimp', name: '沙蝦', where: ['tamsui'], w: 6, cm: [6, 12], hard: 1, color: '#c9b89a', belly: '#e8dcc4', shrimp: true, desc: '河口沙地裡的蝦子，透明透明的。' },
   { id: 'ayu', name: '香魚', where: ['scu'], w: 1, cm: [15, 25], hard: 3, color: '#a8a070', belly: '#ece6c8', fin: '#e0c040', desc: '身上有淡淡的西瓜香，溪裡的寶石。' },
 ];
 const JUNK = [
   { name: '寶特瓶', w: 2, line: '……寶特瓶。帶回去給高市長回收。' },
   { name: '舊拖鞋', w: 1.5, line: '一隻舊拖鞋。另一隻在哪裡？' },
 ];
-const PLACE = { riverHome: 'home', riverXinzhuang: 'xinzhuang', riverSCU: 'scu', riverSanchong: 'sanchong', riverLuzhou: 'luzhou' };
-const PLACE_NAME = { home: '浮洲大漢溪', xinzhuang: '新莊河濱', scu: '外雙溪', sanchong: '三重疏洪道河堤', luzhou: '蘆洲老渡口' };
+const PLACE = { riverHome: 'home', riverXinzhuang: 'xinzhuang', riverSCU: 'scu', riverSanchong: 'sanchong', riverLuzhou: 'luzhou', riverTamsui: 'tamsui' };
+const PLACE_NAME = { home: '浮洲大漢溪', xinzhuang: '新莊河濱', scu: '外雙溪', sanchong: '三重疏洪道河堤', luzhou: '蘆洲老渡口', tamsui: '淡水河口' };
 
 // the fish drawn for the 圖鑑, the backpack and the dishes (icons.js)
 export function fishModel(g, f, toon) {

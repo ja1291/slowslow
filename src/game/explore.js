@@ -46,6 +46,10 @@ export const SPOTS = [
   { id: 'riverLuzhou', river: 'luzhou', district: 'luzhou', kind: 'river', name: '疏洪道邊的老渡口', line: '以前從這裡坐船到對岸。現在只剩一個小碼頭，阿伯在這裡釣鱸魚。', desc: '蘆洲疏洪道邊的小碼頭，河口的魚會游進來。', fish: 12 },
   { id: 'gardenLuzhou', lot: 'spotGardenLuzhou', district: 'luzhou', kind: 'garden', name: '李宅古厝的後院', line: '古厝後面的小院子，紅磚牆長滿了青苔。好安靜，像一百年前。', desc: '蘆洲李宅後面的小院子，有一口老井。', fish: 12, seed: 'lily' },
   { id: 'roofLuzhou', lot: 'spotRoofLuzhou', district: 'luzhou', kind: 'roof', name: '老街巷弄的屋頂', line: '巷子窄到兩邊的屋頂快碰在一起，一路跳過去都不用下來。', desc: '蘆洲老街巷子上的屋頂，聞得到切仔麵的香味。', fish: 14 },
+  // 淡水 (sixth stage)
+  { id: 'riverTamsui', river: 'tamsui', district: 'tamsui', kind: 'river', name: '淡水河岸的夕陽', line: '河對面是觀音山，太陽準備掉進海裡了。整條河都變成橘色的。', desc: '淡水老街旁的河岸，看夕陽最好的地方。', fish: 15 },
+  { id: 'gardenTamsui', lot: 'spotGardenTamsui', district: 'tamsui', kind: 'garden', name: '紅毛城後的小坡', line: '紅磚城堡後面的小草坡，大榕樹下好涼，聽得到教堂的鐘聲。', desc: '紅毛城和真理大學中間的小坡，有一棵大榕樹。', fish: 15, seed: 'orchid' },
+  { id: 'roofTamsui', lot: 'spotRoofTamsui', district: 'tamsui', kind: 'roof', name: '老街的屋頂', line: '從老街的屋頂看過去，一邊是河，一邊是山上的老房子。', desc: '淡水老街二樓的屋頂，看得到渡船頭。', fish: 16 },
   { id: 'roofSanchong', lot: 'spotRoofSanchong', district: 'sanchong', kind: 'roof', name: '三重的鐵皮屋頂', line: '一整片鐵皮屋頂！遠遠看得到台北的高樓。', desc: '三重老公寓頂樓加蓋的鐵皮屋頂，曬滿了衣服。', fish: 14 },
 ];
 
@@ -150,6 +154,7 @@ const AREA_SPOTS = {
   sanchong: ['gardenSanchong', 'roofSanchong', 'riverSanchong'],
   shilin: ['roofShilin', 'gardenShilin', 'riverShilin', 'gardenSCU', 'riverSCU'],
   luzhou: ['gardenLuzhou', 'roofLuzhou', 'riverLuzhou'],
+  tamsui: ['riverTamsui', 'gardenTamsui', 'roofTamsui'],
 };
 // [name, coat, near, desc]
 const MORE_CATS = {
@@ -207,6 +212,18 @@ const MORE_CATS = {
     ['花磚', 'calico', 'gardenLuzhou', '老屋花磚地上睡覺的三花，花色跟地磚一樣。'],
     ['鹹粿', 'tortie', 'roofLuzhou', '老街市場的玳瑁貓，攤販都說牠會挑貨。'],
   ],
+  tamsui: [
+    ['夕陽', 'ginger', 'riverTamsui', '淡水河岸的橘虎斑，每天傍晚準時坐在欄杆上看夕陽。'],
+    ['阿給', 'cream', 'roofTamsui', '老街阿給店門口的奶茶色貓，客人都會拍牠。'],
+    ['鐵蛋', 'black', 'roofTamsui', '老街屋頂上的黑貓，身體硬朗，跳很高。'],
+    ['紅磚', 'tortie', 'gardenTamsui', '紅毛城紅磚牆邊的玳瑁貓，顏色跟牆一樣。'],
+    ['鐘聲', 'white', 'gardenTamsui', '禮拜堂旁邊的白貓，鐘一響就抬頭。'],
+    ['觀音', 'greyTabby', 'riverTamsui', '渡船頭的灰虎斑，看著對面的觀音山發呆。'],
+    ['魚酥', 'orange', 'riverTamsui', '魚酥店後面的胖橘貓，身上有炸魚的香味。'],
+    ['老街', 'tabby', 'roofTamsui', '老街上最資深的虎斑，認識每一家店的老闆。'],
+    ['小白宮', 'tux', 'gardenTamsui', '小白宮前面的賓士貓，遊客拍照都會拍到牠。'],
+    ['漁夫', 'calico', 'riverTamsui', '漁人碼頭的三花貓，漁船回來就跑去等魚。'],
+  ],
 };
 const MORE_DOGS = {
   home: [
@@ -246,8 +263,16 @@ const MORE_DOGS = {
     ['阿嬤', 'tan', 'gardenLuzhou', '老街雜貨店的老狗，走路慢慢的。'],
     ['小鴨', 'white', 'roofLuzhou', '巷弄裡的白狗，走路搖搖擺擺像鴨子。'],
   ],
+  tamsui: [
+    ['渡船', 'yellow', 'riverTamsui', '渡船頭的大黃狗，每一班船都去送。'],
+    ['海風', 'white', 'riverTamsui', '河岸邊的白狗，耳朵被風吹得翻來翻去。'],
+    ['城主', 'brown', 'gardenTamsui', '紅毛城門口的土狗，好像在幫忙收門票。'],
+    ['老船長', 'grey', 'riverTamsui', '漁人碼頭最老的灰狗，鬍子跟船長一樣。'],
+    ['魚丸', 'cream', 'roofTamsui', '魚丸店門口的毛狗，圓滾滾的。'],
+    ['阿淡', 'shiba', 'roofTamsui', '老街上的柴犬，每天跟遊客一起逛街。'],
+  ],
 };
-const GATED = { sanchong: 'sanchong', shilin: 'shilin', luzhou: 'luzhou' }; // 本里 and 板橋新莊 are open from the start
+const GATED = { sanchong: 'sanchong', shilin: 'shilin', luzhou: 'luzhou', tamsui: 'tamsui' }; // 本里 and 板橋新莊 are open from the start
 const FAR_OFF = [30, -32, 40, -42, 50, -52, 60, -62];
 for (const [list, more, dog] of [[STRAYS, MORE_CATS, false], [STRAY_DOGS, MORE_DOGS, true]]) {
   for (const [area, rows] of Object.entries(more)) {
@@ -396,6 +421,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     scu: [lmAt(/東吳大學/) || [city.route.at(-1)[0], city.route.at(-1)[1]], 700],
     shilin: [[1690, -2560], 600, 25], // 百齡橋, 基隆河
     sanchong: [[290, -675], 400, 25], // 重新堤外道, just outside the levee by 重新橋: the water is a little further off
+    tamsui: [[-1220, -6190], 500, 28], // 淡水老街, 中正路 by the river
     luzhou: [[-607, -2129], 300, 28], // 疏洪六路, along the 二重疏洪道 (the 淡水河 side has no street near the water)
   };
   const usedRiver = [];
@@ -706,6 +732,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     { key: 'sanchong', at: spotAt('gardenSanchong') || SANCHONG, r0: 20, r1: 300, n: 1, district: 'sanchong' },
     { key: 'shilin', at: spotAt('roofShilin') || [2224, -2600], r0: 20, r1: 300, n: 1, district: 'shilin' },
     { key: 'luzhou', at: spotAt('roofLuzhou') || [150, -2420], r0: 20, r1: 300, n: 1, district: 'luzhou' },
+    { key: 'tamsui', at: spotAt('roofTamsui') || [-1200, -6200], r0: 20, r1: 300, n: 1, district: 'tamsui' },
   ];
   // sidewalk points per region, gathered once
   const walkPts = {};

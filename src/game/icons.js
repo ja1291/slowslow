@@ -127,6 +127,9 @@ const EAT = {
   qieZaiMian(g) { const y = bowl(g, '#efe4c8'); for (let k = 0; k < 7; k++) put(g, G.box(0.7, 0.05, 0.05), '#f2d27a', [0, y + 0.02 + (k % 2) * 0.03, -0.3 + k * 0.1], null, [0, k * 0.3, 0]); put(g, G.box(0.3, 0.05, 0.22), '#c98a7a', [0.18, y + 0.08, 0.05]); sprinkle(g, '#f4f1e2', 6, 0.35, y + 0.08, 0.04, 2); sprinkle(g, '#4f9a3c', 6, 0.4, y + 0.09, 0.04, 2); },
   braisedPork(g) { const y = plate(g); for (let k = 0; k < 5; k++) { put(g, G.box(0.36, 0.14, 0.2), '#e8c8a8', [-0.4 + k * 0.2, y + 0.08, 0], null, [0, 0.2, 0]); put(g, G.box(0.36, 0.04, 0.21), '#c8402a', [-0.4 + k * 0.2, y + 0.16, 0], null, [0, 0.2, 0]); } put(g, G.cyl(0.14, 0.14, 0.06, 10), '#d8502a', [0.45, y + 0.03, 0.35]); },
   fenYuan(g) { const y = bowl(g, '#f4f1ea'); mound(g, '#f4f6f8', y - 0.15, [0.5, 0.25, 0.5]); for (let k = 0; k < 12; k++) put(g, G.ball(0.07, 6), '#3a2418', [Math.cos(k * 2.1) * 0.3 * ((k % 3) / 3 + 0.4), y + 0.05, Math.sin(k * 2.1) * 0.3 * ((k % 3) / 3 + 0.4)]); },
+  aGei(g) { const y = bowl(g, '#f4efe2'); put(g, G.box(0.6, 0.4, 0.5), '#e8c27a', [0, y + 0.05, 0]); put(g, G.box(0.62, 0.06, 0.52), '#f4f1ea', [0, y + 0.27, 0]); put(g, G.cyl(0.4, 0.4, 0.03, 14), '#d8503a', [0, y + 0.3, 0]); },
+  fishBallSoup(g) { const y = bowl(g, '#eef0e6'); for (const [x, z] of [[-0.18, 0.1], [0.16, -0.12], [0.08, 0.22]]) put(g, G.ball(0.15, 10), '#f6f4ee', [x, y + 0.04, z]); sprinkle(g, '#4f9a3c', 6, 0.4, y + 0.05, 0.04, 2); },
+  ironEgg(g) { const y = plate(g); for (let k = 0; k < 6; k++) put(g, G.ball(0.13, 8), '#3a2a20', [Math.cos(k * 1.05) * 0.3, y + 0.1, Math.sin(k * 1.05) * 0.3], [1, 1.2, 1]); },
   migao(g) { const y = plate(g); put(g, G.cyl(0.42, 0.48, 0.38, 16), '#c99a5a', [0, y + 0.19, 0]); put(g, G.box(0.4, 0.06, 0.3), '#7a3f1f', [0, y + 0.41, 0]); sprinkle(g, '#e0b070', 6, 0.25, y + 0.45, 0.05, 3); },
   pawCookie(g) { const y = plate(g); for (const [x, z] of [[-0.3, 0.1], [0.3, -0.1], [0, 0.35]]) { put(g, G.cyl(0.26, 0.26, 0.08, 14), '#e0b070', [x, y + 0.05, z]); put(g, G.cyl(0.1, 0.1, 0.02, 10), '#c9803a', [x, y + 0.1, z + 0.05]); for (let k = -1; k <= 1; k++) put(g, G.cyl(0.04, 0.04, 0.02, 8), '#c9803a', [x + k * 0.09, y + 0.1, z - 0.12]); } },
   // home cooking
@@ -215,6 +218,9 @@ Object.assign(EAT, {
   panMullet(g) { cooked(g, '烏魚', { tint: '#c99a4a', topping: '#f6f4ee', green: '#6fae4f' }); },
   steamedSeaBass(g) { cooked(g, '鱸魚', { sauce: '#7a4a2a', topping: '#f6f4ee', green: '#6fae4f' }); },
   grilledBream(g) { cooked(g, '黃鰭鯛', { tint: '#c9a46a', topping: '#ffffff', green: '#f3d250' }); },
+  fryMudskipper(g) { cooked(g, '花跳', { tint: '#6a3f24', sauce: '#5a3018', n: 2, green: '#3f8a3c' }); },
+  grilledBlackBream(g) { cooked(g, '黑鯛', { tint: '#8a8a82', topping: '#ffffff', green: '#f3d250' }); },
+  pepperShrimp(g) { const y = plate(g); for (let k = 0; k < 3; k++) { const s = new THREE.Group(); fishModel(s, { ...F('沙蝦'), color: '#e0633a', belly: '#f0a070' }, M); s.scale.setScalar(0.55); s.position.set(-0.3 + k * 0.3, y, -0.3 + k * 0.3); s.rotation.y = k * 0.9; g.add(s); } sprinkle(g, '#2a2a2a', 10, 0.5, y + 0.25, 0.03, 3); },
   friedSmallMullet(g) { cooked(g, '豆仔魚', { tint: '#d9a04a', n: 2 }); },
 });
 

@@ -14,11 +14,11 @@ import { freshHouse } from './build.js';
 // 2–4 months of work, land 1–1½ months plus the build.
 
 export const BUILD_SHELL = { cost: 400, mats: { brick: 120, cement: 80, wood: 60, glass: 12 } };
-const HOUSE_NAMES = ['文化路透天', '民生路兩層樓', '中山路紅磚屋', '新海路小透天', '四維路邊間', '環河路河景屋', '三重重陽路透天', '三重三和路兩層樓', '士林文林路透天', '士林至善路山景屋', '蘆洲中正路透天', '蘆洲長安街老宅'];
+const HOUSE_NAMES = ['文化路透天', '民生路兩層樓', '中山路紅磚屋', '新海路小透天', '四維路邊間', '環河路河景屋', '三重重陽路透天', '三重三和路兩層樓', '士林文林路透天', '士林至善路山景屋', '蘆洲中正路透天', '蘆洲長安街老宅', '淡水河景房', '淡水老街透天'];
 // 6, 7: 三重 (James 2026-12-05 中期規劃書: about a tenth cheaper than 板橋), for sale once 三重 opens
-const HOUSE_DISTRICT = { 6: 'sanchong', 7: 'sanchong', 8: 'shilin', 9: 'shilin', 10: 'luzhou', 11: 'luzhou' };
+const HOUSE_DISTRICT = { 6: 'sanchong', 7: 'sanchong', 8: 'shilin', 9: 'shilin', 10: 'luzhou', 11: 'luzhou', 12: 'tamsui', 13: 'tamsui' };
 const LAND_NAMES = ['重陽路空地', '承德路空地', '中正路空地', '溪崑空地'];
-const HOUSE_COL = ['#e8d9c0', '#d9c4a8', '#c97a5a', '#e6e2d6', '#cfd8d2', '#e9d2c2', '#d8d0c2', '#c9b8a0', '#e2dccf', '#cfd6c8', '#e6d4bc', '#c98a6a'];
+const HOUSE_COL = ['#e8d9c0', '#d9c4a8', '#c97a5a', '#e6e2d6', '#cfd8d2', '#e9d2c2', '#d8d0c2', '#c9b8a0', '#e2dccf', '#cfd6c8', '#e6d4bc', '#c98a6a', '#f2f0ea', '#d9b89a'];
 // How well fitted a house comes (James 2026-12-04: "內部的格局依照該房子的高級程度，有的需要自行擴建
 // 廚房、儲藏室、收藏間、客廳，有的是已經全部預設好，但是相對價格就會比較高"). The rooms a house
 // does not come with can be added later like the 三合院's wings (expand.js: about 1600 + 1500 + 1200 +
@@ -61,8 +61,8 @@ export const HOUSE_GRADES = {
     short: '頂級三房，大理石、按摩浴缸', text: '三房一廳，整層大理石牆和大理石地板，臥室人字拼、書房檜木；按摩浴缸、淋浴間、免治馬桶、廚房三件式全部裝好，買了直接住',
   },
 };
-const HOUSE_GRADE = ['basic', 'mid', 'mid', 'basic', 'full', 'full', 'basic', 'mid', 'mid', 'full', 'basic', 'mid'];
-const HOUSE_PRICE = [3200, 4800, 5500, 2900, 7400, 8600, 2700, 4300, 5200, 7800, 2500, 3900];
+const HOUSE_GRADE = ['basic', 'mid', 'mid', 'basic', 'full', 'full', 'basic', 'mid', 'mid', 'full', 'basic', 'mid', 'full', 'mid'];
+const HOUSE_PRICE = [3200, 4800, 5500, 2900, 7400, 8600, 2700, 4300, 5200, 7800, 2500, 3900, 9200, 4600];
 const LAND_PRICE = [1500, 1800, 1300, 2200];
 // 電梯大樓 (James 2026-12-05: "目前可以買的房屋好像還沒有電梯大樓，再新增 4 到 5 個比較高級的大樓，
 // 然後價格可以到 12000 左右"): one flat high up in each of five towers (names made up). floors: how

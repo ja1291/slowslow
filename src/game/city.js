@@ -21,6 +21,7 @@ const MAP = (() => {
     roads: [...BASE_MAP.roads, ...(DISTRICT_MAP.roads || []).filter((r) => !ids.has(r.id)).map((r) => ({ ...r, x: 1 }))],
     parks: [...BASE_MAP.parks, ...(DISTRICT_MAP.parks || []).filter((p) => !BASE_MAP.parks.some((q) => q.n && q.n === p.n)).map((p) => ({ ...p, x: 1 }))],
     landmarks: [...BASE_MAP.landmarks, ...(DISTRICT_MAP.landmarks || []).filter((l) => !names.has(l.n))],
+    water: [...BASE_MAP.water, ...(DISTRICT_MAP.water || [])], // the 淡水河 mouth (淡水, sixth stage)
   };
 })();
 export const DISTRICT_AREAS = DISTRICT_MAP.areas || {};
@@ -212,7 +213,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     const total = r.ow ? Math.max(1, Math.min(3, r.l)) : Math.max(2, Math.min(6, r.l || ROAD[r.k].lanes));
     roads.push({
       id: r.id, name: r.n, kind: r.k, oneway: !!r.ow, bridge: !!r.b, elevated,
-      lanes: total, half: (total * LANE) / 2, pts: r.p.map(g), ends: r.e, extra: !!r.x,
+      lanes: total, half: (total * LANE) / 2, pts: r.p.map(g), ends: r.e, extra: !!r.x, district: r.d || null,
     });
   }
   // One width per street: OSM tags lanes per piece, so a street would bulge and pinch every block.
@@ -535,6 +536,13 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   let bx0 = Infinity; let bx1 = -Infinity; let bz0 = Infinity; let bz1 = -Infinity;
   for (const r of roads) for (const [x, z] of r.pts) { bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); bz0 = Math.min(bz0, z); bz1 = Math.max(bz1, z); }
   const bounds = { x0: bx0 - 150, x1: bx1 + 150, z0: bz0 - 150, z1: bz1 + 150 };
+  // the same without 淡水's streets: the block filling below walks this, so 淡水 (far off) neither moves
+  // the ordinary buildings nor makes the walk longer
+  const baseBounds = (() => {
+    let a = Infinity; let b = -Infinity; let c = Infinity; let d = -Infinity;
+    for (const r of roads) if (!/^tamsui/.test(r.district || '')) for (const [x, z] of r.pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); }
+    return { x0: a - 150, x1: b + 150, z0: c - 150, z1: d + 150 };
+  })();
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(bounds.x1 - bounds.x0, bounds.z1 - bounds.z0), new THREE.MeshLambertMaterial({ color: '#c8c5bc' }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.set((bounds.x0 + bounds.x1) / 2, -0.02, (bounds.z0 + bounds.z1) / 2);
@@ -1046,6 +1054,18 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
       ['house11', [-260, -2250], 26, 22],
     ];
     for (const [purpose, at, w, d] of LUZHOU) findLot(at[0], at[1], w, d, { search: 360, purpose, extra: true });
+    // 淡水 (sixth stage): round 福佑宮 and 淡水老街, 紅毛城, 漁人碼頭
+    const TAMSUI = [
+      ['tamsuiStall', [-1200, -6170], 12, 9],
+      ['antiqueShop', [-1250, -6230], 14, 12],
+      ['civicShop6', [-1150, -6130], 14, 12],
+      ['civicWharf', [-2250, -6720], 18, 12],
+      ['spotGardenTamsui', [-1440, -6450], 16, 14],
+      ['spotRoofTamsui', [-1180, -6270], 16, 14],
+      ['house12', [-1620, -6480], 26, 22],
+      ['house13', [-1060, -6060], 26, 22],
+    ];
+    for (const [purpose, at, w, d] of TAMSUI) findLot(at[0], at[1], w, d, { search: 360, purpose, extra: true });
   }
   // 電梯大樓 (James 2026-12-05): five towers with a flat for sale in each (realty.js), a little
   // further out than the houses. Found after every other lot, so no older lot moves; and `late`
@@ -1118,8 +1138,8 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     const nearRoute = (x, z) => routeRoads.some((r) => r.pts.some(([px, pz]) => Math.abs(px - x) < 150 && Math.abs(pz - z) < 150));
     const tmpS = [];
     const STEP = 26;
-    for (let x = bounds.x0; x < bounds.x1; x += STEP) {
-      for (let z = bounds.z0; z < bounds.z1; z += STEP) {
+    for (let x = baseBounds.x0; x < baseBounds.x1; x += STEP) {
+      for (let z = baseBounds.z0; z < baseBounds.z1; z += STEP) {
         const cx = x + (rand() - 0.5) * 12;
         const cz = z + (rand() - 0.5) * 12;
         const inCore = cx > core.x0 && cx < core.x1 && cz > core.z0 && cz < core.z1;

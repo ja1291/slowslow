@@ -530,6 +530,66 @@ export const CATALOG = {
     solids: [],
     use: null,
   },
+  // ---- 老街古董 (James 2026-12-05 中期規劃書, 淡水): 老街古董店, sold once 淡水 is open ----
+  gramophone: {
+    name: '老唱機', price: 260, sold: ['antiqueShop'], style: 'tw', tier: 3, cat: 'small', small: true, points: 12, w: 1.4, d: 1.4, desc: '有大喇叭的手搖唱機，放的是老歌。',
+    build(g) {
+      add(g, B(1.1, 0.5, 1.1), M('#6e3a22'), 0, 0.25, 0);
+      add(g, new THREE.CylinderGeometry(0.45, 0.45, 0.04, 20), M('#1f1f22'), 0, 0.52, 0);
+      add(g, new THREE.CylinderGeometry(0.04, 0.04, 0.7, 6), M('#c9a046'), 0.4, 0.85, 0.3);
+      const horn = add(g, new THREE.ConeGeometry(0.5, 1.0, 16, 1, true), new THREE.MeshLambertMaterial({ color: '#d4a63a', side: THREE.DoubleSide }), 0.2, 1.3, 0.1);
+      horn.rotation.z = Math.PI * 0.7;
+      add(g, B(0.08, 0.3, 0.08), M('#c9a046'), -0.6, 0.3, 0);
+    },
+    solids: [],
+    use: null,
+  },
+  grandClock: {
+    name: '古董座鐘', price: 320, sold: ['antiqueShop'], style: 'tw', tier: 4, cat: 'furniture', points: 18, w: 1.6, d: 1.0, desc: '比人還高的木頭落地鐘，整點會噹噹響。',
+    build(g) {
+      const wood = M('#5a2e1a');
+      add(g, B(1.4, 5.2, 0.9), wood, 0, 2.6, 0);
+      add(g, new THREE.CylinderGeometry(0.5, 0.5, 0.06, 20), M('#f6efe0'), 0, 4.4, 0.46).rotation.x = Math.PI / 2;
+      for (const r of [0, 1.9]) { const h = add(g, B(0.04, 0.36, 0.02), M('#1f1f22'), 0, 4.5, 0.5); h.rotation.z = r; }
+      add(g, B(0.8, 2.2, 0.04), new THREE.MeshLambertMaterial({ color: '#cfe0e8', transparent: true, opacity: 0.45 }), 0, 2.1, 0.46);
+      add(g, new THREE.CylinderGeometry(0.2, 0.2, 0.04, 14), M('#c9a046'), 0, 1.4, 0.4).rotation.x = Math.PI / 2;
+      add(g, B(1.6, 0.3, 1.0), wood, 0, 5.3, 0);
+    },
+    solids: [[-0.7, 0.7, -0.45, 0.45, 0, 5.4]],
+    use: null,
+  },
+  oilLamp: {
+    name: '煤油燈', price: 70, sold: ['antiqueShop'], style: 'tw', tier: 2, cat: 'small', small: true, points: 6, w: 0.8, d: 0.8, desc: '玻璃罩的煤油燈，阿公說以前停電都靠它。',
+    build(g) {
+      add(g, new THREE.CylinderGeometry(0.3, 0.35, 0.3, 14), M('#4f7a6a'), 0, 0.15, 0);
+      add(g, new THREE.SphereGeometry(0.22, 12, 10), new THREE.MeshLambertMaterial({ color: '#fff1c9', emissive: '#000000', transparent: true, opacity: 0.8 }), 0, 0.55, 0).scale.y = 1.4;
+      add(g, new THREE.CylinderGeometry(0.12, 0.12, 0.2, 10), M('#2f2b2c'), 0, 0.92, 0);
+    },
+    solids: [],
+    use: null,
+  },
+  camphorChest: {
+    name: '樟木箱', price: 150, sold: ['antiqueShop'], style: 'tw', tier: 3, cat: 'furniture', points: 12, w: 2.6, d: 1.4, desc: '阿嬤的嫁妝箱，打開有樟腦的香味，衣服不會長蟲。',
+    surface: { y: 1.4, w: 2.4, d: 1.2 },
+    build(g) {
+      add(g, B(2.5, 1.3, 1.3), M('#a0603a'), 0, 0.65, 0);
+      add(g, B(2.55, 0.12, 1.35), M('#7a4428'), 0, 1.35, 0);
+      for (const x of [-1.25, 1.25]) add(g, B(0.08, 1.3, 1.34), M('#c9a046'), x, 0.65, 0);
+      add(g, B(0.3, 0.3, 0.06), M('#c9a046'), 0, 1.05, 0.66);
+    },
+    solids: [[-1.25, 1.25, -0.65, 0.65, 0, 1.4]],
+    use: { label: '跳上樟木箱', kind: 'rest', y: 1.4, action: 'loaf', mood: 'smile', line: '樟木香香的，睡在上面好像在阿嬤家。', hop: true },
+  },
+  oldRadio: {
+    name: '真空管收音機', price: 120, sold: ['antiqueShop'], style: 'tw', tier: 3, cat: 'small', small: true, points: 8, w: 1.2, d: 0.7, desc: '木頭外殼，要等真空管熱起來才有聲音。',
+    build(g) {
+      add(g, B(1.1, 0.75, 0.6), M('#8a5a32'), 0, 0.38, 0);
+      add(g, B(0.6, 0.45, 0.02), M('#d9c9a0'), -0.15, 0.45, 0.31);
+      for (const x of [0.3, 0.42]) { const k = add(g, new THREE.CylinderGeometry(0.06, 0.06, 0.06, 10), M('#2f2b2c'), x, 0.3, 0.32); k.rotation.x = Math.PI / 2; }
+    },
+    solids: [],
+    use: null,
+  },
   // ---- 閩南古厝 (James 2026-12-05 中期規劃書, 蘆洲): 古厝家具行, sold once 蘆洲 is open ----
   baxianTable: {
     name: '八仙桌', price: 180, sold: ['heritageShop'], style: 'tw', tier: 3, cat: 'furniture', points: 16, w: 3.4, d: 3.4, desc: '方方正正的紅木桌，四邊各坐兩個人，剛好八仙。',
@@ -1077,6 +1137,7 @@ export const SETS = {
   wafu: { name: '和室套組', items: ['chabudai', 'zabuton', 'shoji', 'andon', 'bonsai', 'kakejiku'], bonus: 20, where: '大遠百 2F 和風生活館' },
   retro: { name: '復古台味套組', items: ['rattanChair', 'plasticStool', 'oldTV', 'riceCooker', 'tearCalendar'], bonus: 15, where: '大遠百家具館' },
   euro: { name: '歐式宮廷套組', items: ['velvetChair', 'marbleTable', 'candelabra', 'goldMirror', 'crystalLamp', 'canopyBed', 'stoneSculpture'], bonus: 35, where: '大遠百 2F 歐風精品館' },
+  antique: { name: '老街古董套組', items: ['gramophone', 'grandClock', 'oilLamp', 'camphorChest', 'oldRadio'], bonus: 25, where: '淡水老街古董店' },
   heritage: { name: '閩南古厝套組', items: ['baxianTable', 'taishiChair', 'longBench', 'carvedScreen', 'redLantern'], bonus: 25, where: '蘆洲古厝家具行' },
   catPark: { name: '貓咪遊樂場', items: ['tower', 'scratcher', 'box', 'wallShelf', 'wallShelfHigh', 'petbed'], bonus: 12, where: '大遠百寵物用品' },
 };
@@ -1126,6 +1187,9 @@ export const SHOPS = {
   // 蘆洲 (James 2026-12-05 中期規劃書)
   luzhouStall: { name: '蘆洲切仔麵', greet: '老闆：切仔麵一碗？紅燒肉切一盤？天氣熱來碗粉圓冰。', stall: true },
   heritageShop: { name: '古厝家具行', greet: '老師傅：這些都是照古厝裡的老家具做的，榫頭不用一根釘子。' },
+  // 淡水 (James 2026-12-05 中期規劃書)
+  tamsuiStall: { name: '淡水老街小吃', greet: '老闆娘：阿給剛蒸好，魚丸湯要不要？鐵蛋帶一包回去～', stall: true },
+  antiqueShop: { name: '老街古董店', greet: '老闆：慢慢看，每一件都有故事。貓咪不要撞到喔。' },
   sanWholesale: { name: '三重建材批發行', greet: '老闆：批發價啦！一次買 20 份以上打 85 折。', mats: true },
   realty: { name: '慢慢房屋', greet: '房仲：貓咪要買房？我們這邊有透天和空地，看您預算～', realty: true },
   hardware: { name: '巷口五金行', greet: '蓋房子要的東西這裡都有，老闆說貓咪也可以賒帳（騙你的）。' },
@@ -1172,6 +1236,9 @@ export const LALA_FOOD = {
   qieZaiMian: { name: '切仔麵', price: 1, sold: ['luzhouStall'], fill: 30, desc: '油麵燙一燙，加豆芽、韭菜和一片肉，蘆洲的老味道。' },
   braisedPork: { name: '紅燒肉', price: 2, sold: ['luzhouStall'], fill: 30, desc: '切仔麵的好朋友，炸過再滷，沾甜辣醬。' },
   fenYuan: { name: '粉圓冰', price: 1, sold: ['luzhouStall'], fill: 15, desc: '黑糖粉圓 QQ 的，加一點刨冰。' },
+  aGei: { name: '阿給', price: 2, sold: ['tamsuiStall'], fill: 30, desc: '油豆腐塞冬粉，魚漿封口，淋甜辣醬。淡水才有。' },
+  fishBallSoup: { name: '魚丸湯', price: 1, sold: ['tamsuiStall'], fill: 20, desc: '淡水魚丸裡面包肉燥，咬下去會噴汁。' },
+  ironEgg: { name: '鐵蛋', price: 1, sold: ['tamsuiStall'], fill: 10, desc: '滷到黑黑硬硬的蛋，越嚼越香。一包六顆。' },
   pawCookie: { name: '貓掌餅乾', price: 1, sold: ['civicSweets'], fill: 10, desc: '肉球形狀的餅乾，一包五片。' },
   dumplings: { name: '鍋貼', price: 2, sold: ['shop'], fill: 55, desc: '十顆，加一碗酸辣湯。' },
 };
@@ -1206,6 +1273,9 @@ export const DISHES = {
   panMullet: { name: '香煎烏魚', uses: { 烏魚: 1 }, fill: 80, desc: '三重河堤釣的烏魚，煎到兩面金黃。', fish: true },
   steamedSeaBass: { name: '清蒸鱸魚', uses: { 鱸魚: 1 }, fill: 80, desc: '薑絲蔥絲淋熱油，滋一聲就好了。', fish: true },
   grilledBream: { name: '鹽烤黃鰭鯛', uses: { 黃鰭鯛: 1 }, fill: 70, desc: '皮烤得脆脆的，擠一點檸檬。', fish: true },
+  fryMudskipper: { name: '三杯花跳', uses: { 花跳: 2 }, fill: 60, desc: '淡水的老做法，麻油、醬油、米酒各一杯。', fish: true },
+  grilledBlackBream: { name: '鹽烤黑鯛', uses: { 黑鯛: 1 }, fill: 85, desc: '釣到黑格要慶祝！皮脆肉嫩。', fish: true },
+  pepperShrimp: { name: '胡椒蝦', uses: { 沙蝦: 3 }, fill: 45, desc: '黑胡椒爆香，剝殼剝到停不下來。', fish: true },
   friedSmallMullet: { name: '酥炸豆仔魚', uses: { 豆仔魚: 3 }, fill: 50, desc: '整條炸，撒椒鹽，配啤酒……配牛奶。', fish: true },
 };
 // festival food (James 2026-12-05): not sold anywhere, only made or handed out on the day
