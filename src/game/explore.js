@@ -90,6 +90,7 @@ export const STRAY_DOGS = [
   { id: 'dogCream', dog: true, name: '饅頭', coat: '#e9d8b8', belly: '#f6ecd8', near: 'gardenSCU', off: 20, spots: ['gardenSCU', 'riverSCU'], desc: '東吳校狗，學生幫牠掛了學生證。' },
 ];
 
+const BOND_TO_VISIT = 3; // friend, then visited on 3 different days (James 2026-12-05)
 const FEEDS_TO_FRIEND = 3;
 const CAT_FOOD = ['乾乾', '罐罐', '肉泥'];
 
@@ -392,7 +393,7 @@ function makeTex(text, bg, fg = '#ffffff', w = 256, h = 64) {
   return t;
 }
 
-export function createExplore(scene, { city, world, save, clock, game, player, needs, bubbles, thoughts, home }) {
+export function createExplore(scene, { city, world, save, clock, game, player, needs, bubbles, thoughts, home, sfx }) {
   const root = new THREE.Group();
   scene.add(root);
   const E = () => {
@@ -671,6 +672,14 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     c.t = 3;
     face(c, player.pos.x, player.pos.z);
     if (s.friend) {
+      // 好感 (James 2026-12-05): a visit on another day after becoming friends makes the bond deeper;
+      // at BOND_TO_VISIT the friend may turn up at home with recyclables (doorstep below)
+      if (s.bondDay !== clock.day) {
+        s.bondDay = clock.day;
+        s.bond = (s.bond || 0) + 1;
+        persist();
+        if (s.bond === BOND_TO_VISIT) setTimeout(() => thoughts.say(`${n}好像把我當家人了。說不定哪天會來家裡找我。`), 2600);
+      }
       const todo = undiscovered(c);
       if (todo.length) { startLead(c, todo[0]); return; }
       bubbles.show(c.sp, w.purr, c.def.dog ? 2.7 : 1.9, 2);
@@ -953,9 +962,126 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
   let t = 0;
   let checkT = 0;
   const hooks = { onFind: null, onFriend: null };
+  // ---- 街貓送回收物來 (James 2026-12-05: 街貓好感度足夠後，會將回收送到小咪家門口並按門鈴) ----
+  // A friend visited on BOND_TO_VISIT different days (cats and 街犬 alike) may, at most once a day
+  // and about every other day, bring 1–3 recyclables to the 三合院's front, by the mailbox. If 小咪 is
+  // home the doorbell rings and the friend waits a while by the parcel; either way the parcel stays
+  // until it's taken (one at a time). Recyclables are worth 1–3 條 each at 高市長's draw, so it's a
+  // small surprise, not an income.
+  // save.data.explore.doorstep = { id, items: { name: n }, day } while one waits; visitDay: the last day
+  const BRING = [['瓶蓋', 3], ['寶特瓶', 3], ['紙箱', 2], ['彈珠', 2], ['樹枝', 2], ['落葉', 2], ['毛線球', 1]];
+  const hf = world.homeFrame;
+  const doorAt = hf ? hf.at(-5, hf.front - 1) : null;
+  const doorRoot = new THREE.Group();
+  scene.add(doorRoot);
+  let parcel = null;
+  let visitor = null; // { c, m, t }
+  let visitAt = null; // the minute of today's visit, if one is due
+  let toldParcel = false;
+  const bondedFriends = () => cats.filter((c) => openFor(c.def) && catSave(c).friend && (catSave(c).bond || 0) >= BOND_TO_VISIT);
+  function showParcel() {
+    if (parcel || !doorAt) return;
+    parcel = new THREE.Group();
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.7), toon('#c9a26b'));
+    b.position.y = 0.3;
+    b.castShadow = true;
+    parcel.add(b);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 10), toon('#e0533a'));
+    cap.position.set(0.15, 0.63, 0.1);
+    parcel.add(cap);
+    const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 8), new THREE.MeshLambertMaterial({ color: '#cfe8ef', transparent: true, opacity: 0.8 }));
+    bottle.position.set(-0.2, 0.7, 0);
+    bottle.rotation.z = 0.5;
+    parcel.add(bottle);
+    parcel.position.set(doorAt[0], 0, doorAt[1]);
+    doorRoot.add(parcel);
+  }
+  function hideParcel() { if (parcel) { doorRoot.remove(parcel); parcel = null; } }
+  function deliver(force = false) {
+    const e = E();
+    if (!doorAt || e.doorstep) return null;
+    const pool = bondedFriends();
+    if (!pool.length) return null;
+    const c = pool[Math.floor(Math.random() * pool.length)];
+    const items = {};
+    const kinds = 1 + Math.floor(Math.random() * 2);
+    for (let k = 0; k < kinds; k++) { const [name, max] = BRING[Math.floor(Math.random() * BRING.length)]; items[name] = Math.min(max, (items[name] || 0) + 1 + Math.floor(Math.random() * 2)); }
+    let total = Object.values(items).reduce((a, b2) => a + b2, 0);
+    while (total > 3) { const k = Object.keys(items).find((q) => items[q] > 1) || Object.keys(items)[0]; items[k]--; if (!items[k]) delete items[k]; total--; }
+    e.doorstep = { id: c.def.id, items, day: clock.day };
+    e.visitDay = clock.day;
+    persist();
+    showParcel();
+    toldParcel = false;
+    // 小咪 at home (indoors there, or around the 三合院): the doorbell, and the friend waiting by the parcel
+    const p = player.pos;
+    const near = Math.hypot(p.x - doorAt[0], p.z - doorAt[1]) < 90 || (force !== 'away' && world.isFlat?.(p) && lastIndoors);
+    if (near) {
+      sfx?.doorbell?.();
+      const m = makeStray(c.def);
+      const a = Math.atan2(-hf.n[0], -hf.n[1]);
+      m.group.position.set(doorAt[0] + hf.u[0] * 1.2, 0, doorAt[1] + hf.u[1] * 1.2);
+      m.group.rotation.y = a;
+      doorRoot.add(m.group);
+      visitor = { c, m, t: 45 };
+      bubbles.show({ x: m.group.position.x, z: m.group.position.z }, said(c).love, c.def.dog ? 2.7 : 1.9, 3);
+      thoughts.say(`叮咚！有人按門鈴……是${c.def.name}！牠在門口放了東西。`);
+      toldParcel = true;
+    }
+    return c;
+  }
+  function doorstepUpdate(dt) {
+    const e = E();
+    if (e.doorstep && !parcel) showParcel();
+    if (visitor) {
+      visitor.t -= dt;
+      const m = visitor.m;
+      m.tail.rotation.z = Math.sin(t * 3) * 0.5;
+      if (visitor.t <= 0) { doorRoot.remove(m.group); visitor = null; }
+    }
+    if (!doorAt) return;
+    // today's visit: decided once a day; about every other day there is one, sometime 09:00–19:00
+    if (visitAt?.day !== clock.day) visitAt = { day: clock.day, min: e.visitDay === clock.day || Math.random() > 0.5 ? null : (9 + Math.random() * 10) * 60 };
+    const mins = clock.dayMin;
+    if (visitAt.min != null && !e.doorstep && mins >= visitAt.min) { visitAt.min = null; deliver(); }
+    // coming home to a parcel nobody saw arrive
+    if (e.doorstep && !toldParcel) {
+      const p = player.pos;
+      if (Math.hypot(p.x - doorAt[0], p.z - doorAt[1]) < 25) {
+        toldParcel = true;
+        const c = cats.find((q) => q.def.id === e.doorstep.id);
+        thoughts.say(`門口有一個小紙箱……${c ? `是${c.def.name}送來的` : '是街貓朋友送來的'}！`);
+      }
+    }
+  }
+  let lastIndoors = false;
+  if (doorAt) {
+    world.interactables.push({
+      name: 'doorstepGift', x: doorAt[0], z: doorAt[1], y: 0, r: 2.6,
+      enabled: () => !!E().doorstep,
+      get label() { const d = E().doorstep; const c = d && cats.find((q) => q.def.id === d.id); return `收下${c ? c.def.name : '街貓朋友'}送來的東西`; },
+      run: () => {
+        const e = E();
+        const d = e.doorstep;
+        if (!d) return;
+        for (const [name, k] of Object.entries(d.items)) save.addItem(name, k);
+        delete e.doorstep;
+        persist();
+        hideParcel();
+        const c = cats.find((q) => q.def.id === d.id);
+        if (visitor) bubbles.show({ x: visitor.m.group.position.x, z: visitor.m.group.position.z }, c?.def.dog ? '汪！' : '喵～', c?.def.dog ? 2.7 : 1.9, 2);
+        player.setMood('smile', 3);
+        needs?.bump('fun', 5);
+        thoughts.say(`${c ? c.def.name : '街貓朋友'}送來${Object.entries(d.items).map(([n2, k]) => `${n2} ${k} 個`).join('、')}。是回收物！可以拿給高市長。`);
+      },
+    });
+  }
+
   function update(dt, { indoors }) {
     t += dt;
     if (clock.day !== evDay) makeEvents(clock.day);
+    lastIndoors = indoors;
+    doorstepUpdate(dt);
     root.visible = !indoors;
     if (indoors) return;
     const p = player.pos;
@@ -1079,6 +1205,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       cat: (id) => cats.find((q) => q.def.id === id),
       events: () => events.map((e) => ({ id: e.id, kind: e.kind, name: e.name, x: e.x, z: e.z })),
       newDay: () => makeEvents(clock.day),
+      deliver: (away) => deliver(away ? 'away' : true),
     },
   };
 }

@@ -2018,7 +2018,7 @@ extraPlaces.push(...stalls.places());
 extraPlaces.push(...createBathShop(scene, { city, world }).places());
 const parks = createParks(scene, { city, world, home: world.carSpot.pos });
 // 探索 (James 2026-12-05): secret places, street cats, each day's little happenings
-const explore = createExplore(scene, { city, world, save, clock, game, player, needs, bubbles, thoughts, home: world.carSpot.pos });
+const explore = createExplore(scene, { city, world, save, clock, game, player, needs, bubbles, thoughts, sfx, home: world.carSpot.pos });
 // 河堤釣魚 (James 2026-12-05): on the three riverbank decks
 const fishing = createFishing({ explore, world, save, clock, game, player, needs, thoughts, sfx });
 fishing.setIcons(iconByName);

@@ -244,6 +244,11 @@ export function createSfx({ enabled = true } = {}) {
     pickup() { if (!ok('pickup', 100)) return; rustle({ n: 6, span: 0.16, f: [1500, 3500], vol: 0.035 }); thud({ t: 0.15, w: 0.1, vol: 0.05 }); },
     // the phone: a marimba, as phones sound now
     ding() { if (!ok('ding', 300)) return; strike({ f: 1047, partials: MAT.marimba, vol: 0.1, tick: 0.1 }); strike({ t: 0.12, f: 1568, partials: MAT.marimba, vol: 0.09, tick: 0.1 }); },
+    // the doorbell (James 2026-12-05, a street-cat friend at the door): 叮—咚, twice the old way
+    doorbell() {
+      if (!ok('doorbell', 1500)) return;
+      for (const [t0, f] of [[0, 784], [0.42, 622]]) strike({ t: t0, f, partials: MAT.celesta || MAT.marimba, vol: 0.12, tick: 0.15 });
+    },
     ring() {
       if (!ok('ring', 1500)) return;
       const notes = [1319, 1568, 2093, 1568, 1760, 1568];
