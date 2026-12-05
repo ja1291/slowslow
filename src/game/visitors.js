@@ -36,7 +36,7 @@ const ACTS = {
   wharf: { hours: [[8, 22]], n: 4, by: { fishing: ['fish', 'fish', 'photo'], cafe: ['sit', 'sit', 'chat'], music: ['stand', 'stand', 'sit'] }, evening: { music: 'dance' } },
 };
 // about how many people a day each kind of place sees (the 回饋金 letter says it)
-export const DAILY_USE = { lamp: 60, cats: 25, bus: 120, play: 70, garden: 20, garden2: 45, shop: 0, shelter: 40, river: 80, center: 110, sanPark: 140, temple: 90, creek: 60, ferry: 75, heritage: 85, bridge: 160, wharf: 150 };
+export const DAILY_USE = { lamp: 60, cats: 25, bus: 120, play: 70, garden: 20, garden2: 45, shop: 0, shelter: 40, river: 80, center: 110, sanPark: 140, temple: 90, creek: 60, ferry: 75, heritage: 85, bridge: 160, wharf: 150, gold: 55, bank: 70 };
 const LINES = {
   chat: ['今天天氣不錯喔。', '你孫子考上了喔？', '這裡蓋得真好。', '晚上要不要來跳舞？', '菜價又漲了……'],
   kid: ['再玩一次！', '換我換我！', '媽媽你看！', '哈哈哈！'],

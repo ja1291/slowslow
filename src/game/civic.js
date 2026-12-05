@@ -264,7 +264,7 @@ export const LOTS = [
 // `bonus`: added after 板橋新莊 was finished for some players, so it doesn't count towards the
 // district being "all built" (the 4% 回饋金 and the 動物之家 gate stay as they were).
 // (James 2026-12-05 right after: 「金鋪不用玩家捐 直接蓋就好」: `free`, it stands from the start in
-// the look the player picks later if they like; no 回饋金 since nobody paid for it.)
+// the look the player picks later if they like. Its 回饋金 counts its listed 500 條, James asked for it.)
 LOTS.push({
   id: 'gold', lot: 'civicGold', district: 'banxin', bonus: true, free: true, name: '貓貓金鋪', fish: 500, days: 2, w: 16, d: 12,
   effect: '可以買賣黃金，金價跟著貓咪股市走，漲跌是股市的 3 倍。',
@@ -1347,7 +1347,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     const span = (r) => { if (r.since == null) r.since = clock.day - 1; return Math.max(0, upTo - Math.max(from, r.since) + 1); };
     for (const d of Object.keys(DISTRICTS)) {
       const lots = LOTS.filter((l) => l.district === d);
-      const done = lots.filter((l) => R(l.id)?.built && !l.free);
+      const done = lots.filter((l) => R(l.id)?.built); // (貓貓金鋪 too, James 2026-12-05: 「銀行怎麼沒有列入回饋金裡面呢？還有金店」)
       if (!done.length) continue;
       const core = lots.filter((l) => !l.bonus); // (bonus lots: 貓貓金鋪, see LOTS)
       const ratio = core.filter((l) => R(l.id)?.built).length / core.length;
@@ -1375,11 +1375,11 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
         // (人流, James 2026-12-05: how many people used it, so the money has somewhere to come from)
         const kind = lot.id.startsWith('shelter_') ? 'shelter' : lot.kind || lot.id;
         const used = !lot.shop && DAILY_USE[kind] ? Math.round(DAILY_USE[kind] * n * (0.8 + Math.random() * 0.4)) : 0;
-        rows.push(`・${name}：${fmt(give)} 條${plus ? `（公車沿線 +${(plus * 100).toFixed(1)}%）` : ''}${extra}${used ? `（${n > 1 ? `${n} 天` : '昨天'}約 ${used} 人使用）` : ''}`);
+        rows.push(`・${name}${lot.free ? '（市府代建，照 ' + lot.fish + ' 條計）' : ''}：${fmt(give)} 條${plus ? `（公車沿線 +${(plus * 100).toFixed(1)}%）` : ''}${extra}${used ? `（${n > 1 ? `${n} 天` : '昨天'}約 ${used} 人使用）` : ''}`);
       }
       if (!rows.length) continue;
       total += sub;
-      sections.push(`【${DISTRICTS[d].name}】建設 ${done.length}/${lots.filter((l) => !l.free).length}，每天提撥 ${(rate * 100).toFixed(1)}%\n${rows.join('\n')}\n小計 ${fmt(sub)} 條`);
+      sections.push(`【${DISTRICTS[d].name}】建設 ${done.length}/${lots.length}，每天提撥 ${(rate * 100).toFixed(1)}%\n${rows.join('\n')}\n小計 ${fmt(sub)} 條`);
     }
     // 幕僚津貼 and the like (stitch.js), once a day whatever was built
     for (const x of extraPay(upTo - from + 1)) { total += x.n; sections.push(`【${x.head}】\n・${x.text}：${x.n} 條`); }
@@ -1412,7 +1412,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     let total = 0;
     for (const d of Object.keys(DISTRICTS)) {
       const lots = LOTS.filter((l) => l.district === d);
-      const done = lots.filter((l) => R(l.id)?.built && !l.free);
+      const done = lots.filter((l) => R(l.id)?.built);
       if (!done.length) continue;
       const rate = lots.every((l) => l.bonus || R(l.id)?.built) ? 0.04 : 0.02;
       let sub = 0;
