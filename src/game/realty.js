@@ -426,11 +426,13 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   }
   // ---- the family moves; the vehicles park ----
   function moveFamily(id) {
-    if (!built(id)) return;
+    if (!built(id)) return false;
+    if (R().rent?.[id]) return false; // let to a tenant: take it back at 慢慢房屋 first (James 2026-12-05)
     R().family = id;
     save.update({ realty: R() });
     props.forEach(draw);
     hooks.onSwitch?.(R().active);
+    return true;
   }
   const extraSpots = {};
   function spotsOf(id) {

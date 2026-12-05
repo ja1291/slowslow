@@ -78,7 +78,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     const vk = SHOPS[current].vehicles;
     const farmShopFoot = (k) => (SHOPS[k].farm ? '種子和肥料放進背包；公園每天也撿得到幾包。菜圃在三合院右邊。' : '');
     const foot = document.getElementById('shop-foot');
-    if (foot) foot.textContent = (SHOPS[current].realty ? '房子和地都在地圖上標「售」。買了以後可以請家人搬過去，也可以在選單設定停車的家。' : '') || (SHOPS[current].stall ? '家人肚子餓時會傳訊息點餐，買回家走到他們旁邊就能一起吃。' : '') || (SHOPS[current].clothes ? (SHOPS[current].clothes === 'cat' ? '在選單的「換衣服」幫小咪戴上。' : SHOPS[current].clothes === 'glasses' ? '家人的：回家走到拉拉或高市長旁邊選「換衣服」。小咪的：選單的「換衣服」。' : '回家走到拉拉或高市長旁邊，選「換衣服」幫他們換上。') : '') || farmShopFoot(current) || (vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' || SHOPS[current].mats ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。');
+    if (foot) foot.textContent = (SHOPS[current].realty ? '房子和地都在地圖上標「售」。買了可以請家人搬過去，或直接按「出租」租出去（不用先搬進去）；也可以在選單設定停車的家。' : '') || (SHOPS[current].stall ? '家人肚子餓時會傳訊息點餐，買回家走到他們旁邊就能一起吃。' : '') || (SHOPS[current].clothes ? (SHOPS[current].clothes === 'cat' ? '在選單的「換衣服」幫小咪戴上。' : SHOPS[current].clothes === 'glasses' ? '家人的：回家走到拉拉或高市長旁邊選「換衣服」。小咪的：選單的「換衣服」。' : '回家走到拉拉或高市長旁邊，選「換衣服」幫他們換上。') : '') || farmShopFoot(current) || (vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' || SHOPS[current].mats ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。');
     if (vk && garage) {
       head(vk === 'car' ? '汽車（買了直接停在門口，舊的收進車庫，隨時可以換回來）' : '機車（買了直接停在門口，舊的收進車庫，隨時可以換回來）');
       const base = MODELS[vk][0];
@@ -113,13 +113,23 @@ export function createShop({ panel, list, title, balance, close, save, home, say
           const what = type === 'land' ? '空地' : HOUSE_GRADES[p.grade].short;
           const dist = far >= 1000 ? `${(far / 1000).toFixed(1)} 公里` : `${far} 公尺`;
           const rent = landlord ? `<br>${type === 'land' ? '蓋好後' : ''}日租 ${landlord.rentOf(p.id)} 條・修繕 ${landlord.repairOf(p.id).join('～')} 條` : '';
-          row(p.name, `${what}・離家 ${dist}${later ? `・${realty.gate.name(p.district)}開放後才賣` : ''}${rent}`, p.price, !mine && !later && fish >= p.price, mine ? '已購買' : later ? '還沒開賣' : `售價 ${p.price} 條`, () => { if (realty.buy(p.id)) { say(type === 'land' ? `買下${p.name}了！到現場請施工隊蓋房子。` : type === 'apt' ? `買下${p.name}了！到大樓門口搭電梯上樓，選單裡可以設定停車的家。` : `買下${p.name}了！走到門口就能進去，選單裡可以設定停車的家。`); render(); } });
+          // James 2026-12-05 「我要直接去房仲那邊出租新房子」: once bought, the house's own row turns into its
+          // 出租 button, so a new house can be let on the spot without moving in or even walking in
+          if (mine && landlord) {
+            const let2 = landlord.isLet(p.id);
+            const no = landlord.why(p.id);
+            const state = let2 ? (landlord.ending(p.id) ? '・房客明天早上 7 點搬走' : '・出租中') : p.id === realty.family ? '・我們家' : no ? `・${no}` : '';
+            row(p.name, `${what}・離家 ${dist}${state}${rent}`, p.price, !let2 && !no, let2 ? '出租中' : no ? '已購買' : '出租', () => { if (landlord.start(p.id)) render(); });
+            continue;
+          }
+          const bought = type === 'land' ? `買下${p.name}了！到現場請施工隊蓋房子。` : `買下${p.name}了！${type === 'apt' ? '到大樓門口搭電梯上樓' : '走到門口就能進去'}，也可以直接按這一列的「出租」租出去。`;
+          row(p.name, `${what}・離家 ${dist}${later ? `・${realty.gate.name(p.district)}開放後才賣` : ''}${rent}`, p.price, !mine && !later && fish >= p.price, mine ? '已購買' : later ? '還沒開賣' : `售價 ${p.price} 條`, () => { if (realty.buy(p.id)) { say(bought); render(); } });
         }
       }
     }
     // 當房東 (James 2026-12-05): the houses nobody lives in can be let from here
     if (SHOPS[current].realty && realty && landlord) {
-      head('當房東（沒住的房子可出租：每天早上 7 點房租寄到信箱，約 10 天修繕一次，從房租扣。出租中不能進屋，收回要等隔天早上）');
+      head('當房東（沒住的房子可出租，剛買的也可以直接租：每天早上 7 點房租寄到信箱，約 10 天修繕一次，從房租扣。出租中不能進屋，收回要等隔天早上）');
       for (const id of landlord.all()) {
         const rent = landlord.rentOf(id);
         const let2 = landlord.isLet(id);

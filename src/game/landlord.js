@@ -16,6 +16,9 @@
 //     the letter, never out of the cat's pocket; what one letter cannot cover waits for the next.
 //   * a let house cannot be walked into. Asking for it back takes until the next morning.
 //   * not the house the family lives in, not one still being built, not one the cat is standing in.
+//   * James 2026-12-05: any other house can be let right at 慢慢房屋, also the moment it is bought,
+//     without walking in first (the 出租 button sits on the house's own row in the listing). The
+//     family cannot move into a let house: take it back first (the tenant leaves the next morning).
 import { EXPANSIONS } from './expand.js';
 import { HOUSE_GRADES } from './realty.js';
 import { rnd } from './stocks.js';
@@ -25,7 +28,7 @@ const BROKEN = ['水龍頭在漏水', '冷氣不冷了', '紗窗被貓抓破', '
 
 const RENT_MAIL = /^rent-/;
 
-export function createLandlord({ save, clock, realty, world, mail, thoughts, onChange }) {
+export function createLandlord({ save, clock, realty, world, player, mail, thoughts, onChange }) {
   const R = () => save.data.realty;
   const L = () => { const r = R(); if (!r.rent) r.rent = {}; if (r.rentSeed == null) r.rentSeed = (Math.random() * 2 ** 31) | 0; return r.rent; };
   const dayNow = () => Math.floor((clock.total - RENT.at) / 1440);
@@ -42,7 +45,11 @@ export function createLandlord({ save, clock, realty, world, mail, thoughts, onC
   const repairOf = (id) => RENT.repair.map((r) => Math.max(1, Math.round(valueOf(id) * r))); // [least, most]
   const isLet = (id) => !!L()[id];
   // why this house cannot be let just now ('' = it can)
-  const why = (id) => (!realty.built(id) ? '還沒蓋好' : id === R().family ? '家人住在這裡，要先請他們搬到別間' : realty.base === id ? '小咪還在屋裡' : '');
+  // James 2026-12-05 「我要直接去房仲那邊出租新房子」: a house just bought (or only looked round) can be let
+  // straight from 慢慢房屋. realty.base stays on the last house the cat walked into after she has left
+  // it, so it only counts while she is really indoors.
+  const indoors = () => (player ? world.isFlat(player.pos) : true);
+  const why = (id) => (!realty.built(id) ? '還沒蓋好' : id === R().family ? '家人住在這裡，要先請他們搬到別間' : realty.base === id && indoors() ? '小咪還在屋裡' : '');
   function persist() { save.update({ realty: R() }); save.flush(); onChange?.(); }
   function start(id) {
     if (isLet(id) || why(id)) return false;
