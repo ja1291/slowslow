@@ -655,13 +655,22 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
         win.position.set(x, y, 3.52);
         g.add(win);
       }
-      box(g, 1.8, 2.6, 0.2, 0, 0, 3.55, '#7a5a3e');
-      // steps up: a crate (2.4), the AC unit on its bracket (4.8), then the roof (7.6)
-      box(g, 2.2, 2.4, 2.2, 7.4, 0, 2.6, '#b88a5a');
-      solid(g, 7.4, 2.6, 2.2, 2.4, 2.2);
-      box(g, 2.4, 0.3, 2.2, 7.4, 4.5, 0.2, '#6f6a64');
-      box(g, 2.2, 1.7, 1.8, 7.4, 3.1, 0.2, '#e8eaea');
-      solid(g, 7.4, 0.2, 2.4, 4.8, 2.2, 3.1);
+      const door = box(g, 1.8, 2.6, 0.2, 0, 0, 3.55, '#7a5a3e');
+      const doorway = box(g, 1.7, 2.5, 0.05, 0, 0, 3.5, '#2b2622', false);
+      doorway.visible = false;
+      // steps up: a crate (2.4), the AC unit on its bracket (top 4.8), then the roof (7.6). On the
+      // side with nothing tall next door (James 2026-12-05: some crates couldn't be climbed).
+      // (The AC's solid used to run from 3.1 up to 7.9, above the roof, so it couldn't be stood on.)
+      const sideFree = (sx) => {
+        const q = new THREE.Vector3(7.4 * sx, 0, 1.4).applyMatrix4(g.matrixWorld);
+        return !city.solids.query(q.x - 2.5, q.z - 2.5, q.x + 2.5, q.z + 2.5, []).some((o) => o.enabled && o.max.y > 2.5 && q.x > o.min.x - 2 && q.x < o.max.x + 2 && q.z > o.min.z - 2 && q.z < o.max.z + 2);
+      };
+      const sx = sideFree(1) || !sideFree(-1) ? 1 : -1;
+      box(g, 2.2, 2.4, 2.2, 7.4 * sx, 0, 2.6, '#b88a5a');
+      solid(g, 7.4 * sx, 2.6, 2.2, 2.4, 2.2);
+      box(g, 2.4, 0.3, 2.2, 7.4 * sx, 4.5, 0.2, '#6f6a64');
+      box(g, 2.2, 1.7, 1.8, 7.4 * sx, 3.1, 0.2, '#e8eaea');
+      solid(g, 7.4 * sx, 0.2, 2.4, 1.7, 2.2, 3.1);
       // on the roof: a water tank, potted plants, a washing line
       const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.2, 14), toon('#e0e4e6'));
       tank.position.set(-3.6, H + 0.4 + 1.1, -4.4);
@@ -679,7 +688,25 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       for (const [x, c] of [[2.8, '#e3a7b7'], [3.6, '#7d93b4'], [4.3, '#f2efe6']]) box(g, 0.6, 0.8, 0.05, x, H + 1.9, -4.5, c, false);
       const roofY = H + 0.4;
       const c = new THREE.Vector3(0, 0, -1.5).applyMatrix4(g.matrixWorld);
-      sp.entry = (() => { const p = new THREE.Vector3(7.4, 0, 5).applyMatrix4(g.matrixWorld); return { x: p.x, z: p.z, r: 3 }; })();
+      sp.entry = (() => { const p = new THREE.Vector3(7.4 * sx, 0, 5).applyMatrix4(g.matrixWorld); return { x: p.x, z: p.z, r: 3 }; })();
+      // the front door opens too: up the stairwell to the roof (James 2026-12-05: 「門也打不開」)
+      {
+        const dp = new THREE.Vector3(0, 0, 4.6).applyMatrix4(g.matrixWorld);
+        world.interactables.push({
+          name: `spotDoor_${def.id}`, x: dp.x, z: dp.z, y: 0, r: 2.4, label: '開門・走樓梯上屋頂', enabled: () => true,
+          run: () => {
+            door.visible = false;
+            doorway.visible = true;
+            sfx?.door?.();
+            const top = new THREE.Vector3(-1, roofY + 0.05, 0.5).applyMatrix4(g.matrixWorld);
+            setTimeout(() => {
+              player.teleport(top, g.rotation.y);
+              thoughts.say('推開老舊的鐵門，沿著樓梯一路爬到頂樓。');
+            }, 450);
+            setTimeout(() => { door.visible = true; doorway.visible = false; }, 3000);
+          },
+        });
+      }
       sp.inside = (p) => p.y > roofY - 0.5 && Math.hypot(p.x - c.x, p.z - c.z) < 8;
       sp.lootAt = (() => { const q = new THREE.Vector3(2, 0, -1).applyMatrix4(g.matrixWorld); return { x: q.x, y: roofY, z: q.z }; })();
       // a hint at the bottom: it looks climbable
