@@ -23,7 +23,8 @@ import { EXPANSIONS } from './expand.js';
 import { HOUSE_GRADES } from './realty.js';
 import { rnd } from './stocks.js';
 
-export const RENT = { rate: 0.0105, homeValue: 3000, shell: 1200, repairChance: 0.1, repair: [0.003, 0.009], at: 7 * 60 };
+// (James 2026-12-05 later: 「房租是改為房價的1.8%」, then 「房租改為1.6好了」: about 65 days to pay back after repairs)
+export const RENT = { rate: 0.016, homeValue: 3000, shell: 1200, repairChance: 0.1, repair: [0.003, 0.009], at: 7 * 60 };
 const BROKEN = ['水龍頭在漏水', '冷氣不冷了', '紗窗被貓抓破', '馬桶塞住了', '電燈一直閃', '門鎖卡住了', '熱水器點不著'];
 
 const RENT_MAIL = /^rent-/;

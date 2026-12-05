@@ -25,7 +25,8 @@ import { play } from './sfx.js';
 export const BANK = {
   cash: { days: 30, rate: 0.035, wageX: 22 },
   house: { days: 30, rate: 0.022, down: 0.4 },
-  at: 7 * 60, starDays: 10, minDays: 3, houseCap: 1.5, rentShare: 0.8, missLimit: 3, helper: 0.3, star: 0.1, maxStars: 10,
+  at: 7 * 60, starDays: 10, minDays: 3, houseCap: 1.5, rentShare: 0.525, missLimit: 3, helper: 0.3, star: 0.1, maxStars: 10,
+  // (rentShare: 80% of the old 1.05% rent = 52.5% of the 1.6% rent; James 2026-12-05 「維持金額 就按52%左右去做吧」)
 };
 const KIND = { cash: '小額信貸', house: '房貸' };
 const KINDS = ['cash', 'house'];
@@ -288,7 +289,7 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
         <small>借 <b>${pick}</b> 條，固定利率 3.5%，一共還 <b>${p.total}</b> 條：從明天起每天早上 7 點扣 ${p.per} 條，${p.days} 天還完。</small>
         <button class="chip" data-borrow>借 ${pick} 條</button></div>`;
     }
-    html += loan('house') ? card('house') : '<p class="bk-note">🏠 房貸：在慢慢房屋買房子，自付 4 成、銀行出 6 成，固定利率 2.2%；每天扣房租的八成，最多日薪 1.5 倍（最快 30 天還完），扣不完就多幾天。出租的話房租先拿去還款。一次一筆。</p>';
+    html += loan('house') ? card('house') : '<p class="bk-note">🏠 房貸：在慢慢房屋買房子，自付 4 成、銀行出 6 成，固定利率 2.2%；每天扣房租的 52.5%，最多日薪 1.5 倍（最快 30 天還完），扣不完就多幾天。出租的話房租先拿去還款。一次一筆。</p>';
     html += `<p class="bk-soft">小魚乾不夠扣的那天不罰錢，那一期排到最後面。不綁約，隨時可以提前結清，利息只算借的天數（最少 3 天）。信貸還完才能再借下一次。</p>
       <p class="bk-note">有貸款的時候不能買股票和黃金（可以賣）。信用星星：${stars}</p>`;
     body.innerHTML = html;

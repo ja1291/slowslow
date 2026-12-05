@@ -1351,7 +1351,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       if (!done.length) continue;
       const core = lots.filter((l) => !l.bonus); // (bonus lots: 貓貓金鋪, see LOTS)
       const ratio = core.filter((l) => R(l.id)?.built).length / core.length;
-      const rate = ratio >= 1 ? 0.04 : 0.02; // (James 2026-12-05: 1.2%/2.4%, then "得再快一點": 2% and 4%)
+      const rate = ratio >= 1 ? 0.06 : 0.03; // (James 2026-12-05: 1.2%/2.4%, then "得再快一點": 2%/4%, then 「城市回饋金再增加50%」: 3%/6%)
       const rows = [];
       let sub = 0;
       for (const lot of done) {
@@ -1395,7 +1395,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (!total) return;
     mail.post({
       id: `civicShopDay-${upTo}`, title: `城市建設回饋金（第 ${upTo} 天）`, from: '高市長', date: `第 ${clock.day} 天`,
-      body: `林慢慢你好：\n\n${from === upTo ? `第 ${upTo} 天` : `第 ${from}～${upTo} 天`}各區建設的回饋金：\n\n${sections.join('\n\n')}\n\n合計 ${total} 條。每天提撥花費的 2%，一區全部蓋完變成 4%。你捐的店買東西一律 8 折喔！${today.length ? `\n\n今天的活動：\n${today.join('\n')}` : ''}`,
+      body: `林慢慢你好：\n\n${from === upTo ? `第 ${upTo} 天` : `第 ${from}～${upTo} 天`}各區建設的回饋金：\n\n${sections.join('\n\n')}\n\n合計 ${total} 條。每天提撥花費的 3%，一區全部蓋完變成 6%。你捐的店買東西一律 8 折喔！${today.length ? `\n\n今天的活動：\n${today.join('\n')}` : ''}`,
       gifts: [{ kind: 'fish', n: total }],
     });
   }
@@ -1414,7 +1414,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       const lots = LOTS.filter((l) => l.district === d);
       const done = lots.filter((l) => R(l.id)?.built);
       if (!done.length) continue;
-      const rate = lots.every((l) => l.bonus || R(l.id)?.built) ? 0.04 : 0.02;
+      const rate = lots.every((l) => l.bonus || R(l.id)?.built) ? 0.06 : 0.03;
       let sub = 0;
       for (const lot of done) {
         const spent = lot.fish + (lot.levels || []).slice(0, levelOf(lot.id) - 1).reduce((a, q) => a + q.fish, 0);

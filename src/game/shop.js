@@ -130,7 +130,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
           const bought = type === 'land' ? `買下${p.name}了！到現場請施工隊蓋房子。` : `買下${p.name}了！${type === 'apt' ? '到大樓門口搭電梯上樓' : '走到門口就能進去'}，也可以直接按這一列的「出租」租出去。`;
           // 阿咪銀行 房貸 (James 2026-12-05, bank.js): not enough for the whole price but 4 成 down → 房貸買
           const loanOk = bank && !mine && !later && fish < p.price && !bank.houseWhy(p.price);
-          if (loanOk) { row(p.name, `${what}・離家 ${dist}${rent}<br>阿咪銀行房貸：自付 4 成 ${bank.downOf(p.price)} 條，銀行出 6 成，每天扣房租八成（最多日薪 1.5 倍）`, p.price, true, `房貸買（頭期 ${bank.downOf(p.price)}）`, () => { if (bank.mortgage(p.name, p.price, () => realty.buy(p.id), p.id)) { say(bought); render(); } }); continue; }
+          if (loanOk) { row(p.name, `${what}・離家 ${dist}${rent}<br>阿咪銀行房貸：自付 4 成 ${bank.downOf(p.price)} 條，銀行出 6 成，每天扣房租 52.5%（最多日薪 1.5 倍）`, p.price, true, `房貸買（頭期 ${bank.downOf(p.price)}）`, () => { if (bank.mortgage(p.name, p.price, () => realty.buy(p.id), p.id)) { say(bought); render(); } }); continue; }
           row(p.name, `${what}・離家 ${dist}${later ? `・${realty.gate.name(p.district)}開放後才賣` : ''}${rent}`, p.price, !mine && !later && fish >= p.price, mine ? '已購買' : later ? '還沒開賣' : `售價 ${p.price} 條`, () => { if (realty.buy(p.id)) { say(bought); render(); } });
         }
       }
