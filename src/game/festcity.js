@@ -43,6 +43,13 @@ export function festIndex(day, kind) {
   for (let d = day; d <= day + LEAD; d++) if (dateOf(d).fest === kind) return BEFORE[kind] - (d - day);
   return null;
 }
+// the game year a festival window belongs to: 春節's window starts in 12月下旬, before the year
+// turns, so a once-a-year event keys on the festival day's year, not today's
+export function festYear(day, kind) {
+  if (decoFor(day) !== kind) return null;
+  for (let d = day; d <= day + LEAD; d++) if (dateOf(d).fest === kind) return dateOf(d).year;
+  return null;
+}
 export function createFestCity(scene, { city, clock }) {
   // ---- where things go (worked out once) ----
   let spots = null;

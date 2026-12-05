@@ -1,5 +1,6 @@
 import { play } from './sfx.js';
 import { activeBuffs, buffLeft } from './buffs.js';
+import { festYear } from './festcity.js';
 
 // 節慶活動 (James 2026-12-05): "新增一顆主畫面的小按鈕(禮物ICON)節慶活動，是節慶的時候我們做時效型
 // 活動用的". A 🎁 button at the top of the main screen opens a board of the events running now.
@@ -40,9 +41,23 @@ export function createEventsBoard({ save, clock, decoFor, festIndex, give, giftN
     return i != null && i >= (e.festFrom ?? 0) && i <= (e.festTo ?? 99);
   };
   const running = () => events.filter((e) => e.id && (!e.since || e.since <= today()) && (!e.until || e.until >= today()) && inWindow(e));
-  const keyOf = (e) => (e.perYear ? `${e.id}@${clock.date.year}` : e.id);
+  const keyOf = (e) => (e.perYear ? `${e.id}@${(e.fest && festYear(clock.day, e.fest)) || clock.date.year}` : e.id);
   const claimed = (e) => S().claimed.includes(keyOf(e));
-  const hasReward = (e) => e.gifts?.length || e.choices?.length;
+  const hasReward = (e) => e.gifts?.length || e.choices?.length || e.packs?.length;
+  // 大撒幣 (James 2026-12-05): "packs": [66, 66, 66, 666, 666, 6666], "pick": 3 — face-down 紅包,
+  // open `pick` of them, each pays its 小魚乾. The shuffle is made once and kept in the save
+  // (S().packs[key] = { order, opened }) so reloading cannot reroll it.
+  const packOf = (e) => {
+    const all = S().packs || (S().packs = {});
+    const k = keyOf(e);
+    if (!all[k]) {
+      const order = e.packs.slice();
+      for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+      all[k] = { order, opened: [] };
+      save.update({ events: S() });
+    }
+    return all[k];
+  };
   const waiting = () => running().filter((e) => !S().seen.includes(keyOf(e)) || (hasReward(e) && !claimed(e))).length;
   // 活動開跑通知 (James 2026-12-05: 「節慶活動可以點選時 請跳信件通知」): the first time an event
   // with something to claim or pick is running for this save (once per key, so a perYear event
@@ -96,7 +111,17 @@ export function createEventsBoard({ save, clock, decoFor, festIndex, give, giftN
     dom.list.innerHTML = list.map((e) => {
       const done = claimed(e);
       let reward = '';
-      if (e.choices?.length) {
+      if (e.packs?.length) {
+        const pk = packOf(e);
+        const left = (e.pick || 3) - pk.opened.length;
+        const got = pk.opened.reduce((a, i) => a + pk.order[i], 0);
+        reward = `<div class="ev-packs">${pk.order.map((n, i) => {
+          const op = pk.opened.includes(i);
+          return op ? `<div class="pack open"><span>🧧</span><b>${n}</b></div>`
+            : done ? `<div class="pack shown"><span>🧧</span><b>${n}</b></div>`
+            : `<button class="pack" data-pack="${e.id}" data-i="${i}"><span>🧧</span><b>?</b></button>`;
+        }).join('')}</div><div class="ev-done">${done ? `🧧 今年抽到 <b>${got}</b> 條小魚乾！其他紅包裡面是什麼，也掀開給你看了。` : `還可以抽 <b>${left}</b> 個${got ? `・已經抽到 ${got} 條` : ''}`}</div>`;
+      } else if (e.choices?.length) {
         const p = S().picked?.[keyOf(e)];
         reward = done
           ? `<div class="ev-done">🎅 你許的願：<b>${e.choices[p]?.label || '已許願'}</b>（今年已經許過了）</div>`
@@ -119,6 +144,21 @@ export function createEventsBoard({ save, clock, decoFor, festIndex, give, giftN
     };
     dom.list.querySelectorAll('[data-claim]').forEach((b) => {
       b.onclick = () => { const e = events.find((x) => x.id === b.dataset.claim); finish(e, e?.gifts); };
+    });
+    dom.list.querySelectorAll('[data-pack]').forEach((b) => {
+      b.onclick = () => {
+        const e = events.find((x) => x.id === b.dataset.pack);
+        if (!e || claimed(e)) return;
+        const pk = packOf(e);
+        const i = +b.dataset.i;
+        if (pk.opened.includes(i) || pk.opened.length >= (e.pick || 3)) return;
+        pk.opened.push(i);
+        const n = pk.order[i];
+        give({ kind: 'fish', n });
+        say?.(n >= 6666 ? `🧧 哇！${n} 條！大獎！` : n >= 666 ? `🧧 ${n} 條，六六大順！` : `🧧 ${n} 條，新年快樂！`);
+        if (pk.opened.length >= (e.pick || 3)) finish(e, []);
+        else { save.update({ events: S() }); save.flush?.(); play('coin'); render(); }
+      };
     });
     dom.list.querySelectorAll('[data-wish]').forEach((b) => {
       b.onclick = () => {

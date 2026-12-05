@@ -1053,3 +1053,13 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .mailbox header .mail-clear:disabled { opacity: 0.4; }
 .mailbox header .mail-clear.warn { background: #e8664f; color: #fff; }
 .bento-pick .bt-h .bt-note { display: block; font-weight: 400; font-size: 10.5px; opacity: 0.75; }
+
+/* 大撒幣 紅包 (James 2026-12-05) */
+.events-board .ev-packs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px; }
+.events-board .pack { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 70px; border-radius: 12px; border: 2px solid #e0a12e; background: linear-gradient(#d8342a, #b8231c); color: #ffd76a; font: inherit; cursor: pointer; box-shadow: 0 3px 0 #8e1a14; transition: transform 0.15s; }
+.events-board button.pack:active { transform: translateY(2px) scale(0.97); box-shadow: 0 1px 0 #8e1a14; }
+.events-board .pack span { font-size: 26px; line-height: 1; }
+.events-board .pack b { font-size: 15px; margin-top: 2px; }
+.events-board .pack.open { background: #fff3c4; color: #b8231c; border-color: #f2c230; box-shadow: none; animation: pack-pop 0.4s ease-out; }
+.events-board .pack.shown { opacity: 0.45; box-shadow: none; }
+@keyframes pack-pop { 0% { transform: scale(0.7) rotate(-8deg); } 70% { transform: scale(1.1) rotate(3deg); } 100% { transform: scale(1); } }
