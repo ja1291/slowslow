@@ -33,16 +33,16 @@
 // daily price moves, their losses and the gold price (stock moves ×3) stay as they were. 20000 held:
 // about 194 → 361 條 a game day; weeks that end down 10% → 1%, a losing week about −380.)
 export const STOCKS = [
-  { id: 'tjd', name: '台雞電', what: '晶片', base: 100, vol: 0.022, div: 0.06 },
-  { id: 'hh', name: '紅海', what: '代工', base: 40, vol: 0.024, div: 0.08 },
-  { id: 'lhk', name: '聯花科', what: '手機晶片', base: 90, vol: 0.03, div: 0.05 },
-  { id: 'tdd', name: '台達店', what: '電源', base: 60, vol: 0.022, div: 0.065 },
-  { id: 'fbj', name: '富幫金', what: '金融', base: 30, vol: 0.015, div: 0.095 },
-  { id: 'chd', name: '中花電', what: '電信', base: 50, vol: 0.012, div: 0.115 },
-  { id: 'cr', name: '常榮', what: '航運', base: 45, vol: 0.034, div: 0.06 },
-  { id: 'ty', name: '桶一', what: '食品', base: 35, vol: 0.014, div: 0.095 },
+  { id: 'tjd', name: '台雞電', what: '晶片', base: 100, vol: 0.022, div: 0.0086 },
+  { id: 'hh', name: '紅海', what: '代工', base: 40, vol: 0.024, div: 0.0114 },
+  { id: 'lhk', name: '聯花科', what: '手機晶片', base: 90, vol: 0.03, div: 0.0071 },
+  { id: 'tdd', name: '台達店', what: '電源', base: 60, vol: 0.022, div: 0.0093 },
+  { id: 'fbj', name: '富幫金', what: '金融', base: 30, vol: 0.015, div: 0.0136 },
+  { id: 'chd', name: '中花電', what: '電信', base: 50, vol: 0.012, div: 0.0164 },
+  { id: 'cr', name: '常榮', what: '航運', base: 45, vol: 0.034, div: 0.0086 },
+  { id: 'ty', name: '桶一', what: '食品', base: 35, vol: 0.014, div: 0.0136 },
 ];
-export const RULES = { cap: 20000, fee: 0.01, limit: 0.1, growth: 0.002, up: 2, down: 1.5, pull: 0.02, divEvery: 7, splitEvery: 28, split: 0.02, newsChance: 0.4, open: 9 * 60 };
+export const RULES = { cap: 20000, fee: 0.01, limit: 0.1, growth: 0.002, up: 2, down: 1.5, pull: 0.02, divEvery: 1, splitEvery: 28, split: 0.02, newsChance: 0.4, open: 9 * 60 };
 
 const GOOD = [
   (n) => `${n}的新產品大賣，訂單排到明年`,
@@ -115,7 +115,10 @@ export function stepMarket(S, m) {
     idx += r / STOCKS.length;
   });
   S.idx = [...(S.idx || []), [m, Math.round(idx * 1e5) / 1e5]].slice(-90);
-  // 配息
+  // 配息 (James 2026-12-05 picked 「每天配息，利率不變」: the weekly rate ÷ 7, paid and reinvested every
+  // market day, so 5000 compounds to the 20000 cap in about 100 days instead of about 105 at a
+  // week's pace; at the cap about 300 條 a day go out by letter. No thought bubble for it each day:
+  // the panel shows 已領配息.)
   if (m > 0 && m % RULES.divEvery === 0) {
     let sum = 0;
     for (const s of STOCKS) {
@@ -148,7 +151,6 @@ export function stepMarket(S, m) {
     cash = Math.round(cash);
     more = Math.round(more);
     if (cash > 0) out.over += cash;
-    if (sum >= 1) out.lines.push(`股市配息 ${Math.round(sum)} 條：${more ? `${more} 條自動買回股票（複利）` : ''}${more && cash ? '，' : ''}${cash ? `${cash} 條超過上限，寄到信箱` : ''}。`);
   }
   // 配股: the two furthest above their fair value; the price is marked down to match
   if (m > 0 && m % RULES.splitEvery === 0) {
@@ -294,14 +296,13 @@ export function createStocks({ save, clock, thoughts, mail, onChange }) {
       const isOpen = open === k.id;
       return `<div class="st-row${isOpen ? ' on' : ''}" data-id="${k.id}">
         <button class="st-head" data-open="${k.id}"><span class="st-name"><b>${k.name}</b><small>${k.what}${mine ? `・持有 ${mine.n} 股` : ''}</small></span>${spark(h, h.length > 1 ? p >= h[0] : true)}<span class="st-px ${up ? 'up' : 'down'}"><b>${p.toFixed(1)}</b><small>${up ? '▲' : '▼'}${Math.abs(ch).toFixed(1)}%</small></span></button>
-        ${isOpen ? `<div class="st-trade">${mine ? `<small>平均成本 ${(mine.cost / mine.n).toFixed(1)}・現值 ${Math.round(mine.n * p)} 條（價差 ${sign(Math.round(mine.n * p - mine.cost))}・已領配息 ${Math.round(mine.div || 0)}・合計 <b class="${mine.n * p - mine.cost + (mine.div || 0) >= 0 ? 'up' : 'down'}">${sign(Math.round(mine.n * p - mine.cost + (mine.div || 0)))}</b>）</small>` : `<small>每 7 天配息約 ${(k.div * 100).toFixed(1)}%・買賣各收 1% 手續費</small>`}
+        ${isOpen ? `<div class="st-trade">${mine ? `<small>平均成本 ${(mine.cost / mine.n).toFixed(1)}・現值 ${Math.round(mine.n * p)} 條（價差 ${sign(Math.round(mine.n * p - mine.cost))}・已領配息 ${Math.round(mine.div || 0)}・合計 <b class="${mine.n * p - mine.cost + (mine.div || 0) >= 0 ? 'up' : 'down'}">${sign(Math.round(mine.n * p - mine.cost + (mine.div || 0)))}</b>）</small>` : `<small>每天配息約 ${(k.div * 100).toFixed(2)}%（自動買回）・買賣各收 1% 手續費</small>`}
           <span>${[1, 10].map((n) => `<button class="chip" data-buy="${n}" ${can >= n ? '' : 'disabled'}>買 ${n}</button>`).join('')}<button class="chip" data-buy="${can}" ${can > 0 ? '' : 'disabled'}>買到滿${can > 0 ? `（${can}）` : ''}</button></span>
           <span>${[1, 10].map((n) => `<button class="chip" data-sell="${n}" ${(mine?.n || 0) >= n ? '' : 'disabled'}>賣 ${n}</button>`).join('')}<button class="chip" data-sell="${mine?.n || 0}" ${mine?.n ? '' : 'disabled'}>全賣</button></span></div>` : ''}
       </div>`;
     }).join('');
-    const nextDiv = RULES.divEvery - (((s.m % RULES.divEvery) + RULES.divEvery) % RULES.divEvery);
     el.innerHTML = `<p class="side-head"><b>貓咪股市</b><small>每天早上 9 點開盤跳一次價。有賺有賠，別把飯錢都放進來。</small></p>
-      <p class="st-sum"><span>持股市值 <b>${total}</b> / ${RULES.cap}</span><span>價差 ${sign(total - paid)}・已領配息 ${divs}・合計 <b class="${total - paid + divs >= 0 ? 'up' : 'down'}">${sign(total - paid + divs)}</b></span><span>再 ${nextDiv} 天配息</span></p>
+      <p class="st-sum"><span>持股市值 <b>${total}</b> / ${RULES.cap}</span><span>價差 ${sign(total - paid)}・已領配息 ${divs}・合計 <b class="${total - paid + divs >= 0 ? 'up' : 'down'}">${sign(total - paid + divs)}</b></span><span>每天配息・自動複利</span></p>
       ${block() ? `<p class="st-news">🏦 ${block()}</p>` : ''}
       ${(s.paper || []).slice(0, 2).map((n) => `<p class="st-news ${n.sign > 0 ? 'up' : 'down'}">${n.sign > 0 ? '📈' : '📉'} ${n.text}<small>${s.m - n.m === 0 ? '今天' : `${s.m - n.m} 天前`}</small></p>`).join('') || '<p class="st-news">📰 今天沒有什麼大新聞。</p>'}
       ${rows}`;
