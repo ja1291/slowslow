@@ -179,6 +179,7 @@ export function createStocks({ save, clock, thoughts, onChange }) {
     return save.data.stocks;
   };
   let box = null;
+  let block = () => ''; // 阿咪銀行: no buying while a loan is out (bank.js)
   let open = null; // the share whose buttons are showing
   function persist() { save.update({ stocks: S() }); save.flush(); onChange?.(); if (box?.classList.contains('show')) render(box); }
   // catch up to today (a market that was never looked at has still been trading)
@@ -214,7 +215,7 @@ export function createStocks({ save, clock, thoughts, onChange }) {
       const ch = prev ? ((p - prev) / prev) * 100 : 0;
       const up = ch >= 0;
       const mine = s.hold[k.id];
-      const can = room(s, k.id, fish);
+      const can = block() ? 0 : room(s, k.id, fish);
       const isOpen = open === k.id;
       return `<div class="st-row${isOpen ? ' on' : ''}" data-id="${k.id}">
         <button class="st-head" data-open="${k.id}"><span class="st-name"><b>${k.name}</b><small>${k.what}${mine ? `・持有 ${mine.n} 股` : ''}</small></span>${spark(h, h.length > 1 ? p >= h[0] : true)}<span class="st-px ${up ? 'up' : 'down'}"><b>${p.toFixed(1)}</b><small>${up ? '▲' : '▼'}${Math.abs(ch).toFixed(1)}%</small></span></button>
@@ -226,6 +227,7 @@ export function createStocks({ save, clock, thoughts, onChange }) {
     const nextDiv = RULES.divEvery - (((s.m % RULES.divEvery) + RULES.divEvery) % RULES.divEvery);
     el.innerHTML = `<p class="side-head"><b>貓咪股市</b><small>每天早上 9 點開盤跳一次價。有賺有賠，別把飯錢都放進來。</small></p>
       <p class="st-sum"><span>持股市值 <b>${total}</b> / ${RULES.cap}</span><span>未實現 <b class="${total - paid >= 0 ? 'up' : 'down'}">${total - paid >= 0 ? '+' : ''}${total - paid}</b></span><span>再 ${nextDiv} 天配息</span></p>
+      ${block() ? `<p class="st-news">🏦 ${block()}</p>` : ''}
       ${(s.paper || []).slice(0, 2).map((n) => `<p class="st-news ${n.sign > 0 ? 'up' : 'down'}">${n.sign > 0 ? '📈' : '📉'} ${n.text}<small>${s.m - n.m === 0 ? '今天' : `${s.m - n.m} 天前`}</small></p>`).join('') || '<p class="st-news">📰 今天沒有什麼大新聞。</p>'}
       ${rows}`;
     el.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => { open = open === b.dataset.open ? null : b.dataset.open; render(el); }; });
@@ -235,6 +237,7 @@ export function createStocks({ save, clock, thoughts, onChange }) {
   function trade(kind, id, n) {
     const s = S();
     const name = STOCKS.find((k) => k.id === id).name;
+    if (kind === 'buy' && block()) { thoughts.say(block()); return; }
     const r = kind === 'buy' ? buy(s, id, n, save.data.fish) : sell(s, id, n);
     if (!r) return;
     save.addFish(r.fish);
@@ -245,6 +248,7 @@ export function createStocks({ save, clock, thoughts, onChange }) {
   return {
     render,
     tick: () => tick(),
+    setBlock: (f) => { block = f; },
     update(dt) { wait -= dt; if (wait > 0) return; wait = 3; if (save.data.stocks) tick(); },
     get state() { return S(); },
   };

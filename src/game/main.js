@@ -82,8 +82,9 @@ import { createLuck } from './luck.js';
 import { createCinema, createGachaCounter } from './mallplus.js';
 import { createBathShop } from './bathshop.js';
 import { createAffinity } from './affinity.js';
-import { createStocks } from './stocks.js';
-import { createGold } from './gold.js';
+import { createStocks, STOCKS } from './stocks.js';
+import { createGold, sellPx as goldSellPx } from './gold.js';
+import { createBank } from './bank.js';
 import { createLandlord } from './landlord.js';
 import { createCivic } from './civic.js';
 
@@ -2433,6 +2434,7 @@ function frame(now) {
   expansion.update(dt);
   moneyRef?.stocks.update(dt);
   moneyRef?.gold?.update(dt);
+  moneyRef?.bank?.update(dt);
   moneyRef?.landlord.update(dt);
   // walked away from them: the menu closes
   if (familyWho && Math.hypot(familyWho.item.x - player.pos.x, familyWho.item.z - player.pos.z) > 5) { familyPick.classList.remove('show'); familyWho = null; }
@@ -2675,12 +2677,26 @@ moneyRef = { stocks, landlord };
 // ---- 貓貓金鋪 (James 2026-12-05): see gold.js; opened from the civic lot once it's built ----
 const gold = createGold({ save, stocks, thoughts, panel: $('gold'), onChange: () => hud() });
 moneyRef.gold = gold;
-civicRef = createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity, phone, mail, explore, fishing, realty, go: (d) => goToLot(d), gold, panel: $('civic'), onChange: () => hud() });
+// ---- 阿咪銀行 (James 2026-12-05): see bank.js; loans at the civic lot, 房貸 at 慢慢房屋 ----
+const bank = createBank({ save, clock, mail, thoughts, wage: () => career.wage(),
+  assets: () => {
+    stocks.tick();
+    const s = stocks.state;
+    const rows = STOCKS.filter((k) => s.hold[k.id]?.n).map((k) => ({ name: k.name, n: s.hold[k.id].n, px: s.px[k.id], value: Math.round(s.hold[k.id].n * s.px[k.id]), cost: Math.round(s.hold[k.id].cost) }));
+    const g = save.data.gold;
+    return { stocks: rows, gold: g ? { n: g.n, px: goldSellPx(g), value: Math.round(g.n * goldSellPx(g)), cost: g.cost } : null };
+  },
+  panel: $('bank'), onChange: () => hud() });
+moneyRef.bank = bank;
+shop.setBank(bank);
+stocks.setBlock(bank.blocked);
+gold.setBlock(bank.blocked);
+civicRef = createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity, phone, mail, explore, fishing, realty, go: (d) => goToLot(d), gold, bank, panel: $('civic'), onChange: () => hud() });
 shelterRef = createShelter(scene, { civic: civicRef, world, city, save, clock, needs, thoughts, player, pick: pickMenu });
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { bento, eventsBoard, get shelter() { return shelterRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { bento, eventsBoard, get shelter() { return shelterRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');

@@ -46,6 +46,7 @@ export function goldRoom(G, fish) {
 export function createGold({ save, stocks, thoughts, panel, onChange }) {
   const G = () => save.data.gold || null;
   const body = panel.querySelector('.gold-body');
+  let block = () => ''; // 阿咪銀行: no buying while a loan is out (bank.js)
   panel.querySelector('.close').onclick = () => close();
   function persist() { save.update({ gold: G() }); save.flush(); onChange?.(); }
   // catch the price up with the stock market (which keeps itself up to date)
@@ -70,7 +71,7 @@ export function createGold({ save, stocks, thoughts, panel, onChange }) {
     const prev = h.length > 1 ? h[h.length - 2] : g.px;
     const ch = prev ? ((g.px - prev) / prev) * 100 : 0;
     const up = ch >= 0;
-    const can = goldRoom(g, fish);
+    const can = block() ? 0 : goldRoom(g, fish);
     const worth = Math.round(g.n * sellPx(g));
     const gain = Math.round(worth - g.cost);
     const S = stocks.state;
@@ -82,6 +83,7 @@ export function createGold({ save, stocks, thoughts, panel, onChange }) {
       <p class="gd-mine"><span>${g.n ? `你有 <b>${g.n}</b> 錢黃金・賣掉可拿 ${worth} 條（<b class="${gain >= 0 ? 'up' : 'down'}">${gain >= 0 ? '+' : ''}${gain}</b>）` : '你還沒有黃金。'}</span><small>最多存 ${GOLD.cap} 條的黃金</small></p>
       <div class="gd-btns"><span>${[1, 5].map((n) => `<button class="chip" data-buy="${n}" ${can >= n ? '' : 'disabled'}>買 ${n} 錢</button>`).join('')}<button class="chip" data-buy="${can}" ${can > 0 ? '' : 'disabled'}>買到滿${can > 0 ? `（${can}）` : ''}</button></span>
       <span>${[1, 5].map((n) => `<button class="chip" data-sell="${n}" ${g.n >= n ? '' : 'disabled'}>賣 ${n} 錢</button>`).join('')}<button class="chip" data-sell="${g.n}" ${g.n ? '' : 'disabled'}>全賣</button></span></div>
+      ${block() ? `<p class="gd-why">🏦 ${block()}</p>` : ''}
       <p class="gd-note">黃金沒有配息，起伏很大，賺得快也賠得快。別把飯錢放進來喔。</p>`;
     body.querySelectorAll('[data-buy]').forEach((b) => { b.onclick = () => trade('buy', Number(b.dataset.buy)); });
     body.querySelectorAll('[data-sell]').forEach((b) => { b.onclick = () => trade('sell', Number(b.dataset.sell)); });
@@ -89,6 +91,7 @@ export function createGold({ save, stocks, thoughts, panel, onChange }) {
   function trade(kind, n) {
     const g = G();
     if (kind === 'buy') {
+      if (block()) { thoughts.say(block()); return; }
       n = Math.min(Math.floor(n), goldRoom(g, save.data.fish || 0));
       if (!(n > 0)) return;
       const cost = Math.round(n * buyPx(g));
@@ -119,6 +122,7 @@ export function createGold({ save, stocks, thoughts, panel, onChange }) {
   return {
     open,
     close,
+    setBlock: (f) => { block = f; },
     update(dt) { wait -= dt; if (wait > 0) return; wait = 3; if (G()) tick(); },
     get state() { return G(); },
   };

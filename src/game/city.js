@@ -1111,7 +1111,9 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   {
     const l = MAP.landmarks.find((q) => q.n === '板橋車站' && (q.p || q.at));
     const st = !l ? [home.x - 700, home.z + 300] : !l.p ? [l.at[0] * GEO, l.at[1] * GEO] : [l.p.reduce((a, q) => a + q[0] * GEO, 0) / l.p.length, l.p.reduce((a, q) => a + q[1] * GEO, 0) / l.p.length];
-    findLot(st[0] + 90, st[1] - 60, 16, 12, { search: 320, purpose: 'civicGold', late: true });
+    findLot(st[0] + 90, st[1] - 60, 16, 12, { search: 320, purpose: 'civicGold', late: true });    // 阿咪銀行 (James 2026-12-05): next door, found after the 金鋪 so it stays where it was
+    const g = lots.find((q) => q.purpose === 'civicGold');
+    if (g) findLot(g.x + g.ux * 20, g.z + g.uz * 20, 16, 12, { search: 200, purpose: 'civicBank', late: true });
   }
 
   // ---- ordinary buildings along every road ----

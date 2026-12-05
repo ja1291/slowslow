@@ -39,6 +39,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
   const tag = (p) => (off() < 1 ? `8折 ${cost(p)} 條（原價 ${p}）` : `售價 ${p} 條`);
   let realty = null; // set once the real estate is up (James 2026-12-04)
   let landlord = null; // 當房東 (James 2026-12-05)
+  let bank = null; // 阿咪銀行 房貸 (James 2026-12-05)
   const owned = (kind, key) => (kind === 'floor' ? save.data.styles.ownedFloor : save.data.styles.ownedWall).includes(key);
 
   function row(name, desc, price, can, label, onBuy, thumb = null) {
@@ -127,6 +128,9 @@ export function createShop({ panel, list, title, balance, close, save, home, say
             continue;
           }
           const bought = type === 'land' ? `買下${p.name}了！到現場請施工隊蓋房子。` : `買下${p.name}了！${type === 'apt' ? '到大樓門口搭電梯上樓' : '走到門口就能進去'}，也可以直接按這一列的「出租」租出去。`;
+          // 阿咪銀行 房貸 (James 2026-12-05, bank.js): not enough for the whole price but 4 成 down → 房貸買
+          const loanOk = bank && !mine && !later && fish < p.price && !bank.houseWhy(p.price);
+          if (loanOk) { row(p.name, `${what}・離家 ${dist}${rent}<br>阿咪銀行房貸：自付 4 成 ${bank.downOf(p.price)} 條，銀行出 6 成，30 天還完`, p.price, true, `房貸買（頭期 ${bank.downOf(p.price)}）`, () => { if (bank.mortgage(p.name, p.price, () => realty.buy(p.id))) { say(bought); render(); } }); continue; }
           row(p.name, `${what}・離家 ${dist}${later ? `・${realty.gate.name(p.district)}開放後才賣` : ''}${rent}`, p.price, !mine && !later && fish >= p.price, mine ? '已購買' : later ? '還沒開賣' : `售價 ${p.price} 條`, () => { if (realty.buy(p.id)) { say(bought); render(); } });
         }
       }
@@ -440,7 +444,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
   close.onclick = () => { panel.classList.remove('show'); current = null; };
   save.onChange(render);
 
-  return { open, inspect, isOpen: () => !!current, setRealty: (r) => { realty = r; }, setLandlord: (l) => { landlord = l; } };
+  return { open, inspect, isOpen: () => !!current, setRealty: (r) => { realty = r; }, setLandlord: (l) => { landlord = l; }, setBank: (b) => { bank = b; } };
 }
 
 // The 布置 drawer: storage by category (put out / sell back), floors and wallpaper you own.

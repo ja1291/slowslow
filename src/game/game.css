@@ -912,6 +912,31 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 #gold .up { color: #d0402f; }
 #gold .down { color: #2f8f5b; }
 
+/* 阿咪銀行 (James 2026-12-05) */
+#bank .bank-body { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; max-height: 64dvh; overflow-y: auto; }
+#bank p { margin: 0; font-size: 12px; line-height: 1.5; }
+#bank .bk-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: linear-gradient(135deg, #fdf3f6, #f3e2ea); }
+#bank .bk-card > span { font-size: 12px; opacity: 0.75; }
+#bank .bk-card > b { font-size: 20px; font-variant-numeric: tabular-nums; }
+#bank .bk-card small { font-size: 12px; opacity: 0.85; }
+#bank .bk-card .chip { padding: 9px 6px; font-size: 13px; }
+#bank .bk-amounts { display: flex; gap: 6px; }
+#bank .bk-amounts .chip { flex: 1; }
+#bank .bk-amounts .chip.on { box-shadow: inset 0 0 0 2px #e58fa6; }
+#bank .bk-bar { display: block; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.1); overflow: hidden; }
+#bank .bk-bar i { display: block; height: 100%; background: #e58fa6; }
+#bank .bk-soft, #bank .bk-note { opacity: 0.75; }
+#bank .bk-tabs { display: flex; gap: 6px; }
+#bank .bk-tabs .chip { flex: 1; }
+#bank .bk-tabs .chip.on { box-shadow: inset 0 0 0 2px #e58fa6; }
+#bank .bk-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+#bank .bk-tbl th { text-align: left; font-weight: 600; padding: 5px 0; }
+#bank .bk-tbl td { text-align: right; font-variant-numeric: tabular-nums; padding: 5px 0; white-space: nowrap; }
+#bank .bk-tbl tr.sub th, #bank .bk-tbl tr.sub td { font-weight: 400; font-size: 12px; opacity: 0.8; padding: 2px 0 2px 12px; }
+#bank .bk-tbl td small { margin-left: 6px; font-size: 11px; }
+#bank .up { color: #d0402f; }
+#bank .down { color: #2f8f5b; }
+
 /* 城市建設 (James 2026-12-05): a lot's fund-raising bar */
 .civic-bar { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.12); overflow: hidden; vertical-align: middle; margin: 0 6px; }
 .civic-bar i { display: block; height: 100%; background: #e2a23a; border-radius: 3px; }

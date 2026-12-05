@@ -262,13 +262,26 @@ export const LOTS = [
 // 貓貓金鋪 (James 2026-12-05: 「新增兩個建設：貓貓金鋪…」): buy and sell gold once it's built (gold.js).
 // `bonus`: added after 板橋新莊 was finished for some players, so it doesn't count towards the
 // district being "all built" (the 4% 回饋金 and the 動物之家 gate stay as they were).
+// (James 2026-12-05 right after: 「金鋪不用玩家捐 直接蓋就好」: `free`, it stands from the start in
+// the look the player picks later if they like; no 回饋金 since nobody paid for it.)
 LOTS.push({
-  id: 'gold', lot: 'civicGold', district: 'banxin', bonus: true, name: '貓貓金鋪', fish: 500, days: 2, w: 16, d: 12,
+  id: 'gold', lot: 'civicGold', district: 'banxin', bonus: true, free: true, name: '貓貓金鋪', fish: 500, days: 2, w: 16, d: 12,
   effect: '可以買賣黃金，金價跟著貓咪股市走，漲跌是股市的 3 倍。',
   opts: {
     old: { name: '老銀樓', desc: '紅底金字的大招牌，玻璃櫃裡擺滿金飾，老闆娘會倒茶給你喝。' },
     vault: { name: '貓咪金庫', desc: '石頭外牆和一扇圓圓的大金庫門，門上有貓掌印。' },
     boutique: { name: '金飾精品店', desc: '白色的店面配金色的框，櫥窗打燈，閃閃發亮。' },
+  },
+});
+// 阿咪銀行 (James 2026-12-05, approved design): loans once it's built (bank.js). Next to 貓貓金鋪;
+// `bonus` like it (not counted for the district being all built).
+LOTS.push({
+  id: 'bank', lot: 'civicBank', district: 'banxin', bonus: true, name: '阿咪銀行', fish: 400, days: 2, w: 16, d: 12,
+  effect: '可以借錢：小額信貸（日薪 22 倍、30 天還、固定利率 3.5%），在慢慢房屋還能辦房貸。',
+  opts: {
+    brick: { name: '紅磚老銀行', desc: '紅磚牆、白色石柱和拱門，像日治時代的老銀行。' },
+    glass: { name: '玻璃大廳', desc: '整面落地玻璃，裡面有一排櫃台和等候椅。' },
+    piggy: { name: '存錢筒銀行', desc: '屋頂上蹲著一隻大大的招財貓存錢筒，投幣孔是天窗。' },
   },
 });
 // 動物之家 (James 2026-12-05: "街貓中心可以擴建成XX(地區)動物之家…當作建設其中一個亮點來吸引玩家完成
@@ -828,6 +841,30 @@ const BUILD = {
       for (const x of [7, 9]) add(g, B(0.2, 0.75, 0.7), '#5a4a40', x, 0.37, 6);
     }
   },
+  bank(g, opt) {
+    const wall = { brick: '#b8603f', glass: '#e8ecee', piggy: '#f6efe2' }[opt] || '#b8603f';
+    add(g, B(13, 6, 8), wall, 0, 3, -1.6);
+    add(g, B(13.4, 0.5, 8.4), opt === 'glass' ? '#5a6068' : '#f1ebe0', 0, 6.25, -1.6);
+    board(g, ['阿咪銀行'], 0, 5, 2.45, 7, 1.3, opt === 'brick' ? { bg: '#f1ebe0', fg: '#7a2e22', w: 380, h: 70, font: 44 } : opt === 'glass' ? { bg: '#2f4a6a', fg: '#ffffff', w: 380, h: 70, font: 44 } : { bg: '#e58fa6', fg: '#ffffff', w: 380, h: 70, font: 44 });
+    if (opt === 'glass') add(g, B(11, 3.6, 0.1), glassMat(), 0, 2, 2.42);
+    else {
+      add(g, B(2.2, 3.4, 0.1), '#5a4a40', 0, 1.7, 2.42);
+      for (const x of [-4, 4]) add(g, B(2.4, 2.2, 0.1), glassMat(), x, 2.2, 2.42);
+    }
+    if (opt === 'brick') for (const x of [-5.8, -2, 2, 5.8]) add(g, C(0.35, 0.4, 4.2, 12), '#f4f1ea', x, 2.1, 2.9);
+    if (opt === 'piggy') {
+      // a big 招財貓 money box on the roof
+      add(g, new THREE.SphereGeometry(1.6, 14, 10), '#ffffff', 0, 7.9, -1.6);
+      add(g, new THREE.SphereGeometry(1.1, 14, 10), '#ffffff', 0, 9.8, -1.4);
+      for (const x of [-0.6, 0.6]) add(g, new THREE.ConeGeometry(0.35, 0.6, 4), '#ffffff', x, 10.9, -1.4);
+      add(g, B(0.9, 0.15, 0.1), '#2f2b2c', 0, 8.6, -0.05);
+      add(g, new THREE.SphereGeometry(0.25, 8, 6), '#f2c230', 0, 9, -0.1);
+      add(g, B(0.4, 1.1, 0.4), '#ffffff', 1.4, 9.6, -1);
+    }
+    // a little ATM by the door
+    add(g, B(0.9, 1.7, 0.6), '#8a9096', 5.2, 0.85, 3.1);
+    add(g, B(0.6, 0.4, 0.05), '#4f8ab0', 5.2, 1.3, 3.42);
+  },
   gold(g, opt) {
     const wall = { old: '#b8302a', vault: '#9a958c', boutique: '#f4f1ea' }[opt] || '#b8302a';
     const trim = { old: '#e8b931', vault: '#5a5650', boutique: '#d8a93a' }[opt] || '#e8b931';
@@ -912,7 +949,7 @@ function styleSample(key) {
   return g;
 }
 
-export function createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity = null, phone = null, mail = null, explore = null, fishing = null, realty = null, go = null, gold = null, panel, onChange = () => {} }) {
+export function createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity = null, phone = null, mail = null, explore = null, fishing = null, realty = null, go = null, gold = null, bank = null, panel, onChange = () => {} }) {
   const root = new THREE.Group();
   scene.add(root);
   const CV = () => {
@@ -1046,6 +1083,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     garden: [],
     shop: [[0, -1.8, 12, 6.5, 7.6]],
     gold: [[0, -1.8, 13, 6.5, 7.6]],
+    bank: [[0, -1.8, 13, 6, 7.6]],
     shelter: [[0, -5, 12, 4, 4]],
     river: [],
     center: [],
@@ -1115,6 +1153,18 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     site.g.add(g);
     site.shown = g;
     g.updateMatrixWorld(true);
+  }
+  // 貓貓金鋪 stands from the start (James 2026-12-05 「金鋪不用玩家捐 直接蓋就好」); what anyone had
+  // already paid into it (it was a 500 條 build for a few minutes) comes back by mail, once
+  if (!CV().goldFree) {
+    const cv = CV();
+    cv.goldFree = true;
+    const r = R('gold');
+    const back = r ? (r.built ? Math.max(r.paid || 0, LOT.gold.fish) : r.paid || 0) : 0;
+    const look = r?.built || r?.opt || 'old';
+    cv.lots.gold = { opt: look, paid: 0, due: null, built: look, queued: false, since: clock.day };
+    persist();
+    if (back && mail) mail.post({ id: 'goldRefund', title: '貓貓金鋪的捐款退還', from: '高市長', date: `第 ${clock.day} 天`, body: `林慢慢你好：\n\n貓貓金鋪改成由老闆自己出錢蓋了，你之前捐的 ${back} 條全部退給你。謝謝你！\n\n金鋪已經開門了，在板橋車站附近。`, gifts: [{ kind: 'fish', n: back }] });
   }
   for (const id of Object.keys(sites)) show(id);
 
@@ -1296,7 +1346,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     const span = (r) => { if (r.since == null) r.since = clock.day - 1; return Math.max(0, upTo - Math.max(from, r.since) + 1); };
     for (const d of Object.keys(DISTRICTS)) {
       const lots = LOTS.filter((l) => l.district === d);
-      const done = lots.filter((l) => R(l.id)?.built);
+      const done = lots.filter((l) => R(l.id)?.built && !l.free);
       if (!done.length) continue;
       const core = lots.filter((l) => !l.bonus); // (bonus lots: 貓貓金鋪, see LOTS)
       const ratio = core.filter((l) => R(l.id)?.built).length / core.length;
@@ -1324,7 +1374,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       }
       if (!rows.length) continue;
       total += sub;
-      sections.push(`【${DISTRICTS[d].name}】建設 ${done.length}/${lots.length}，每天提撥 ${(rate * 100).toFixed(1)}%\n${rows.join('\n')}\n小計 ${fmt(sub)} 條`);
+      sections.push(`【${DISTRICTS[d].name}】建設 ${done.length}/${lots.filter((l) => !l.free).length}，每天提撥 ${(rate * 100).toFixed(1)}%\n${rows.join('\n')}\n小計 ${fmt(sub)} 條`);
     }
     persist();
     total = Math.round(total);
@@ -1348,7 +1398,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     let total = 0;
     for (const d of Object.keys(DISTRICTS)) {
       const lots = LOTS.filter((l) => l.district === d);
-      const done = lots.filter((l) => R(l.id)?.built);
+      const done = lots.filter((l) => R(l.id)?.built && !l.free);
       if (!done.length) continue;
       const rate = lots.every((l) => l.bonus || R(l.id)?.built) ? 0.04 : 0.02;
       let sub = 0;
@@ -1508,6 +1558,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (id === 'bus') return '坐在公車亭休息';
     if (LOT[id].shop) return `進去逛逛：${SHOP_POOL[r.built]?.name || ''}`;
     if (id === 'gold') return gold ? '進金鋪買賣黃金' : '';
+    if (id === 'bank') return bank ? '進阿咪銀行' : '';
     if (id === 'river' && r.built === 'deck') return fishing?.active ? '' : '在平台上釣魚';
     if (id === 'ferry' && r.built === 'steps') return fishing?.active ? '' : '坐在親水階梯釣魚';
     if (id === 'wharf' && r.built === 'fishing') return fishing?.active ? '' : '在碼頭釣魚';
@@ -1538,6 +1589,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     }
     if (LOT[id].shop) { game.openShop(r.built); return; }
     if (id === 'gold') { gold?.open(); return; }
+    if (id === 'bank') { bank?.open(); return; }
     if (id === 'river' && r.built === 'deck') {
       const seat = site.W(4.5, -4.6);
       fishing?.fishFrom('home', seat, site.g.rotation.y + Math.PI);
