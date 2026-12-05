@@ -292,6 +292,10 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     ['fish6', '小小釣手', '釣到 6 種不同的魚', 25, () => [countSeen('fish'), 6]],
     ['fishAll', '河川博物學家', '魚種圖鑑全部集滿', 60, () => [countSeen('fish'), total('fish')]],
     ['fish30', '釣魚達人', '總共釣到 30 條魚', 30, () => [Object.values(save.data.fishing?.caught || {}).reduce((a, b) => a + b, 0), 30]],
+    // 便當小舖 (James 2026-12-05): cooking-side rewards, vegetables and seeds
+    ['bento10', '開張大吉', '便當小舖賣出 10 份', 0, () => [save.data.bento?.sold || 0, 10], [crop('tomato', 4), crop('cabbage', 2), seed('pumpkin', 3)]],
+    ['bento80', '慢慢家的便當', '便當小舖賣出 80 份', 0, () => [save.data.bento?.sold || 0, 80], [crop('pumpkin', 3), crop('watermelon', 2), seed('strawberry', 4), item(FERTILIZER.name, 5)]],
+    ['bentoRegs', '老主顧', '有 5 位熟客來過 10 次以上', 0, () => [Object.values(save.data.bento?.regs || {}).filter((n) => n >= 10).length, 5], [crop('corn', 4), crop('strawberry', 3), seed('watermelon', 4)]],
     // 城市建設 (James 2026-12-05): rewards are building materials, like the other building ones
     ['civic1', '一點心意', '捐錢蓋好第一個城市建設', 20, () => [countSeen('civic'), 1]],
     ['civic3', '熱心里民', '蓋好 3 個城市建設', 0, () => [countSeen('civic'), 3], [mat('brick', 15), mat('wood', 15)]],

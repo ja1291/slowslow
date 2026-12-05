@@ -77,6 +77,7 @@ await Promise.race([document.fonts?.load('700 40px "Noto Sans TC"', '林慢慢')
 import { expand, accordion, popIn, popOut, confirmBox } from './ui.js';
 import { createGains } from './gains.js';
 import { createSideJobs } from './sidejob.js';
+import { createBento } from './bento.js';
 import { createLuck } from './luck.js';
 import { createCinema, createGachaCounter } from './mallplus.js';
 import { createBathShop } from './bathshop.js';
@@ -2648,6 +2649,14 @@ gao.setOnMeal((f, at) => { kitchenRef.add(2, at); hungerRef?.fed('gao', f); });
 wishesRef = createWishes({ save, clock, affinity, thoughts, bubbles, phone, home, lala, gao, trips, isHome: () => world.isFlat(player.pos), familyHouse: () => atFamilyHome(), hungry: (w) => !!hungerRef?.busyHungry(w), more: () => (homeLevelRef?.level() || 0) >= 5 });
 bathingRef = createBathing({ save, clock, affinity, thoughts, bubbles, phone, lala, gao, find: (id) => kitchenRef.find(id), isHome: () => world.isFlat(player.pos), familyHouse: () => atFamilyHome() });
 hungerRef = createHunger({ save, clock, needs, player, thoughts, game, phone, affinity, lala, gao, isHome: () => world.isFlat(player.pos) && atFamilyHome() });
+// ---- 便當小舖 (James 2026-12-05): 拉拉 sells the dishes cooked at home, see bento.js ----
+const bento = createBento({ save, clock, lala, bubbles, phone, mail, affinity, thoughts, sfx, isHome: () => world.isFlat(player.pos) && atFamilyHome(), boss: () => (career.rank >= 5 ? '王假玲顧問' : '老豬任主任'), onChange: () => hud() });
+$('btn-bento').onclick = () => {
+  const box = $('bento-pick');
+  const on = !box.classList.contains('show') || box._folding;
+  if (on) bento.render(box);
+  menuFold(box, on);
+};
 // ---- 貓咪股市 (James 2026-12-05): see stocks.js ----
 const stocks = createStocks({ save, clock, thoughts, onChange: () => hud() });
 $('btn-stock').onclick = () => {
@@ -2666,7 +2675,7 @@ shelterRef = createShelter(scene, { civic: civicRef, world, city, save, clock, n
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { eventsBoard, get shelter() { return shelterRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { bento, eventsBoard, get shelter() { return shelterRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');

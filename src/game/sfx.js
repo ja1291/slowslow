@@ -491,6 +491,8 @@ export function createSfx({ enabled = true } = {}) {
     // doesn't fit: a soft bump
     bump() { if (!ok('bump', 200)) return; strike({ f: 260, partials: MAT.wood, vol: 0.07, tick: 0.3 }); },
     // ---- the kitchen ----
+    // 便當小舖 (James 2026-12-05): a plastic lid snapped shut, the bento slid into a paper bag
+    bento() { if (!ok('bento', 400)) return; strike({ f: rnd(1900, 2300), partials: MAT.plastic, vol: 0.05, tick: 0.5 }); strike({ t: 0.06, f: rnd(1500, 1800), partials: MAT.plastic, vol: 0.04, tick: 0.4 }); rustle({ t: 0.22, n: 7, span: 0.3, f: [1400, 3600], vol: 0.04 }); thud({ t: 0.5, w: 0.3, vol: 0.04 }); },
     // the gas stove: the igniter ticking, the flame catching with a soft "whump", then frying
     stove(sec = 3) {
       if (!ok('stove', 800)) return;
