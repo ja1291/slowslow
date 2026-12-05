@@ -24,7 +24,9 @@ export function createSfx({ enabled = true } = {}) {
   let mix = null; // short sounds go here: dry to master plus a little of the room
   let on = enabled;
   let noiseBuf = null;
-  const LEVEL = 0.5;
+  // James 2026-12-05「目前音效好像消失了？」: the 12-05 set was mixed too quiet for phone speakers
+  // (taps, paws, doors, furniture 3-5x under the old beeps). Louder overall, and the quiet ones boosted below.
+  const LEVEL = 0.75;
   function chain(c) {
     // the limiter: catches the odd pile-up of sounds, otherwise does nothing
     const comp = c.createDynamicsCompressor();
@@ -67,9 +69,11 @@ export function createSfx({ enabled = true } = {}) {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return true;
   }
-  const unlock = () => { if (init() && ctx.state === 'suspended') ctx.resume(); };
-  window.addEventListener('pointerdown', unlock, { capture: true });
-  window.addEventListener('keydown', unlock, { capture: true });
+  // iPhone Safari: audio only starts from a touchend / click, and after the app has been in the
+  // background the context is left "interrupted" (not "suspended"), so resume whenever it is not running
+  const unlock = () => { if (init() && ctx.state !== 'running') ctx.resume().catch(() => {}); };
+  for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) window.addEventListener(ev, unlock, { capture: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); });
   let offline = false; // true while a test renders a sound offline (see debug below)
   const ready = () => offline || (on && ctx && ctx.state === 'running');
   const now = () => ctx.currentTime;
@@ -553,6 +557,20 @@ export function createSfx({ enabled = true } = {}) {
   };
   // sounds were turned on in a hurry once; keep the old name "pop" (fishing called it) meaning a bite
   S.pop = S.bite;
+  // the quiet ones, brought up to be heard on a phone (multiplier on that sound alone)
+  const BOOST = { click: 3, step: 8, jump: 2.6, land: 2.2, door: 2.6, lift: 4.5, turn: 3, place: 2.2, bump: 2.3, paper: 1.7, scratch: 3, eat: 2.5, lick: 3.5, tile: 2.6, paint: 2.8, window: 1.9, saw: 1.9, carDoor: 2, elevator: 2.4, dishwasher: 2, reel: 1.8, pickup: 1.3 };
+  for (const [k, b] of Object.entries(BOOST)) {
+    const f = S[k];
+    S[k] = (...a) => {
+      if (!ready()) return undefined;
+      const g = ctx.createGain();
+      g.gain.value = b;
+      g.connect(mix);
+      const keep = mix;
+      mix = g;
+      try { return f(...a); } finally { mix = keep; }
+    };
+  }
 
   // ---- continuous: the engine while driving ----
   // James 2026-12-04: the first engine was two buzzing oscillators, loud and 8-bit. A real engine
