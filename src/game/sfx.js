@@ -552,6 +552,19 @@ export function createSfx({ enabled = true } = {}) {
       noise({ t: 1.25, dur: 0.06, vol: 0.05, f: 900, q: 1, attack: 0.002 });
       tone({ t: 1.25, f: 320, f2: 160, dur: 0.08, vol: 0.05 });
     },
+    // 趕年獸 (James 2026-12-05): a string of firecrackers, a ragged run of sharp cracks (filtered
+    // noise, no tones), loud ones and soft ones, over about a second, kept gentle
+    firecracker() {
+      if (!ok('firecracker', 400)) return;
+      let t = 0;
+      for (let i = 0; i < 26; i++) {
+        t += rnd(0.02, 0.07);
+        const v = rnd(0.25, 1);
+        noise({ t, dur: rnd(0.02, 0.05), vol: 0.07 * v, type: 'bandpass', f: rnd(1800, 3800), q: 0.8, attack: 0.001, pan: rnd(-0.4, 0.4) });
+        noise({ t, dur: 0.08, vol: 0.03 * v, f: 500, q: 0.6, attack: 0.002 });
+      }
+      noise({ t: t + 0.05, dur: 0.6, vol: 0.01, type: 'highpass', f: 3000, attack: 0.05 }); // the hiss after
+    },
     // ---- little tunes: soft bars and bells, not chip beeps ----
     love() { if (!ok('love', 600)) return; [784, 988, 1175, 1568].forEach((f, i) => strike({ t: i * 0.09, f, partials: MAT.celesta, vol: 0.06, tick: 0 })); },
     mail() { if (!ok('mail', 800)) return; [1047, 1319, 1568].forEach((f, i) => strike({ t: i * 0.12, f, partials: MAT.celesta, vol: 0.06, tick: 0 })); },

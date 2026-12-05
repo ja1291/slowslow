@@ -43,7 +43,7 @@ export function createEventsBoard({ save, clock, decoFor, festIndex, give, giftN
   const running = () => events.filter((e) => e.id && (!e.since || e.since <= today()) && (!e.until || e.until >= today()) && inWindow(e));
   const keyOf = (e) => (e.perYear ? `${e.id}@${(e.fest && festYear(clock.day, e.fest)) || clock.date.year}` : e.id);
   const claimed = (e) => S().claimed.includes(keyOf(e));
-  const hasReward = (e) => e.gifts?.length || e.choices?.length || e.packs?.length;
+  const hasReward = (e) => e.gifts?.length || e.choices?.length || e.packs?.length || e.hunt;
   // 大撒幣 (James 2026-12-05): "packs": [66, 66, 66, 666, 666, 6666], "pick": 3 — face-down 紅包,
   // open `pick` of them, each pays its 小魚乾. The shuffle is made once and kept in the save
   // (S().packs[key] = { order, opened }) so reloading cannot reroll it.
@@ -111,7 +111,11 @@ export function createEventsBoard({ save, clock, decoFor, festIndex, give, giftN
     dom.list.innerHTML = list.map((e) => {
       const done = claimed(e);
       let reward = '';
-      if (e.packs?.length) {
+      if (e.hunt) {
+        // 趕年獸 (nian.js does the chasing; this card just shows how far along it is)
+        const hits = save.data.nian?.year === (festYear(clock.day, e.fest) ?? -1) ? save.data.nian.hits : 0;
+        reward = `<div class="ev-done">${done ? `🎉 今年已經把年獸趕跑了！（獲得 ${e.prize || 888} 條）` : `🐲 年獸出沒中！到戶外找找牠，靠近按「放鞭炮」。<br>進度：<b>${hits} / ${e.hits || 5}</b>`}</div>`;
+      } else if (e.packs?.length) {
         const pk = packOf(e);
         const left = (e.pick || 3) - pk.opened.length;
         const got = pk.opened.reduce((a, i) => a + pk.order[i], 0);
@@ -182,5 +186,5 @@ export function createEventsBoard({ save, clock, decoFor, festIndex, give, giftN
   setInterval(() => { if (dom.panel.classList.contains('show')) drawBuffs(); }, 1000); // the countdown
   setInterval(badge, 30 * 1000); // a festival window can open while playing
   document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchEvents(); });
-  return { show, refresh: fetchEvents, running, get events() { return events; } };
+  return { show, refreshBadge: () => { badge(); if (dom.panel.classList.contains('show')) render(); }, refresh: fetchEvents, running, get events() { return events; } };
 }

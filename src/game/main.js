@@ -1,3 +1,4 @@
+import { createNian } from './nian.js';
 import { initErrand } from './errand.js';
 import { initBuffs, grantBuff } from './buffs.js';
 import * as THREE from 'three';
@@ -900,6 +901,8 @@ const eventsBoard = createEventsBoard({
   notify: (e, key) => mail.post({ id: `ev-${key}`, title: `${e.icon || '🎁'} 節慶活動開始了：${e.title}`, from: '林慢慢營運團隊', date: `第 ${clock.day} 天`, body: `「${e.title}」現在可以參加了！\n\n點畫面上方的 🎁 節慶活動就能看到。${e.choices?.length ? '\n記得去許願喔～' : '\n記得去領獎勵喔～'}` }),
   dom: { button: $('btn-events'), badge: $('events-badge'), panel: $('events'), list: $('events-list'), close: $('events-close'), buffs: $('events-buffs') },
 });
+// 趕年獸 (James 2026-12-05): see nian.js
+const nian = createNian(scene, { world, city, player, clock, save, give: (g) => giveGift(g), say: (t) => thoughts.say(t), onChange: () => eventsBoard.refreshBadge?.() });
 $('btn-mail').onclick = () => { $('menu').classList.remove('show'); mail.show(); };
 // ---- 學生的感謝信 (James 2026-12-04): see alumni.js ----
 alumniRef = createAlumni({ save, clock, mail, say: (t) => thoughts.say(t) });
@@ -2523,6 +2526,7 @@ function frame(now) {
   courtyard?.update(dt, t);
   festivals.update(dt);
   festCity.update(dt);
+  nian.update(dt);
   needs.update(dt, { running: inp.run && Math.hypot(inp.x, inp.y) > 0.3 && !ride, driving: !!ride, outside: !indoors });
   needsT += dt;
   if (needsT > 0.5) { needsT = 0; needsHud(); }
@@ -2791,7 +2795,7 @@ shelterRef = createShelter(scene, { civic: civicRef, world, city, save, clock, n
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');
