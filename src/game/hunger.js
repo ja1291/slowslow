@@ -15,12 +15,16 @@
 //   很餓   (two meals missed)    they won't cook or wash up, no new wishes, 高市長's recycling draw
 //                                gives no 好感度, home comfort -5 each
 //   餓一整天                      they order a delivery themselves, paid from 小咪's 小魚乾, with a
-//                                slightly hurt message and 好感度 -10 (never below the current heart);
+//                                message. It costs the 小魚乾 and nothing else (James 2026-12-05
+//                                「家人自己叫外賣應該不扣好感度 扣小魚乾就好」; it used to be 好感度 -10 too);
 //                                not enough 小魚乾: instant noodles instead, which only costs 心情
 //   Fed by the cat, it's all gone at once; a meal the cat cooked while they were hungry: +5 好感度.
 import { LALA_FOOD } from './furniture.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+// a line that is not the one said last time (James 2026-12-05: the same complaint came up again and again)
+const said = {};
+const fresh = (key, pool) => { let i = Math.floor(Math.random() * pool.length); if (pool.length > 1 && i === said[key]) i = (i + 1) % pool.length; said[key] = i; return pool[i]; };
 const NAME = { lala: '拉拉', gao: '高市長' };
 
 export function createHunger({ save, clock, needs, player, thoughts, game, phone, affinity, lala, gao, isHome }) {
@@ -63,18 +67,19 @@ export function createHunger({ save, clock, needs, player, thoughts, game, phone
     const key = st.want || pick(Object.keys(LALA_FOOD).filter((k) => LALA_FOOD[k].price > 0 && LALA_FOOD[k].fill >= 35));
     const f = LALA_FOOD[key];
     const cost = f.price + 3;
-    affinity.lose(who, 10);
     if (save.data.fish >= cost) {
       save.addFish(-cost);
       if (who === 'lala') { st.want = key; st.delivery = { key, at: clock.total + 30 }; save.update({ lala: st }); }
       else { st.hunger = 90; save.update({ gao: st }); }
-      phone.receive(who, who === 'lala' ? pick([`餓一整天了……我自己叫了${f.name}外送，從你的小魚乾扣喔🥲`, `等不到你，我叫外送了（${f.name}，${cost} 條）……下次記得我嘛😢`]) : pick([`一整天沒吃，市長自己叫了${f.name}外送，${cost} 條記你帳上。`, `餓到批不了公文。叫了外送，錢從你那邊扣。`]));
-      thoughts.say(`${NAME[who]}自己叫了外送，扣了 ${cost} 條小魚乾，好感度 -10。`);
+      phone.receive(who, who === 'lala'
+        ? fresh('orderL', [`餓一整天了……我自己叫了${f.name}外送，從你的小魚乾扣喔🥲`, `等不到你，我叫外送了（${f.name}，${cost} 條）……下次記得我嘛😢`, `撐不住了，叫了${f.name}外送，${cost} 條先跟你借～`, `外送到了！${f.name}。從你的小魚乾扣了 ${cost} 條，不要生氣嘛🙏`, `今天你好忙喔，我自己叫了${f.name}（${cost} 條）。你也要記得吃飯。`, `肚子投降了，點了${f.name}外送，${cost} 條記在小咪帳上😋`])
+        : fresh('orderG', [`一整天沒吃，市長自己叫了${f.name}外送，${cost} 條記你帳上。`, `餓到批不了公文。叫了外送，錢從你那邊扣。`, `市長授權自己叫外送：${f.name}，${cost} 條，由小咪基金支付。`, `等了一天，叫了${f.name}。${cost} 條，下次我請你（用你的小魚乾）。`, `${f.name}外送到了，${cost} 條。你今天很忙吧，記得吃飯。`]));
+      thoughts.say(`${NAME[who]}自己叫了外送，扣了 ${cost} 條小魚乾。`);
     } else {
       if (who === 'lala') { st.want = null; st.hunger = 60; st.called = false; save.update({ lala: st }); }
       needs.bump('fun', -10);
-      phone.receive(who, who === 'lala' ? '家裡只剩泡麵了……我吃泡麵就好🥲' : '泡麵，又是泡麵。市長很好，不用擔心。');
-      thoughts.say(`${NAME[who]}只好吃泡麵，心情 -10、好感度 -10。`);
+      phone.receive(who, who === 'lala' ? fresh('noodL', ['家裡只剩泡麵了……我吃泡麵就好🥲', '小魚乾不夠叫外送，我煮泡麵加蛋了，沒關係啦', '泡麵也不錯，只是有點想念便當🥲']) : fresh('noodG', ['泡麵，又是泡麵。市長很好，不用擔心。', '財政吃緊，市長以泡麵共體時艱。', '泡麵加蛋，也是一餐。小魚乾要省著用。']));
+      thoughts.say(`${NAME[who]}只好吃泡麵，心情 -10。`);
     }
     if (who === 'lala') S().lala.since = null; else S().gao.missed = 0;
     persist();
@@ -114,7 +119,7 @@ export function createHunger({ save, clock, needs, player, thoughts, game, phone
     veil.style.opacity = cs >= 2 ? '1' : '0';
     if (cs >= 2) needs.bump('fun', -dt * (8 / 120)); // about -8 an in-game hour
     nag -= dt;
-    if (cs >= 2 && nag <= 0) { nag = 35; thoughts.say(pick(['好餓……走不動了……', '眼前好像有罐罐在飄……', '再不吃東西要餓扁了。'])); }
+    if (cs >= 2 && nag <= 0) { nag = 35; thoughts.say(fresh('cat', ['好餓……走不動了……', '眼前好像有罐罐在飄……', '再不吃東西要餓扁了。', '肚子咕嚕咕嚕……', '好想吃罐罐……', '腳軟軟的，先找東西吃吧。', '餓到連蝴蝶都不想追了。', '背包裡有吃的嗎……'])); }
     if (cs === 3 && clock.total - (S().faint || -9999) > 60 && !player.isBusy?.()) faint();
 
     // the family

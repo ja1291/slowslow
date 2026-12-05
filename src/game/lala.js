@@ -515,6 +515,10 @@ const LINES = {
   wash: ['洗碗好冰……', '下次換市長洗。', '小咪不要跳上來，會濕掉。'],
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+// a line from the pool that is not the one said last time (James 2026-12-05 「連續抱怨幾次 文本種類
+// 可以再多一點」)
+const lastSaid = {};
+export function pickNew(key, pool) { let i = Math.floor(Math.random() * pool.length); if (pool.length > 1 && i === lastSaid[key]) i = (i + 1) % pool.length; lastSaid[key] = i; return pool[i]; }
 
 export function createLala(scene, { door = null, city, home, bubbles, needs, player, game, save, phone, clock, isHome, atWork = () => false, walls = () => [], gift = null, bedWhere = () => null }) {
   void city;
@@ -894,7 +898,14 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     if (st.want && !st.delivery && st.asked < 3 && now - st.lastAsk > 60) {
       st.asked++;
       st.lastAsk = now;
-      phone.receive('lala', pick([`${LALA_FOOD[st.want].name}還沒來嗎……🥺`, '小咪你在哪裡～我好餓', '肚子在叫了（咕嚕）']), quick());
+      // the first reminder is gentle, the second a grumble, the third dramatic
+      const fd = LALA_FOOD[st.want].name;
+      const NAG = [
+        [`${fd}還沒來嗎……🥺`, '小咪你在哪裡～我好餓', '肚子在叫了（咕嚕）', `在等${fd}，等到開始數天花板的格子了`, '小咪～你是不是忘記我了🥺', '我先喝水撐一下……'],
+        ['肚子叫第二輪了，比鬧鐘還準時', `${fd}……${fd}……（碎念中）`, '市長說我的肚子叫得比他打呼還大聲😤', '再等一下我就要去翻你的乾乾了', '餓到開始看美食影片，結果更餓了😭', '小咪小咪小咪小咪（餓到只會叫你的名字）'],
+        ['我已經餓到沒力氣打字了……', '剛剛把冰箱開了三次，裡面還是只有醬油', `夢到${fd}了，醒來更餓🥲`, '再不吃東西，我要變成扁扁的拉拉了', '好啦，我不催了……（其實還是很餓）', '餓到覺得你的罐罐聞起來有點香……'],
+      ];
+      phone.receive('lala', pickNew(`nag${st.asked}`, NAG[Math.min(3, st.asked) - 1]), quick());
     } else if (st.want && !st.delivery && !st.called && now - st.lastAsk > 120 && st.asked >= 3) {
       st.called = true;
       phone.ring('lala', ['小咪……我快餓扁了……', `${LALA_FOOD[st.want].name}……拜託……`, isHome() ? '你最好了。' : '你在外面的話，幫我叫外送好不好？'], () => { if (!isHome()) phone.open(); });
@@ -1306,8 +1317,8 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     const near = Math.hypot(player.pos.x - pos.x, player.pos.z - pos.z) < 7 && Math.abs(player.pos.x - H) < 40;
     if (near && lineCool < 0 && doing) {
       lineCool = 25 + Math.random() * 20;
-      const pool = doing === 'sleep' ? LINES.sleepy : S().want ? [`好餓……${LALA_FOOD[S().want].name}……`, `小咪，我的${S().meal || '飯'}呢～`] : LINES[doing];
-      bubbles.show(speaker, pick(pool), headY() + 1.6, 3);
+      const pool = doing === 'sleep' ? LINES.sleepy : S().want ? [`好餓……${LALA_FOOD[S().want].name}……`, `小咪，我的${S().meal || '飯'}呢～`, '肚子咕嚕咕嚕叫……', '小咪，有吃的嗎？', `想吃${LALA_FOOD[S().want].name}想到流口水了。`, '餓到沒力氣追劇了……', '（摸肚子）扁扁的。'] : LINES[doing];
+      bubbles.show(speaker, S().want && doing !== 'sleep' ? pickNew('hungryBubble', pool) : pick(pool), headY() + 1.6, 3);
     }
     // solid while on her feet
     const up = state.kind === 'walk' || state.kind === 'pet' || state.kind === 'eat' || state.kind === 'door' || (state.kind === 'do' && state.act === 'wander');

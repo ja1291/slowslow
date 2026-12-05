@@ -12,21 +12,22 @@ import { MINIGAMES } from './minigames.js';
 // Mini-games (James 2026-12-04): the shop shift is 飲料店 or 麵包店, tutoring is 改作業 or
 // 出題配對 (see minigames.js); how well it goes sets the pay inside the range. 研習講師 stays the
 // watch-it scene.
+// (James 2026-12-05 「家教改為30-40條 飲料麵包店改為40-50條」: were 26–32 and 32–40)
 export const SIDE_JOBS = [
   {
-    id: 'drinks', icon: '🧋', name: '飲料店', hours: 4, pay: [32, 40], energy: 14, game: 'drinks',
+    id: 'drinks', icon: '🧋', name: '飲料店', hours: 4, pay: [40, 50], energy: 14, game: 'drinks',
     desc: '照單做飲料：選茶底、加料、跟著節奏搖杯。做得好小費多。',
   },
   {
-    id: 'bakery', icon: '🥐', name: '麵包店', hours: 4, pay: [32, 40], energy: 14, game: 'bakery',
+    id: 'bakery', icon: '🥐', name: '麵包店', hours: 4, pay: [40, 50], energy: 14, game: 'bakery',
     desc: '剛出爐的麵包，放到對的架子上。',
   },
   {
-    id: 'homework', icon: '📝', name: '家教・改作業', hours: 2, pay: [26, 32], energy: 10, game: 'homework',
+    id: 'homework', icon: '📝', name: '家教・改作業', hours: 2, pay: [30, 40], energy: 10, game: 'homework',
     desc: '幫國中生改數學作業，把算錯的圈出來。',
   },
   {
-    id: 'hints', icon: '💡', name: '家教・出題配對', hours: 2, pay: [26, 32], energy: 10, game: 'hints',
+    id: 'hints', icon: '💡', name: '家教・出題配對', hours: 2, pay: [30, 40], energy: 10, game: 'hints',
     desc: '學生卡住了，給一個讓他自己想通的提示。',
   },
   {

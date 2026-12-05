@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { HOME } from './world.js';
 import { CATALOG, LALA_FOOD, rotPoint, BED_LIE, BED_TOP } from './furniture.js';
-import { buildPerson, restyle, findPath, freeCell, G, X0, Z0, NX, NZ, PAD, drawTv, screenOff, animateProps, bedMove, bedTime, SIT_EDGE, SIT_BED, bedEntries } from './lala.js';
+import { buildPerson, restyle, findPath, freeCell, G, X0, Z0, NX, NZ, PAD, drawTv, screenOff, animateProps, bedMove, bedTime, SIT_EDGE, SIT_BED, bedEntries, pickNew } from './lala.js';
 import { dressLook } from './wardrobe.js';
 
 // 高市長 (James 2026-12-04): 拉拉's husband, the cat's other human. Same chunky style as 拉拉,
@@ -294,7 +294,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
         g.want = keys[Math.floor(Math.random() * keys.length)];
         g.meal = name;
         g.asked = clock.total;
-        phone.receive('gao', pick([`${name}有著落了嗎？想吃${LALA_FOOD[g.want].name}。`, `小咪，${name}幫我帶${LALA_FOOD[g.want].name}好嗎？市長請客（小魚乾你出）。`, `餓了。${LALA_FOOD[g.want].name}，一份，謝謝。`]));
+        phone.receive('gao', pickNew('ask', [`${name}有著落了嗎？想吃${LALA_FOOD[g.want].name}。`, `小咪，${name}幫我帶${LALA_FOOD[g.want].name}好嗎？市長請客（小魚乾你出）。`, `餓了。${LALA_FOOD[g.want].name}，一份，謝謝。`, `${name}時間。${LALA_FOOD[g.want].name}，可以嗎？`, `報告小咪：市長的${name}還沒有著落，建議方案是${LALA_FOOD[g.want].name}。`, `肚子比議會還吵。${name}想吃${LALA_FOOD[g.want].name}。`]));
       }
     }
     // nobody brought anything: he sorts himself out (instant noodles)
@@ -302,7 +302,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       g.meals.done.push(g.meal);
       g.want = null;
       g.hunger = 70;
-      phone.receive('gao', pick(['算了，我自己泡麵了。', '不用了，我煮了泡麵加蛋。', '自己解決了，下次記得喔。']));
+      phone.receive('gao', pickNew('gaveUp', ['算了，我自己泡麵了。', '不用了，我煮了泡麵加蛋。', '自己解決了，下次記得喔。', '等不到，先吃泡麵了。下一餐靠你了。', '我用泡麵解決了，加了兩顆蛋，算豪華版。', '冰箱只剩泡麵和你的罐罐，我選了泡麵。', '又是泡麵。沒事，市長習慣了。']));
       onMissed?.(); // 肚子餓 (James 2026-12-05): a meal nobody brought
     }
     const gm = Math.max(0, clock.total - (g.lastMin ?? clock.total));
@@ -608,7 +608,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     if (near && lineCool < 0 && state.kind === 'do') {
       lineCool = 30 + Math.random() * 20;
       const L3 = { sleep: ['Zzz……公文……', '嗯……小咪……'], tv: ['這段好看，過來一起看。', '臥底身分快要曝光了……'], phone: ['你看這隻貓，跟你好像。', '新聞好多。'], wander: ['小咪，今天乖不乖？', '有沒有看到我的眼鏡布？'], stretch: ['腰……腰……'] }[state.act] || ['嗯。'];
-      bubbles.show(speaker, S().want ? `${LALA_FOOD[S().want].name}呢？市長餓了。` : pick(L3), state.spot?.pose === 'lie' ? 4.6 : 5.2, 3);
+      bubbles.show(speaker, S().want ? pickNew('hungryBubble', [`${LALA_FOOD[S().want].name}呢？市長餓了。`, '肚子在開會，議題是吃飯。', `${LALA_FOOD[S().want].name}，拜託，市長快沒電了。`, '餓著肚子批公文，字都歪了。', '小咪，救救市長的胃。', '民以食為天，市長也是。']) : pick(L3), state.spot?.pose === 'lie' ? 4.6 : 5.2, 3);
     }
     solid.enabled = present && (state.kind === 'walk' || (state.kind === 'do' && state.act === 'wander') || state.kind === 'pet' || state.kind === 'eat');
     Object.assign(solid.min, { x: pos.x - 0.75, z: pos.z - 0.75 });
