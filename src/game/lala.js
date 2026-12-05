@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { printTexture, personHat, dressLook } from './wardrobe.js';
+import { printTexture, personHat, personFace, dressLook } from './wardrobe.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { toon, withOutline } from '../parts.js';
 import { HOME } from './world.js';
@@ -34,6 +34,7 @@ export function buildPerson(look = {}) {
   // clothes with a print (stripes, checks, flowers …): the pattern as a texture
   if (look.topPrint) mats.top = m(printTexture(colors.top, look.topPrint));
   if (look.bottomPrint && !look.pants) mats.skirt = m(printTexture(colors.skirt, look.bottomPrint));
+  if (look.onepiece) mats.skirt = mats.top; // 連身 (James 2026-12-05): the same cloth all the way down
   const mesh = (geo, mat, x, y, z, parent, outline = 0.03) => {
     const o = new THREE.Mesh(geo, mat);
     o.position.set(x, y, z);
@@ -166,6 +167,7 @@ export function buildPerson(look = {}) {
     bridge.position.set(0, 0.02, 0.84);
     head.add(bridge);
   }
+  if (look.face) head.add(personFace(look.face)); // 面部裝飾 (James 2026-12-05)
   if (look.hat) head.add(personHat(look.hat));
   const mouth = new THREE.Mesh(new THREE.TorusGeometry(look.grin ? 0.11 : 0.06, 0.016, 4, 10, Math.PI), mats.mouth);
   mouth.rotation.z = Math.PI;

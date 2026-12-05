@@ -36,7 +36,8 @@ export function snap(key, make, { focus = null, angle = 0.55, tilt = 0.45, pad =
     obj.traverse((o) => { if (o.isLight) o.intensity = 0; });
     scene.add(obj);
     obj.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(focus ? focus(obj) : obj);
+    const box = new THREE.Box3();
+    for (const o of [].concat(focus ? focus(obj) : obj)) box.expandByObject(o); // (a one-piece: torso and legs)
     const size = box.getSize(new THREE.Vector3());
     const c = box.getCenter(new THREE.Vector3());
     const rad = Math.max(0.2, size.length() / 2) * pad;

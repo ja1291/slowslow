@@ -44,7 +44,7 @@ import { createFishing } from './fishing.js';
 import { createRealty } from './realty.js';
 import { createBasement } from './basement.js';
 import { createExpand } from './expand.js';
-import { CLOTHES, CAT_WEAR, PERSON_SLOTS, CAT_SLOTS, SLOT_NAMES, STYLE_NAMES, catWear } from './wardrobe.js';
+import { CLOTHES, CAT_WEAR, PERSON_SLOTS, CAT_SLOTS, SLOT_NAMES, STYLE_NAMES, catWear, putOn } from './wardrobe.js';
 import { thumbOf } from './shop.js';
 import { LALA_FOOD, MATERIALS, STYLES } from './furniture.js';
 import { createBuild, MAT_KEYS, FLOOR_TYPES } from './build.js';
@@ -520,23 +520,25 @@ function renderDress() {
   for (const slot of isCat ? CAT_SLOTS : PERSON_SLOTS) {
     const owned = w.owned.filter((id) => (isCat ? CAT_WEAR[id]?.slot === slot : CLOTHES[id]?.slot === slot && !(CLOTHES[id].fit === 'f' && dressWho !== 'lala')));
     const cur = w.wear[dressWho][slot] || null;
+    // 連身 (James 2026-12-05): the one-piece on top fills the 褲子（裙子） region as well
+    const one = !isCat && slot === 'bottom' && CLOTHES[w.wear[dressWho].top]?.onepiece ? CLOTHES[w.wear[dressWho].top] : null;
     const li = document.createElement('li');
     li.className = 'dress-slot';
-    const btn = (id, label, thumb) => `<button class="chip${cur === id ? ' on' : ''}" data-id="${id || ''}">${thumb ? `<img class="thumb" src="${thumb}" alt="">` : ''}${label}</button>`;
-    let html = `<p>${SLOT_NAMES[slot]}</p>` + btn(null, isCat ? '不戴' : '原本的', null);
+    const btn = (id, label, thumb) => `<button class="chip${cur === id && !one ? ' on' : ''}" data-id="${id || ''}">${thumb ? `<img class="thumb" src="${thumb}" alt="">` : ''}${label}</button>`;
+    let html = `<p>${SLOT_NAMES[slot]}${one ? `：穿著「${one.name}」，連身的，這一區也算它。選別件會把它換下來。` : ''}</p>` + btn(null, slot === 'face' && dressWho === 'gao' ? '原本的眼鏡' : isCat || slot === 'face' || slot === 'hat' ? '不戴' : '原本的', null);
     for (const id of owned) {
       const it = isCat ? CAT_WEAR[id] : CLOTHES[id];
       const other = !isCat && Object.entries(w.wear).find(([k, v]) => k !== dressWho && k !== 'cat' && v[slot] === id);
-      html += btn(id, `${it.name}${other ? `（${WHO[other[0]]}穿著）` : isCat ? '' : `・${STYLE_NAMES[it.style]}`}`, thumbOf(isCat ? 'catWear' : 'clothes', id));
+      html += btn(id, `${it.name}${other ? `（${WHO[other[0]]}${slot === 'face' || slot === 'hat' ? '戴著' : '穿著'}）` : isCat ? '' : it.onepiece ? '・連身' : it.style ? `・${STYLE_NAMES[it.style]}` : ''}`, thumbOf(isCat ? 'catWear' : 'clothes', id));
     }
-    if (!owned.length) html += '<small class="muted">還沒有，去大遠百 2F 買。</small>';
+    if (!owned.length) html += `<small class="muted">還沒有，去大遠百 2F ${slot === 'face' ? '慢慢眼鏡行' : ''}買。</small>`;
     li.innerHTML = html;
     li.querySelectorAll('button').forEach((b) => {
       b.onclick = () => {
         const id = b.dataset.id || null;
         // one piece, one person at a time
         if (id && !isCat) for (const [k, v] of Object.entries(w.wear)) if (k !== 'cat' && v[slot] === id) delete v[slot];
-        if (id) w.wear[dressWho][slot] = id; else delete w.wear[dressWho][slot];
+        if (isCat) { if (id) w.wear.cat[slot] = id; else delete w.wear.cat[slot]; } else putOn(w.wear[dressWho], slot, id);
         save.update({ wardrobe: w });
         applyWear();
         renderDress();

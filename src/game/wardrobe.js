@@ -9,9 +9,19 @@ import { toon, withOutline } from '../parts.js';
 // People: slots top / bottom / shoes / hat. Each item says how it changes the person's look
 // (colours, sleeves, a print, pants / shorts / skirt, the kind of shoe or hat). `fit: 'f'` items are
 // only offered for 拉拉 (skirts). The cat: hat / neck / face accessories on its head.
+//
+// 穿搭區塊 (James 2026-12-05 「總共有 頭 面部 身體衣服 褲子（裙子） 鞋子 … 如果是連身裙 會是一次涵蓋
+// 衣服跟褲子區塊」): a person has five regions, hat / face / top / bottom / shoes, in that order.
+//   * face: what sits on the face. For now eyewear from 2F 慢慢眼鏡行 (`shop: 'glasses'`, a `face`
+//     payload { kind, color }); the cat's eyewear is the same shapes on its own head (`eyewear`).
+//   * a one-piece (`onepiece: 'skirt' | 'pants' | 'shorts'`) is a `top` that also fills the bottom
+//     region: wearing it takes the bottom off, and picking a bottom takes the one-piece off
+//     (`putOn` below keeps the two in step).
 
 export const STYLE_NAMES = { us: '美式', jp: '日式', tw: '台式' };
-export const SLOT_NAMES = { top: '上衣', bottom: '下身', shoes: '鞋子', hat: '帽子', neck: '脖子', face: '臉上' };
+export const SLOT_NAMES = { hat: '頭部', face: '面部', top: '衣服', bottom: '褲子（裙子）', shoes: '鞋子', neck: '脖子' };
+// where a piece is sold, for the hints
+export const shopOf = (c) => (c.shop === 'glasses' ? '慢慢眼鏡行' : c.shop === 'shoes' ? '鞋店' : `${STYLE_NAMES[c.style]}服飾`);
 
 export const CLOTHES = {
   // ---- 美式 ----
@@ -21,6 +31,8 @@ export const CLOTHES = {
   usJeans: { name: '直筒牛仔褲', style: 'us', slot: 'bottom', price: 60, bottom: { color: '#3e5c86', cut: 'pants' }, desc: '洗得剛剛好的藍。' },
   usCargo: { name: '工裝短褲', style: 'us', slot: 'bottom', price: 42, bottom: { color: '#9a8a66', cut: 'shorts' }, desc: '口袋很多，可以裝小魚乾。' },
   usDenimSkirt: { name: '牛仔短裙', style: 'us', slot: 'bottom', price: 45, fit: 'f', bottom: { color: '#4a6a94', cut: 'skirt' }, desc: 'A 字版型，配白T。' },
+  usBoiler: { name: '連身工作服（丹寧）', style: 'us', slot: 'top', onepiece: 'pants', price: 98, top: { color: '#4f6f9a', sleeves: 'short' }, desc: '上衣和褲子連在一起，修車、種菜都帥。' },
+  usShirtDress: { name: '格紋襯衫洋裝', style: 'us', slot: 'top', onepiece: 'skirt', fit: 'f', price: 92, top: { color: '#3f6b52', print: 'check', ink: '#1f2a24', sleeves: 'long' }, desc: '一件就出門，綠格紋。' },
   usCap: { name: '棒球帽（藏青）', style: 'us', slot: 'hat', price: 35, hat: { kind: 'cap', color: '#26324e' }, desc: '素面，沒有字。' },
   // ---- 日式 ----
   jpLinen: { name: '亞麻襯衫（燕麥色）', style: 'jp', slot: 'top', price: 78, top: { color: '#dcd0b8', sleeves: 'long' }, desc: '透氣的亞麻，皺皺的才好看。' },
@@ -28,6 +40,8 @@ export const CLOTHES = {
   jpCardigan: { name: '開襟針織外套（苔綠）', style: 'jp', slot: 'top', price: 88, top: { color: '#6f7a4c', print: 'placket', ink: '#e6dcc6', sleeves: 'long' }, desc: '一排木頭釦子。' },
   jpWide: { name: '寬褲（卡其）', style: 'jp', slot: 'bottom', price: 82, bottom: { color: '#c7b18c', cut: 'pants' }, desc: '走路會飄的寬褲。' },
   jpPleats: { name: '百褶長裙（橄欖綠）', style: 'jp', slot: 'bottom', price: 90, fit: 'f', bottom: { color: '#7d8150', cut: 'skirt' }, desc: '走起來一褶一褶的。' },
+  jpDress: { name: '亞麻連身裙（霧藍）', style: 'jp', slot: 'top', onepiece: 'skirt', fit: 'f', price: 150, top: { color: '#8fa6b8', sleeves: 'long' }, desc: '寬寬的版型，風吹過來很舒服。' },
+  jpJinbei: { name: '甚平（藏青細條）', style: 'jp', slot: 'top', onepiece: 'shorts', price: 120, top: { color: '#2c3a58', print: 'stripe', ink: '#51618a', sleeves: 'short' }, desc: '夏天在家穿的一整套，短袖短褲。' },
   jpBucket: { name: '漁夫帽（米色）', style: 'jp', slot: 'hat', price: 58, hat: { kind: 'bucket', color: '#ddd2bd' }, desc: '軟軟的，可以折進包包。' },
   // ---- 台式 ----
   twUndershirt: { name: '白色汗衫', style: 'tw', slot: 'top', price: 12, top: { color: '#fbfbf8', sleeves: 'short' }, desc: '阿公也穿這件。夏天最涼。' },
@@ -36,6 +50,7 @@ export const CLOTHES = {
   twShorts: { name: '運動短褲（藍）', style: 'tw', slot: 'bottom', price: 15, bottom: { color: '#2a54a8', cut: 'shorts' }, desc: '鬆緊帶褲頭，舒服到不想換。' },
   twFloral: { name: '碎花裙', style: 'tw', slot: 'bottom', price: 26, fit: 'f', bottom: { color: '#e9c6c6', cut: 'skirt', print: 'flower', ink: '#c0504d' }, desc: '菜市場買的，但是很好看。' },
   twTrackPants: { name: '運動長褲（藏青）', style: 'tw', slot: 'bottom', price: 22, bottom: { color: '#1f2c4a', cut: 'pants' }, desc: '兩側白線，在家穿最對。' },
+  twFlowerDress: { name: '碎花洋裝', style: 'tw', slot: 'top', onepiece: 'skirt', fit: 'f', price: 36, top: { color: '#f3e3c8', print: 'flower', ink: '#d2667a', sleeves: 'short' }, desc: '阿嬤說這件最襯膚色。' },
   twStraw: { name: '斗笠', style: 'tw', slot: 'hat', price: 18, hat: { kind: 'straw', color: '#d9b878' }, desc: '種菜的時候戴，遮陽一流。' },
   // ---- 鞋店 ----
   shCanvas: { name: '白色帆布鞋', style: 'us', slot: 'shoes', shop: 'shoes', price: 40, shoes: { color: '#f4f2ec', accent: '#d8d2c4' }, desc: '百搭，髒了也好看。' },
@@ -45,6 +60,12 @@ export const CLOTHES = {
   shBlueWhite: { name: '藍白拖', style: 'tw', slot: 'shoes', shop: 'shoes', price: 10, shoes: { color: '#f4f2ec', accent: '#2a54a8', kind: 'slipper' }, desc: '台灣之光。' },
   shRain: { name: '黃色雨鞋', style: 'tw', slot: 'shoes', shop: 'shoes', price: 25, shoes: { color: '#f0c419', accent: '#f0c419', kind: 'boot' }, desc: '下雨天去菜園。' },
   shBlack: { name: '黑色休閒鞋', style: 'us', slot: 'shoes', shop: 'shoes', price: 65, shoes: { color: '#25262a', accent: '#3b3b3e' }, desc: '上班也能穿。' },
+  // ---- 慢慢眼鏡行 (James 2026-12-05): the face region ----
+  fcRound: { name: '圓框眼鏡（金）', slot: 'face', shop: 'glasses', price: 60, face: { kind: 'round', color: '#b98b3a' }, desc: '細細的金屬圓框，文青必備。' },
+  fcSquare: { name: '黑框眼鏡', slot: 'face', shop: 'glasses', price: 55, face: { kind: 'square', color: '#232428' }, desc: '粗黑框，看起來很認真。' },
+  fcCatEye: { name: '貓眼眼鏡（酒紅）', slot: 'face', shop: 'glasses', price: 75, face: { kind: 'catEye', color: '#9a2f45' }, desc: '眼尾往上翹，復古又俏皮。' },
+  fcShades: { name: '墨鏡', slot: 'face', shop: 'glasses', price: 90, face: { kind: 'shades', color: '#1c1c1e' }, desc: '戴上去就是大明星。' },
+  fcHeart: { name: '愛心墨鏡', slot: 'face', shop: 'glasses', price: 85, face: { kind: 'heart', color: '#e85a8a' }, desc: '粉紅色愛心鏡片，拍照專用。' },
 };
 
 // 小咪's own shop
@@ -58,17 +79,30 @@ export const CAT_WEAR = {
   catStraw: { name: '小草帽', slot: 'hat', price: 26, color: '#e6c77f', desc: '耳朵從帽沿兩邊鑽出來。' },
   catFlowers: { name: '花圈', slot: 'hat', price: 40, color: '#f3a6b8', desc: '在公園撿的花編的（其實是買的）。' },
   catCrown: { name: '小皇冠', slot: 'hat', price: 260, color: '#e6b422', desc: '純金（騙你的）。存很久才買得起。' },
-  catRound: { name: '圓框眼鏡', slot: 'face', price: 45, color: '#3a3a3a', desc: '看起來很會讀書。' },
-  catShades: { name: '墨鏡', slot: 'face', price: 55, color: '#1c1c1e', desc: '酷貓。騎車限定。' },
+  catRound: { name: '圓框眼鏡', slot: 'face', eyewear: 'round', price: 45, color: '#3a3a3a', desc: '看起來很會讀書。' },
+  catShades: { name: '墨鏡', slot: 'face', eyewear: 'shades', price: 55, color: '#1c1c1e', desc: '酷貓。騎車限定。' },
+  // (James 2026-12-05) more for the face, from 慢慢眼鏡行
+  catSquare: { name: '小黑框眼鏡', slot: 'face', eyewear: 'square', price: 40, color: '#232428', desc: '戴上去像在審公文。' },
+  catCatEye: { name: '貓眼眼鏡', slot: 'face', eyewear: 'catEye', price: 50, color: '#9a2f45', desc: '貓戴貓眼眼鏡，天經地義。' },
+  catHeart: { name: '愛心墨鏡', slot: 'face', eyewear: 'heart', price: 60, color: '#e85a8a', desc: '粉紅色愛心鏡片，跟拉拉一人一副。' },
   // 學士帽 (James 2026-12-04): not sold anywhere; one was mailed to every save. `gift` keeps it out
   // of the shops.
   catGradCap: { name: '學士帽', slot: 'hat', price: 0, gift: true, color: '#23262f', desc: '營運團隊寄來的畢業禮物。戴上它，今天也是很會讀書的一天。' },
 };
 
-export const PERSON_SLOTS = ['top', 'bottom', 'shoes', 'hat'];
+export const PERSON_SLOTS = ['hat', 'face', 'top', 'bottom', 'shoes'];
 // a plain shop mannequin: everything a soft grey except the piece on show
 export const MANNEQUIN = { shortHair: true, pants: true, colors: { skin: '#e9e4dc', hair: '#e9e4dc', top: '#dcd7cf', skirt: '#cfcac1', shoe: '#cfcac1', shoeAccent: '#cfcac1', sock: '#e9e4dc', blush: '#e9e4dc' } };
-export const CAT_SLOTS = ['hat', 'neck', 'face'];
+export const CAT_SLOTS = ['hat', 'face', 'neck'];
+
+// put a piece on (or, id null, take off what is in `slot`): a one-piece and a bottom never go
+// together. `wear` is one person's { hat, face, top, bottom, shoes }.
+export function putOn(wear, slot, id) {
+  if (slot === 'bottom' && CLOTHES[wear.top]?.onepiece) delete wear.top; // any change down there takes the one-piece off
+  if (id) wear[slot] = id; else delete wear[slot];
+  if (CLOTHES[wear.top]?.onepiece) delete wear.bottom;
+  return wear;
+}
 
 // a person's look: their base, with whatever they're wearing on top
 export function dressLook(base, wear = {}) {
@@ -79,8 +113,16 @@ export function dressLook(base, wear = {}) {
     look.shortSleeves = t.sleeves === 'short';
     look.topPrint = t.print ? { kind: t.print, ink: t.ink } : null;
   }
+  const one = CLOTHES[wear.top]?.onepiece;
+  look.onepiece = !!one;
   const b = CLOTHES[wear.bottom]?.bottom;
-  if (b) {
+  if (one) {
+    // the same cloth all the way down
+    look.colors.skirt = t.color;
+    look.pants = one !== 'skirt';
+    look.shorts = one === 'shorts';
+    look.bottomPrint = look.topPrint;
+  } else if (b) {
     look.colors.skirt = b.color;
     look.pants = b.cut === 'pants' || b.cut === 'shorts';
     look.shorts = b.cut === 'shorts';
@@ -94,6 +136,10 @@ export function dressLook(base, wear = {}) {
   }
   const h = CLOTHES[wear.hat]?.hat;
   look.hat = h || null;
+  // something on the face: 高市長's own clear frames come off while it is on
+  const f = CLOTHES[wear.face]?.face;
+  look.face = f || null;
+  if (f) look.glasses = false;
   return look;
 }
 
@@ -139,6 +185,81 @@ export function printTexture(base, p) {
   return t;
 }
 
+// ---- eyewear (James 2026-12-05 面部裝飾): one set of shapes for people and for the cat. P says
+// where that head's eyes are, how big a lens is and how thick the frame. In head space, facing +z.
+const FACE_P = {
+  person: { ex: 0.28, ey: -0.03, ez: 0.86, r: 0.19, yaw: 0.3, t: 0.03, arm: [0.9, 0.3] },
+  cat: { ex: 0.2, ey: 0, ez: 0.48, r: 0.13, yaw: 0.3, t: 0.02, arm: null },
+};
+let heartGeo = null;
+function heart() {
+  if (heartGeo) return heartGeo;
+  const s = new THREE.Shape(); // about 2 wide, centred
+  s.moveTo(0, -0.9);
+  s.bezierCurveTo(-1.6, 0.1, -0.9, 1.2, 0, 0.45);
+  s.bezierCurveTo(0.9, 1.2, 1.6, 0.1, 0, -0.9);
+  heartGeo = new THREE.ShapeGeometry(s, 10);
+  return heartGeo;
+}
+export function eyewear(kind, color, who = 'person') {
+  const P = FACE_P[who];
+  const { r, t } = P;
+  const g = new THREE.Group();
+  const frame = toon(color);
+  const dark = new THREE.MeshBasicMaterial({ color: '#1c1c1e' });
+  const tinted = kind === 'shades' || kind === 'heart';
+  for (const sd of [-1, 1]) {
+    const eye = new THREE.Group();
+    eye.position.set(sd * P.ex, P.ey, P.ez);
+    eye.rotation.y = sd * P.yaw;
+    g.add(eye);
+    const put = (geo, x, y, z, m = frame) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); eye.add(o); return o; };
+    if (kind === 'round') put(new THREE.TorusGeometry(r, t, 6, 20), 0, 0, 0).scale.set(1.12, 0.95, 1);
+    else if (kind === 'square') {
+      const w = r * 2.25;
+      const h = r * 1.6;
+      const k = t * 1.7;
+      put(new THREE.BoxGeometry(w + k, k, k), 0, h / 2, 0);
+      put(new THREE.BoxGeometry(w + k, k, k), 0, -h / 2, 0);
+      put(new THREE.BoxGeometry(k, h, k), -w / 2, 0, 0);
+      put(new THREE.BoxGeometry(k, h, k), w / 2, 0, 0);
+    } else if (kind === 'catEye') {
+      put(new THREE.TorusGeometry(r, t * 1.3, 6, 20), 0, 0, 0).scale.set(1.2, 0.8, 1);
+      // the upswept corner
+      const wing = put(new THREE.ConeGeometry(t * 2.6, r * 0.95, 4), sd * r * 1.22, r * 0.72, 0);
+      wing.rotation.z = -sd * 0.95;
+      wing.scale.z = 0.45;
+    } else if (kind === 'shades') {
+      put(new THREE.CircleGeometry(r * 1.12, 18), 0, 0, 0, dark).scale.y = 0.84;
+      put(new THREE.TorusGeometry(r * 1.12, t * 0.8, 6, 20), 0, 0, 0).scale.y = 0.84;
+    } else if (kind === 'heart') {
+      const rim = put(heart(), 0, -r * 0.05, -0.004, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.55) }));
+      rim.scale.setScalar(r * 1.22);
+      const lens = put(heart(), 0, -r * 0.05, 0, new THREE.MeshBasicMaterial({ color }));
+      lens.scale.setScalar(r * 1.02);
+    }
+    // the arm, from the outer edge back into the hair (people only: the cat's sit on its nose)
+    if (P.arm) {
+      const ax = sd * (P.ex + r * Math.cos(P.yaw));
+      const az = P.ez - r * Math.sin(P.yaw);
+      const dx = sd * P.arm[0] - ax;
+      const dz = P.arm[1] - az;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(t, t, Math.hypot(dx, dz)), frame);
+      arm.position.set(ax + dx / 2, P.ey + (tinted ? r * 0.3 : 0), az + dz / 2);
+      arm.rotation.y = Math.atan2(dx, dz);
+      g.add(arm);
+    }
+  }
+  // across the nose: sunglasses have a bar along the top, the others a short bridge
+  const bz = P.ez + r * Math.sin(P.yaw) * 0.85;
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(tinted ? 2 * P.ex : 2 * (P.ex - r) + r * 0.5, t * (tinted ? 1.4 : 1), t), frame);
+  bridge.position.set(0, P.ey + (tinted ? r * 0.42 : r * 0.12), bz);
+  g.add(bridge);
+  return g;
+}
+// what a person has on the face (look.face)
+export const personFace = (f) => eyewear(f.kind, f.color, 'person');
+
 // a hat on a person's head (head-space units: the skull is ~0.85 round)
 export function personHat(h) {
   const g = new THREE.Group();
@@ -172,6 +293,7 @@ export function catWear(head) {
     const g = new THREE.Group();
     const mat = toon(it.color);
     const mk = (geo, x, y, z, m = mat, outline = 0.02) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; if (outline) withOutline(o, outline); g.add(o); return o; };
+    if (it.eyewear) { g.add(eyewear(it.eyewear, it.color, 'cat')); return g; }
     switch (id) {
       case 'catBandana': {
         mk(new THREE.TorusGeometry(0.32, 0.05, 6, 18), 0, -0.36, 0.02).rotation.x = Math.PI / 2 - 0.25;
@@ -256,16 +378,6 @@ export function catWear(head) {
         drop.position.set(0.27, 0.05, 0.27);
         const tassel = add(new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.05, 0.14, 8), gold), 0.012);
         tassel.position.set(0.27, -0.09, 0.27);
-        break;
-      }
-      case 'catRound': {
-        for (const sd of [-1, 1]) mk(new THREE.TorusGeometry(0.13, 0.02, 6, 18), sd * 0.2, 0.0, 0.47, mat, 0).rotation.y = sd * 0.3;
-        mk(new THREE.BoxGeometry(0.12, 0.02, 0.02), 0, 0.02, 0.5, mat, 0);
-        break;
-      }
-      case 'catShades': {
-        for (const sd of [-1, 1]) { const l = mk(new THREE.CircleGeometry(0.14, 16), sd * 0.2, 0.0, 0.485, new THREE.MeshBasicMaterial({ color: '#1c1c1e' }), 0); l.rotation.y = sd * 0.3; l.scale.y = 0.8; }
-        mk(new THREE.BoxGeometry(0.62, 0.03, 0.02), 0, 0.06, 0.48, mat, 0);
         break;
       }
       default: break;

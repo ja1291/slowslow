@@ -1167,6 +1167,7 @@ export const SHOPS = {
   fashionJp: { name: '大遠百 2F・日式服飾', greet: '店員：いらっしゃいませ～質感款都在這。', clothes: 'jp' },
   fashionTw: { name: '大遠百 2F・台式服飾', greet: '阿姨：來來來，便宜又好穿，三件算你便宜！', clothes: 'tw' },
   shoes: { name: '大遠百 2F・鞋店', greet: '店員：鞋子都可以試穿喔。', clothes: 'shoes' },
+  glasses: { name: '大遠百 2F・慢慢眼鏡行', greet: '店員：歡迎光臨～鏡框都可以試戴，貓咪的尺寸也有喔。', clothes: 'glasses' },
   catWear: { name: '大遠百 2F・小咪的衣櫥', greet: '店員：專門給貓咪的小配件，這邊請～', clothes: 'cat' },
   stallRoast: { name: '阿明燒臘', greet: '老闆：三寶飯？叉燒多一點喔！', stall: true },
   stallDrum: { name: '大雞腿飯', greet: '老闆娘：雞腿剛炸好，要不要？', stall: true },

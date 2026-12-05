@@ -42,9 +42,12 @@ const COUNTERS_2F = [
   { key: 'fashionJp', name: '日式服飾', color: '#8a7a5a', floor: '#f1ece0', x: -17.5, z: -26, clothes: 'jp' },
   { key: 'fashionTw', name: '台式服飾', color: '#c0504d', floor: '#f6e2dc', x: 17.5, z: -26, clothes: 'tw' },
   { key: 'shoes', name: '鞋店', color: '#3b3e46', floor: '#e8e6e0', x: 52, z: -26, clothes: 'shoes' },
-  { key: 'catWear', name: '小咪的衣櫥', color: '#e8945a', floor: '#f8e6d8', x: -42, z: 14, clothes: 'cat' },
-  { key: 'wafu', name: '和風生活館', color: '#6e4628', floor: '#efe6d2', x: 0, z: 14 },
-  { key: 'euro', name: '歐風精品館', color: '#7a1f2e', floor: '#f4ecea', x: 42, z: 14 },
+  // (James 2026-12-05 「面部裝飾先做一個眼鏡店到大遠百」: this row is four across now, like the back
+  // row, so 慢慢眼鏡行 fits beside the cat's shop)
+  { key: 'catWear', name: '小咪的衣櫥', color: '#e8945a', floor: '#f8e6d8', x: -52, z: 14, clothes: 'cat' },
+  { key: 'glasses', name: '慢慢眼鏡行', color: '#3f6f73', floor: '#e2eeee', x: -17.5, z: 14, clothes: 'glasses' },
+  { key: 'wafu', name: '和風生活館', color: '#6e4628', floor: '#efe6d2', x: 17.5, z: 14 },
+  { key: 'euro', name: '歐風精品館', color: '#7a1f2e', floor: '#f4ecea', x: 52, z: 14 },
   // (James 2026-12-04) front row: the cinema and the gacha machines (see mallplus.js)
   { key: 'cinema', name: '慢慢影城', color: '#3b2f5a', floor: '#e4e0ee', x: -34, z: 36, special: 'cinema', till: '慢慢影城：和拉拉看電影' },
   { key: 'gacha', name: '扭蛋區', color: '#e85a8a', floor: '#f8e4ec', x: 22, z: 36, special: 'gacha', till: '扭蛋區：轉一次' },
@@ -223,9 +226,9 @@ export function createMall(scene, { world, bubbles, game, floor: level = '1F' })
       look(kind, key, label, X + cx + sx, Z + cz + sz + 3.4);
     };
 
-    if (c.clothes === 'cat') {
-      // the cat's things on little grey heads on stands
-      for (const [id, it] of Object.entries(CAT_WEAR).filter(([, c]) => !c.gift)) {
+    // the cat's things on little grey heads on stands
+    const catStands = (pick) => {
+      for (const [id, it] of Object.entries(CAT_WEAR).filter(([, c]) => !c.gift && pick(c))) {
         const g = new THREE.Group();
         const head = new THREE.Group();
         head.position.y = 1.6;
@@ -240,15 +243,19 @@ export function createMall(scene, { world, bubbles, game, floor: level = '1F' })
         g.scale.setScalar(1.6);
         place(g, 1.5, 1.5, 'clothes', id, it.name, `${it.name} ${it.price}條`);
       }
-    } else if (c.clothes) {
+    };
+    if (c.clothes === 'cat') catStands(() => true);
+    else if (c.clothes) {
       // mannequins wearing one piece each
-      const items = Object.entries(CLOTHES).filter(([, it]) => (c.clothes === 'shoes' ? it.shop === 'shoes' : it.style === c.clothes && it.shop !== 'shoes'));
+      const items = Object.entries(CLOTHES).filter(([, it]) => (it.shop || it.style) === c.clothes);
       for (const [id, it] of items) {
         const L = buildPerson(dressLook(MANNEQUIN, { [it.slot]: id }));
         L.eyes.forEach((e) => { e.visible = false; });
         L.mouth.visible = false;
         place(L.group, 2.5, 2.5, 'clothes', id, it.name, `${it.name} ${it.price}條`);
       }
+      // 慢慢眼鏡行: the cat's sizes too (the same ones as in her own shop)
+      if (c.clothes === 'glasses') catStands((w) => w.slot === 'face');
     } else if (c.key === 'floorwall') {
       // floor samples laid on stands, wallpaper samples standing up
       for (const [key, st] of Object.entries(STYLES.floor)) {

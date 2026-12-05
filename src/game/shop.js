@@ -5,7 +5,7 @@ import { MODELS } from './vehicles.js';
 import { GEO } from './city.js';
 import * as THREE from 'three';
 import { snap, img } from './thumbs.js';
-import { CLOTHES, CAT_WEAR, STYLE_NAMES, SLOT_NAMES, dressLook, catWear, MANNEQUIN } from './wardrobe.js';
+import { CLOTHES, CAT_WEAR, STYLE_NAMES, SLOT_NAMES, PERSON_SLOTS, CAT_SLOTS, dressLook, catWear, MANNEQUIN } from './wardrobe.js';
 import { buildPerson } from './lala.js';
 import { iconOf, swatchOf } from './icons.js';
 import { floorSample } from './build.js';
@@ -18,8 +18,8 @@ export function thumbOf(kind, key) {
     const c = CLOTHES[key];
     let parts = null;
     return snap(`c:${key}`, () => { const L = buildPerson(dressLook(MANNEQUIN, { [c.slot]: key })); parts = L; return L.group; }, {
-      focus: () => (c.slot === 'top' ? parts.torso : c.slot === 'bottom' ? parts.legs.parent : c.slot === 'shoes' ? parts.legs : parts.head),
-      angle: c.slot === 'shoes' ? 0.9 : 0.35, tilt: c.slot === 'hat' ? 0.3 : 0.2, pad: c.slot === 'shoes' ? 1.1 : 1.15,
+      focus: () => (c.onepiece ? [parts.torso, parts.legs.parent] : c.slot === 'top' ? parts.torso : c.slot === 'bottom' ? parts.legs.parent : c.slot === 'shoes' ? parts.legs : parts.head),
+      angle: c.slot === 'shoes' ? 0.9 : c.slot === 'face' ? 0.3 : 0.35, tilt: c.slot === 'hat' ? 0.3 : c.slot === 'face' ? 0.08 : 0.2, pad: c.slot === 'shoes' ? 1.1 : c.slot === 'face' ? 0.95 : 1.15,
     });
   }
   if (kind === 'catWear') return snap(`w:${key}`, () => { const head = new THREE.Group(); const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshLambertMaterial({ color: '#c9c6c0' })); ball.scale.set(0.5, 0.42, 0.42); head.add(ball); catWear(head).set({ [CAT_WEAR[key].slot]: key }); return head; }, { angle: 0.5, tilt: 0.3, pad: 1.0 });
@@ -131,25 +131,29 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     const ck = SHOPS[current].clothes;
     if (ck) {
       const W = wardrobe();
-      if (ck === 'cat') {
-        for (const slot of ['hat', 'neck', 'face']) {
+      // 小咪's own things: at her shop all of them, at 慢慢眼鏡行 what goes on the face (James 2026-12-05)
+      const catRows = (slots) => {
+        for (const slot of slots) {
           const items = Object.entries(CAT_WEAR).filter(([, c]) => c.slot === slot && !c.gift);
-          head(`小咪的${SLOT_NAMES[slot]}`);
+          head(`小咪・${SLOT_NAMES[slot]}`);
           for (const [id, c] of items) {
             const have = W.owned.includes(id);
             row(c.name, c.desc, c.price, !have && fish >= c.price, have ? '已擁有' : `售價 ${c.price} 條`, () => buyClothes(id, c), thumbOf('catWear', id));
           }
         }
-      } else {
-        for (const slot of ['top', 'bottom', 'shoes', 'hat']) {
-          const items = Object.entries(CLOTHES).filter(([, c]) => c.slot === slot && (ck === 'shoes' ? c.shop === 'shoes' : c.style === ck && c.shop !== 'shoes'));
+      };
+      if (ck === 'cat') catRows(CAT_SLOTS);
+      else {
+        for (const slot of PERSON_SLOTS) {
+          const items = Object.entries(CLOTHES).filter(([, c]) => c.slot === slot && (c.shop || c.style) === ck);
           if (!items.length) continue;
-          head(SLOT_NAMES[slot]);
+          head(ck === 'glasses' ? `拉拉、高市長・${SLOT_NAMES[slot]}` : SLOT_NAMES[slot]);
           for (const [id, c] of items) {
             const have = W.owned.includes(id);
-            row(c.name, `${ck === 'shoes' ? `${STYLE_NAMES[c.style]}・` : ''}${c.desc}${c.fit === 'f' ? '（拉拉穿）' : ''}`, c.price, !have && fish >= c.price, have ? '已擁有' : `售價 ${c.price} 條`, () => buyClothes(id, c), thumbOf('clothes', id));
+            row(c.name, `${ck === 'shoes' ? `${STYLE_NAMES[c.style]}・` : ''}${c.desc}${c.onepiece ? '（連身：衣服和褲裙一起）' : ''}${c.fit === 'f' ? '（拉拉穿）' : ''}`, c.price, !have && fish >= c.price, have ? '已擁有' : `售價 ${c.price} 條`, () => buyClothes(id, c), thumbOf('clothes', id));
           }
         }
+        if (ck === 'glasses') catRows(['face']);
       }
     }
     const farmShop = SHOPS[current].farm;
@@ -367,7 +371,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
       const c = CLOTHES[key] || CAT_WEAR[key];
       const have = wardrobe().owned.includes(key);
       name = c.name; desc = c.desc; price = c.price;
-      note = CAT_WEAR[key] ? `小咪的${SLOT_NAMES[c.slot]}` : `${STYLE_NAMES[c.style]}・${SLOT_NAMES[c.slot]}${c.fit === 'f' ? '・拉拉穿' : ''}`;
+      note = CAT_WEAR[key] ? `小咪・${SLOT_NAMES[c.slot]}` : `${c.style ? `${STYLE_NAMES[c.style]}・` : ''}${c.onepiece ? '連身（衣服＋褲裙）' : SLOT_NAMES[c.slot]}${c.fit === 'f' ? '・拉拉穿' : ''}`;
       label = have ? '已擁有' : `買（售價 ${price} 條）`;
       can = !have;
       pic = thumbOf(CAT_WEAR[key] ? 'catWear' : 'clothes', key);

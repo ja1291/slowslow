@@ -7,7 +7,7 @@ import { FINDS } from './pickups.js';
 import { iconOf } from './icons.js';
 import { img } from './thumbs.js';
 import { thumbOf } from './shop.js';
-import { CLOTHES, CAT_WEAR, SLOT_NAMES, STYLE_NAMES } from './wardrobe.js';
+import { CLOTHES, CAT_WEAR, SLOT_NAMES, shopOf } from './wardrobe.js';
 import { SPOTS, STRAYS, STRAY_DOGS, makeStray, BUSKERS } from './explore.js';
 import * as THREE from 'three';
 import { toon } from '../parts.js';
@@ -126,8 +126,8 @@ function buildPages() {
   // clothes and the cat's accessories (James 2026-12-04, with the 學士帽): counted once they're in
   // the wardrobe
   const wear = [
-    ...Object.entries(CAT_WEAR).map(([k, c]) => ({ id: k, name: c.name, worn: k, desc: c.desc, pic: () => thumbOf('catWear', k), hint: c.gift ? '小咪的配件。店裡買不到，只在信箱的禮物裡出現過。' : '小咪的配件。大遠百 2F「小咪的衣櫥」有賣。' })),
-    ...Object.entries(CLOTHES).map(([k, c]) => ({ id: k, name: c.name, worn: k, desc: c.desc, pic: () => thumbOf('clothes', k), hint: `${SLOT_NAMES[c.slot]}。大遠百 2F 的${c.shop === 'shoes' ? '鞋店' : `${STYLE_NAMES[c.style]}服飾`}有賣。` })),
+    ...Object.entries(CAT_WEAR).map(([k, c]) => ({ id: k, name: c.name, worn: k, desc: c.desc, pic: () => thumbOf('catWear', k), hint: c.gift ? '小咪的配件。店裡買不到，只在信箱的禮物裡出現過。' : c.slot === 'face' ? '小咪的面部配件。大遠百 2F「慢慢眼鏡行」和「小咪的衣櫥」有賣。' : '小咪的配件。大遠百 2F「小咪的衣櫥」有賣。' })),
+    ...Object.entries(CLOTHES).map(([k, c]) => ({ id: k, name: c.name, worn: k, desc: c.desc, pic: () => thumbOf('clothes', k), hint: `${c.onepiece ? '連身（衣服＋褲裙）' : SLOT_NAMES[c.slot]}。大遠百 2F 的${shopOf(c)}有賣。` })),
   ];
   // 探索 (James 2026-12-05): the secret places found, and the street cats made friends with
   const KIND = { garden: '藏在巷子裡的小地方', roof: '要爬上去才看得到', river: '在河邊' };
