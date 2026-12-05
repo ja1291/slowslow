@@ -1414,6 +1414,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     update, item, solid, group: L.group, options, petMe, goSleep, eatWith,
     // 做飯、洗碗 (James 2026-12-05): off to the stove or the sink; `done` once it's finished there
     chore(kind, done) { if (!choreSpot(kind)) return false; choreDone = done; go(kind); return true; },
+    get choreAct() { return state.act === 'cook' || state.act === 'wash' ? state.act : null; },
     get choring() { return state.act === 'cook' || state.act === 'wash' || (state.kind === 'walk' && (state.then?.act === 'cook' || state.then?.act === 'wash')); },
     setOnMeal: (f) => { onMeal = f; },
     get mealState() { return S(); },

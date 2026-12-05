@@ -1,3 +1,4 @@
+import { play } from './sfx.js';
 import * as THREE from 'three';
 import { CATALOG, STYLES, COMFORT_REWARDS, STARTER, SETS, rotPoint, footprint } from './furniture.js';
 import { HOME } from './world.js';
@@ -344,6 +345,9 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
 
   // ---------------------------------------------------------------- save, undo, comfort
   const snapshot = () => JSON.stringify({ items: placed.map((p) => p.rec), storage: save.data.storage, styles: save.data.styles });
+  // furniture sounds (James 2026-12-05: 家具擺放): how heavy a piece sounds, from its footprint
+  const weightOf = (id) => { const it = CATALOG[id] || {}; return it.small ? 0.08 : Math.min(1, ((it.w || 1) * (it.d || 1)) / 9); };
+  const placeSound = (id) => play('place', weightOf(id), !!CATALOG[id]?.wall);
   function pushUndo() {
     undoStack.push(snapshot());
     if (undoStack.length > 40) undoStack.shift();
@@ -562,7 +566,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     if (!editing || mode !== 'furniture' || multi) return;
     if (drag) {
       if (!drag.moved && Math.hypot(e.clientX - drag.px, e.clientY - drag.py) < 6) return;
-      if (!drag.moved) pushUndo();
+      if (!drag.moved) { pushUndo(); play('lift'); }
       drag.moved = true;
       const fp = floorPoint(e, 0);
       if (!fp) return;
@@ -587,6 +591,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       if (ok) {
         refresh(p);
         for (const c of childrenOf(p)) refresh(c);
+        placeSound(p.rec.id);
         persist();
       } else {
         // doesn't fit: back where it was
@@ -594,6 +599,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
         p.rec = { ...start };
         show(p);
         for (const { c, rec } of kids) { c.rec = { ...rec }; show(c); }
+        play('bump');
         game.say(why ? `那裡放不下：${why}。` : '那裡放不下……');
       }
       markOutline(p, true);
@@ -638,6 +644,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     if (!p || CATALOG[p.rec.id].wall) return;
     const res = resolve(p.rec.id, p.rec.x, p.rec.z, (p.rec.q + 1) % 4, p);
     if (!res.ok) {
+      play('bump');
       game.say('轉過去會撞到東西……');
       markOutline(p, false);
       setTimeout(() => selected === p && markOutline(p, true), 450);
@@ -648,6 +655,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     refresh(p);
     for (const c of childrenOf(p)) refresh(c);
     markOutline(p, true);
+    play('turn');
     persist();
   }
   function stowSelected() {
@@ -659,6 +667,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       save.data.storage[c.rec.id] = (save.data.storage[c.rec.id] || 0) + 1;
       take(c);
     }
+    play('stow');
     game.say(`把${CATALOG[p.rec.id].name}收起來了。`);
     select(null);
     persist();
@@ -695,6 +704,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     if (res.wall) rec.wall = res.wall;
     const p = put(rec);
     select(p);
+    placeSound(id);
     persist();
     return true;
   }
@@ -710,6 +720,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     const rec = { uid: uidNext++, id, x: res.x, z: res.z, q: res.q, y: res.y || 0, on: false, preview: true };
     if (res.wall) rec.wall = res.wall;
     select(put(rec));
+    placeSound(id);
     hooks.onChange?.();
     return true;
   }

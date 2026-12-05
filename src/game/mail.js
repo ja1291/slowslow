@@ -1,3 +1,4 @@
+import { play } from './sfx.js';
 import { MATERIALS, CATALOG } from './furniture.js';
 import { CLOTHES, CAT_WEAR } from './wardrobe.js';
 
@@ -95,6 +96,7 @@ export function createMail({ save, give, onChange, dom }) {
         const id = li.dataset.id;
         open = open === id ? null : id;
         if (!M().read.includes(id)) { M().read.push(id); save.update({ mail: M() }); onChange?.(unread()); }
+        if (open === id) play('paper'); // the letter unfolding (James 2026-12-05)
         render();
       };
     });

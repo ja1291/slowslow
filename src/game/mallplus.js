@@ -1,3 +1,4 @@
+import { play } from './sfx.js';
 import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { CATALOG, SHOPS } from './furniture.js';
@@ -317,6 +318,7 @@ export function createGachaCounter({ save, clock, thoughts }) {
         save.flush();
         foot.querySelectorAll('button').forEach((b) => { b.disabled = true; });
         const cap = body.querySelector('.capsule');
+        play('gacha'); // the handle's ratchet, the capsule dropping, the pop (James 2026-12-05)
         cap.style.background = ['', '#9cc3de', '#e7b7c0', '#f2c94c'][rarity];
         // the capsule wobbles, drops, pops open
         const a = cap.animate([

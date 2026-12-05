@@ -1,3 +1,4 @@
+import { play } from './sfx.js';
 import * as THREE from 'three';
 import { FOOD } from './furniture.js';
 
@@ -99,6 +100,7 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
     N.fun = clamp(N.fun + (f.fun || 0));
     N.poopClock += 0.6; // what goes in ...
     love(f.love || 1);
+    play(key === 'treat' ? 'lick' : 'eat');
     game.rest({ x: H + 11.5, y: 0, z: 4.6, action: 'loaf', mood: 'smile', line: { kibble: '喀滋喀滋。今天也是乾乾。', can: '罐罐！！（狼吞虎嚥）', treat: '肉泥……人生的意義。' }[key], face: 0, kind: 'eat' });
     persist();
     return true;

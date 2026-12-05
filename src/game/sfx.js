@@ -1,22 +1,68 @@
 // Sound (James 2026-12-04). Everything is made on the fly with the Web Audio API: no recordings,
-// nothing to download, nothing anyone else owns. Short, soft, cute sounds for the things the cat
-// does, plus a quiet engine while driving and a little life in the background (birds by day,
-// crickets at night). Muted until the first tap (browsers insist), and can be turned off in 選單.
+// nothing to download, nothing anyone else owns. Muted until the first tap (browsers insist), and
+// can be turned off in 選單.
+//
+// James 2026-12-05: 「全部都盡量避免 8bits 風格」. The first set was beeps: square and triangle
+// waves at fixed pitches, which is exactly what old game consoles sound like. This set is built the
+// way real things make sound instead:
+// - things that are struck (coins, dishes, glass, nails, wood, bricks) ring at a few pitches that
+//   are NOT whole multiples of each other, each fading at its own rate ("modal" sound: strike());
+// - things that rub, pour, fry or rustle are noise through filters (paper, water, oil, saws, cloth);
+// - a creak is a fast row of tiny catches through a narrow filter (stick-slip, as a real hinge does);
+// - everything goes through one small room (a short generated reverb) and a soft limiter, so the
+//   sounds sit in the same space and nothing jumps out. Volumes are kept low: it is a cozy game.
+// Only the phone, the school chime and the little "達成" tunes are still notes, and those use bell /
+// marimba tones (sines with fast-fading overtones), not chip waves.
+
+// any module can make a sound without being handed sfx: import { play } from './sfx.js'
+let current = null;
+export function play(name, ...a) { try { current?.[name]?.(...a); } catch { /* sound must never break the game */ } }
 
 export function createSfx({ enabled = true } = {}) {
   let ctx = null;
-  let master = null;
+  let master = null; // everything ends here (then a soft limiter, then the speakers)
+  let mix = null; // short sounds go here: dry to master plus a little of the room
   let on = enabled;
   let noiseBuf = null;
+  const LEVEL = 0.5;
+  function chain(c) {
+    // the limiter: catches the odd pile-up of sounds, otherwise does nothing
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -20;
+    comp.knee.value = 14;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.25;
+    comp.connect(c.destination);
+    const m = c.createGain();
+    m.gain.value = on ? LEVEL : 0;
+    m.connect(comp);
+    // the room: 0.9 s of fading, darkened noise, a little louder on the left then the right
+    const len = Math.floor(c.sampleRate * 0.9);
+    const ir = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < len; i++) { lp += ((Math.random() * 2 - 1) - lp) * 0.35; d[i] = lp * (1 - i / len) ** 3.2; }
+    }
+    const verb = c.createConvolver();
+    verb.buffer = ir;
+    const send = c.createGain();
+    send.gain.value = 0.22;
+    const x = c.createGain();
+    x.connect(m);
+    x.connect(send);
+    send.connect(verb);
+    verb.connect(m);
+    return { master: m, mix: x };
+  }
   function init() {
     if (ctx) return true;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     ctx = new AC();
-    master = ctx.createGain();
-    master.gain.value = on ? 0.55 : 0;
-    master.connect(ctx.destination);
-    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 1.5, ctx.sampleRate);
+    ({ master, mix } = chain(ctx));
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return true;
@@ -24,11 +70,21 @@ export function createSfx({ enabled = true } = {}) {
   const unlock = () => { if (init() && ctx.state === 'suspended') ctx.resume(); };
   window.addEventListener('pointerdown', unlock, { capture: true });
   window.addEventListener('keydown', unlock, { capture: true });
-  const ready = () => on && ctx && ctx.state === 'running';
+  let offline = false; // true while a test renders a sound offline (see debug below)
+  const ready = () => offline || (on && ctx && ctx.state === 'running');
   const now = () => ctx.currentTime;
+  const rnd = (a, b) => a + Math.random() * (b - a);
 
   // ---- building blocks ----
-  function tone({ type = 'sine', f = 440, f2 = null, t = 0, dur = 0.15, vol = 0.3, attack = 0.005, out = master, curve = 'exp' }) {
+  function panned(out, pan) {
+    if (!pan || !ctx.createStereoPanner) return out;
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, pan));
+    p.connect(out);
+    return p;
+  }
+  // a plain tone: only sines and triangles, and only for the musical bits
+  function tone({ type = 'sine', f = 440, f2 = null, t = 0, dur = 0.15, vol = 0.3, attack = 0.005, out = mix, curve = 'exp', pan = 0 }) {
     const o = ctx.createOscillator();
     const g = ctx.createGain();
     o.type = type;
@@ -39,12 +95,13 @@ export function createSfx({ enabled = true } = {}) {
     g.gain.exponentialRampToValueAtTime(vol, s + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, s + dur);
     o.connect(g);
-    g.connect(out);
+    g.connect(panned(out, pan));
     o.start(s);
     o.stop(s + dur + 0.05);
     return o;
   }
-  function noise({ t = 0, dur = 0.1, vol = 0.2, type = 'lowpass', f = 1200, f2 = null, q = 0.7, out = master }) {
+  // filtered noise with an envelope: rubbing, pouring, frying, thuds
+  function noise({ t = 0, dur = 0.1, vol = 0.2, type = 'lowpass', f = 1200, f2 = null, q = 0.7, out = mix, attack = 0.005, pan = 0, hold = 0 }) {
     const src = ctx.createBufferSource();
     src.buffer = noiseBuf;
     const fl = ctx.createBiquadFilter();
@@ -55,62 +112,189 @@ export function createSfx({ enabled = true } = {}) {
     if (f2) fl.frequency.exponentialRampToValueAtTime(f2, s + dur);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, s);
-    g.gain.exponentialRampToValueAtTime(vol, s + 0.005);
+    g.gain.exponentialRampToValueAtTime(vol, s + attack);
+    if (hold) g.gain.setValueAtTime(vol, s + attack + hold);
     g.gain.exponentialRampToValueAtTime(0.0001, s + dur);
     src.connect(fl);
     fl.connect(g);
-    g.connect(out);
-    src.start(s, Math.random() * 0.5);
+    g.connect(panned(out, pan));
+    src.start(s, Math.random() * 1.5);
     src.stop(s + dur + 0.05);
+    return { fl, g, src };
+  }
+  // something struck: a few inharmonic partials, each [ratio, loudness, seconds to fade], plus the
+  // tick of the contact itself
+  function strike({ t = 0, f = 1000, partials, vol = 0.1, out = mix, pan = 0, tick = 0.4, tickF = null }) {
+    const s = now() + t;
+    const g = ctx.createGain();
+    g.gain.value = vol;
+    g.connect(panned(out, pan));
+    for (const [r, a, d] of partials) {
+      const o = ctx.createOscillator();
+      o.frequency.value = f * r * (1 + (Math.random() - 0.5) * 0.006);
+      const e = ctx.createGain();
+      e.gain.setValueAtTime(0.0001, s);
+      e.gain.exponentialRampToValueAtTime(a, s + 0.0015);
+      e.gain.exponentialRampToValueAtTime(0.0001, s + d);
+      o.connect(e);
+      e.connect(g);
+      o.start(s);
+      o.stop(s + d + 0.05);
+    }
+    if (tick) noise({ t, dur: 0.014, vol: vol * tick, type: 'bandpass', f: tickF || Math.min(9000, f * 1.6), q: 0.9, out, pan, attack: 0.001 });
+  }
+  // what things are made of
+  const MAT = {
+    coin: [[1, 1, 0.35], [2.76, 0.5, 0.2], [5.4, 0.3, 0.1], [8.93, 0.15, 0.05]],
+    dullCoin: [[1, 1, 0.09], [2.76, 0.4, 0.05], [5.4, 0.2, 0.03]],
+    ceramic: [[1, 1, 0.22], [2.32, 0.5, 0.12], [3.95, 0.3, 0.07], [6.1, 0.12, 0.04]],
+    glass: [[1, 1, 0.6], [2.32, 0.45, 0.35], [4.25, 0.25, 0.18], [6.8, 0.1, 0.1]],
+    wood: [[1, 1, 0.07], [2.57, 0.45, 0.04], [4.1, 0.2, 0.025]],
+    nail: [[1, 1, 0.16], [2.43, 0.6, 0.1], [5.1, 0.3, 0.05], [7.9, 0.12, 0.03]],
+    brick: [[1, 1, 0.05], [2.1, 0.5, 0.035], [3.3, 0.3, 0.02]],
+    plastic: [[1, 1, 0.05], [1.9, 0.4, 0.03], [3.1, 0.2, 0.02]],
+    // bar instruments, for the phone and the little tunes
+    marimba: [[1, 1, 0.45], [3.93, 0.18, 0.09], [9.2, 0.05, 0.025]],
+    celesta: [[1, 1, 0.9], [2, 0.18, 0.35], [3, 0.08, 0.15], [5.2, 0.03, 0.06]],
+    tubular: [[1, 1, 2.2], [2.0, 0.45, 1.4], [3.0, 0.3, 0.9], [4.16, 0.22, 0.6], [5.43, 0.1, 0.4]],
+  };
+  // a row of tiny catches through narrow filters: a hinge, a floorboard, a stool leg
+  function creak({ t = 0, dur = 0.5, rate = 45, f = 750, vol = 0.05, out = mix }) {
+    const s = now() + t;
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth'; // only as a train of clicks; the filters below leave no buzz of it
+    o.frequency.setValueAtTime(rate * rnd(0.8, 1.1), s);
+    o.frequency.linearRampToValueAtTime(rate * rnd(1.2, 1.7), s + dur * 0.6);
+    o.frequency.linearRampToValueAtTime(rate * rnd(0.7, 1), s + dur);
+    const b1 = ctx.createBiquadFilter();
+    b1.type = 'bandpass';
+    b1.frequency.value = f;
+    b1.Q.value = 7;
+    const b2 = ctx.createBiquadFilter();
+    b2.type = 'bandpass';
+    b2.frequency.value = f * 2.3;
+    b2.Q.value = 6;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, s);
+    g.gain.exponentialRampToValueAtTime(vol, s + dur * 0.2);
+    g.gain.exponentialRampToValueAtTime(vol * 0.6, s + dur * 0.7);
+    g.gain.exponentialRampToValueAtTime(0.0001, s + dur);
+    o.connect(b1);
+    o.connect(b2);
+    b1.connect(g);
+    b2.connect(g);
+    g.connect(out);
+    o.start(s);
+    o.stop(s + dur + 0.05);
+  }
+  // a small air bubble closing: the sound of water (a sine that rises as it fades)
+  function bubble({ t = 0, f = rnd(500, 1400), vol = 0.04, out = mix, pan = 0 }) {
+    tone({ f, f2: f * rnd(1.4, 2.2), t, dur: rnd(0.025, 0.06), vol, attack: 0.002, out, pan });
+  }
+  // short grains of crisp noise: paper, a bag, a scratch card
+  function rustle({ t = 0, n = 8, span = 0.35, f = [2000, 5000], vol = 0.04, out = mix }) {
+    for (let i = 0; i < n; i++) noise({ t: t + Math.random() * span, dur: rnd(0.015, 0.05), vol: vol * rnd(0.5, 1), type: 'bandpass', f: rnd(f[0], f[1]), q: 1.2, attack: 0.002, out, pan: rnd(-0.3, 0.3) });
+  }
+  // something set down: weight 0 (a mug) .. 1 (a wardrobe)
+  function thud({ t = 0, w = 0.5, vol = 0.14, out = mix }) {
+    noise({ t, dur: 0.1 + w * 0.18, vol: vol * (0.6 + w * 0.5), f: 900 - w * 650, q: 0.6, out, attack: 0.003 });
+    tone({ f: 150 - w * 80, f2: 60 - w * 20, t, dur: 0.12 + w * 0.15, vol: vol * (0.5 + w * 0.6), attack: 0.003, out });
+    if (w < 0.6) strike({ t, f: rnd(380, 620) / (0.6 + w), partials: MAT.wood, vol: vol * 0.5 * (1 - w), out });
+  }
+  function splash({ t = 0, size = 0.5, out = mix }) {
+    noise({ t, dur: 0.25 + size * 0.45, vol: 0.05 + size * 0.07, f: 2600, f2: 500, q: 0.5, attack: 0.004, out });
+    for (let i = 0; i < 4 + size * 10; i++) bubble({ t: t + 0.03 + Math.random() * (0.2 + size * 0.4), vol: 0.02 + size * 0.02, out });
   }
   // don't fire the same sound in a burst
   const last = {};
-  const gate = (k, gap) => { const t = performance.now(); if (last[k] && t - last[k] < gap) return false; last[k] = t; return true; };
+  const gate = (k, gap) => { if (offline) return true; const t = performance.now(); if (last[k] && t - last[k] < gap) return false; last[k] = t; return true; };
+  const ok = (k, gap) => ready() && gate(k, gap);
 
   // ---- the sounds ----
   const S = {
-    click() { if (!ready() || !gate('click', 40)) return; tone({ type: 'triangle', f: 660, f2: 520, dur: 0.06, vol: 0.12 }); },
+    // a soft tap on a button: a fingertip on a wooden key
+    click() { if (!ok('click', 40)) return; strike({ f: rnd(1700, 1900), partials: MAT.wood, vol: 0.045, tick: 0.6, tickF: 3500 }); },
+    // 小魚乾 coming in: a few coins tumbling into a purse (more coins, more clinks)
     coin(n = 1) {
-      if (!ready() || !gate('coin', 120)) return;
-      const k = Math.min(4, 1 + Math.floor(Math.log2(Math.max(1, n))));
-      for (let i = 0; i < k; i++) { tone({ type: 'square', f: 988, t: i * 0.07, dur: 0.07, vol: 0.06 }); tone({ type: 'square', f: 1319, t: i * 0.07 + 0.035, dur: 0.12, vol: 0.06 }); }
+      if (!ok('coin', 120)) return;
+      const k = Math.min(7, 2 + Math.floor(Math.log2(Math.max(1, n))));
+      for (let i = 0; i < k; i++) strike({ t: i * rnd(0.04, 0.08) + Math.random() * 0.02, f: rnd(2900, 4300), partials: MAT.coin, vol: 0.05, pan: rnd(-0.3, 0.3) });
+      noise({ t: 0.02, dur: 0.18, vol: 0.012, type: 'highpass', f: 4000 });
     },
-    spend() { if (!ready() || !gate('spend', 120)) return; tone({ type: 'triangle', f: 880, dur: 0.05, vol: 0.12 }); tone({ type: 'triangle', f: 1175, t: 0.05, dur: 0.12, vol: 0.12 }); noise({ t: 0.02, dur: 0.12, vol: 0.05, type: 'highpass', f: 5000 }); },
-    pickup() { if (!ready() || !gate('pickup', 100)) return; for (let i = 0; i < 3; i++) tone({ type: 'sine', f: 1200 + i * 400, t: i * 0.05, dur: 0.12, vol: 0.12 }); },
-    ding() { if (!ready() || !gate('ding', 300)) return; tone({ type: 'sine', f: 1568, dur: 0.35, vol: 0.18 }); tone({ type: 'sine', f: 2093, t: 0.12, dur: 0.5, vol: 0.14 }); },
+    // paying (James 2026-12-05: 付錢要有付錢的音效): coins counted out onto a counter, a short
+    // slide across it, and the drawer bell of the till
+    spend() { S.pay(); },
+    pay(n = 0) {
+      if (!ok('pay', 150)) return;
+      const k = n >= 200 ? 4 : n >= 30 ? 3 : 2;
+      for (let i = 0; i < k; i++) {
+        const t = i * 0.085;
+        strike({ t, f: rnd(2300, 2700), partials: MAT.dullCoin, vol: 0.06, pan: rnd(-0.15, 0.15) });
+        strike({ t: t + 0.03, f: rnd(2500, 3100), partials: MAT.dullCoin, vol: 0.025 }); // the little bounce
+      }
+      const end = k * 0.085;
+      noise({ t: end, dur: 0.14, vol: 0.02, type: 'bandpass', f: 3000, q: 0.8, attack: 0.02 });
+      strike({ t: end + 0.12, f: 2350, partials: MAT.celesta, vol: 0.03, tick: 0.2 });
+    },
+    // into the bag: cloth and paper, then a soft settle
+    pickup() { if (!ok('pickup', 100)) return; rustle({ n: 6, span: 0.16, f: [1500, 3500], vol: 0.035 }); thud({ t: 0.15, w: 0.1, vol: 0.05 }); },
+    // the phone: a marimba, as phones sound now
+    ding() { if (!ok('ding', 300)) return; strike({ f: 1047, partials: MAT.marimba, vol: 0.1, tick: 0.1 }); strike({ t: 0.12, f: 1568, partials: MAT.marimba, vol: 0.09, tick: 0.1 }); },
     ring() {
-      if (!ready() || !gate('ring', 1500)) return;
-      for (let r = 0; r < 2; r++) for (let i = 0; i < 8; i++) tone({ type: 'sine', f: i % 2 ? 1320 : 1100, t: r * 0.7 + i * 0.05, dur: 0.05, vol: 0.12 });
+      if (!ok('ring', 1500)) return;
+      const notes = [1319, 1568, 2093, 1568, 1760, 1568];
+      for (let r = 0; r < 2; r++) notes.forEach((f, i) => strike({ t: r * 1.1 + i * 0.13, f, partials: MAT.marimba, vol: 0.075, tick: 0.1 }));
     },
     meow(pitch = 1) {
-      if (!ready() || !gate('meow', 250)) return;
-      // a small cartoon meow: a voiced sweep up then down through a vowel-ish filter
-      const out = ctx.createBiquadFilter();
-      out.type = 'bandpass';
-      out.frequency.value = 1400;
-      out.Q.value = 1.2;
-      out.connect(master);
+      if (!ok('meow', 250)) return;
+      // a small meow: a voice (a sweep up then down) through two mouth resonances that move as
+      // the mouth opens and closes, a little vibrato and breath
       const s = now();
+      const dur = 0.42 * rnd(0.85, 1.15);
+      const p = pitch * rnd(0.92, 1.08);
       const o = ctx.createOscillator();
       o.type = 'sawtooth';
-      o.frequency.setValueAtTime(520 * pitch, s);
-      o.frequency.exponentialRampToValueAtTime(820 * pitch, s + 0.12);
-      o.frequency.exponentialRampToValueAtTime(480 * pitch, s + 0.42);
-      out.frequency.setValueAtTime(900, s);
-      out.frequency.linearRampToValueAtTime(1800, s + 0.15);
-      out.frequency.linearRampToValueAtTime(1000, s + 0.42);
+      o.frequency.setValueAtTime(480 * p, s);
+      o.frequency.exponentialRampToValueAtTime(760 * p, s + dur * 0.3);
+      o.frequency.exponentialRampToValueAtTime(440 * p, s + dur);
+      const vib = ctx.createOscillator();
+      vib.frequency.value = 6;
+      const vg = ctx.createGain();
+      vg.gain.value = 9 * p;
+      vib.connect(vg);
+      vg.connect(o.frequency);
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, s);
-      g.gain.exponentialRampToValueAtTime(0.22, s + 0.04);
-      g.gain.setValueAtTime(0.22, s + 0.25);
-      g.gain.exponentialRampToValueAtTime(0.0001, s + 0.45);
-      o.connect(g);
-      g.connect(out);
+      g.gain.exponentialRampToValueAtTime(0.16, s + 0.05);
+      g.gain.setValueAtTime(0.14, s + dur * 0.65);
+      g.gain.exponentialRampToValueAtTime(0.0001, s + dur);
+      const smooth = ctx.createBiquadFilter();
+      smooth.type = 'lowpass';
+      smooth.frequency.value = 3200;
+      o.connect(smooth);
+      smooth.connect(g);
+      const out = ctx.createGain();
+      out.gain.value = 0.5;
+      out.connect(mix);
+      // "m" (closed) -> "ee-ah" (open) -> "ow" (rounding)
+      for (const [a, b, c, q] of [[700, 1700, 900, 5], [1500, 2600, 1300, 7]]) {
+        const fl = ctx.createBiquadFilter();
+        fl.type = 'bandpass';
+        fl.Q.value = q;
+        fl.frequency.setValueAtTime(a * p, s);
+        fl.frequency.linearRampToValueAtTime(b * p, s + dur * 0.35);
+        fl.frequency.linearRampToValueAtTime(c * p, s + dur);
+        g.connect(fl);
+        fl.connect(out);
+      }
+      noise({ dur, vol: 0.006, type: 'bandpass', f: 3000, q: 1, attack: 0.05 });
       o.start(s);
-      o.stop(s + 0.5);
+      vib.start(s);
+      o.stop(s + dur + 0.05);
+      vib.stop(s + dur + 0.05);
     },
     purr(sec = 3) {
-      if (!ready() || !gate('purr', 1000)) return;
+      if (!ok('purr', 1000)) return;
       // a low rumble pulsing about 25 times a second
       const s = now();
       const src = ctx.createBufferSource();
@@ -129,8 +313,8 @@ export function createSfx({ enabled = true } = {}) {
       lg.connect(g.gain);
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, s);
-      env.gain.exponentialRampToValueAtTime(0.9, s + 0.4);
-      env.gain.setValueAtTime(0.9, s + Math.max(0.5, sec - 0.6));
+      env.gain.exponentialRampToValueAtTime(0.8, s + 0.4);
+      env.gain.setValueAtTime(0.8, s + Math.max(0.5, sec - 0.6));
       env.gain.exponentialRampToValueAtTime(0.0001, s + sec);
       src.connect(lp);
       lp.connect(g);
@@ -141,28 +325,234 @@ export function createSfx({ enabled = true } = {}) {
       src.stop(s + sec + 0.1);
       lfo.stop(s + sec + 0.1);
     },
-    jump() { if (!ready() || !gate('jump', 150)) return; tone({ type: 'sine', f: 300, f2: 620, dur: 0.14, vol: 0.12 }); },
-    land() { if (!ready() || !gate('land', 150)) return; noise({ dur: 0.08, vol: 0.12, f: 400 }); },
-    step(run) { if (!ready()) return; noise({ dur: 0.04, vol: run ? 0.05 : 0.035, f: run ? 900 : 700, type: 'bandpass', q: 1.5 }); },
+    // a jump is the push of the back legs and the air past the fur, not a rising "boing"
+    jump() { if (!ok('jump', 150)) return; noise({ dur: 0.05, vol: 0.06, f: 500 }); noise({ t: 0.02, dur: 0.16, vol: 0.045, type: 'bandpass', f: 700, f2: 1800, q: 0.8, attack: 0.04 }); },
+    land() { if (!ok('land', 150)) return; thud({ w: 0.25, vol: 0.07 }); },
+    // paws are soft: barely there indoors, a little grit outside
+    step(run, outdoors = false) {
+      if (!ready()) return;
+      const v = run ? 0.07 : 0.045;
+      if (outdoors) noise({ dur: 0.045, vol: v, type: 'bandpass', f: rnd(1100, 1600), q: 1.1, pan: rnd(-0.1, 0.1) });
+      else noise({ dur: 0.04, vol: v, f: rnd(450, 650), q: 0.7, pan: rnd(-0.1, 0.1) });
+    },
     horn(kind) {
-      if (!ready() || !gate('horn', 350)) return;
-      if (kind === 'moto') { tone({ type: 'square', f: 880, dur: 0.12, vol: 0.08 }); tone({ type: 'square', f: 880, t: 0.16, dur: 0.12, vol: 0.08 }); return; }
-      for (const f of [392, 494]) { tone({ type: 'sawtooth', f, dur: 0.22, vol: 0.06 }); tone({ type: 'sawtooth', f, t: 0.28, dur: 0.3, vol: 0.06 }); }
+      if (!ok('horn', 350)) return;
+      // a real horn is a metal disc buzzing a reed-like note through a small trumpet: a rich wave,
+      // a resonance near 2.5 kHz, and for a car two notes a third apart, a little out of tune
+      const s = now();
+      const out = ctx.createGain();
+      out.gain.value = 0.5;
+      out.connect(mix);
+      const horn = ctx.createBiquadFilter();
+      horn.type = 'peaking';
+      horn.frequency.value = kind === 'moto' ? 1800 : 2400;
+      horn.Q.value = 2;
+      horn.gain.value = 8;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 3800;
+      horn.connect(lp);
+      lp.connect(out);
+      const beeps = kind === 'moto' ? [[0, 0.13], [0.18, 0.15]] : [[0, 0.2], [0.27, 0.32]];
+      const notes = kind === 'moto' ? [455] : [405, 512];
+      for (const [t0, d] of beeps) {
+        for (const f of notes) {
+          const o = ctx.createOscillator();
+          o.type = 'sawtooth';
+          o.frequency.value = f * rnd(0.995, 1.005);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, s + t0);
+          g.gain.exponentialRampToValueAtTime(kind === 'moto' ? 0.05 : 0.035, s + t0 + 0.015);
+          g.gain.setValueAtTime(kind === 'moto' ? 0.05 : 0.035, s + t0 + d - 0.03);
+          g.gain.exponentialRampToValueAtTime(0.0001, s + t0 + d);
+          o.connect(g);
+          g.connect(horn);
+          o.start(s + t0);
+          o.stop(s + t0 + d + 0.05);
+        }
+      }
     },
-    door() { if (!ready() || !gate('door', 300)) return; noise({ dur: 0.05, vol: 0.12, type: 'bandpass', f: 2500, q: 3 }); tone({ type: 'triangle', f: 180, f2: 140, t: 0.03, dur: 0.18, vol: 0.06 }); noise({ t: 0.05, dur: 0.35, vol: 0.04, f: 600 }); },
-    hammer() { if (!ready() || !gate('hammer', 120)) return; for (let i = 0; i < 2; i++) { tone({ type: 'triangle', f: 320, f2: 180, t: i * 0.14, dur: 0.08, vol: 0.18 }); noise({ t: i * 0.14, dur: 0.05, vol: 0.12, type: 'bandpass', f: 1800, q: 2 }); } },
-    crash() { if (!ready() || !gate('crash', 300)) return; noise({ dur: 0.5, vol: 0.25, f: 2500, f2: 300 }); tone({ type: 'triangle', f: 120, f2: 60, dur: 0.4, vol: 0.15 }); },
-    love() { if (!ready() || !gate('love', 600)) return; [784, 988, 1175, 1568].forEach((f, i) => tone({ type: 'sine', f, t: i * 0.09, dur: 0.3, vol: 0.12 })); },
-    mail() { if (!ready() || !gate('mail', 800)) return; [1047, 1319, 1568].forEach((f, i) => tone({ type: 'triangle', f, t: i * 0.11, dur: 0.35, vol: 0.12 })); },
-    // the school chime (the Westminster quarters, as Taiwanese schools play it)
+    // a door: the latch, the hinge, the air moving
+    door() {
+      if (!ok('door', 300)) return;
+      strike({ f: rnd(2600, 3000), partials: MAT.nail, vol: 0.035, tick: 0.8 });
+      strike({ t: 0.05, f: 1900, partials: MAT.dullCoin, vol: 0.02 });
+      creak({ t: 0.08, dur: rnd(0.45, 0.7), rate: rnd(35, 55), f: rnd(650, 900), vol: 0.06 });
+      noise({ t: 0.1, dur: 0.5, vol: 0.015, f: 500, attack: 0.15 });
+    },
+    // the car door shutting (getting in or out); the scooter: the seat taking the weight
+    carDoor(kind) {
+      if (!ok('carDoor', 400)) return;
+      if (kind === 'moto') { noise({ dur: 0.1, vol: 0.04, f: 500 }); strike({ t: 0.02, f: 1500, partials: MAT.plastic, vol: 0.02 }); return; }
+      noise({ dur: 0.16, vol: 0.09, f: 350, q: 0.6, attack: 0.002 });
+      tone({ f: 95, f2: 55, dur: 0.18, vol: 0.08, attack: 0.002 });
+      strike({ t: 0.005, f: 2100, partials: MAT.dullCoin, vol: 0.025 });
+    },
+    // ---- building ----
+    // a nail going in: the hammer's face on the nail head, the board taking it
+    hammer(n = 2) {
+      if (!ok('hammer', 120)) return;
+      for (let i = 0; i < n; i++) {
+        const t = i * rnd(0.3, 0.38);
+        strike({ t, f: rnd(2000, 2500) * (1 + i * 0.03), partials: MAT.nail, vol: 0.05, tick: 0.6 });
+        noise({ t, dur: 0.09, vol: 0.06, f: 300, q: 0.7, attack: 0.002 });
+        strike({ t, f: rnd(170, 210), partials: MAT.wood, vol: 0.05, tick: 0 });
+      }
+    },
+    // laying bricks: the trowel scraping mortar, a brick tapped into place
+    brick() {
+      if (!ok('brick', 200)) return;
+      noise({ dur: 0.28, vol: 0.03, type: 'bandpass', f: 1800, f2: 1100, q: 1.6, attack: 0.03 });
+      strike({ t: 0.3, f: rnd(1000, 1300), partials: MAT.brick, vol: 0.05 });
+      strike({ t: 0.48, f: rnd(1000, 1300), partials: MAT.brick, vol: 0.045 });
+    },
+    // a window going in: the pane set into the frame, two screws
+    window() {
+      if (!ok('window', 200)) return;
+      strike({ f: rnd(3200, 3800), partials: MAT.glass, vol: 0.035 });
+      thud({ t: 0.02, w: 0.2, vol: 0.05 });
+      for (let k = 0; k < 2; k++) for (let i = 0; i < 6; i++) noise({ t: 0.35 + k * 0.4 + i * 0.045, dur: 0.02, vol: 0.02, type: 'bandpass', f: 3500, q: 2, attack: 0.002 });
+    },
+    // painting: a roller going up and down the wall
+    paint() {
+      if (!ok('paint', 300)) return;
+      for (let i = 0; i < 3; i++) noise({ t: i * 0.42, dur: 0.38, vol: 0.03, type: 'bandpass', f: i % 2 ? 900 : 1200, f2: i % 2 ? 1200 : 900, q: 0.7, attack: 0.08 });
+    },
+    // a tile or a slab laid down
+    tile() { if (!ok('tile', 150)) return; strike({ f: rnd(1400, 1800), partials: MAT.ceramic, vol: 0.04 }); thud({ t: 0.01, w: 0.3, vol: 0.05 }); },
+    // a hand saw: strokes of rough noise, higher on the push
+    saw(strokes = 3) {
+      if (!ok('saw', 300)) return;
+      for (let i = 0; i < strokes; i++) {
+        const push = i % 2 === 0;
+        noise({ t: i * 0.36, dur: 0.32, vol: 0.03, type: 'bandpass', f: push ? 2600 : 1900, f2: push ? 3200 : 1500, q: 1.4, attack: 0.06 });
+        noise({ t: i * 0.36, dur: 0.32, vol: 0.012, type: 'highpass', f: 5000, attack: 0.06 });
+      }
+    },
+    // knocking something down: a scatter of bricks and a low rumble
+    crash() {
+      if (!ok('crash', 300)) return;
+      noise({ dur: 0.7, vol: 0.09, f: 1200, f2: 200, q: 0.5, attack: 0.01 });
+      tone({ f: 80, f2: 45, dur: 0.5, vol: 0.06 });
+      for (let i = 0; i < 12; i++) strike({ t: 0.03 + Math.random() ** 1.6 * 0.7, f: rnd(700, 1600), partials: MAT.brick, vol: 0.05 * rnd(0.4, 1), pan: rnd(-0.4, 0.4) });
+    },
+    // workers on a job, heard from the room next door (vol by distance)
+    site(vol = 1) {
+      if (!ready() || vol < 0.03) return;
+      const out = ctx.createGain();
+      out.gain.value = Math.min(1, vol) * 0.7;
+      // muffled through the boarding
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 2200;
+      out.connect(lp);
+      lp.connect(mix);
+      const r = Math.random();
+      const keep = mix;
+      mix = out; // route this one sound through the wall
+      try {
+        if (r < 0.55) { last.hammer = 0; S.hammer(2 + Math.floor(Math.random() * 3)); } else if (r < 0.85) { last.saw = 0; S.saw(3 + Math.floor(Math.random() * 3)); } else { last.brick = 0; S.brick(); }
+      } finally { mix = keep; }
+    },
+    // ---- furniture (James 2026-12-05: 家具擺放) ----
+    // lifting: a little scrape as it leaves the floor
+    lift() { if (!ok('lift', 150)) return; noise({ dur: 0.16, vol: 0.08, type: 'bandpass', f: 700, f2: 500, q: 1.2, attack: 0.03 }); },
+    // set down: heavier things thump lower; wall things are hung on a nail
+    place(w = 0.4, wall = false) {
+      if (!ok('place', 120)) return;
+      if (wall) { strike({ f: rnd(2100, 2400), partials: MAT.nail, vol: 0.03 }); strike({ t: 0.18, f: rnd(2200, 2500), partials: MAT.nail, vol: 0.03 }); thud({ t: 0.32, w: 0.1, vol: 0.04 }); return; }
+      thud({ w, vol: 0.12 });
+    },
+    // turned a quarter: dragged round on the floor
+    turn() { if (!ok('turn', 150)) return; noise({ dur: 0.22, vol: 0.07, type: 'bandpass', f: 600, f2: 850, q: 1.4, attack: 0.04 }); creak({ t: 0.02, dur: 0.18, rate: 70, f: 500, vol: 0.03 }); },
+    // into storage: wrapped in cloth, into a box
+    stow() { if (!ok('stow', 150)) return; rustle({ n: 5, span: 0.15, f: [1200, 2600], vol: 0.03 }); thud({ t: 0.18, w: 0.35, vol: 0.06 }); },
+    // doesn't fit: a soft bump
+    bump() { if (!ok('bump', 200)) return; strike({ f: 260, partials: MAT.wood, vol: 0.07, tick: 0.3 }); },
+    // ---- the kitchen ----
+    // the gas stove: the igniter ticking, the flame catching with a soft "whump", then frying
+    stove(sec = 3) {
+      if (!ok('stove', 800)) return;
+      for (let i = 0; i < 3; i++) { noise({ t: i * 0.12, dur: 0.008, vol: 0.05, type: 'bandpass', f: 4200, q: 2, attack: 0.001 }); strike({ t: i * 0.12, f: 3300, partials: MAT.plastic, vol: 0.012, tick: 0 }); }
+      noise({ t: 0.34, dur: 0.45, vol: 0.05, f: 180, f2: 900, q: 0.8, attack: 0.03 });
+      S.sizzle(sec, 0.7);
+    },
+    sizzle(sec = 3, t0 = 0) {
+      if (!ready()) return;
+      noise({ t: t0, dur: sec, vol: 0.022, type: 'highpass', f: 3500, attack: 0.4, hold: Math.max(0, sec - 1.2) });
+      for (let i = 0; i < sec * 22; i++) noise({ t: t0 + 0.2 + Math.random() * (sec - 0.4), dur: 0.006, vol: rnd(0.01, 0.035), type: 'highpass', f: rnd(2500, 6000), attack: 0.001, pan: rnd(-0.3, 0.3) });
+    },
+    // washing up: the tap running, bubbles, plates knocking together now and then
+    wash(sec = 6) {
+      if (!ok('wash', 1000)) return;
+      noise({ dur: sec, vol: 0.03, type: 'bandpass', f: 1300, q: 0.5, attack: 0.3, hold: Math.max(0, sec - 0.8) });
+      noise({ dur: sec, vol: 0.012, type: 'highpass', f: 4500, attack: 0.3, hold: Math.max(0, sec - 0.8) });
+      for (let i = 0; i < sec * 14; i++) bubble({ t: Math.random() * sec, vol: 0.012 });
+      for (let i = 0; i < sec * 0.9; i++) { const t = 0.4 + Math.random() * (sec - 0.8); strike({ t, f: rnd(1700, 2500), partials: MAT.ceramic, vol: 0.035, pan: rnd(-0.3, 0.3) }); strike({ t: t + rnd(0.04, 0.09), f: rnd(1800, 2600), partials: MAT.ceramic, vol: 0.018 }); }
+    },
+    // a dishwasher: a low motor hum and water sloshing round behind the door
+    dishwasher(sec = 6) {
+      if (!ok('wash', 1000)) return;
+      noise({ dur: sec, vol: 0.03, f: 380, q: 0.9, attack: 0.5, hold: Math.max(0, sec - 1.2) });
+      tone({ f: 100, dur: sec, vol: 0.012, attack: 0.5 });
+      for (let i = 0; i < sec / 0.8; i++) noise({ t: i * 0.8 + rnd(0, 0.3), dur: 0.5, vol: 0.018, type: 'bandpass', f: rnd(700, 1100), q: 0.8, attack: 0.15 });
+    },
+    // dishes stacked away
+    dishes() { if (!ok('dishes', 500)) return; for (let i = 0; i < 4; i++) strike({ t: i * rnd(0.09, 0.14), f: rnd(1600, 2400), partials: MAT.ceramic, vol: 0.035 }); },
+    // eating: a few crunches
+    eat() { if (!ok('eat', 800)) return; for (let i = 0; i < 5; i++) noise({ t: i * rnd(0.16, 0.22), dur: 0.06, vol: 0.045, type: 'bandpass', f: rnd(1500, 2600), q: 0.9, attack: 0.003 }); },
+    // licking 肉泥 off a spoon
+    lick() { if (!ok('eat', 800)) return; for (let i = 0; i < 6; i++) noise({ t: i * rnd(0.14, 0.2), dur: 0.05, vol: 0.035, type: 'bandpass', f: rnd(2200, 3200), q: 1.4, attack: 0.01 }); },
+    // ---- fishing ----
+    cast() {
+      if (!ok('cast', 600)) return;
+      noise({ dur: 0.3, vol: 0.035, type: 'bandpass', f: 500, f2: 2600, q: 0.9, attack: 0.08 }); // the swing
+      for (let i = 0; i < 14; i++) strike({ t: 0.12 + i * 0.03, f: 3800, partials: MAT.plastic, vol: 0.012, tick: 0.3 }); // the reel paying out
+      bubble({ t: 0.75, f: 380, vol: 0.05 }); // the float landing
+      splash({ t: 0.75, size: 0.1 });
+    },
+    bite() { if (!ok('bite', 300)) return; bubble({ f: 420, vol: 0.06 }); bubble({ t: 0.16, f: 520, vol: 0.05 }); splash({ t: 0.02, size: 0.15 }); },
+    reel() { if (!ok('reel', 80)) return; for (let i = 0; i < 5; i++) strike({ t: i * 0.028, f: 3200, partials: MAT.plastic, vol: 0.02, tick: 0.4 }); },
+    catch() { if (!ok('catch', 400)) return; splash({ size: 0.8 }); for (let i = 0; i < 3; i++) noise({ t: 0.45 + i * 0.13, dur: 0.05, vol: 0.04, type: 'bandpass', f: 900, q: 1, attack: 0.002 }); },
+    escape() { if (!ok('escape', 300)) return; splash({ size: 0.35 }); },
+    // ---- paper and post ----
+    paper() { if (!ok('paper', 200)) return; rustle({ n: 10, span: 0.35, vol: 0.07 }); },
+    // the little cards: rubbing silver off with a fingernail
+    scratch() { if (!ok('scratch', 60)) return; noise({ dur: 0.06, vol: 0.03, type: 'highpass', f: rnd(3000, 4500), attack: 0.01 }); },
+    // the gacha machine: the handle's ratchet, the capsule dropping and rolling, the pop
+    gacha() {
+      if (!ok('gacha', 800)) return;
+      for (let i = 0; i < 8; i++) strike({ t: i * 0.06, f: 1700, partials: MAT.plastic, vol: 0.03, tick: 0.5 });
+      [0.55, 0.7, 0.8].forEach((t, i) => strike({ t, f: rnd(800, 1000), partials: MAT.plastic, vol: 0.06 / (i + 1) }));
+      noise({ t: 1.25, dur: 0.06, vol: 0.05, f: 900, q: 1, attack: 0.002 });
+      tone({ t: 1.25, f: 320, f2: 160, dur: 0.08, vol: 0.05 });
+    },
+    // ---- little tunes: soft bars and bells, not chip beeps ----
+    love() { if (!ok('love', 600)) return; [784, 988, 1175, 1568].forEach((f, i) => strike({ t: i * 0.09, f, partials: MAT.celesta, vol: 0.06, tick: 0 })); },
+    mail() { if (!ok('mail', 800)) return; [1047, 1319, 1568].forEach((f, i) => strike({ t: i * 0.12, f, partials: MAT.celesta, vol: 0.06, tick: 0 })); },
+    chime() { if (!ok('chime', 800)) return; [784, 1047, 1319, 1568, 2093].forEach((f, i) => strike({ t: i * 0.08, f, partials: MAT.marimba, vol: 0.06, tick: 0.1 })); },
+    // the school chime (the Westminster quarters, as Taiwanese schools play it), on tubular bells
     bell() {
-      if (!ready() || !gate('bell', 3000)) return;
+      if (!ok('bell', 3000)) return;
       const E = 659; const C = 523; const D = 587; const G = 392;
-      [[E, C, D, G], [G, D, E, C]].flat().forEach((f, i) => { tone({ type: 'sine', f, t: i * 0.45, dur: 1.1, vol: 0.12 }); tone({ type: 'sine', f: f * 2.01, t: i * 0.45, dur: 0.6, vol: 0.03 }); });
+      [[E, C, D, G], [G, D, E, C]].flat().forEach((f, i) => strike({ t: i * 0.5, f, partials: MAT.tubular, vol: 0.05, tick: 0.05 }));
     },
-    pump() { if (!ready() || !gate('pump', 1500)) return; noise({ dur: 1.4, vol: 0.06, f: 300, q: 1 }); tone({ type: 'square', f: 1760, t: 1.45, dur: 0.08, vol: 0.06 }); tone({ type: 'square', f: 1760, t: 1.6, dur: 0.08, vol: 0.06 }); },
-    alarm() { if (!ready() || !gate('alarm', 4000)) return; for (let i = 0; i < 6; i++) tone({ type: 'square', f: i % 2 ? 784 : 988, t: i * 0.22, dur: 0.2, vol: 0.06 }); },
+    // the fuel nozzle: the click into the filler, fuel running, the pump's two soft beeps at the end
+    pump() {
+      if (!ok('pump', 1500)) return;
+      strike({ f: 1600, partials: MAT.nail, vol: 0.03 });
+      noise({ t: 0.1, dur: 1.3, vol: 0.035, f: 420, q: 1.2, attack: 0.15, hold: 0.9 });
+      for (let i = 0; i < 6; i++) bubble({ t: 0.25 + Math.random() * 1, f: rnd(250, 500), vol: 0.015 });
+      strike({ t: 1.45, f: 2093, partials: MAT.marimba, vol: 0.03, tick: 0 });
+      strike({ t: 1.62, f: 2093, partials: MAT.marimba, vol: 0.03, tick: 0 });
+    },
+    // trouble in class: two low bells, falling, not a beeping alarm
+    alarm() { if (!ok('alarm', 4000)) return; strike({ f: 523, partials: MAT.tubular, vol: 0.05 }); strike({ t: 0.5, f: 415, partials: MAT.tubular, vol: 0.05 }); },
+    // the lift arriving
+    elevator() { if (!ok('elevator', 1000)) return; strike({ f: 1319, partials: MAT.celesta, vol: 0.05, tick: 0 }); },
   };
+  // sounds were turned on in a hurry once; keep the old name "pop" (fishing called it) meaning a bite
+  S.pop = S.bite;
 
   // ---- continuous: the engine while driving ----
   // James 2026-12-04: the first engine was two buzzing oscillators, loud and 8-bit. A real engine
@@ -283,21 +673,55 @@ export function createSfx({ enabled = true } = {}) {
     ambT -= dt;
     if (ambT > 0) return;
     const night = hour >= 19 || hour < 5;
+    const pan = rnd(-0.7, 0.7);
     if (night) {
+      // a cricket: a high carrier switched on and off in quick pulses
       ambT = 0.8 + Math.random() * 1.6;
       const f = 4200 + Math.random() * 600;
-      for (let i = 0; i < 3; i++) tone({ type: 'sine', f, t: i * 0.06, dur: 0.04, vol: 0.02 });
+      for (let i = 0; i < 3; i++) tone({ f, t: i * 0.055, dur: 0.035, vol: 0.012, attack: 0.004, pan });
     } else {
+      // a sparrow: quick falling-then-rising slurs at different pitches
       ambT = 3 + Math.random() * 6;
-      const f = 2400 + Math.random() * 1500;
-      const n = 2 + Math.floor(Math.random() * 3);
-      for (let i = 0; i < n; i++) tone({ type: 'sine', f: f * (1 + (i % 2) * 0.12), f2: f * 1.25, t: i * 0.12, dur: 0.09, vol: 0.025 });
+      const f = 2800 + Math.random() * 1600;
+      const n = 2 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < n; i++) {
+        const fi = f * rnd(0.9, 1.15);
+        tone({ f: fi * 1.2, f2: fi * 0.8, t: i * rnd(0.1, 0.16), dur: 0.05, vol: 0.016, attack: 0.004, pan });
+        tone({ f: fi * 0.85, f2: fi * 1.25, t: i * rnd(0.1, 0.16) + 0.05, dur: 0.045, vol: 0.012, attack: 0.004, pan });
+      }
     }
   }
 
-  return {
+  // for tests: render one sound offline and measure it (peak and loudness, 0..1)
+  async function measure(name, args = [], sec = 2) {
+    const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const keep = { ctx, master, mix };
+    const oc = new OC(2, Math.floor(44100 * sec), 44100);
+    if (!noiseBuf) {
+      noiseBuf = oc.createBuffer(1, 44100 * 2, 44100);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    ctx = oc;
+    ({ master, mix } = chain(oc));
+    master.gain.value = LEVEL;
+    offline = true;
+    try { S[name](...args); } finally { offline = false; ctx = keep.ctx; master = keep.master; mix = keep.mix; }
+    const buf = await oc.startRendering();
+    let peak = 0; let sum = 0; let n = 0;
+    for (let c = 0; c < 2; c++) for (const v of buf.getChannelData(c)) { const a = Math.abs(v); if (a > peak) peak = a; sum += v * v; n++; }
+    // loudness over the part that sounds (above a hundredth of the peak)
+    let on2 = 0; let cnt = 0;
+    for (const v of buf.getChannelData(0)) if (Math.abs(v) > peak * 0.01) { on2 += v * v; cnt++; }
+    return { peak: +peak.toFixed(4), rms: +Math.sqrt(on2 / Math.max(1, cnt)).toFixed(4), seconds: +(cnt / 44100).toFixed(2) };
+  }
+
+  const api = {
     ...S, engine, ambient,
     get on() { return on; },
-    setOn(v) { on = v; if (master) master.gain.setTargetAtTime(v ? 0.55 : 0, now(), 0.05); if (!v) engine(null); },
+    setOn(v) { on = v; if (master) master.gain.setTargetAtTime(v ? LEVEL : 0, now(), 0.05); if (!v) engine(null); },
+    debug: { measure, names: () => Object.keys(S) },
   };
+  current = api;
+  return api;
 }

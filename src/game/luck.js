@@ -8,6 +8,7 @@
 //   樂透    5 條一注，1～20 選 4 個號碼，每週最多 3 注；每週日 20:00 開獎（第 1 天是星期一）。
 //           中 1 個 2 條、2 個 14 條、3 個 120 條、4 個全中 2000 條（機率約 1/4845）。平均每注拿回約 5 條，打平。
 // Prizes go straight into the 🐟 counter (and fly there, see gains.js).
+import { play } from './sfx.js';
 import { EASE } from './ui.js';
 
 const SCRATCH_COST = 5;
@@ -132,6 +133,7 @@ export function createLuck({ save, clock, thoughts, onChange }) {
         g.arc(x, y, 18, 0, Math.PI * 2);
         g.fill();
         touched.add(Math.min(2, Math.floor(x / (W / 3))) + 3 * Math.min(1, Math.floor(y / (H / 2))));
+        play('scratch'); // a fingernail on the silver (James 2026-12-05)
         if (touched.size >= 6) setTimeout(reveal, 250);
       };
       cv.addEventListener('pointerdown', (e) => { down = true; cv.setPointerCapture(e.pointerId); rub(e); e.preventDefault(); });

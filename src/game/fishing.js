@@ -110,6 +110,7 @@ export function createFishing({ explore, world, save, clock, game, player, needs
     needs?.bump('energy', -2);
     const g = { place, stage: 'wait', t: 0, biteAt: 2 + Math.random() * 4.5, window: 1.4, hits: 0, misses: 0 };
     game0 = g;
+    sfx?.cast?.(); // the swing, the reel paying out, the float landing (James 2026-12-05)
     // what's on the line is decided when it bites
     el.innerHTML = `<div class="where">${PLACE_NAME[place]}・第 ${f.casts} 竿</div><div class="msg">等魚上鉤……</div>
       <div class="water"><div class="ripple"></div><div class="float"></div></div>
@@ -128,7 +129,7 @@ export function createFishing({ explore, world, save, clock, game, player, needs
         g.t = 0;
         el.querySelector('.float')?.classList.add('bite');
         el.querySelector('.msg').textContent = '有魚上鉤了！快拉！';
-        sfx?.pop?.();
+        sfx?.bite?.();
       } else if (g.stage === 'bite' && g.t > g.window) {
         g.stage = 'gone';
         el.querySelector('.float')?.classList.remove('bite');
@@ -169,6 +170,7 @@ export function createFishing({ explore, world, save, clock, game, player, needs
     if (g.stage === 'reel') {
       const ok = g.pos >= g.zone[0] && g.pos <= g.zone[1];
       if (ok) g.hits++; else g.misses++;
+      if (ok) sfx?.reel?.(); else sfx?.bump?.();
       el.querySelector('.pips').textContent = '●'.repeat(g.hits) + '○'.repeat(Math.max(0, g.need - g.hits));
       el.querySelector('.msg').textContent = ok ? (g.hits >= g.need ? '拉上來了！' : '好！再一下！') : `線鬆了……（再錯 ${Math.max(0, g.allow - g.misses)} 次就跑了）`;
       if (g.hits >= g.need) { g.stage = 'done'; land(g); } else if (g.misses > g.allow) { g.stage = 'gone'; result(null, '線斷了，魚跑掉了。'); }
@@ -183,6 +185,7 @@ export function createFishing({ explore, world, save, clock, game, player, needs
   }
   function land(g) {
     const f = F();
+    sfx?.catch?.();
     if (g.catch.junk) {
       save.addItem(g.catch.junk.name, 1);
       result(null, g.catch.junk.line, g.catch.junk.name);
@@ -203,6 +206,7 @@ export function createFishing({ explore, world, save, clock, game, player, needs
   }
   function result(fish, line, name = null) {
     const g = game0;
+    if (!fish && !name && g?.stage === 'gone') sfx?.escape?.();
     cancelAnimationFrame(raf);
     const pic = name && iconOf ? iconOf(name) : '';
     el.innerHTML = `<div class="where">${PLACE_NAME[g.place]}</div><div class="got">${pic ? `<img src="${pic}" alt="">` : ''}</div><div class="msg">${line}</div>

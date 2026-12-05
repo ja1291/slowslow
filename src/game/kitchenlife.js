@@ -8,6 +8,7 @@
 //    comfortable, a little more every few hours (flies show up too).
 // 3. Washing needs a sink (流理台) or a 洗碗機. The cat can do it (about 5 game minutes), or ask:
 //    拉拉 says yes about 1 time in 20, 高市長 about 1 in 2–3; they take about 10 game minutes.
+import { play } from './sfx.js';
 import * as THREE from 'three';
 import { HOME } from './world.js';
 import { rotPoint } from './furniture.js';
@@ -157,9 +158,12 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     const piece = sk || first('dishwasher');
     const [fx, fz] = rotPoint(sk ? -0.2 : 0.4, sk ? 0.1 : 0.2, piece.rec.q);
     game.rest({ x: H + piece.rec.x + fx, y: 2.5 + (piece.rec.y || 0), z: piece.rec.z + fz, action: 'sit', mood: 'curious', hop: true, kind: 'play', face: (piece.rec.q * Math.PI) / 2 + Math.PI, line: sk ? '跳上流理台，用肉球洗碗……（約 5 分鐘）' : '把碗盤一個一個推進洗碗機……（約 5 分鐘）' });
+    // the tap running and plates knocking (James 2026-12-05); a dishwasher hums instead
+    setTimeout(() => (sk ? play('wash', 9) : play('dishwasher', 9)), 700);
     setTimeout(() => {
       washing = null;
       clear();
+      play('dishes');
       needs.bump('fun', 4);
       thoughts.say('碗盤洗好了！雖然毛都濕了，家裡乾淨多了。');
     }, 10_000);
@@ -223,6 +227,17 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     if (!p.chore('cook', done)) done();
     setTimeout(done, 70_000);
   }
+
+  // 拉拉 / 高市長 at the stove or the sink: frying and running water while they are at it, when the
+  // cat is home to hear it (James 2026-12-05)
+  setInterval(() => {
+    if (!isHome()) return;
+    for (const k of ['lala', 'gao']) {
+      const act = people[k]?.choreAct;
+      if (act === 'cook') play('sizzle', 4.5);
+      else if (act === 'wash') play(sink() ? 'wash' : 'dishwasher', 4.5);
+    }
+  }, 4000);
 
   // dishes in the sink or on the floor: reminders as it starts to smell
   let lastPen = 0;

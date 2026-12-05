@@ -32,7 +32,7 @@ export function createCooking({ save, game, player, panel, sfx, onCook }) {
     save.addItem(d.name, 2);
     save.flush();
     close();
-    sfx?.pump?.(); // the gas clicking on
+    sfx?.stove?.(4); // the igniter ticking, the flame catching, frying (James 2026-12-05)
     onCook?.(); // the pot goes on the dirty-dish pile (James 2026-12-05)
     // a moment at the stove
     if (at && player.rest) {

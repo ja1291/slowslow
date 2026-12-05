@@ -186,7 +186,7 @@ const thoughts = createThoughts($('os'));
 const sfx = createSfx({ enabled: save.data.settings?.sound !== false });
 {
   const addFish0 = save.addFish.bind(save);
-  save.addFish = (n) => { addFish0(n); if (n > 0) sfx.coin(n); else if (n < 0) sfx.spend(); };
+  save.addFish = (n) => { addFish0(n); if (n > 0) sfx.coin(n); else if (n < 0) sfx.pay(-n); }; // paying has its own sound (James 2026-12-05)
   const addItem0 = save.addItem.bind(save);
   save.addItem = (...a) => { addItem0(...a); sfx.pickup(); };
 }
@@ -215,7 +215,14 @@ function updateFade(dt) {
 let cookingRef = null;
 const game = {
   cook: (stove) => cookingRef?.open(stove),
-  say: (line) => { if (/^(砌了|開了一扇門|窗戶裝好|鋪好|整間都粉刷)/.test(line)) sfx.hammer(); else if (/^(拆掉了|把 \d+ 格地板拆回)/.test(line)) sfx.crash(); thoughts.say(line); },
+  // each kind of building job has its own sound (James 2026-12-05: 建造敲打聲)
+  say: (line) => {
+    if (/^砌了/.test(line)) { sfx.brick(); setTimeout(() => sfx.hammer(1), 500); } else if (/^開了一扇門/.test(line)) { sfx.saw(2); setTimeout(() => sfx.hammer(3), 750); } else if (/^窗戶裝好/.test(line)) sfx.window();
+    else if (/鋪好/.test(line)) sfx.tile(); else if (/^整間都粉刷/.test(line)) sfx.paint(); else if (/^(拆掉了|把 \d+ 格地板拆回|牆拆掉了)/.test(line)) sfx.crash();
+    else if (/放好了。$/.test(line)) sfx.place(0.5);
+    thoughts.say(line);
+  },
+  sfx,
   onExhausted: () => input.setRun(false),
   setMood: (name, seconds) => player.setMood(name, seconds),
   rest: (opts) => player.rest(opts),
@@ -274,6 +281,7 @@ const LINES_OUT = { car: '停好了。我的車技越來越好了。', scooter: 
 function getIn(v) {
   if (walkPilotRef?.active) walkPilotRef.stop(); // walking somewhere on its own ends when it gets on
   v.enter();
+  sfx.carDoor(v === moto ? 'moto' : 'car');
   ride = v;
   player.drive({ seat: (out) => v.seat(out), heading: () => v.heading, tilt: v.tilt, pose: v.pose });
   const l = LINES_IN[v.name];
@@ -284,6 +292,7 @@ function getOut() {
   if (autopilot?.active) autopilot.stop();
   const p = v.exit((pt) => player.isFree(pt));
   ride = null;
+  sfx.carDoor(v === moto ? 'moto' : 'car');
   player.stopDriving(p, v.heading);
   thoughts.say(LINES_OUT[v.name]);
   persist(true);
@@ -2168,10 +2177,21 @@ function frame(now) {
     stepState.z = p.z;
     if (!ride && player.isGrounded() && moved > 1 && moved < 40) {
       stepState.t -= dt;
-      if (stepState.t <= 0) { stepState.t = moved > 10 ? 0.16 : 0.3; sfx.step(moved > 10); }
+      if (stepState.t <= 0) { stepState.t = moved > 10 ? 0.16 : 0.3; sfx.step(moved > 10, !world.isIndoors(p)); }
     }
     if (!ride && inp.jump && player.isGrounded()) sfx.jump();
     sfx.ambient(dt, { outdoors: !world.isIndoors(p), hour: clock.hour });
+    // the crew at work on an expansion: hammering and sawing, louder the closer the cat is, muffled
+    // through the boarding (James 2026-12-05: 建造敲打聲); workers keep daytime hours
+    stepState.siteT = (stepState.siteT ?? 2) - dt;
+    if (stepState.siteT <= 0) {
+      stepState.siteT = 1.6 + Math.random() * 2.2;
+      if (clock.hour >= 8 && clock.hour < 18) {
+        let best = Infinity;
+        for (const w of expansion.sites?.() || []) if (Math.abs(w.y - p.y) < 4) best = Math.min(best, Math.hypot(w.x - p.x, w.z - p.z));
+        if (best < 40) sfx.site(1 / (1 + (best / 9) ** 2));
+      }
+    }
     const cr = !!classroom.crisis;
     if (cr && !stepState.crisis) sfx.alarm();
     stepState.crisis = cr;

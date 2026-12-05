@@ -1,3 +1,4 @@
+import { play } from './sfx.js';
 import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { HOME } from './world.js';
@@ -125,6 +126,9 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
   // ---- what stands at the join, in the main layout ----
   const marks = new THREE.Group();
   scene.add(marks);
+  // where the crew is working right now, so the game can play their hammering and sawing near it
+  // (James 2026-12-05: 建造敲打聲)
+  let busyMarks = [];
   const stripes = stripeTex();
   // the rooms a house was sold with: there from the first time the cat walks in (and for a house
   // bought before houses had grades, the next time)
@@ -144,6 +148,7 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     drawDecor();
     for (const c of [...marks.children]) { marks.remove(c); c.traverse?.((o) => { o.geometry?.dispose(); o.material?.map?.dispose?.(); }); }
     const base = realty.active; // the main layout of a house only (a room's id has a ':' in it)
+    busyMarks = [];
     if (!EXPANSIONS[base]) return;
     const sh = shellOf(save.data.house);
     for (const [k, x] of list(base)) {
@@ -166,6 +171,7 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
         sign(x.name, '#8a3a2a', 2.4, 5.2);
       } else if (st === 'busy') {
         // boarded off while the crew works
+        busyMarks.push(g);
         box(3.6, 4.4, 0.15, 0, 2.2, 0.12, new THREE.MeshLambertMaterial({ map: stripes }));
         sign('施工中', '#2f3036', 2.6, 5.2);
         for (const sx of [-1.3, 1.3]) { const cone = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.9, 10), toon('#e8642c')); cone.position.set(sx, 0.45, 1.6); cone.castShadow = true; g.add(cone); }
@@ -348,7 +354,7 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     save.update({ expand: E() });
     save.flush();
     if (clock.total >= s.done) finish(base, k);
-    else thoughts.say(`工人收下 ${cost} 條小魚乾，加緊趕工！${EXPANSIONS[base][k].name}還要 ${hoursLeft(base, k)} 個小時。`);
+    else { setTimeout(() => play('hammer', 4), 500); thoughts.say(`工人收下 ${cost} 條小魚乾，加緊趕工！${EXPANSIONS[base][k].name}還要 ${hoursLeft(base, k)} 個小時。`); }
   }
   // the doorway's place in the main layout is kept clear from the day work starts: whatever
   // stands or hangs there goes into storage, a partition there comes down (materials back)
@@ -378,6 +384,8 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     save.update({ expand: E(), realty: save.data.realty });
     save.flush();
     redraw();
+    play('saw', 3);
+    setTimeout(() => play('hammer', 3), 1200);
     thoughts.say(`工人開工了！${x.name}第 ${clock.day + x.days} 天早上 7 點完成。${moved ? `門口那邊的 ${moved} 樣東西先收起來了。` : ''}`);
   }
   function finish(base, k, quiet = false) {
@@ -394,6 +402,7 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
     save.flush();
     if (quiet) return;
     redraw();
+    play('chime');
     thoughts.say(`${x.where}的${x.name}蓋好了！從${x.from || '屋裡'}牆上的新門進去，裡面可以自己布置。`);
   }
 
@@ -445,6 +454,7 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
   return {
     backLabel,
     update, redraw, openQuote, leave, stateOf, enter,
+    sites: () => busyMarks.map((g) => g.getWorldPosition(new THREE.Vector3())),
     // for tests
     debug: { start, rush, finish: (base, k) => { if (!E()[base]) E()[base] = {}; E()[base][k] = { done: 0 }; finish(base, k); } },
   };
