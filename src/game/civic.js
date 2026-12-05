@@ -3186,7 +3186,10 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     bar.classList.add('show');
   }
   // a shop can only be in one storefront at a time
-  const shopTaken = (opt, id) => LOTS.find((l) => l.shop && l.id !== id && (R(l.id)?.built === opt || R(l.id)?.opt === opt));
+  // James 2026-12-06「玩家反應城市建設已經開過三種店 第四區域無法開店 因為都已經使用過了」: there are only
+  // three kinds of shop and sixteen empty shopfronts, so a kind is now kept from repeating only inside
+  // one district (each district has one shopfront, so every district can open any of the three)
+  const shopTaken = (opt, id) => LOTS.find((l) => l.shop && l.id !== id && l.district === LOT[id].district && (R(l.id)?.built === opt || R(l.id)?.opt === opt));
   function choose(id, opt) {
     if (!lotOpen(LOT[id])) { say(`${LOT[id].name}還沒開放：${lotWhy(LOT[id])}。`); return; }
     if (LOT[id].shop && shopTaken(opt, id)) { say(`${SHOP_POOL[opt].name}已經在「${shopTaken(opt, id).name}」了。`); return; }
