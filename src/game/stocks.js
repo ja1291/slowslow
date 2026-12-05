@@ -113,7 +113,13 @@ export function stepMarket(S, m) {
   // 配息
   if (m > 0 && m % RULES.divEvery === 0) {
     let sum = 0;
-    for (const s of STOCKS) { const n = S.hold[s.id]?.n || 0; if (n) sum += n * S.px[s.id] * s.div; }
+    for (const s of STOCKS) {
+      const h = S.hold[s.id];
+      if (!h?.n) continue;
+      const v = h.n * S.px[s.id] * s.div;
+      sum += v;
+      h.div = (h.div || 0) + v; // (James 2026-12-05: show what the holding has paid, not just its price)
+    }
     sum = Math.round(sum);
     if (sum > 0) { out.cash += sum; out.lines.push(`股市配息：收到 ${sum} 條小魚乾。`); }
   }
@@ -165,6 +171,7 @@ export function sell(S, id, n) {
   const got = Math.round(n * S.px[id]);
   const fee = feeOf(got);
   const part = (h.cost * n) / h.n;
+  if (h.div) h.div -= (h.div * n) / h.n;
   h.cost -= part;
   h.n -= n;
   if (!h.n) delete S.hold[id];
@@ -208,6 +215,10 @@ export function createStocks({ save, clock, thoughts, onChange }) {
     const fish = save.data.fish;
     const total = Math.round(worth(s));
     const paid = Math.round(Object.values(s.hold).reduce((a, h) => a + h.cost, 0));
+    // 配息 goes straight into the wallet, so the price gain alone looked tiny (James 2026-12-05:
+    // 「放一千塊過了25天才轉14塊？」 was the price only). Show the dividends the holdings have paid too.
+    const divs = Math.round(Object.values(s.hold).reduce((a, h) => a + (h.div || 0), 0));
+    const sign = (v) => `${v >= 0 ? '+' : ''}${v}`;
     const rows = STOCKS.map((k) => {
       const p = s.px[k.id];
       const h = s.hist[k.id] || [];
@@ -219,14 +230,14 @@ export function createStocks({ save, clock, thoughts, onChange }) {
       const isOpen = open === k.id;
       return `<div class="st-row${isOpen ? ' on' : ''}" data-id="${k.id}">
         <button class="st-head" data-open="${k.id}"><span class="st-name"><b>${k.name}</b><small>${k.what}${mine ? `・持有 ${mine.n} 股` : ''}</small></span>${spark(h, h.length > 1 ? p >= h[0] : true)}<span class="st-px ${up ? 'up' : 'down'}"><b>${p.toFixed(1)}</b><small>${up ? '▲' : '▼'}${Math.abs(ch).toFixed(1)}%</small></span></button>
-        ${isOpen ? `<div class="st-trade">${mine ? `<small>平均成本 ${(mine.cost / mine.n).toFixed(1)}・現值 ${Math.round(mine.n * p)} 條（${Math.round(mine.n * p - mine.cost) >= 0 ? '+' : ''}${Math.round(mine.n * p - mine.cost)}）</small>` : `<small>每 7 天配息約 ${(k.div * 100).toFixed(1)}%・買賣各收 1% 手續費</small>`}
+        ${isOpen ? `<div class="st-trade">${mine ? `<small>平均成本 ${(mine.cost / mine.n).toFixed(1)}・現值 ${Math.round(mine.n * p)} 條（價差 ${sign(Math.round(mine.n * p - mine.cost))}・已領配息 ${Math.round(mine.div || 0)}・合計 <b class="${mine.n * p - mine.cost + (mine.div || 0) >= 0 ? 'up' : 'down'}">${sign(Math.round(mine.n * p - mine.cost + (mine.div || 0)))}</b>）</small>` : `<small>每 7 天配息約 ${(k.div * 100).toFixed(1)}%・買賣各收 1% 手續費</small>`}
           <span>${[1, 10].map((n) => `<button class="chip" data-buy="${n}" ${can >= n ? '' : 'disabled'}>買 ${n}</button>`).join('')}<button class="chip" data-buy="${can}" ${can > 0 ? '' : 'disabled'}>買到滿${can > 0 ? `（${can}）` : ''}</button></span>
           <span>${[1, 10].map((n) => `<button class="chip" data-sell="${n}" ${(mine?.n || 0) >= n ? '' : 'disabled'}>賣 ${n}</button>`).join('')}<button class="chip" data-sell="${mine?.n || 0}" ${mine?.n ? '' : 'disabled'}>全賣</button></span></div>` : ''}
       </div>`;
     }).join('');
     const nextDiv = RULES.divEvery - (((s.m % RULES.divEvery) + RULES.divEvery) % RULES.divEvery);
     el.innerHTML = `<p class="side-head"><b>貓咪股市</b><small>每天早上 9 點開盤跳一次價。有賺有賠，別把飯錢都放進來。</small></p>
-      <p class="st-sum"><span>持股市值 <b>${total}</b> / ${RULES.cap}</span><span>未實現 <b class="${total - paid >= 0 ? 'up' : 'down'}">${total - paid >= 0 ? '+' : ''}${total - paid}</b></span><span>再 ${nextDiv} 天配息</span></p>
+      <p class="st-sum"><span>持股市值 <b>${total}</b> / ${RULES.cap}</span><span>價差 ${sign(total - paid)}・已領配息 ${divs}・合計 <b class="${total - paid + divs >= 0 ? 'up' : 'down'}">${sign(total - paid + divs)}</b></span><span>再 ${nextDiv} 天配息</span></p>
       ${block() ? `<p class="st-news">🏦 ${block()}</p>` : ''}
       ${(s.paper || []).slice(0, 2).map((n) => `<p class="st-news ${n.sign > 0 ? 'up' : 'down'}">${n.sign > 0 ? '📈' : '📉'} ${n.text}<small>${s.m - n.m === 0 ? '今天' : `${s.m - n.m} 天前`}</small></p>`).join('') || '<p class="st-news">📰 今天沒有什麼大新聞。</p>'}
       ${rows}`;
