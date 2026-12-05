@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { MATERIALS } from './furniture.js';
+import { snap, img } from './thumbs.js';
+import { swatchOf } from './icons.js';
 
 // 庭院布置 (James 2026-12-04): the 埕 of the 三合院 can be paved, and has a few places for trees, a
 // fish pond, a stone lantern or a planter, plus an arbour over the path to the front door. Walk up
@@ -287,10 +289,25 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
   const list = panel.querySelector('.list');
   const tabsEl = panel.querySelector('.tabs');
   panel.querySelector('.close').onclick = () => close();
-  function row(title, desc, buttons) {
+  // pictures (James 2026-12-05, a player's report: the yard things had none): a 3D thumbnail of
+  // each piece, a swatch of each paving
+  const itemPic = (id) => snap(`yard:${id}`, () => { const g = new THREE.Group(); BUILD[id](g); return g; }, id === 'pond' ? { angle: 0.6, tilt: 0.9, pad: 1.1 } : { angle: 0.6, tilt: 0.4, pad: 1.15 });
+  const pavePic = (key) => swatchOf(`yard:${key}`, (g, size) => {
+    if (key === 'brick') {
+      g.fillStyle = '#c98466'; g.fillRect(0, 0, size, size);
+      g.fillStyle = '#b06f53';
+      const r = size / 6;
+      for (let y = 0; y < 6; y++) { g.fillRect(0, y * r, size, 2); for (let k = 0; k < 4; k++) g.fillRect(((k * size) / 3 + (y % 2) * (size / 6)) % size, y * r, 2, r); }
+      return;
+    }
+    const t = texCache[key] || (texCache[key] = paveTexture(key));
+    g.drawImage(t.image, 0, 0, size, size);
+    if (key === 'slate') { g.fillStyle = '#9c968a'; g.fillRect(size * 0.38, 0, size * 0.24, size); g.fillStyle = '#b3ad9f'; for (let k = 0; k < 4; k++) g.fillRect(size * 0.4, k * size / 4 + 3, size * 0.2, size / 4 - 6); }
+  });
+  function row(title, desc, buttons, pic = null) {
     const li = document.createElement('li');
-    li.className = 'shop-item';
-    li.innerHTML = `<div><b>${title}</b><small>${desc}</small></div>`;
+    li.className = `shop-item${pic !== null ? ' with-thumb' : ''}`;
+    li.innerHTML = `${pic !== null ? img(pic) : ''}<div><b>${title}</b><small>${desc}</small></div>`;
     const box = document.createElement('span');
     box.className = 'btns';
     for (const [label, fn, primary, off] of buttons) {
@@ -315,7 +332,7 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
         const using = y.pave === k;
         row(`${using ? '✅ ' : ''}${p.name}`, `${p.desc}${have ? '' : `・${matText(p.cost, p.fish)}`}`, using ? [] : have
           ? [['換上', () => { y.pave = k; save.update({ yard: y }); applyPave(); render(); }, true]]
-          : [['買', () => { if (!pay(p.cost, p.fish)) return; y.paves.push(k); y.pave = k; save.update({ yard: y }); applyPave(); game.say(`埕鋪好${p.name}了。`); render(); }, true]]);
+          : [['買', () => { if (!pay(p.cost, p.fish)) return; y.paves.push(k); y.pave = k; save.update({ yard: y }); applyPave(); game.say(`埕鋪好${p.name}了。`); render(); }, true]], pavePic(k));
       }
       return;
     }
@@ -328,7 +345,7 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
           save.update({ yard: y });
           game.say(`買了${it.name}，到「擺設」選一個位置放。`);
           render();
-        }, true]]);
+        }, true]], itemPic(id));
       }
       return;
     }
@@ -337,14 +354,14 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
       const S = SLOTS[pickFor];
       const opts = Object.entries(YARD_ITEMS).filter(([id, it]) => it.spot === S.spot && free(id) > 0);
       row(`放在${NAMES[pickFor]}`, opts.length ? '選一樣：' : `沒有可以放這裡的東西。${S.spot === 'arch' ? '棚架' : '樹、魚池、石燈籠、花台'}在「買新的」買。`, [['返回', () => { pickFor = null; render(); }, false]]);
-      for (const [id, it] of opts) row(it.name, it.desc, [['放這裡', () => { y.slots[pickFor] = id; save.update({ yard: y }); showSlot(pickFor); game.say(`${it.name}放好了。`); pickFor = null; render(); }, true]]);
+      for (const [id, it] of opts) row(it.name, it.desc, [['放這裡', () => { y.slots[pickFor] = id; save.update({ yard: y }); showSlot(pickFor); game.say(`${it.name}放好了。`); pickFor = null; render(); }, true]], itemPic(id));
       return;
     }
     for (const [k, S] of Object.entries(SLOTS).sort(([a], [b]) => rank(a) - rank(b))) {
       const id = y.slots[k];
       row(NAMES[k], id ? YARD_ITEMS[id].name : S.spot === 'arch' ? '空著（可以搭棚架）' : '空著', id
         ? [['換', () => { pickFor = k; render(); }, false], ['收起來', () => { delete y.slots[k]; save.update({ yard: y }); clearSlot(k); render(); }, false]]
-        : [['放東西', () => { pickFor = k; render(); }, true]]);
+        : [['放東西', () => { pickFor = k; render(); }, true]], id ? itemPic(id) : '');
     }
   }
   function open() { pickFor = null; render(); panel.classList.add('show'); }
