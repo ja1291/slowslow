@@ -2432,7 +2432,7 @@ document.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('
 const unpress = () => document.querySelectorAll('button.pressed').forEach((b) => b.classList.remove('pressed'));
 document.addEventListener('pointerup', unpress, true);
 document.addEventListener('pointercancel', unpress, true);
-startUpdateCheck({ banner: $('update-banner'), button: $('update-go'), later: $('update-later'), beforeReload: async () => { persist(true); save.flush?.(); try { await cloud.upload?.(); } catch { /* local save is enough */ } } });
+startUpdateCheck({ toast: (t) => thoughts.say(t), banner: $('update-banner'), button: $('update-go'), later: $('update-later'), beforeReload: async () => { persist(true); save.flush?.(); try { await cloud.upload?.(); } catch { /* local save is enough */ } } });
 {
   const recv = phone.receive;
   phone.receive = (...a) => { sfx.ding(); return recv(...a); };
