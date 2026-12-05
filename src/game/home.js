@@ -376,12 +376,19 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   const weightOf = (id) => { const it = CATALOG[id] || {}; return it.small ? 0.08 : Math.min(1, ((it.w || 1) * (it.d || 1)) / 9); };
   const placeSound = (id) => play('place', weightOf(id), !!CATALOG[id]?.wall);
   function pushUndo() {
+    // something came into storage from outside 布置 since the last step (bought in a shop, a
+    // letter's gift): the steps from before it can't be undone any more. Checked here as well as in
+    // 復原, because the next step's persist() takes the new storage as its mark, and two 復原 later
+    // the shop's piece was gone (found by the 對帳 fuzz, James 2026-12-05)
+    if (storeMark && outsideMark() !== storeMark) undoStack.length = 0;
     undoStack.push(snapshot());
     if (undoStack.length > 40) undoStack.shift();
   }
   let storeMark = '';
+  // what 布置 itself does not hand out: storage, and the floors and walls owned (styles)
+  const outsideMark = () => JSON.stringify([save.data.storage, save.data.styles?.ownedFloor, save.data.styles?.ownedWall]);
   function persist() {
-    storeMark = JSON.stringify(save.data.storage);
+    storeMark = outsideMark();
     save.update({ homeItems: placed.filter((p) => !p.rec.preview).map((p) => ({ ...p.rec })), storage: save.data.storage, styles: save.data.styles });
     save.flush();
     checkComfort();
@@ -425,15 +432,32 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     }
     return n;
   }
+  // 復原 puts the room back the way it was, and nothing else: a piece that leaves the floor goes
+  // to storage, a piece that comes back onto it comes out of storage. The storage is no longer
+  // copied back whole, so a step can't take back what was bought (or bring back what was sold)
+  // since: furniture is never made or lost by 復原 (found by the 對帳 fuzz, James 2026-12-05).
+  // False when storage doesn't hold what the old room needs (it was sold): nothing changes then.
   function restore(snap) {
     const s = JSON.parse(snap);
+    const real = (list) => list.filter((r) => !r.preview);
+    const need = {};
+    for (const r of real(s.items)) need[r.id] = (need[r.id] || 0) + 1;
+    for (const p of placed) if (!p.rec.preview) need[p.rec.id] = (need[p.rec.id] || 0) - 1;
+    if (Object.entries(need).some(([id, n]) => n > 0 && (save.data.storage[id] || 0) < n)) return false;
     select(null);
     for (const p of [...placed]) take(p);
-    save.data.storage = s.storage;
-    save.data.styles = s.styles;
+    for (const [id, n] of Object.entries(need)) {
+      if (!n) continue;
+      save.data.storage[id] = (save.data.storage[id] || 0) - n;
+      if (!save.data.storage[id]) delete save.data.storage[id];
+    }
+    // the look of the room comes back; what floors and walls are owned stays as it is now
+    const st = save.data.styles || {};
+    save.data.styles = { ...st, ...s.styles, ownedFloor: st.ownedFloor ?? s.styles?.ownedFloor, ownedWall: st.ownedWall ?? s.styles?.ownedWall };
     for (const rec of s.items) put(rec);
     applyStyles();
     persist();
+    return true;
   }
   function comfort() {
     let pts = 0;
@@ -1018,7 +1042,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     // 細調 (James 2026-12-04 自由擺放): snap to a tenth of a square instead of half
     get fine() { return fine; },
     setFine(on) { fine = !!on; },
-    debug: { resolve },
+    debug: { resolve, select: (uid) => select(placed.find((p) => p.rec.uid === uid) || null) }, // select: for scripted tests (對帳 fuzz, James 2026-12-05)
     // the house's outline on the ground, outside walls included (relative to the set's origin).
     // The far view, its centre and the walls it takes away all follow this, so a house that grows
     // (the 護龍 wings, a bigger house) still fits the picture (James 2026-12-04).
@@ -1041,8 +1065,9 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     undo() {
       // the storage changed from outside 布置 since (bought in a shop, a gift from the mailbox, a
       // doorway cleared): going back would lose those or bring things back twice (James 2026-12-05)
-      if (undoStack.length && storeMark && JSON.stringify(save.data.storage) !== storeMark) { undoStack.length = 0; game.say('倉庫的東西有變動（買了或收到新東西），之前的步驟不能復原了。'); return; }
-      if (undoStack.length) restore(undoStack.pop()); else game.say('沒有可以復原的了。');
+      if (undoStack.length && storeMark && outsideMark() !== storeMark) { undoStack.length = 0; game.say('倉庫的東西有變動（買了或收到新東西），之前的步驟不能復原了。'); return; }
+      if (!undoStack.length) { game.say('沒有可以復原的了。'); return; }
+      if (!restore(undoStack.pop())) { undoStack.length = 0; game.say('之前的家具已經賣掉了，不能再復原了。'); }
     },
     canUndo: () => undoStack.length > 0,
     comfort, nextReward, sets,

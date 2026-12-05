@@ -73,7 +73,18 @@ export function createReporter({ cloud, context, say }) {
     say?.(ok ? '回報送出了，謝謝你！' : '回報沒送出去（網路不穩？），等一下再試一次。');
     return ok;
   }
-  return { error, send, get errors() { return seen.slice(); } };
+  // 對帳異常 (James 2026-12-05): the game's books do not add up. Sent quietly, like an automatic
+  // error (the relay posts it to Discord); the player is not told. The log goes in `errors`
+  // (the reports rules only take the fields a report already has), newest first.
+  function audit({ title, detail, lines }) {
+    const recent = (lines || []).slice().reverse();
+    let log = '';
+    for (const l of recent) { if (log.length + l.length + 1 > 5900) break; log += `${l}\n`; }
+    const r = { ...base('auto'), where: 'audit', msg: trim(title, 200), stack: trim(`${detail}\n— 最近的紀錄（新→舊）—\n${log}`, 1200), errors: log };
+    cloud.report(r);
+    relay(r);
+  }
+  return { error, send, audit, get errors() { return seen.slice(); } };
 }
 
 // the game picture as a small JPEG (longest side 960 px), taken when the report panel opens so the

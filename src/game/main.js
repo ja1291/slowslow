@@ -13,6 +13,7 @@ import { createPickups } from './pickups.js';
 import { createSave, fresh, describe, when, SNAP_NAMES } from './save.js';
 import { createCloud } from './cloud.js';
 import { createReporter, snapshot } from './report.js';
+import { createAudit } from './audit.js';
 import { createCooking } from './cooking.js';
 import { createKitchenLife } from './kitchenlife.js';
 import { createWishes } from './wishes.js';
@@ -193,11 +194,19 @@ const env = {
 
 // ---- OS bubble, input, player --------------------------------------------------
 const thoughts = createThoughts($('os'));
+// 對帳 (James 2026-12-05): the game keeps its own books of 小魚乾 and furniture and quietly tells
+// James when they do not add up (audit.js); it never changes the save
+const audit = createAudit({ save, report: (p) => { try { reporter.audit(p); } catch { /* not ready yet */ } } });
+window.__audit = audit;
+{
+  const say0 = thoughts.say.bind(thoughts);
+  thoughts.say = (t, ...a) => { audit.say(t); return say0(t, ...a); };
+}
 // ---- sound (James 2026-12-04): made on the fly, see sfx.js ----
 const sfx = createSfx({ enabled: save.data.settings?.sound !== false });
 {
   const addFish0 = save.addFish.bind(save);
-  save.addFish = (n) => { addFish0(n); if (n > 0) sfx.coin(n); else if (n < 0) sfx.pay(-n); }; // paying has its own sound (James 2026-12-05)
+  save.addFish = (n) => { const was = save.data.fish; addFish0(n); try { audit.fish(save.data.fish - was, was); } catch { /* books only */ } if (n > 0) sfx.coin(n); else if (n < 0) sfx.pay(-n); }; // paying has its own sound (James 2026-12-05)
   const addItem0 = save.addItem.bind(save);
   save.addItem = (...a) => { addItem0(...a); sfx.pickup(); };
 }
