@@ -395,5 +395,5 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
   }, 3000);
   refresh();
 
-  return { add, clear, penalty, askOption, get n() { return S().n; }, get total() { return total(); }, get table() { return T(); }, canWash, kitchenReady, tryCook, catWash, ask, refresh };
+  return { find, add, clear, penalty, askOption, get n() { return S().n; }, get total() { return total(); }, get table() { return T(); }, canWash, kitchenReady, tryCook, catWash, ask, refresh };
 }
