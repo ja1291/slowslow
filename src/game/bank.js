@@ -25,7 +25,7 @@ import { play } from './sfx.js';
 export const BANK = {
   cash: { days: 30, rate: 0.035, wageX: 22 },
   house: { days: 30, rate: 0.022, down: 0.4 },
-  at: 7 * 60, starDays: 10, missLimit: 3, helper: 0.3, star: 0.1, maxStars: 10,
+  at: 7 * 60, starDays: 10, minDays: 3, houseCap: 1.5, missLimit: 3, helper: 0.3, star: 0.1, maxStars: 10,
 };
 const KIND = { cash: '小額信貸', house: '房貸' };
 const KINDS = ['cash', 'house'];
@@ -45,13 +45,24 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
   const loan = (k) => B().loans[k] || null;
   const any = () => KINDS.some((k) => loan(k));
   const limit = () => Math.round(wage() * BANK.cash.wageX * (1 + BANK.star * Math.min(B().stars, BANK.maxStars)));
+  // (James 2026-12-05 「照建議三個都補」: a 房貸 instalment is at most 1.5 days' wages; the term grows
+  // to fit, the fixed rate stays the same)
   const plan = (kind, principal) => {
     const P = BANK[kind];
     const total = Math.round(principal * (1 + P.rate));
-    return { total, per: Math.ceil(total / P.days), days: P.days };
+    let per = Math.ceil(total / P.days);
+    if (kind === 'house') per = Math.min(per, Math.max(1, Math.ceil(wage() * BANK.houseCap)));
+    return { total, per, days: Math.ceil(total / per) };
   };
   // what clears a loan today: what is left of the borrowed amount (interest not yet due is waived)
-  const payoffOf = (l) => Math.min(Math.ceil(l.owed), Math.ceil((l.principal * l.owed) / l.total));
+  // (James 2026-12-05 「照建議三個都補」): interest for the days the money was out, at least 3 days,
+  // spread evenly over the term; less what has been paid (and any rent already set aside)
+  const payoffOf = (l) => {
+    const term = l.days || BANK[l.kind].days;
+    const used = Math.min(term, Math.max(BANK.minDays, clock.day - (l.since || clock.day)));
+    const interest = (l.total - l.principal) * (used / term);
+    return Math.max(0, Math.min(Math.ceil(l.owed - (l.credit || 0)), Math.ceil(l.principal + interest - (l.total - l.owed) - (l.credit || 0))));
+  };
   const blocked = () => (any() ? '有貸款的時候不能買股票和黃金（可以賣），還清就可以了。' : '');
 
   // money going in and out without the helper taking its share
@@ -85,7 +96,7 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
     mail.drop((m) => /^bank-day-/.test(m.id));
     const parts = KINDS.filter(loan).map((k) => {
       const l = loan(k);
-      return `【${KIND[k]}${l.house ? `・${l.house}` : ''}】借 ${l.principal} 條，連利息一共 ${l.total} 條。\n已經還了 ${Math.round(l.total - l.owed)} 條，還剩 ${Math.round(l.owed)} 條，大約再 ${Math.ceil(l.owed / l.per)} 天（每天早上 7 點扣 ${l.per} 條）。${l.misses ? `\n最近有 ${l.misses} 天沒扣到，沒關係，那幾期排到最後面了。` : ''}${l.helper ? `\n還款小幫手開著：之後收到的小魚乾，三成先拿來補之前沒扣到的（還差 ${Math.round(l.behind)} 條）。` : ''}${notes[k] ? `\n${notes[k]}` : ''}\n想一次還清隨時來銀行，只要 ${payoffOf(l)} 條，後面的利息都不用付。`;
+      return `【${KIND[k]}${l.house ? `・${l.house}` : ''}】借 ${l.principal} 條，連利息一共 ${l.total} 條。\n已經還了 ${Math.round(l.total - l.owed)} 條，還剩 ${Math.round(l.owed)} 條，大約再 ${Math.ceil(l.owed / l.per)} 天（每天早上 7 點扣 ${l.per} 條）。${l.misses ? `\n最近有 ${l.misses} 天沒扣到，沒關係，那幾期排到最後面了。` : ''}${l.helper ? `\n還款小幫手開著：之後收到的小魚乾，三成先拿來補之前沒扣到的（還差 ${Math.round(l.behind)} 條）。` : ''}${notes[k] ? `\n${notes[k]}` : ''}\n想一次還清隨時來銀行，今天還清只要 ${payoffOf(l)} 條（利息照借的天數算，最少 3 天）。`;
     });
     if (!parts.length) return;
     mail.post({ id: `bank-day-${dayNow()}`, title: '阿咪銀行：還款明細', from: '阿咪銀行', date: `第 ${clock.day} 天`, body: `林慢慢你好：\n\n${parts.join('\n\n')}\n\n阿咪` });
@@ -94,6 +105,7 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
     const b = B();
     const l = b.loans[k];
     delete b.loans[k];
+    if (l.credit > 0) pay(Math.round(l.credit)); // rent set aside but not needed comes back
     // (a star only for a loan kept at least BANK.starDays days: otherwise borrow-and-repay-at-once
     // would fill all ten stars in a minute)
     const earned = clock.day - (l.since || clock.day) >= BANK.starDays;
@@ -126,7 +138,9 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
       let miss = 0;
       for (let d = l.last + 1; d <= m && l.owed > 0; d++) {
         const due = Math.min(l.per, Math.ceil(l.owed));
-        if ((save.data.fish || 0) >= due) { pay(-due); l.owed = Math.max(0, r1(l.owed - due)); paid += due; if (!l.helper) l.misses = 0; }
+        const fromRent = Math.min(l.credit || 0, due); // rent set aside from a mortgaged house that is let
+        if (fromRent) l.credit = r1(l.credit - fromRent);
+        if (fromRent >= due || (save.data.fish || 0) >= due - fromRent) { pay(-(due - fromRent)); l.owed = Math.max(0, r1(l.owed - due)); paid += due; if (!l.helper) l.misses = 0; }
         else { miss += 1; l.misses += 1; l.behind = r1(l.behind + due); if (l.misses >= BANK.missLimit) l.helper = true; }
       }
       l.last = m;
@@ -145,12 +159,12 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
   function start(kind, principal, house = '') {
     if (loan(kind) || !(principal > 0)) return false;
     const p = plan(kind, principal);
-    B().loans[kind] = { kind, principal, total: p.total, per: p.per, owed: p.total, last: dayNow(), misses: 0, behind: 0, helper: false, house, since: clock.day };
+    B().loans[kind] = { kind, principal, total: p.total, per: p.per, days: p.days, owed: p.total, credit: 0, last: dayNow(), misses: 0, behind: 0, helper: false, house, since: clock.day };
     if (kind === 'cash') pay(principal);
     play('coin', 3);
     mail.post({
       id: `bank-start-${kind}-${B().paidOff}-${clock.day}`, title: `阿咪銀行：${KIND[kind]}核准了`, from: '阿咪銀行', date: `第 ${clock.day} 天`,
-      body: `林慢慢你好：\n\n${KIND[kind]}${house ? `（${house}）` : ''} ${principal} 條核准了。固定利率 ${(BANK[kind].rate * 100).toFixed(1)}%，連利息一共 ${p.total} 條，從明天早上 7 點開始，每天扣 ${p.per} 條，${p.days} 天還完。\n\n有一天小魚乾不夠也沒關係，那一期會排到最後面，不罰錢。不綁約，想提早還清隨時來，後面的利息就免了。\n\n還款的這段時間，股票和黃金先不能買（可以賣）。\n\n阿咪`,
+      body: `林慢慢你好：\n\n${KIND[kind]}${house ? `（${house}）` : ''} ${principal} 條核准了。固定利率 ${(BANK[kind].rate * 100).toFixed(1)}%，連利息一共 ${p.total} 條，從明天早上 7 點開始，每天扣 ${p.per} 條，${p.days} 天還完。\n\n有一天小魚乾不夠也沒關係，那一期會排到最後面，不罰錢。不綁約，想提早還清隨時來，利息只算借的天數（最少 3 天）。\n\n還款的這段時間，股票和黃金先不能買（可以賣）。\n\n阿咪`,
     });
     persist();
     return true;
@@ -172,7 +186,18 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
     thoughts.say(line);
     return false;
   }
-  function mortgage(name, price, buyIt) {
+  // 當房東 asks (landlord.js): rent from a house still under 房貸 goes to that day's instalment first
+  // (James 2026-12-05 「照建議三個都補」); returns what was set aside
+  function rentFor(id, got, days = 1) {
+    const l = loan('house');
+    if (!l || l.houseId !== id || !(got > 0)) return 0;
+    const room = Math.max(0, Math.ceil(l.owed) - (l.credit || 0));
+    const take = Math.min(got, room, Math.max(0, l.per * days - (l.credit || 0))); // only the instalments those days
+    l.credit = r1((l.credit || 0) + take);
+    save.update({ bank: B() });
+    return take;
+  }
+  function mortgage(name, price, buyIt, houseId = '') {
     const no = houseWhy(price);
     if (no) { thoughts.say(no); return false; }
     const down = downOf(price);
@@ -182,6 +207,7 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
     pay(lend);
     if (!buyIt()) { pay(-lend); thoughts.say('買不成，錢先還給銀行了。'); return false; }
     start('house', lend, name);
+    if (houseId) { loan('house').houseId = houseId; save.update({ bank: B() }); }
     return true;
   }
   function payOff(k) {
@@ -192,7 +218,8 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
     if (!confirm(`off:${k}`, `${KIND[k]}一次還清 ${n} 條？確定的話再按一次。`)) return;
     pay(-n);
     l.owed = 0;
-    finish(k, '你一次就還清了，後面的利息都免了。');
+    l.credit = 0;
+    finish(k, '你一次就還清了，利息只算借的天數。');
   }
 
   let pick = 0; // the 小額信貸 amount being looked at
@@ -228,7 +255,7 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
       <i class="bk-bar"><i style="width:${Math.round((1 - l.owed / l.total) * 100)}%"></i></i>
       ${l.misses ? `<small class="bk-soft">最近有 ${l.misses} 天沒扣到，那幾期排到最後面了，不罰錢。</small>` : ''}
       ${l.helper ? `<small class="bk-soft">還款小幫手開著：收到的小魚乾三成先拿來補（還差 ${Math.round(l.behind)} 條）。</small>` : ''}
-      <button class="chip" data-off="${k}" ${(save.data.fish || 0) >= off ? '' : 'disabled'}>一次還清 ${off} 條（後面的利息免了）</button></div>`;
+      <button class="chip" data-off="${k}" ${(save.data.fish || 0) >= off ? '' : 'disabled'}>今天一次還清 ${off} 條（利息只算借的天數，最少 3 天）</button></div>`;
   }
   function render() {
     const b = B();
@@ -254,8 +281,8 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
         <small>借 <b>${pick}</b> 條，固定利率 3.5%，一共還 <b>${p.total}</b> 條：從明天起每天早上 7 點扣 ${p.per} 條，${p.days} 天還完。</small>
         <button class="chip" data-borrow>借 ${pick} 條</button></div>`;
     }
-    html += loan('house') ? card('house') : '<p class="bk-note">🏠 房貸：在慢慢房屋買房子，自付 4 成、銀行出 6 成，固定利率 2.2%，30 天還完。一次一筆。</p>';
-    html += `<p class="bk-soft">小魚乾不夠扣的那天不罰錢，那一期排到最後面。不綁約，隨時可以提前結清，後面的利息免了。信貸還完才能再借下一次。</p>
+    html += loan('house') ? card('house') : '<p class="bk-note">🏠 房貸：在慢慢房屋買房子，自付 4 成、銀行出 6 成，固定利率 2.2%，30 天還完；每天最多扣日薪的 1.5 倍，扣不完就多幾天。出租的話房租先拿去還款。一次一筆。</p>';
+    html += `<p class="bk-soft">小魚乾不夠扣的那天不罰錢，那一期排到最後面。不綁約，隨時可以提前結清，利息只算借的天數（最少 3 天）。信貸還完才能再借下一次。</p>
       <p class="bk-note">有貸款的時候不能買股票和黃金（可以賣）。信用星星：${stars}</p>`;
     body.innerHTML = html;
     body.querySelectorAll('[data-tab]').forEach((x) => { x.onclick = () => { tab = x.dataset.tab; render(); }; });
@@ -272,7 +299,7 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
   function close() { panel.classList.remove('show'); }
   let wait = 0;
   return {
-    open, close, mortgage, houseWhy, blocked, limit, downOf, payOff,
+    open, close, mortgage, rentFor, houseWhy, blocked, limit, downOf, payOff,
     update(dt) { wait -= dt; if (wait > 0) return; wait = 3; if (any()) tick(); },
     get state() { return B(); },
   };

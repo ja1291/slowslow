@@ -2689,6 +2689,7 @@ const bank = createBank({ save, clock, mail, thoughts, wage: () => career.wage()
   panel: $('bank'), onChange: () => hud() });
 moneyRef.bank = bank;
 shop.setBank(bank);
+landlord.setBank(bank);
 stocks.setBlock(bank.blocked);
 gold.setBlock(bank.blocked);
 civicRef = createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity, phone, mail, explore, fishing, realty, go: (d) => goToLot(d), gold, bank, panel: $('civic'), onChange: () => hud() });

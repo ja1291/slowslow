@@ -29,6 +29,7 @@ const BROKEN = ['水龍頭在漏水', '冷氣不冷了', '紗窗被貓抓破', '
 const RENT_MAIL = /^rent-/;
 
 export function createLandlord({ save, clock, realty, world, player, mail, thoughts, onChange }) {
+  let bank = null; // 阿咪銀行 (bank.js rentFor)
   const R = () => save.data.realty;
   const L = () => { const r = R(); if (!r.rent) r.rent = {}; if (r.rentSeed == null) r.rentSeed = (Math.random() * 2 ** 31) | 0; return r.rent; };
   const dayNow = () => Math.floor((clock.total - RENT.at) / 1440);
@@ -93,7 +94,9 @@ export function createLandlord({ save, clock, realty, world, player, mail, thoug
         l.last = d;
         if (l.ending != null && d >= l.ending) { delete L()[id]; notes.push(`${realty.nameOf(id)}的房客搬走了，房子收回來了。`); break; }
       }
-      if (got) { income += got; lines.push(`${realty.nameOf(id)}：${days > 1 ? `${rent} 條 × ${days} 天＝` : ''}${got} 條`); }
+      // 阿咪銀行 (James 2026-12-05): a house still under 房貸 pays that loan first
+      const toLoan = got ? bank?.rentFor(id, got, days) || 0 : 0;
+      if (got) { income += got - toLoan; lines.push(`${realty.nameOf(id)}：${days > 1 ? `${rent} 條 × ${days} 天＝` : ''}${got} 條${toLoan ? `（其中 ${toLoan} 條先拿去還房貸）` : ''}`); }
     }
     if (!income && !cost && !notes.length) return;
     // the rent still waiting in the box moves into this letter; a repair bigger than all of it is
@@ -138,6 +141,7 @@ export function createLandlord({ save, clock, realty, world, player, mail, thoug
   }
   let wait = 0;
   return {
+    setBank: (b) => { bank = b; },
     update(dt) { wait -= dt; if (wait > 0) return; wait = 3; if (Object.keys(L()).length) settle(); },
     all, rentOf, repairOf, isLet, why, start, end,
     ending: (id) => L()[id]?.ending != null,
