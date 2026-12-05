@@ -87,6 +87,8 @@ export const CAT_WEAR = {
   catHeart: { name: '小愛心墨鏡', slot: 'face', eyewear: 'heart', price: 60, color: '#e85a8a', desc: '粉紅色愛心鏡片，跟拉拉一人一副。' },
   // 學士帽 (James 2026-12-04): not sold anywhere; one was mailed to every save. `gift` keeps it out
   // of the shops.
+  // 明星墨鏡 (James 2026-12-05 「全服發放一副墨鏡，貓用的」): mailed to every save, not sold
+  catGoldShades: { name: '金框明星墨鏡', slot: 'face', eyewear: 'shades', price: 0, gift: true, color: '#d4a63a', desc: '營運團隊寄來的金框墨鏡。戴上它，走在路上大家都會多看兩眼。' },
   catGradCap: { name: '學士帽', slot: 'hat', price: 0, gift: true, color: '#23262f', desc: '營運團隊寄來的畢業禮物。戴上它，今天也是很會讀書的一天。' },
 };
 
