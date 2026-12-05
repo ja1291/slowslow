@@ -19,7 +19,7 @@ import { LOTS } from './civic.js';
 //     unanswered takes the careful option), moving 工期 / 預算 / 民意. Then that piece of the city
 //     really changes and 高市長 writes with the pay: reward + up to 30% of it for budget left,
 //     and 3★ 民意 counts one extra step towards the next rank.
-// Pay 400–800 條 a mission (8–15 days of wages); each mission done can move 小咪 up a rank
+// Pay 600–1200 條 a mission (×1.5, James 2026-12-05); each mission done can move 小咪 up a rank
 // (幕僚 → 資深幕僚 → 首席幕僚 → 副市長), and the rank brings a daily 津貼 in the 回饋金 letter.
 //
 // The first lines:
@@ -33,11 +33,12 @@ import { LOTS } from './civic.js';
 // save.data.stitch = { since, done: [ids], picked: { id: opt }, extra, grade: { id: { mood, budget, late, paid } },
 //   active: { id, step, seen: [shot], talked: [person], mood, due, budget, late, inc: [{ k, at, sent, pick, auto }] } }
 
+// James 2026-12-05 「酬勞增加50% 津貼增加一倍」: rewards ×1.5 (in MISSIONS), 津貼 ×2 here
 export const RANKS = [
-  { name: '市長幕僚', pay: 10, at: 0 },
-  { name: '資深幕僚', pay: 20, at: 1 },
-  { name: '首席幕僚', pay: 35, at: 3 },
-  { name: '副市長', pay: 50, at: 5 },
+  { name: '市長幕僚', pay: 20, at: 0 },
+  { name: '資深幕僚', pay: 40, at: 1 },
+  { name: '首席幕僚', pay: 70, at: 3 },
+  { name: '副市長', pay: 100, at: 5 },
 ];
 const BIKE_ENDS = { banxin: 'river', sanchong: 'sanPark', luzhou: 'ferry', tamsui: 'wharf', datong: 'tpBridge' };
 const LANE_OPTS = {
@@ -51,7 +52,7 @@ const LANE_OPTS = {
 // (`ans`). Three carry a `quiz` [question, answer, wrong, wrong] asked back at the 居民座談會.
 export const MISSIONS = [
   {
-    id: 'bus', name: '公車路網縫合', reward: 400, days: 2,
+    id: 'bus', name: '公車路網縫合', reward: 600, days: 2,
     brief: '各區的公車只有一條線繞一大圈，從本里去三重要坐好久。去看看幾個站，聽聽大家怎麼說，提一個新的路網。',
     need: (x) => (x.civic.built('bus') ? null : '本里要先蓋好公車亭'),
     points: (x) => ['bus', x.pickIn('banxin'), x.pickIn('sanchong')],
@@ -76,7 +77,7 @@ export const MISSIONS = [
     done: '三條公車線開通了：本里環線、板橋三重線、河岸線，在交會的站可以轉乘。公車經過的建設，回饋金每天多 0.5%。',
   },
   {
-    id: 'bike1', name: '河濱自行車道（板橋→三重）', reward: 500, days: 3,
+    id: 'bike1', name: '河濱自行車道（板橋→三重）', reward: 750, days: 3,
     brief: '板橋到三重的河濱，路斷斷續續的，騎到一半就得牽車。把這一段接起來。',
     need: (x) => (x.civic.districtOpen('sanchong') ? null : '三重要先開放'),
     points: (x) => x.bikePoints('banxin', 'sanchong'),
@@ -97,7 +98,7 @@ export const MISSIONS = [
     done: '板橋到三重的自行車道接通了！兩端各有一個 YouBike 站，小咪可以騎車來回。',
   },
   {
-    id: 'wall', name: '三重舊工廠圍牆→綠廊', reward: 700, days: 3,
+    id: 'wall', name: '三重舊工廠圍牆→綠廊', reward: 1050, days: 3,
     brief: '三重有一座荒廢的舊工廠，圍牆把兩條街隔開，大家都要繞一大圈。跟附近的人聊聊，決定把它變成什麼。',
     need: (x) => (x.civic.districtOpen('sanchong') ? (x.getCorridor() ? null : '（找不到合適的地方）') : '三重要先開放'),
     points: (x) => x.corridorPoints(),
@@ -122,7 +123,7 @@ export const MISSIONS = [
     done: '圍牆拆掉了！兩條街之間多了一條可以穿過去的路，附近的人都改走這裡。',
   },
   {
-    id: 'bike2', name: '河濱自行車道（三重→蘆洲）', reward: 600, days: 3,
+    id: 'bike2', name: '河濱自行車道（三重→蘆洲）', reward: 900, days: 3,
     brief: '三重到蘆洲的河濱還沒有車道。接上它，從板橋就能一路騎到蘆洲。',
     need: (x) => (!x.S().done.includes('bike1') ? '先完成板橋→三重那一段' : x.civic.districtOpen('luzhou') ? null : '蘆洲要先開放'),
     points: (x) => x.bikePoints('sanchong', 'luzhou'),
@@ -143,7 +144,7 @@ export const MISSIONS = [
     done: '三重到蘆洲的自行車道接通了！',
   },
   {
-    id: 'bike3', name: '河濱自行車道（蘆洲→淡水）', reward: 800, days: 4,
+    id: 'bike3', name: '河濱自行車道（蘆洲→淡水）', reward: 1200, days: 4,
     brief: '最後一段：沿著淡水河騎到淡水看夕陽。這是整條河濱自行車道最長的一段。',
     need: (x) => (!x.S().done.includes('bike2') ? '先完成三重→蘆洲那一段' : x.civic.districtOpen('tamsui') ? null : '淡水要先開放'),
     points: (x) => x.bikePoints('luzhou', 'tamsui'),
@@ -165,7 +166,7 @@ export const MISSIONS = [
   },
   // 大同 (James 2026-12-05 大同中山規劃)
   {
-    id: 'bike4', name: '台北橋自行車道（三重→大同）', reward: 700, days: 3,
+    id: 'bike4', name: '台北橋自行車道（三重→大同）', reward: 1050, days: 3,
     brief: '每天早上，台北橋上的機車多到像瀑布。要是有一條自行車道從三重河濱騎過橋，到大稻埕，很多人就不用擠機車了。',
     need: (x) => (x.civic.districtOpen('datong') ? null : '大同要先開放'),
     points: (x) => x.bikePoints('sanchong', 'datong'),
@@ -186,7 +187,7 @@ export const MISSIONS = [
     done: '台北橋自行車道通了！從三重河濱可以一路騎到大稻埕碼頭。',
   },
   {
-    id: 'mural', name: '大稻埕堤防彩繪', reward: 600, days: 2,
+    id: 'mural', name: '大稻埕堤防彩繪', reward: 900, days: 2,
     brief: '大稻埕的堤防灰灰的，把河和老街隔開。大家說可以畫上壁畫，讓走到河邊的路變得好看。去聽聽大家想畫什麼。',
     need: (x) => (x.civic.districtOpen('datong') ? null : '大同要先開放'),
     points: () => ['tpBridge', 'dock', 'dihua'],
