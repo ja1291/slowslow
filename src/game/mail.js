@@ -81,7 +81,10 @@ export function createMail({ save, clock, give, onChange, dom }) {
       const j = await r.json();
       const today = new Date().toISOString().slice(0, 10);
       const list = j.mails || [];
-      sent = list.filter((m) => m.id && (!m.until || m.until >= today) && (!m.since || m.since <= today));
+      // a player who joined a friend's 共享世界 gets every letter ever sent, past date windows too
+      // (James 2026-12-05「收到邀請馬進去的玩家 會收到所有先前發過的郵件」)
+      const invited = !!save.data.invitedAt;
+      sent = list.filter((m) => m.id && (invited || ((!m.until || m.until >= today) && (!m.since || m.since <= today))));
       // when each reached this save; several new at once keep the file's order (the last one in the
       // file is the newest, on top)
       const m = M();

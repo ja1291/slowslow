@@ -185,10 +185,24 @@ export function createShared({ cloud, save, onChange = () => {} }) {
       }
     } catch { /* claimed on the next try below */ }
     save.update({ shared: { ...S(), starter } });
+    welcome();
     save.flush?.();
     resub();
     changed();
     return { ok: true, starter };
+  }
+  // 受邀啟動資金 (James 2026-12-05): a player who joins with an invite code gets every letter ever
+  // sent (mail.js reads save.data.invitedAt) and 5000 小魚乾 in a welcome letter, once per save
+  // (invitedAt stays after leaving the world, so joining again gives nothing more)
+  function welcome() {
+    if (save.data.invitedAt) return;
+    save.update({ invitedAt: Date.now() });
+    mail?.post({
+      id: 'world-invite-welcome', title: '歡迎來到共享世界！受邀啟動資金 5000 條 🐟', from: '林慢慢營運團隊', date: '共享世界',
+      body: `${S()?.name || '你'}好：\n\n謝謝你接受朋友的邀請！送你 5000 條小魚乾當作受邀啟動資金，以前寄給大家的信也都補寄給你了，記得去信箱一封一封領。\n\n${S()?.starter ? `你的第一區是${{ yonghe: '永和', datong: '大同', luzhou: '蘆洲', shilin: '士林', wanhua: '萬華', tamsui: '淡水', zhongshan: '中山', beitou: '北投', xinyi: '信義' }[S().starter] || ''}，一開始就開放，建設都半價。` : ''}祝你們玩得開心！`,
+      gifts: [{ kind: 'fish', n: 5000 }],
+    });
+    mail?.refresh?.();
   }
   // the first payment into a district not yet anybody's: it becomes this player's (once, for good)
   async function claim(d) {
