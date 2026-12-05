@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { snap, img } from './thumbs.js';
 import { makeStray } from './explore.js';
-import { CROPS, SHOPS, MATERIALS, seedName } from './furniture.js';
+import { CROPS, SHOPS, MATERIALS, LALA_FOOD, seedName } from './furniture.js';
 
 // 城市建設 (James 2026-12-05, 中期規劃書): building lots round the city that the player pays 小魚乾
 // to have built. James: "出資建設也要讓玩家能自己挑選建築或是規劃風格" and "能用預覽圖或是縮圖供參考".
@@ -38,9 +38,17 @@ export const DISTRICTS = {
 // 士林: 上班滿 40 天, 3 thank-you letters from former students, and the 外雙溪親水步道 paid for and
 // built (that lot can be built before 士林 opens, once the rest is done: `opener`)
 DISTRICTS.shilin = { name: '士林', full: '士林（士林夜市、芝山岩一帶）', need: { workdays: 40, letters: 3, lot: 'creek' }, needText: '上班滿 40 天、收到 3 封學生的感謝信，再捐建「外雙溪親水步道」', opened: '學校請你到士林社區做心理健康宣導。士林的建設預定地開放了！' };
-// the one-off things a district asks for (task in DISTRICTS.need)
+// 蘆洲: 拉拉 ♥5, 3 built in 三重, then 拉拉's wish: a bowl of 切仔麵 from 蘆洲 (the noodle shop sells
+// that one bowl before 蘆洲 opens)
+DISTRICTS.luzhou = { name: '蘆洲', full: '蘆洲（李宅古厝、蘆洲老街一帶）', need: { built: ['sanchong', 3], hearts: ['lala', 5], task: 'noodle' }, needText: '三重蓋好 3 項、拉拉 ♥5，再幫拉拉到蘆洲外帶一碗切仔麵', opened: '拉拉吃了切仔麵，說小時候的味道都回來了。蘆洲的里長聽說了，蘆洲的建設預定地開放了！' };
+// the one-off things a district asks for (task in DISTRICTS.need). who: who asks (by phone, once
+// everything else is done); pile tasks: rubbish to pick up at a secret place (where); fetch tasks:
+// something to collect at a district shop (fixture) before that shop has opened
 export const TASKS = {
-  cleanup: { name: '疏洪道淨灘', where: 'riverSanchong', piles: 5, text: '到三重疏洪道河堤把垃圾撿乾淨' },
+  cleanup: { name: '疏洪道淨灘', where: 'riverSanchong', piles: 5, text: '到三重疏洪道河堤把垃圾撿乾淨', who: 'gao', mark: '淨灘：疏洪道淨灘',
+    ask: '三重的疏洪道河岸好髒，週末要不要跟市長一起去淨灘？到三重疏洪道河堤，把垃圾撿一撿就好。', hint: '高市長傳訊息：要不要一起去三重疏洪道河堤淨灘？（地圖上有標）' },
+  noodle: { name: '外帶切仔麵', fixture: 'luzhouStall', food: 'qieZaiMian', text: '幫拉拉到蘆洲切仔麵外帶一碗切仔麵', who: 'lala', mark: '拉拉的心願：蘆洲切仔麵',
+    ask: '小咪～我好想吃蘆洲的切仔麵喔，小時候阿公常常帶我去吃。你可以幫我外帶一碗嗎？', hint: '拉拉傳訊息：想吃蘆洲的切仔麵。（地圖上有標）' },
 };
 
 export const STREET_STYLES = {
@@ -67,6 +75,8 @@ export const FIXTURES = [
   { id: 'sanWholesale', lot: 'sanWholesale', district: 'sanchong', shop: 'sanWholesale', name: '三重建材批發行', color: '#6b5a3a', w: 14, d: 12 },
   { id: 'shilinStall', lot: 'shilinStall', district: 'shilin', shop: 'shilinStall', name: '士林夜市小吃', color: '#d0402a', w: 12, d: 9 },
   { id: 'flowerMarket', lot: 'flowerMarket', district: 'shilin', shop: 'flowerMarket', name: '士林花市', color: '#4f8a3a', w: 14, d: 12 },
+  { id: 'luzhouStall', lot: 'luzhouStall', district: 'luzhou', shop: 'luzhouStall', name: '蘆洲切仔麵', color: '#b8473a', w: 12, d: 9 },
+  { id: 'heritageShop', lot: 'heritageShop', district: 'luzhou', shop: 'heritageShop', name: '古厝家具行', color: '#7a2e22', w: 14, d: 12 },
 ];
 
 export const LOTS = [
@@ -190,6 +200,30 @@ export const LOTS = [
   },
   {
     id: 'shop4', lot: 'civicShop4', kind: 'shop', district: 'shilin', name: '士林空店面', fish: 350, days: 2, w: 14, d: 12, shop: true,
+    effect: '新店開幕，進去買東西。',
+    opts: SHOP_POOL,
+  },
+  // ---- 蘆洲 (fifth stage) ----
+  {
+    id: 'ferry', place: 'riverLuzhou', district: 'luzhou', name: '蘆洲河濱廣場', fish: 600, days: 3, w: 14, d: 8,
+    effect: '河邊多一個好去處。',
+    opts: {
+      dock: { name: '渡口廣場', desc: '照老渡船頭蓋的小廣場，有一艘不開的舊渡船。每天坐著看夕陽心情 +15。' },
+      kite: { name: '放風箏草坡', desc: '一片斜斜的草坡，風很大。每天放一次風箏心情 +15、精神 +5。' },
+      steps: { name: '親水階梯', desc: '一階一階走到水邊，坐在最下面一階可以釣魚（鱸魚、黃鰭鯛）。' },
+    },
+  },
+  {
+    id: 'heritage', lot: 'civicHeritage', district: 'luzhou', name: '古厝修繕', fish: 700, days: 3, w: 20, d: 16,
+    effect: '整修古厝旁的老屋，每天去一次。',
+    opts: {
+      teahouse: { name: '老茶館', desc: '紅磚老屋改成的茶館，每天喝一杯老人茶：精神 +15、心情 +5。' },
+      museum: { name: '文物展示館', desc: '展出老照片、農具和渡船的模型。每天看展心情 +12，常常想起一些事情（心情再 +5）。' },
+      inn: { name: '古厝民宿', desc: '一間有紅眠床的民宿，每天可以來睡個午覺：精神 +25。' },
+    },
+  },
+  {
+    id: 'shop5', lot: 'civicShop5', kind: 'shop', district: 'luzhou', name: '蘆洲空店面', fish: 350, days: 2, w: 14, d: 12, shop: true,
     effect: '新店開幕，進去買東西。',
     opts: SHOP_POOL,
   },
@@ -592,6 +626,71 @@ const BUILD = {
       for (const x of [-1.1, 1.1]) add(g, B(0.2, 0.75, 0.7), '#5a4a40', x, 0.37, 4.5);
     }
   },
+  ferry(g, opt) {
+    if (opt === 'dock') {
+      add(g, B(12, 0.3, 5), '#b8a890', 0, 0.15, -0.5);
+      for (const x of [-5.5, 5.5]) add(g, C(0.18, 0.2, 1.4, 8), '#5a4a40', x, 0.7, -2.8);
+      const boat = new THREE.Group();
+      boat.position.set(2, 0.2, -2.4);
+      g.add(boat);
+      add(boat, B(5, 0.8, 1.8), '#7a5a3e', 0, 0.4, 0);
+      add(boat, B(5.2, 0.12, 2), '#a0764a', 0, 0.85, 0);
+      add(boat, new THREE.ConeGeometry(0.9, 1.6, 4), '#7a5a3e', 3, 0.4, 0).rotation.z = -Math.PI / 2;
+      add(boat, B(2, 1.1, 1.4), '#c9a46a', -0.6, 1.4, 0);
+      board(g, ['和尚洲渡口'], -3.5, 1.6, 1.5, 2.6, 0.7, { bg: '#7a2e22', fg: '#f6efe0', w: 256, h: 70, font: 34 });
+      add(g, B(0.15, 1.3, 0.15), '#5a4a40', -3.5, 0.65, 1.45);
+      add(g, B(2.6, 0.2, 0.8), '#a0764a', -2, 0.75, 0.8);
+      for (const x of [-3.1, -0.9]) add(g, B(0.2, 0.75, 0.7), '#5a4a40', x, 0.37, 0.8);
+    } else if (opt === 'kite') {
+      const hill = add(g, new THREE.SphereGeometry(6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), '#8fbf6a', 0, 0, -1);
+      hill.scale.set(1.1, 0.25, 0.6);
+      for (const [x, y, z, c] of [[-3, 6, -2, '#e0533a'], [1, 7.5, -3, '#4f8fd8'], [4, 6.5, -1.5, '#f2cf4a']]) {
+        const k = add(g, B(0.9, 0.9, 0.05), c, x, y, z);
+        k.rotation.z = Math.PI / 4;
+        const line = add(g, B(0.02, y - 1, 0.02), '#f4f2ec', x * 0.7, y / 2 + 0.5, z + 1);
+        line.rotation.z = 0.2;
+      }
+      add(g, B(2.6, 0.2, 0.8), '#a0764a', 0, 0.75, 2.4);
+      for (const x of [-1.1, 1.1]) add(g, B(0.2, 0.75, 0.7), '#5a4a40', x, 0.37, 2.4);
+    } else {
+      for (let k = 0; k < 5; k++) add(g, B(12, 0.3, 1.1), '#bdb8ac', 0, 0.15 - k * 0.04, 2.2 - k * 1.1);
+      for (let k = 0; k < 5; k++) add(g, C(0.06, 0.06, 1.1, 6), '#7a8a96', -6 + k * 3, 0.6, 2.6);
+      add(g, B(12, 0.08, 0.08), '#7a8a96', 0, 1.15, 2.6);
+      add(g, B(3, 0.25, 1.6), '#a0764a', 4.5, 0.2, -3.2);
+    }
+  },
+  heritage(g, opt) {
+    // the old red-brick house (the same in all three) with a swallowtail roof, and what it's become
+    const brick = '#b8553a';
+    add(g, B(14, 4.4, 6), brick, 0, 2.2, -4);
+    add(g, B(14.6, 0.5, 6.8), '#7a2e22', 0, 4.65, -4);
+    for (const s of [-1, 1]) { const t = add(g, B(1.6, 0.3, 0.6), '#7a2e22', s * 7.4, 5.1, -4); t.rotation.z = s * 0.4; }
+    add(g, B(2, 3, 0.1), '#5a2018', 0, 1.5, -0.95);
+    for (const x of [-4.5, 4.5]) { add(g, B(1.8, 1.4, 0.1), '#d8c9a0', x, 2.4, -0.95); for (let k = 0; k < 4; k++) add(g, B(0.06, 1.4, 0.12), '#5a2018', x - 0.6 + k * 0.4, 2.4, -0.92); }
+    add(g, new THREE.PlaneGeometry(16, 6).rotateX(-Math.PI / 2), '#c9a88a', 0, 0.05, 3);
+    if (opt === 'teahouse') {
+      board(g, ['老茶館'], 0, 3.6, -0.9, 3, 0.8, { bg: '#2f2b2c', fg: '#e8c070', w: 256, h: 64, font: 36 });
+      for (const x of [-4, 0, 4]) {
+        add(g, C(0.8, 0.8, 0.1, 14), '#7a2e22', x, 1.2, 3);
+        add(g, C(0.1, 0.1, 1.2, 6), '#5a2018', x, 0.6, 3);
+        for (const s of [-1, 1]) add(g, C(0.35, 0.35, 0.6, 10), '#5a2018', x + s * 1.2, 0.3, 3);
+        add(g, C(0.15, 0.12, 0.2, 8), '#c9a46a', x, 1.35, 3);
+      }
+    } else if (opt === 'museum') {
+      board(g, ['文物展示館'], 0, 3.6, -0.9, 3.6, 0.8, { bg: '#f6efe0', fg: '#7a2e22', w: 300, h: 64, font: 34 });
+      for (const x of [-5, -1.7, 1.7, 5]) { add(g, B(2, 1, 1), '#e9e2d4', x, 0.5, 3); add(g, B(1.8, 0.8, 0.9), glassMat(), x, 1.4, 3); }
+      add(g, B(1, 0.4, 0.4), '#7a5a3e', -5, 1.2, 3);
+      add(g, C(0.3, 0.2, 0.5, 8), '#8a6a4a', -1.7, 1.25, 3);
+      add(g, B(1.2, 0.2, 0.4), '#a0764a', 1.7, 1.15, 3);
+    } else {
+      board(g, ['古厝民宿'], 0, 3.6, -0.9, 3, 0.8, { bg: '#7a2e22', fg: '#f6efe0', w: 256, h: 64, font: 36 });
+      add(g, B(3.6, 0.6, 2.2), '#7a2e22', 5, 0.6, 2.6);
+      add(g, B(3.4, 0.2, 2), '#f4efe2', 5, 1.0, 2.6);
+      for (const [x, z] of [[3.3, 1.6], [6.7, 1.6], [3.3, 3.6], [6.7, 3.6]]) add(g, B(0.15, 2.6, 0.15), '#5a2018', x, 1.3, z);
+      add(g, B(3.6, 0.3, 2.2), '#7a2e22', 5, 2.7, 2.6);
+      for (const x of [-5, -2.5]) add(g, new THREE.SphereGeometry(0.5, 10, 8), '#d8302a', x, 3.4, -0.4).scale.y = 1.2;
+    }
+  },
   shop(g, opt) {
     const s = SHOP_POOL[opt] || Object.values(SHOP_POOL)[0];
     add(g, B(12, 6.5, 8), '#f1ebe0', 0, 3.25, -1.6);
@@ -695,6 +794,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   }
   // what a district still asks for: [{ key, text, ok }] (the task last, once the rest is done)
   const HEART_NAME = { gao: '高市長', lala: '拉拉' };
+  const fetchTask = (fxId) => Object.keys(TASKS).find((k) => TASKS[k].fixture === fxId);
   function needParts(district) {
     const n = DISTRICTS[district]?.need;
     if (!n) return [];
@@ -772,6 +872,8 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     creek: [],
     garden2: [],
     temple: [[0, -4, 9, 4.2, 4]],
+    ferry: [],
+    heritage: [[0, -4, 14, 4.6, 6]],
   };
   function clearShown(site) {
     if (site.shown) {
@@ -850,8 +952,16 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     const door = W(0, fx.d / 2 - 0.5);
     world.interactables.push({
       name: `civicFix_${fx.id}`, x: door.x, z: door.z, y: 0, r: 3.2,
-      get label() { return districtOpen(fx.district) ? `進去逛逛：${fx.name}` : `${fx.name}（${DISTRICTS[fx.district].name}開放後營業）`; },
-      run: () => { if (districtOpen(fx.district)) game.openShop(fx.shop); else say(`鐵門拉下來了，貼著「${DISTRICTS[fx.district].name}開放後營業」。`); },
+      get label() {
+        const tk = fetchTask(fx.id);
+        if (tk && taskReady(fx.district)) return `${TASKS[tk].name}（${TASKS[tk].mark}）`;
+        return districtOpen(fx.district) ? `進去逛逛：${fx.name}` : `${fx.name}（${DISTRICTS[fx.district].name}開放後營業）`;
+      },
+      run: () => {
+        const tk = fetchTask(fx.id);
+        if (tk && taskReady(fx.district)) { fetchDone(tk); return; }
+        if (districtOpen(fx.district)) game.openShop(fx.shop); else say(`鐵門拉下來了，貼著「${DISTRICTS[fx.district].name}開放後營業」。`);
+      },
     });
   }
   function showFixture(f) {
@@ -869,7 +979,8 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (open) {
       add(g, B(w - 5, 3, 0.1), glassMat(), -1, 1.9, bz + 3.02);
       for (let k = 0; k < Math.floor((w - 2) / 2); k++) { const a = add(g, B(2, 0.12, 1.8), k % 2 ? '#f4f2ec' : color, -(w - 2) / 2 + 1 + k * 2, 3.6, bz + 3.8); a.rotation.x = -0.3; }
-      if (f.fx.shop === 'sanWholesale') for (const [x, c] of [[-3.5, '#b7735c'], [-2, '#9a9a92'], [3, '#c9a46a']]) add(g, B(1.2, 0.8, 1), c, x, 0.4, bz + 4.2);
+      if (f.fx.shop === 'heritageShop') { for (const [x, c] of [[-3.5, '#7a2e22'], [-1.6, '#5a2018']]) add(g, B(1.4, 1.2, 1.2), c, x, 0.6, bz + 4.2); add(g, new THREE.SphereGeometry(0.5, 10, 8), '#d8302a', 3, 3, bz + 3.6).scale.y = 1.2; }
+      else if (f.fx.shop === 'sanWholesale') for (const [x, c] of [[-3.5, '#b7735c'], [-2, '#9a9a92'], [3, '#c9a46a']]) add(g, B(1.2, 0.8, 1), c, x, 0.4, bz + 4.2);
       else for (let k = 0; k < 2; k++) { add(g, B(0.9, 0.75, 0.9), '#f4f2ec', -2 + k * 3.5, 0.37, bz + 5); for (const s of [-1, 1]) add(g, C(0.25, 0.25, 0.45, 8), '#e0302a', -2 + k * 3.5 + s * 0.8, 0.22, bz + 5); }
     } else {
       // the roller shutter down
@@ -885,9 +996,14 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   // ---- a district's task: the 疏洪道淨灘 with 高市長 (James 2026-12-05 中期規劃書) ----
   const tasks = [];
   for (const [key, T] of Object.entries(TASKS)) {
+    const district = Object.keys(DISTRICTS).find((k) => DISTRICTS[k].need?.task === key);
+    if (T.fixture) {
+      const f = fixtures.find((q) => q.fx.id === T.fixture);
+      if (f) tasks.push({ key, district, g: f.g, piles: [] });
+      continue;
+    }
     const sp = explore?.spots.find((q) => q.def.id === T.where);
     if (!sp) continue;
-    const district = Object.keys(DISTRICTS).find((k) => DISTRICTS[k].need?.task === key);
     const g = new THREE.Group();
     sp.g.add(g);
     const piles = [];
@@ -928,16 +1044,31 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     });
     tasks.push({ key, district, g, piles });
   }
-  const showTasks = () => { for (const t of tasks) { const on = taskReady(t.district); t.g.visible = on; for (const p of t.piles) p.pg.visible = on && !p.done(); } };
+  const showTasks = () => { for (const t of tasks) { if (!t.piles.length) continue; const on = taskReady(t.district); t.g.visible = on; for (const p of t.piles) p.pg.visible = on && !p.done(); } };
   showTasks();
-  // 高市長 asks, once, when everything but the task is done
+  // a fetch task: the shop hands over the one thing before it has opened (拉拉's 切仔麵)
+  function fetchDone(key) {
+    const T = TASKS[key];
+    const c = CV();
+    if (c.tasks[key]) return;
+    c.tasks[key] = clock.day;
+    const food = LALA_FOOD[T.food];
+    if (food) save.addItem(food.name, 1);
+    persist();
+    player.setMood?.('smile', 4);
+    affinity?.add(T.who, 5, '');
+    say(`老闆還沒開店，聽說是要帶回去給拉拉的，特別先煮了一碗。${food ? `${food.name}放進背包了，回家拿給拉拉吧！` : ''}`);
+    phone?.receive(T.who, '收到你買的切仔麵了嗎？……我等你回來！謝謝小咪。');
+  }
+  // whoever wants it asks, once, when everything but the task is done
   const invite = () => {
     for (const t of tasks) {
       if (!taskReady(t.district) || CV().tasks[`${t.key}Asked`]) continue;
       CV().tasks[`${t.key}Asked`] = clock.day;
       persist();
-      phone?.receive('gao', `${DISTRICTS[t.district].name}的疏洪道河岸好髒，週末要不要跟市長一起去淨灘？到三重疏洪道河堤，把垃圾撿一撿就好。`);
-      say(`高市長傳訊息：要不要一起去${DISTRICTS[t.district].name}疏洪道河堤淨灘？（地圖上有標）`);
+      const T = TASKS[t.key];
+      phone?.receive(T.who || 'gao', T.ask);
+      say(T.hint);
     }
   };
 
@@ -1028,6 +1159,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (id === 'bus') return '坐在公車亭休息';
     if (LOT[id].shop) return `進去逛逛：${SHOP_POOL[r.built]?.name || ''}`;
     if (id === 'river' && r.built === 'deck') return fishing?.active ? '' : '在平台上釣魚';
+    if (id === 'ferry' && r.built === 'steps') return fishing?.active ? '' : '坐在親水階梯釣魚';
     if (usedToday(id)) return '';
     return {
       cats: '看看街貓', play: { slide: '玩溜滑梯', swing: '盪鞦韆', tower: '爬貓跳台' }[r.built], garden: '到菜園領東西',
@@ -1037,6 +1169,8 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       temple: { paint: '拜拜', pavilion: '在涼亭坐一下', stage: '聽一齣布袋戲' }[r.built],
       creek: { steps: '走到溪邊', boardwalk: '坐在木棧道泡腳', rock: '躺在大石頭上曬太陽' }[r.built],
       garden2: { roses: '領玫瑰種子', coop: '去共耕菜園', butterfly: '去看蝴蝶' }[r.built],
+      ferry: { dock: '坐在渡口看河', kite: '放風箏' }[r.built],
+      heritage: { teahouse: '喝一杯老人茶', museum: '去看展', inn: '在民宿睡午覺' }[r.built],
     }[id] || '';
   }
   const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
@@ -1053,6 +1187,11 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (id === 'river' && r.built === 'deck') {
       const seat = site.W(4.5, -4.6);
       fishing?.fishFrom('home', seat, site.g.rotation.y + Math.PI);
+      return;
+    }
+    if (id === 'ferry' && r.built === 'steps') {
+      const seat = site.W(0, -1.6);
+      fishing?.fishFrom('luzhou', seat, site.g.rotation.y + Math.PI);
       return;
     }
     if (usedToday(id)) return;
@@ -1120,6 +1259,20 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       if (r.built === 'steps') { needs?.bump('energy', 12); say('一階一階走到溪邊，溪水好清，看得到小魚。'); }
       else if (r.built === 'boardwalk') { needs?.bump('fun', 15); say('把腳伸進溪裡……好冰！但好舒服。'); }
       else { needs?.bump('fun', 10); needs?.bump('energy', 10); say('大石頭曬得暖暖的，翻個身繼續睡。'); }
+      player.setMood?.('smile', 3);
+    } else if (id === 'ferry') {
+      if (r.built === 'dock') { needs?.bump('fun', 15); say(clock.hour >= 16 ? '太陽掉進淡水河那邊了，舊渡船被照得金金的。' : '坐在渡口看河，阿伯說以前坐船到對岸只要五毛錢。'); }
+      else { needs?.bump('fun', 15); needs?.bump('energy', 5); say('風箏飛起來了！線一直拉著我跑……'); }
+      player.setMood?.('smile', 3);
+    } else if (id === 'heritage') {
+      if (r.built === 'teahouse') { needs?.bump('energy', 15); needs?.bump('fun', 5); say('老闆泡了一壺烏龍，小杯子喝起來剛剛好。'); }
+      else if (r.built === 'museum') { needs?.bump('fun', 17); say(pickOne(['老照片裡的蘆洲都是田，還有好多鴨子。', '渡船的模型做得好細，連船槳都有。', '展櫃裡有一個以前的竹編貓籠……我才不要進去。'])); }
+      else {
+        const p = site.W(5, 2.6);
+        needs?.bump('energy', 25);
+        game.rest({ x: p.x, y: 1.1, z: p.z, action: 'loaf', mood: 'smile', line: '紅眠床好大，睡個午覺……呼……', hop: true, kind: 'rest', face: site.g.rotation.y });
+        return;
+      }
       player.setMood?.('smile', 3);
     } else if (id === 'garden2') {
       if (r.built === 'roses') { save.addItem(seedName('rose'), 1); say('花園的阿姨給我一包玫瑰種子。'); }
@@ -1440,7 +1593,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     places: () => [
       ...Object.values(sites).map((s) => ({ name: R(s.lot.id)?.built ? optName(s.lot.id, R(s.lot.id).built) : `建設預定地：${s.lot.name}`, x: s.x, z: s.z, kind: R(s.lot.id)?.built ? 'park' : 'work', major: false })),
       ...fixtures.filter((f) => districtOpen(f.fx.district)).map((f) => ({ name: f.fx.name, x: f.x, z: f.z, kind: 'food', major: false })),
-      ...tasks.filter((t) => taskReady(t.district)).map((t) => { const p = new THREE.Vector3().setFromMatrixPosition(t.g.matrixWorld); return { name: `淨灘：${TASKS[t.key].name}`, x: p.x, z: p.z, kind: 'work', major: true }; }),
+      ...tasks.filter((t) => taskReady(t.district)).map((t) => { const p = new THREE.Vector3().setFromMatrixPosition(t.g.matrixWorld); return { name: TASKS[t.key].mark || TASKS[t.key].name, x: p.x, z: p.z, kind: 'work', major: true }; }),
     ],
     districtOpen, needParts,
     debug: {

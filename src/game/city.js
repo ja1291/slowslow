@@ -1034,6 +1034,18 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
       ['house9', [2600, -2950], 26, 22],
     ];
     for (const [purpose, at, w, d] of SHILIN) findLot(at[0], at[1], w, d, { search: 360, purpose, extra: true });
+    // 蘆洲 (fifth stage): round 蘆洲區公所, 蘆洲國小 and 李宅古蹟 (streets from districts.json)
+    const LUZHOU = [
+      ['civicHeritage', [-110, -2480], 20, 16],
+      ['civicShop5', [190, -2380], 14, 12],
+      ['luzhouStall', [100, -2470], 12, 9],
+      ['heritageShop', [-40, -2530], 14, 12],
+      ['spotGardenLuzhou', [-180, -2390], 16, 14],
+      ['spotRoofLuzhou', [270, -2480], 16, 14],
+      ['house10', [330, -2300], 26, 22],
+      ['house11', [-260, -2250], 26, 22],
+    ];
+    for (const [purpose, at, w, d] of LUZHOU) findLot(at[0], at[1], w, d, { search: 360, purpose, extra: true });
   }
   // 電梯大樓 (James 2026-12-05): five towers with a flat for sale in each (realty.js), a little
   // further out than the houses. Found after every other lot, so no older lot moves; and `late`

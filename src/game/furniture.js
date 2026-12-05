@@ -530,6 +530,85 @@ export const CATALOG = {
     solids: [],
     use: null,
   },
+  // ---- 閩南古厝 (James 2026-12-05 中期規劃書, 蘆洲): 古厝家具行, sold once 蘆洲 is open ----
+  baxianTable: {
+    name: '八仙桌', price: 180, sold: ['heritageShop'], style: 'tw', tier: 3, cat: 'furniture', points: 16, w: 3.4, d: 3.4, desc: '方方正正的紅木桌，四邊各坐兩個人，剛好八仙。',
+    surface: { y: 2.5, w: 3.0, d: 3.0 },
+    build(g) {
+      const wood = M('#7a2e22');
+      const dark = M('#5a2018');
+      add(g, B(3.3, 0.2, 3.3), wood, 0, 2.4, 0);
+      for (const sd of [-1, 1]) { add(g, B(3.0, 0.3, 0.1), dark, 0, 2.15, sd * 1.5); add(g, B(0.1, 0.3, 3.0), dark, sd * 1.5, 2.15, 0); }
+      for (const [x, z] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) add(g, B(0.22, 2.3, 0.22), wood, x, 1.15, z);
+      for (const sd of [-1, 1]) add(g, B(3.0, 0.08, 0.08), dark, 0, 0.4, sd * 1.5);
+    },
+    solids: [[-1.65, 1.65, -1.65, 1.65, 0, 2.5]],
+    use: { label: '跳上八仙桌', kind: 'rest', y: 2.5, action: 'loaf', mood: 'smile', line: '桌子好大，躺成一條也不會掉下去。', hop: true },
+  },
+  taishiChair: {
+    name: '太師椅', price: 160, sold: ['heritageShop'], style: 'tw', tier: 3, cat: 'furniture', points: 14, w: 2.2, d: 2.0, desc: '有扶手的高背木椅，坐上去像大戶人家的老爺。',
+    build(g) {
+      const wood = M('#6e2a1e');
+      add(g, B(1.9, 0.18, 1.7), wood, 0, 1.3, 0);
+      add(g, B(1.9, 2.2, 0.16), wood, 0, 2.4, -0.8);
+      add(g, B(1.0, 1.2, 0.04), M('#c9a46a'), 0, 2.5, -0.7);
+      for (const sd of [-1, 1]) { add(g, B(0.14, 0.7, 1.6), wood, sd * 0.9, 1.7, 0); }
+      for (const [x, z] of [[-0.85, -0.75], [0.85, -0.75], [-0.85, 0.75], [0.85, 0.75]]) add(g, B(0.16, 1.3, 0.16), wood, x, 0.65, z);
+    },
+    solids: [[-1.0, 1.0, -0.9, 0.9, 0, 1.4], [-1.0, 1.0, -0.95, -0.7, 0, 3.5]],
+    use: { label: '坐太師椅', kind: 'rest', y: 1.4, action: 'loaf', mood: 'smile', line: '坐在太師椅上，覺得自己是一家之主。', hop: true },
+  },
+  longBench: {
+    name: '長板凳', price: 60, sold: ['heritageShop'], style: 'tw', tier: 2, cat: 'furniture', points: 7, w: 3.6, d: 1.0, desc: '窄窄長長的木板凳，古厝門口的阿公都坐這種。',
+    surface: { y: 1.2, w: 3.4, d: 0.7 },
+    build(g) {
+      const wood = M('#8a5a32');
+      add(g, B(3.5, 0.16, 0.8), wood, 0, 1.12, 0);
+      for (const sd of [-1, 1]) for (const z of [-0.25, 0.25]) { const l = add(g, B(0.14, 1.1, 0.14), M('#6e4628'), sd * 1.4, 0.55, z); l.rotation.x = z > 0 ? -0.12 : 0.12; }
+    },
+    solids: [[-1.75, 1.75, -0.4, 0.4, 0, 1.2]],
+    use: { label: '躺長板凳', kind: 'rest', y: 1.2, action: 'loaf', mood: 'smile', line: '窄窄的板凳，剛好放得下一隻貓。', hop: true },
+  },
+  carvedScreen: {
+    name: '雕花木窗屏風', price: 220, sold: ['heritageShop'], style: 'tw', tier: 3, cat: 'furniture', points: 18, w: 4.6, d: 0.6, desc: '古厝拆下來的雕花窗改成的屏風，花鳥一格一格刻的。',
+    build(g) {
+      const wood = M('#7a3a26');
+      const gold = M('#c9a046');
+      for (let k = 0; k < 3; k++) {
+        const panel = new THREE.Group();
+        panel.position.set(-1.5 + k * 1.5, 0, 0);
+        panel.rotation.y = (k - 1) * 0.2;
+        g.add(panel);
+        add(panel, B(1.4, 4.4, 0.1), wood, 0, 2.4, 0);
+        for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) {
+          const o = add(panel, new THREE.TorusGeometry(0.22, 0.04, 5, 12), gold, -0.3 + c * 0.6, 3.6 - r * 0.7, 0.07);
+          void o;
+        }
+        add(panel, B(1.1, 1.0, 0.06), M('#5a2018'), 0, 0.9, 0.05);
+      }
+    },
+    solids: [[-2.3, 2.3, -0.3, 0.3, 0, 4.7]],
+    use: null,
+  },
+  redLantern: {
+    name: '紅燈籠', price: 90, sold: ['heritageShop'], style: 'tw', tier: 2, cat: 'furniture', points: 9, w: 1.4, d: 1.4, desc: '立在木架上的大紅燈籠，晚上點起來整間都是紅紅的。',
+    build(g) {
+      const wood = M('#5a2018');
+      add(g, B(1.2, 0.12, 1.2), wood, 0, 0.06, 0);
+      add(g, B(0.12, 3.6, 0.12), wood, 0, 1.8, -0.4);
+      add(g, B(0.12, 0.12, 0.7), wood, 0, 3.55, -0.1);
+      const paper = add(g, new THREE.SphereGeometry(0.55, 14, 10), new THREE.MeshLambertMaterial({ color: '#d8302a', emissive: '#000000' }), 0, 2.7, 0.15);
+      paper.scale.y = 1.15;
+      for (const y of [2.05, 3.35]) add(g, new THREE.CylinderGeometry(0.28, 0.28, 0.1, 12), M('#c9a046'), 0, y, 0.15);
+      g.userData.glow = paper;
+      const light = new THREE.PointLight('#ffb080', 0, 16, 1.5);
+      light.position.set(0, 2.7, 0.15);
+      g.add(light);
+      g.userData.light = light;
+    },
+    solids: [[-0.6, 0.6, -0.6, 0.6, 0, 3.6]],
+    use: { label: '開關燈籠', toggle: true },
+  },
   velvetChair: {
     name: '絲絨單人沙發', price: 360, sold: ['euro'], style: 'eu', tier: 4, cat: 'furniture', points: 22, w: 3.0, d: 2.8, desc: '酒紅絲絨配金色椅腳，坐下去整個人陷進去。',
     build(g) {
@@ -998,6 +1077,7 @@ export const SETS = {
   wafu: { name: '和室套組', items: ['chabudai', 'zabuton', 'shoji', 'andon', 'bonsai', 'kakejiku'], bonus: 20, where: '大遠百 2F 和風生活館' },
   retro: { name: '復古台味套組', items: ['rattanChair', 'plasticStool', 'oldTV', 'riceCooker', 'tearCalendar'], bonus: 15, where: '大遠百家具館' },
   euro: { name: '歐式宮廷套組', items: ['velvetChair', 'marbleTable', 'candelabra', 'goldMirror', 'crystalLamp', 'canopyBed', 'stoneSculpture'], bonus: 35, where: '大遠百 2F 歐風精品館' },
+  heritage: { name: '閩南古厝套組', items: ['baxianTable', 'taishiChair', 'longBench', 'carvedScreen', 'redLantern'], bonus: 25, where: '蘆洲古厝家具行' },
   catPark: { name: '貓咪遊樂場', items: ['tower', 'scratcher', 'box', 'wallShelf', 'wallShelfHigh', 'petbed'], bonus: 12, where: '大遠百寵物用品' },
 };
 
@@ -1043,6 +1123,9 @@ export const SHOPS = {
   // 士林 (James 2026-12-05 中期規劃書)
   shilinStall: { name: '士林夜市小吃', greet: '老闆：大餅包小餅剛包好，蚵仔煎要不要加蛋？', stall: true },
   flowerMarket: { name: '士林花市', greet: '花農阿伯：這幾種花外面買不到喔，種子都是我自己留的。', farm: 'plants', rare: true },
+  // 蘆洲 (James 2026-12-05 中期規劃書)
+  luzhouStall: { name: '蘆洲切仔麵', greet: '老闆：切仔麵一碗？紅燒肉切一盤？天氣熱來碗粉圓冰。', stall: true },
+  heritageShop: { name: '古厝家具行', greet: '老師傅：這些都是照古厝裡的老家具做的，榫頭不用一根釘子。' },
   sanWholesale: { name: '三重建材批發行', greet: '老闆：批發價啦！一次買 20 份以上打 85 折。', mats: true },
   realty: { name: '慢慢房屋', greet: '房仲：貓咪要買房？我們這邊有透天和空地，看您預算～', realty: true },
   hardware: { name: '巷口五金行', greet: '蓋房子要的東西這裡都有，老闆說貓咪也可以賒帳（騙你的）。' },
@@ -1086,6 +1169,9 @@ export const LALA_FOOD = {
   luRouFan: { name: '滷肉飯', price: 1, sold: ['sanStall'], fill: 30, desc: '三重的滷肉飯，肥肉滷到入口即化。' },
   pigBloodSoup: { name: '豬血湯', price: 1, sold: ['sanStall'], fill: 20, desc: '加韭菜和酸菜，湯頭很清。' },
   migao: { name: '米糕', price: 2, sold: ['sanStall'], fill: 30, desc: '糯米蒸得油亮，上面一片滷肉和肉鬆。' },
+  qieZaiMian: { name: '切仔麵', price: 1, sold: ['luzhouStall'], fill: 30, desc: '油麵燙一燙，加豆芽、韭菜和一片肉，蘆洲的老味道。' },
+  braisedPork: { name: '紅燒肉', price: 2, sold: ['luzhouStall'], fill: 30, desc: '切仔麵的好朋友，炸過再滷，沾甜辣醬。' },
+  fenYuan: { name: '粉圓冰', price: 1, sold: ['luzhouStall'], fill: 15, desc: '黑糖粉圓 QQ 的，加一點刨冰。' },
   pawCookie: { name: '貓掌餅乾', price: 1, sold: ['civicSweets'], fill: 10, desc: '肉球形狀的餅乾，一包五片。' },
   dumplings: { name: '鍋貼', price: 2, sold: ['shop'], fill: 55, desc: '十顆，加一碗酸辣湯。' },
 };
@@ -1118,6 +1204,8 @@ export const DISHES = {
   kuhuaSoup: { name: '苦花魚湯', uses: { 苦花: 1 }, fill: 65, desc: '山上溪魚煮的清湯，一點都不苦。', fish: true },
   grilledAyu: { name: '鹽烤香魚', uses: { 香魚: 1 }, fill: 70, desc: '肚子裡有淡淡的西瓜香。', fish: true },
   panMullet: { name: '香煎烏魚', uses: { 烏魚: 1 }, fill: 80, desc: '三重河堤釣的烏魚，煎到兩面金黃。', fish: true },
+  steamedSeaBass: { name: '清蒸鱸魚', uses: { 鱸魚: 1 }, fill: 80, desc: '薑絲蔥絲淋熱油，滋一聲就好了。', fish: true },
+  grilledBream: { name: '鹽烤黃鰭鯛', uses: { 黃鰭鯛: 1 }, fill: 70, desc: '皮烤得脆脆的，擠一點檸檬。', fish: true },
   friedSmallMullet: { name: '酥炸豆仔魚', uses: { 豆仔魚: 3 }, fill: 50, desc: '整條炸，撒椒鹽，配啤酒……配牛奶。', fish: true },
 };
 // festival food (James 2026-12-05): not sold anywhere, only made or handed out on the day

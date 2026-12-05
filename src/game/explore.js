@@ -42,6 +42,10 @@ export const SPOTS = [
   { id: 'riverShilin', river: 'shilin', district: 'shilin', kind: 'river', name: '基隆河畔的自行車道', line: '基隆河在這裡轉了一個彎，對面是大直的高樓。騎腳踏車的人一直按鈴。', desc: '百齡橋下的河濱，有長長的自行車道。', fish: 12 },
   { id: 'gardenShilin', lot: 'spotGardenShilin', district: 'shilin', kind: 'garden', name: '芝山岩的老樟樹', line: '爬上芝山岩，老樟樹下好涼。猴子……應該不會出現吧？', desc: '芝山岩步道上的老樟樹，樹下有石椅。', fish: 12, seed: 'tulip' },
   { id: 'roofShilin', lot: 'spotRoofShilin', district: 'shilin', kind: 'roof', name: '士林老社區的屋頂', line: '從屋頂看得到士林夜市的招牌一個一個亮起來。', desc: '士林老社區的公寓屋頂，晚上聞得到夜市的香味。', fish: 14 },
+  // 蘆洲 (fifth stage)
+  { id: 'riverLuzhou', river: 'luzhou', district: 'luzhou', kind: 'river', name: '疏洪道邊的老渡口', line: '以前從這裡坐船到對岸。現在只剩一個小碼頭，阿伯在這裡釣鱸魚。', desc: '蘆洲疏洪道邊的小碼頭，河口的魚會游進來。', fish: 12 },
+  { id: 'gardenLuzhou', lot: 'spotGardenLuzhou', district: 'luzhou', kind: 'garden', name: '李宅古厝的後院', line: '古厝後面的小院子，紅磚牆長滿了青苔。好安靜，像一百年前。', desc: '蘆洲李宅後面的小院子，有一口老井。', fish: 12, seed: 'lily' },
+  { id: 'roofLuzhou', lot: 'spotRoofLuzhou', district: 'luzhou', kind: 'roof', name: '老街巷弄的屋頂', line: '巷子窄到兩邊的屋頂快碰在一起，一路跳過去都不用下來。', desc: '蘆洲老街巷子上的屋頂，聞得到切仔麵的香味。', fish: 14 },
   { id: 'roofSanchong', lot: 'spotRoofSanchong', district: 'sanchong', kind: 'roof', name: '三重的鐵皮屋頂', line: '一整片鐵皮屋頂！遠遠看得到台北的高樓。', desc: '三重老公寓頂樓加蓋的鐵皮屋頂，曬滿了衣服。', fish: 14 },
 ];
 
@@ -62,6 +66,8 @@ export const STRAYS = [
   { id: 'sanGrey', district: 'sanchong', name: '鐵皮', coat: '#a8aaae', belly: '#e0e0e0', near: 'roofSanchong', off: 12, spots: ['roofSanchong', 'gardenSanchong'], desc: '住在鐵皮屋頂上的灰白貓，下雨天會躲進水塔下面。' },
   { id: 'shilinPearl', district: 'shilin', name: '珍珠', coat: '#f4f1ea', belly: '#ffffff', patches: ['#2f2b2c', '#2f2b2c'], near: 'roofShilin', off: 10, spots: ['roofShilin', 'gardenShilin', 'riverShilin'], desc: '士林夜市後巷的白底黑點貓，攤販收攤後會分牠一點魚。' },
   { id: 'shilinRoll', district: 'shilin', name: '花捲', coat: '#a8865a', belly: '#e6d6bc', stripes: '#6a4a2a', near: 'gardenShilin', off: 0, spots: ['gardenShilin', 'roofShilin'], desc: '芝山岩步道上的虎斑貓，尾巴捲捲的，爬山的阿伯都認識牠。' },
+  { id: 'luTabby', district: 'luzhou', name: '粿仔', coat: '#c9a070', belly: '#f0e0c4', stripes: '#8a6a44', near: 'gardenLuzhou', off: 0, spots: ['gardenLuzhou', 'roofLuzhou', 'riverLuzhou'], desc: '李宅古厝的米色虎斑，常睡在老井的蓋子上。' },
+  { id: 'luBlack', district: 'luzhou', name: '烏梅', coat: '#2f2b2c', belly: '#3d3839', eyes: '#7fc06a', near: 'roofLuzhou', off: 10, spots: ['roofLuzhou', 'gardenLuzhou'], desc: '蘆洲老街屋頂上的黑貓，綠眼睛，粉圓店老闆說牠是招財貓。' },
   { id: 'siamese', name: '咖啡', coat: '#efe3cf', belly: '#f6ede0', points: '#5a4334', eyes: '#4f8fd8', near: 'riverSCU', off: -10, spots: ['riverSCU', 'gardenSCU'], desc: '外雙溪邊的暹羅貓，臉和腳都像沾了咖啡。' },
 ];
 export const STRAY_DOGS = [
@@ -75,6 +81,8 @@ export const STRAY_DOGS = [
   { id: 'dogSanBlack', dog: true, district: 'sanchong', name: '豆豆', coat: '#2b2829', belly: '#f2efe8', near: 'riverSanchong', off: 20, spots: ['riverSanchong', 'gardenSanchong'], desc: '三重河堤的黑白狗，會追著腳踏車跑一小段。' },
   { id: 'dogSanTan', dog: true, district: 'sanchong', name: '米糕', coat: '#c99a5a', belly: '#f0dcb8', near: 'gardenSanchong', off: -20, spots: ['gardenSanchong', 'roofSanchong', 'riverSanchong'], desc: '老廟前的米黃色土狗，每天等米糕攤收攤分牠一口。' },
   { id: 'dogShilin', dog: true, district: 'shilin', name: '大餅', coat: '#e0c090', belly: '#f6ead0', near: 'riverShilin', off: 20, spots: ['riverShilin', 'roofShilin'], desc: '基隆河畔的大黃狗，耳朵一隻站一隻垂。' },
+  { id: 'dogLuzhou', dog: true, district: 'luzhou', name: '黑豆', coat: '#3a3330', belly: '#c9a070', near: 'riverLuzhou', off: 20, spots: ['riverLuzhou', 'roofLuzhou'], desc: '老渡口的黑底黃腳街犬，每天陪釣魚的阿伯等魚上鉤。' },
+  { id: 'dogLuzhou2', dog: true, district: 'luzhou', name: '粉圓', coat: '#e9dcc8', belly: '#f8f0e4', near: 'gardenLuzhou', off: -20, spots: ['gardenLuzhou', 'riverLuzhou'], desc: '古厝門口的米白色街犬，圓滾滾的，遊客都以為牠是吉祥物。' },
   { id: 'dogCream', dog: true, name: '饅頭', coat: '#e9d8b8', belly: '#f6ecd8', near: 'gardenSCU', off: 20, spots: ['gardenSCU', 'riverSCU'], desc: '東吳校狗，學生幫牠掛了學生證。' },
 ];
 
@@ -141,6 +149,7 @@ const AREA_SPOTS = {
   banxin: ['gardenLin', 'roofStation', 'gardenTemple', 'roofXinzhuang', 'riverXinzhuang'],
   sanchong: ['gardenSanchong', 'roofSanchong', 'riverSanchong'],
   shilin: ['roofShilin', 'gardenShilin', 'riverShilin', 'gardenSCU', 'riverSCU'],
+  luzhou: ['gardenLuzhou', 'roofLuzhou', 'riverLuzhou'],
 };
 // [name, coat, near, desc]
 const MORE_CATS = {
@@ -186,6 +195,18 @@ const MORE_CATS = {
     ['仙草', 'black', 'gardenShilin', '芝山岩老廟的黑貓，眼睛亮亮的。'],
     ['蚵仔煎', 'tortie', 'roofShilin', '夜市蚵仔煎攤的玳瑁貓。'],
   ],
+  luzhou: [
+    ['紅燒', 'ginger', 'roofLuzhou', '切仔麵店後門的橘虎斑，等老闆切紅燒肉剩下的邊。'],
+    ['古古', 'tabby', 'gardenLuzhou', '李宅古厝屋簷下的虎斑，遊客拍照牠會擺姿勢。'],
+    ['渡渡', 'grey', 'riverLuzhou', '老渡口的灰貓，坐在船頭像在等船開。'],
+    ['米苔目', 'white', 'roofLuzhou', '老街冰店門口的白貓，夏天躺在冰櫃旁邊。'],
+    ['燕子', 'tux', 'gardenLuzhou', '古厝燕尾屋脊上的賓士貓，燕子都怕牠。'],
+    ['阿公', 'greyTabby', 'gardenLuzhou', '古厝前埕最老的灰虎斑，鬍子都白了。'],
+    ['油麵', 'cream', 'roofLuzhou', '麵店屋頂的奶茶色貓，身上有油蔥香。'],
+    ['菱角', 'black', 'riverLuzhou', '疏洪道邊的黑貓，躲在水門下面。'],
+    ['花磚', 'calico', 'gardenLuzhou', '老屋花磚地上睡覺的三花，花色跟地磚一樣。'],
+    ['鹹粿', 'tortie', 'roofLuzhou', '老街市場的玳瑁貓，攤販都說牠會挑貨。'],
+  ],
 };
 const MORE_DOGS = {
   home: [
@@ -217,8 +238,16 @@ const MORE_DOGS = {
     ['石頭', 'spot', 'riverSCU', '外雙溪大石頭上曬太陽的花斑狗。'],
     ['黑皮', 'black', 'roofShilin', '夜市收攤後巡邏的黑狗。'],
   ],
+  luzhou: [
+    ['阿蘆', 'yellow', 'gardenLuzhou', '古厝門口的大黃狗，像在幫忙顧門。'],
+    ['船長', 'brown', 'riverLuzhou', '老渡口的土狗，每天站在碼頭最前面。'],
+    ['麵麵', 'cream', 'roofLuzhou', '切仔麵店老闆養的毛狗，會幫忙叫客人。'],
+    ['墨魚', 'black', 'riverLuzhou', '疏洪道草地上的黑狗，喜歡追蝴蝶。'],
+    ['阿嬤', 'tan', 'gardenLuzhou', '老街雜貨店的老狗，走路慢慢的。'],
+    ['小鴨', 'white', 'roofLuzhou', '巷弄裡的白狗，走路搖搖擺擺像鴨子。'],
+  ],
 };
-const GATED = { sanchong: 'sanchong', shilin: 'shilin' }; // 本里 and 板橋新莊 are open from the start
+const GATED = { sanchong: 'sanchong', shilin: 'shilin', luzhou: 'luzhou' }; // 本里 and 板橋新莊 are open from the start
 const FAR_OFF = [30, -32, 40, -42, 50, -52, 60, -62];
 for (const [list, more, dog] of [[STRAYS, MORE_CATS, false], [STRAY_DOGS, MORE_DOGS, true]]) {
   for (const [area, rows] of Object.entries(more)) {
@@ -367,6 +396,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     scu: [lmAt(/東吳大學/) || [city.route.at(-1)[0], city.route.at(-1)[1]], 700],
     shilin: [[1690, -2560], 600, 25], // 百齡橋, 基隆河
     sanchong: [[290, -675], 400, 25], // 重新堤外道, just outside the levee by 重新橋: the water is a little further off
+    luzhou: [[-607, -2129], 300, 28], // 疏洪六路, along the 二重疏洪道 (the 淡水河 side has no street near the water)
   };
   const usedRiver = [];
   function riverbank(key) {
@@ -675,6 +705,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     { key: 'scu', at: spotAt('gardenSCU') || [city.route.at(-1)[0], city.route.at(-1)[1]], r0: 20, r1: 320, n: 1 },
     { key: 'sanchong', at: spotAt('gardenSanchong') || SANCHONG, r0: 20, r1: 300, n: 1, district: 'sanchong' },
     { key: 'shilin', at: spotAt('roofShilin') || [2224, -2600], r0: 20, r1: 300, n: 1, district: 'shilin' },
+    { key: 'luzhou', at: spotAt('roofLuzhou') || [150, -2420], r0: 20, r1: 300, n: 1, district: 'luzhou' },
   ];
   // sidewalk points per region, gathered once
   const walkPts = {};
