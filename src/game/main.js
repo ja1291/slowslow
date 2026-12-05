@@ -1665,14 +1665,21 @@ const finite = (...v) => v.every((x) => Number.isFinite(x));
 const lastGoodPos = new THREE.Vector3();
 function healView() {
   let bad = false;
-  if (!finite(view.yaw, view.yawShown)) { view.yaw = 0; view.yawShown = 0; bad = true; }
-  if (!finite(view.pitch, view.pitchShown)) { view.pitch = PITCH0; view.pitchShown = PITCH0; bad = true; }
-  if (!finite(zoom, zoomShown)) { zoom = 1; zoomShown = 1; bad = true; }
-  if (!finite(fppZ)) { fppZ = 1; bad = true; }
-  if (home.healEdit?.()) bad = true;
+  const why = [];
+  if (!finite(view.yaw, view.yawShown)) { view.yaw = 0; view.yawShown = 0; bad = true; why.push('yaw'); }
+  if (!finite(view.pitch, view.pitchShown)) { view.pitch = PITCH0; view.pitchShown = PITCH0; bad = true; why.push('pitch'); }
+  if (!finite(zoom, zoomShown)) { zoom = 1; zoomShown = 1; bad = true; why.push('zoom'); }
+  if (!finite(fppZ)) { fppZ = 1; bad = true; why.push('fpp'); }
+  if (home.healEdit?.()) { bad = true; why.push('editCam'); }
   const c = camera.position;
   const qn = camera.quaternion;
-  if (!finite(c.x, c.y, c.z, qn.x, qn.y, qn.z, qn.w, pivot.x, pivot.y, pivot.z, editLook.x, editLook.y, editLook.z)) bad = true;
+  if (!finite(c.x, c.y, c.z, qn.x, qn.y, qn.z, qn.w, pivot.x, pivot.y, pivot.z, editLook.x, editLook.y, editLook.z)) { bad = true; why.push('camera'); }
+  if (bad) {
+    // sent once to the bug reports (Discord) so the cause can be found: which number broke, and where
+    const e = new Error(`view healed: ${why.join(',')} edit=${home.editing ? (home.mode || 'on') : 'off'} sel=${home.selected?.rec.id || '-'} room=${realtyRef?.active || '?'} touch=${navigator.maxTouchPoints || 0}`);
+    console.warn(e.message);
+    try { reporter.error(e, 'heal'); } catch { /* reporter not ready yet */ }
+  }
   return bad;
 }
 function placeCamera(dt, snap = false) {
