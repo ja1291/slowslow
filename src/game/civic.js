@@ -1239,28 +1239,52 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (upTo <= cv.shopDay) return;
     const from = Math.max(cv.shopDay + 1, upTo - 6);
     cv.shopDay = upTo;
-    const lines = [];
+    // 回饋金 (James 2026-12-05: "每一區有建設後，會依照已開啟的建設程度每天早上彙整一封回饋金（彙整所有
+    // 項目提撥並加總的總額）給玩家"). Every finished lot gives back a share of what it cost each day:
+    // 0.8% plus another 0.8% times how much of its district is built, so a whole district returns
+    // 1.6% a day (paid back in about two months of game days) and half a district about 1.2%.
+    // Storefronts add their 3% of the day's takings. One letter, district by district, with the total.
+    const fmt = (x) => (Math.round(x * 10) / 10).toString();
+    const sections = [];
     let total = 0;
-    for (const lot of LOTS) {
-      if (!lot.shop) continue;
-      const r = R(lot.id);
-      if (!r?.built || stateOf(lot.id) === 'busy') continue;
-      if (r.since == null) r.since = clock.day - 1;
-      const days = [];
-      for (let d = Math.max(from, r.since); d <= upTo; d++) days.push(dayTake(r.built, d));
-      if (!days.length) continue;
-      const sh = SHOP_POOL[r.built];
-      const sum = (k) => days.reduce((a, q) => a + q[k], 0);
-      const share = sum('share');
-      total += share;
-      const note = days.length === 1 ? days[0].note : `（${days.length} 天合計）`;
-      lines.push(`・${sh?.name || '新店'}：來客 ${sum('people')} 人，營收 ${sum('take')} 條，分你 ${share} 條。${note}`);
+    const span = (r) => { if (r.since == null) r.since = clock.day - 1; return Math.max(0, upTo - Math.max(from, r.since) + 1); };
+    for (const d of Object.keys(DISTRICTS)) {
+      const lots = LOTS.filter((l) => l.district === d);
+      const done = lots.filter((l) => R(l.id)?.built);
+      if (!done.length) continue;
+      const ratio = done.length / lots.length;
+      const rate = 0.008 + 0.008 * ratio;
+      const rows = [];
+      let sub = 0;
+      for (const lot of done) {
+        const r = R(lot.id);
+        if (stateOf(lot.id) === 'busy') continue;
+        const n = span(r);
+        if (!n) continue;
+        const spent = lot.fish + (lot.levels || []).slice(0, levelOf(lot.id) - 1).reduce((a, q) => a + q.fish, 0);
+        let give = spent * rate * n;
+        let extra = '';
+        if (lot.shop) {
+          const days = [];
+          for (let k = 0; k < n; k++) days.push(dayTake(r.built, upTo - k));
+          const sum = (key) => days.reduce((a, q) => a + q[key], 0);
+          give += sum('share');
+          extra = `（來客 ${sum('people')} 人、營收 ${sum('take')} 條，含 3% 分紅 ${sum('share')} 條${n === 1 && days[0].note ? `；${days[0].note}` : ''}）`;
+        }
+        sub += give;
+        const name = lot.shop ? SHOP_POOL[r.built]?.name || lot.name : lot.name;
+        rows.push(`・${name}：${fmt(give)} 條${extra}`);
+      }
+      if (!rows.length) continue;
+      total += sub;
+      sections.push(`【${DISTRICTS[d].name}】建設 ${done.length}/${lots.length}，每天提撥 ${(rate * 100).toFixed(1)}%\n${rows.join('\n')}\n小計 ${fmt(sub)} 條`);
     }
     persist();
+    total = Math.round(total);
     if (!total) return;
     mail.post({
-      id: `civicShopDay-${upTo}`, title: `店面營收日報（第 ${upTo} 天）`, from: '你捐的店面老闆們', date: `第 ${clock.day} 天`,
-      body: `林慢慢你好：\n\n${from === upTo ? `第 ${upTo} 天` : `第 ${from}～${upTo} 天`}的營收報告：\n\n${lines.join('\n')}\n\n店面是你捐的，營收的 3% 分給你，一共 ${total} 條。來店裡買東西一律 8 折喔！`,
+      id: `civicShopDay-${upTo}`, title: `城市建設回饋金（第 ${upTo} 天）`, from: '高市長', date: `第 ${clock.day} 天`,
+      body: `林慢慢你好：\n\n${from === upTo ? `第 ${upTo} 天` : `第 ${from}～${upTo} 天`}各區建設的回饋金：\n\n${sections.join('\n\n')}\n\n合計 ${total} 條。一區蓋得越完整，每天提撥的比例越高（全區蓋完 1.6%）。你捐的店買東西一律 8 折喔！`,
       gifts: [{ kind: 'fish', n: total }],
     });
   }
