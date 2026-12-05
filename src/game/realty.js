@@ -13,7 +13,8 @@ import { freshHouse } from './build.js';
 // costs tens of millions, far out of reach, so these are set as long goals instead: a house is
 // 2–4 months of work, land 1–1½ months plus the build.
 
-export const BUILD_SHELL = { cost: 400, mats: { brick: 120, cement: 80, wood: 60, glass: 12 } };
+// James 2026-12-05「空地建設費改為200塊」(購屋後的建設): the crew's wage for the shell on bought land, 400 → 200
+export const BUILD_SHELL = { cost: 200, mats: { brick: 120, cement: 80, wood: 60, glass: 12 } };
 const HOUSE_NAMES = ['文化路透天', '民生路兩層樓', '中山路紅磚屋', '新海路小透天', '四維路邊間', '環河路河景屋', '三重重陽路透天', '三重三和路兩層樓', '士林文林路透天', '士林至善路山景屋', '蘆洲中正路透天', '蘆洲長安街老宅', '淡水河景房', '淡水老街透天'];
 // 6, 7: 三重 (James 2026-12-05 中期規劃書: about a tenth cheaper than 板橋), for sale once 三重 opens
 const HOUSE_DISTRICT = { 6: 'sanchong', 7: 'sanchong', 8: 'shilin', 9: 'shilin', 10: 'luzhou', 11: 'luzhou', 12: 'tamsui', 13: 'tamsui' };
