@@ -17,15 +17,18 @@
 // about 12 條 a game day on average with losing weeks; buying dips carefully, about twice that.
 // A day at work is about 50.
 
+// (James 2026-12-05: 「股市的收益如何提升 30% 左右」, he picked 「股息 ×1.6」 from three ways: the
+// dividends were 0.5–1.2% a week, now 0.8–1.9%. Holding 5000 條 goes from about 13 to 17 條 a game
+// day, with fewer losing weeks; trading well goes from about 24 to 28.)
 export const STOCKS = [
-  { id: 'tjd', name: '台雞電', what: '晶片', base: 100, vol: 0.022, div: 0.006 },
-  { id: 'hh', name: '紅海', what: '代工', base: 40, vol: 0.024, div: 0.008 },
-  { id: 'lhk', name: '聯花科', what: '手機晶片', base: 90, vol: 0.03, div: 0.005 },
-  { id: 'tdd', name: '台達店', what: '電源', base: 60, vol: 0.022, div: 0.007 },
-  { id: 'fbj', name: '富幫金', what: '金融', base: 30, vol: 0.015, div: 0.01 },
-  { id: 'chd', name: '中花電', what: '電信', base: 50, vol: 0.012, div: 0.012 },
-  { id: 'cr', name: '常榮', what: '航運', base: 45, vol: 0.034, div: 0.006 },
-  { id: 'ty', name: '桶一', what: '食品', base: 35, vol: 0.014, div: 0.01 },
+  { id: 'tjd', name: '台雞電', what: '晶片', base: 100, vol: 0.022, div: 0.01 },
+  { id: 'hh', name: '紅海', what: '代工', base: 40, vol: 0.024, div: 0.013 },
+  { id: 'lhk', name: '聯花科', what: '手機晶片', base: 90, vol: 0.03, div: 0.008 },
+  { id: 'tdd', name: '台達店', what: '電源', base: 60, vol: 0.022, div: 0.011 },
+  { id: 'fbj', name: '富幫金', what: '金融', base: 30, vol: 0.015, div: 0.016 },
+  { id: 'chd', name: '中花電', what: '電信', base: 50, vol: 0.012, div: 0.019 },
+  { id: 'cr', name: '常榮', what: '航運', base: 45, vol: 0.034, div: 0.01 },
+  { id: 'ty', name: '桶一', what: '食品', base: 35, vol: 0.014, div: 0.016 },
 ];
 export const RULES = { cap: 5000, fee: 0.01, limit: 0.1, growth: 0.001, pull: 0.02, divEvery: 7, splitEvery: 28, split: 0.02, newsChance: 0.4, open: 9 * 60 };
 
