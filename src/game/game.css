@@ -946,3 +946,8 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .update-banner:not(.show) { visibility: hidden; }
 .update-banner:not(.show) * { pointer-events: none !important; }
 .mail-pop, .mail-pop * { pointer-events: none !important; }
+/* 動物區擺飾 (James 2026-12-05): a picture with each piece in the 愛心小舖 and the 布置 list */
+.family-pick { max-height: 62vh; overflow-y: auto; }
+.pen-pick { display: flex; align-items: center; gap: 8px; text-align: left; }
+.pen-pick .thumb { width: 44px; height: 44px; }
+.pen-pick small { display: block; font-weight: 400; opacity: 0.7; font-size: 11px; max-width: 220px; }

@@ -1740,7 +1740,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       if (nx && s === 'built') {
         const lv = levelOf(id);
         const need = nx.fish - (r.upPaid || 0);
-        row(`擴建到 Lv${lv + 1}：${SHELTER_LEVELS[lv]}`, `${lv === 1 ? '可以照顧街上受傷、生病的小動物，招牌動物也會住進來。' : '每天都可以認養招牌動物回家（最多 3 隻住在院子裡）。'}<br>${barHtml(r.upPaid || 0, nx.fish)}${r.upPaid || 0} / ${nx.fish} 條・工期 ${nx.days} 天`, [
+        row(`擴建到 Lv${lv + 1}：${SHELTER_LEVELS[lv]}`, `${lv === 1 ? '可以照顧街上受傷、生病的小動物，招牌動物也會住進來。' : '可以認養招牌動物回家，還會開「愛心小舖」，賣動物區的擺飾。'}<br>${barHtml(r.upPaid || 0, nx.fish)}${r.upPaid || 0} / ${nx.fish} 條・工期 ${nx.days} 天`, [
           ['捐 50', () => upgrade(id, 50), false],
           [`補足 ${need}`, () => upgrade(id, need), true],
         ]);
