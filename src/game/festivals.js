@@ -125,6 +125,40 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
     }
   }
 
+  // 聖誕節 (James 2026-12-05): a decorated tree in the 埕, a wreath on the main door and a string
+  // of coloured lights along the street
+  if (root) {
+    const g = new THREE.Group();
+    const edge = F.front - 9;
+    const street = -(F.front - edge) + 0.4;
+    for (const x of [-14.5, 14.5]) add(g, new THREE.CylinderGeometry(0.1, 0.1, 5, 6), M('#6b5040'), x, 2.5, street);
+    lanternString(g, [-14.5, street], [14.5, street], 4.9, 16, ['#e0484c', '#3f9a5a', '#f2c94c', '#3f86d8'], true);
+    g.traverse((o) => { if (o.userData.lantern) o.scale.multiplyScalar(0.55); });
+    const tree = new THREE.Group();
+    tree.position.set(3.4, 0, 9.0);
+    g.add(tree);
+    add(tree, new THREE.CylinderGeometry(0.22, 0.28, 0.8, 8), M('#6b4a32'), 0, 0.4, 0);
+    add(tree, new THREE.CylinderGeometry(0.6, 0.5, 0.5, 10), M('#b5482f'), 0, 0.25, 0); // the pot
+    [[1.5, 1.7, 1.4], [1.15, 1.5, 2.3], [0.8, 1.3, 3.1]].forEach(([r, h, y], k) => add(tree, new THREE.ConeGeometry(r, h, 10), M(k % 2 ? '#2a6e40' : '#2f7a45'), 0, y, 0));
+    const star = add(tree, new THREE.OctahedronGeometry(0.28, 0), new THREE.MeshLambertMaterial({ color: '#f2c94c', emissive: '#000000' }), 0, 3.9, 0);
+    star.scale.set(1, 1.2, 0.5);
+    star.userData.lantern = true;
+    for (let n = 0; n < 12; n++) {
+      const a = n * 2.4;
+      const y = 1.0 + (n % 6) * 0.42;
+      const r = 1.45 - (y - 0.9) * 0.45;
+      const b = add(tree, new THREE.SphereGeometry(0.1, 6, 5), new THREE.MeshLambertMaterial({ color: ['#e0484c', '#f2c94c', '#3f86d8', '#f4f1ea'][n % 4], emissive: '#000000' }), Math.cos(a) * r, y, Math.sin(a) * r);
+      b.userData.lantern = true;
+    }
+    for (const [x, z, c] of [[0.9, 0.7, '#d0342c'], [-0.8, 0.8, '#3f86d8']]) { add(tree, B(0.5, 0.42, 0.5), M(c), x, 0.21, z); add(tree, B(0.52, 0.44, 0.08), M('#f6f1e6'), x, 0.22, z); }
+    // the wreath on the main door
+    const wr = add(g, new THREE.TorusGeometry(0.5, 0.15, 6, 16), M('#2f7a45'), 0, 3.2, 11.9);
+    wr.castShadow = false;
+    add(g, B(0.4, 0.22, 0.1), M('#d0342c'), 0, 2.78, 11.95);
+    root.add(g);
+    out.xmas = g;
+  }
+
   // ---- inside the house, by the front door: a red 橫批 over the door on 春節 ----
   const H = HOME.x;
   const inside = new THREE.Group();
@@ -138,6 +172,7 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
     for (const [k, g] of Object.entries(out)) if (g?.isObject3D) g.visible = k === f;
     inside.visible = f === 'cny' && isFamilyHome();
     if (out.moon?.visible && clock.hour >= 17) out.moon.traverse((o) => { if (o.userData.lantern) o.material.emissive.set('#6a4a10'); });
+    if (out.xmas?.visible) { const lit = clock.hour >= 17 || clock.hour < 6; out.xmas.traverse((o) => { if (o.userData.lantern) o.material.emissive.set(lit ? '#5a4020' : '#000000'); }); }
   }
 
   // ---- what to do ----
@@ -211,6 +246,7 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
           cny: '新年快樂🧧 今年也要一起慢慢過！',
           duanwu: '端午節快樂🐉 回家我們一起包粽子好不好？',
           moon: '中秋節快樂🥮 晚上在埕烤肉，記得回來！',
+          xmas: '聖誕快樂🎄 市長在埕擺了一棵聖誕樹，晚上燈會亮喔！',
         };
         setTimeout(() => phone.receive('lala', lines[f]), 1200);
       }

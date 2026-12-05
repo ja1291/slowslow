@@ -16,6 +16,8 @@ export const FESTIVALS = {
   cny: { name: '春節', month: 1, part: 0, icon: '🧧' },
   duanwu: { name: '端午節', month: 5, part: 0, icon: '🐉' },
   moon: { name: '中秋節', month: 8, part: 1, icon: '🥮' },
+  // (James 2026-12-05 聖誕節也要: 12月下旬 is 年前大掃除 already, so one 旬 earlier)
+  xmas: { name: '聖誕節', month: 12, part: 1, icon: '🎄' },
 };
 export function dateOf(day) {
   const n = day - 1;

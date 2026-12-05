@@ -10,23 +10,28 @@ import { dateOf } from './clock.js';
 //  - 春節: red lanterns on the street poles, a big red lantern and a 福 board at each landmark
 //  - 端午: strings of colourful 香包 on the poles, a little dragon boat at each landmark
 //  - 中秋: round orange and yellow lanterns on the poles, a full moon with a rabbit at each landmark
+//  - 聖誕節: a wreath and coloured bulbs on the poles, a big Christmas tree with presents at each landmark
 //
 // For phones: every kind of part is one InstancedMesh (a dozen draw calls for the whole city),
 // no shadows, built the first time it's needed and only shown in its window.
 
-const KINDS = ['cny', 'duanwu', 'moon'];
 const STREETS = new Set(['primary', 'secondary', 'trunk']);
 const MAX_POLES = 1100;
 
 // the festival whose decorations are up on game day `day`, if any
 // (James 2026-12-05, final: "裝飾改成維持三旬，大節日再裝飾就好") Up for three 旬: the two game days
-// before the festival and the festival day itself, for 春節、端午 and 中秋 only. (年前大掃除 is the
-// day before 春節, so it already has the 春節 decorations.)
+// before the festival and the festival day itself, for the big festivals only.
+// 聖誕節 (James 2026-12-05 "聖誕節也要"): 12月中旬 (12月下旬 is already 年前大掃除, the day before
+// 春節). Christmas and 春節 are back to back, so Christmas keeps its three 旬 (11月下旬 to 12月中旬)
+// and 春節 gets two (12月下旬, the 大掃除 day, and 1月上旬): the next festival takes over the day
+// after the one before.
+const BEFORE = { xmas: 2, cny: 1, duanwu: 2, moon: 2 }; // game days up ahead of the day itself
+const KINDS = Object.keys(BEFORE);
 export const LEAD = 2;
 export function decoFor(day) {
   for (let d = day; d <= day + LEAD; d++) {
     const f = dateOf(d).fest;
-    if (KINDS.includes(f)) return f;
+    if (KINDS.includes(f) && d - day <= BEFORE[f]) return f;
   }
   return null;
 }
@@ -153,6 +158,26 @@ export function createFestCity(scene, { city, clock }) {
       P(new THREE.SphereGeometry(0.16, 6, 4), flat('#1d1d1d'), marks.flatMap((m) => [{ x: m.x + 4.35, y: 2.3, z: m.z + 0.42 }, { x: m.x + 4.35, y: 2.3, z: m.z - 0.42 }]));
       P(new THREE.BoxGeometry(0.08, 1.4, 0.25), flat('#a7784a'), marks.flatMap((m) => [-2.4, -1.2, 0, 1.2, 2.4].flatMap((dx) => [{ x: m.x + dx, y: 1.3, z: m.z + 0.95 }, { x: m.x + dx, y: 1.3, z: m.z - 0.95 }])));
       P(new THREE.CylinderGeometry(0.4, 0.4, 0.5, 10), flat('#c0392b'), marks.map((m) => ({ x: m.x - 3.2, y: 1.9, z: m.z }))); // the drum
+    } else if (kind === 'xmas') {
+      // on the poles: a wreath with a red bow on the arm, and a short string of coloured bulbs
+      const BULB = ['#e0484c', '#3f9a5a', '#f2c94c', '#3f86d8'];
+      P(new THREE.TorusGeometry(0.55, 0.18, 6, 14), flat('#2f7a45'), poles.map((p) => ({ ...at(p, 0, 4.4), a: p.a + Math.PI / 2 })));
+      P(new THREE.BoxGeometry(0.42, 0.24, 0.12), flat('#d0342c'), poles.map((p) => ({ ...at(p, 0, 3.95), a: p.a + Math.PI / 2 })));
+      const bulbs = [];
+      hang.forEach(([p, dx], k) => { for (let n = 0; n < 4; n++) bulbs.push({ ...at(p, dx * (0.35 + n * 0.22), 4.95 - Math.sin((n / 3) * Math.PI) * 0.25), c: BULB[(k + n) % BULB.length] }); });
+      P(new THREE.SphereGeometry(0.12, 6, 5), glowMat('#ffffff'), bulbs);
+      // landmarks: a big tree with baubles and a star, presents underneath
+      P(new THREE.CylinderGeometry(0.35, 0.45, 1.2, 8), flat('#6b4a32'), marks.map((m) => ({ x: m.x, y: 0.6, z: m.z })));
+      const tiers = [[3.0, 3.2, 2.4], [2.4, 2.8, 4.0], [1.7, 2.4, 5.5]];
+      tiers.forEach(([r, h, y], k) => P(new THREE.ConeGeometry(r, h, 10), flat(k % 2 ? '#2a6e40' : '#2f7a45'), marks.map((m) => ({ x: m.x, y, z: m.z }))));
+      P(new THREE.OctahedronGeometry(0.5, 0), glowMat('#ffffff'), marks.map((m) => ({ x: m.x, y: 7.05, z: m.z, s: [1, 1.2, 0.5], c: '#f2c94c' })));
+      const balls = [];
+      marks.forEach((m, k) => { for (let n = 0; n < 14; n++) { const a = n * 2.4 + k; const y = 1.6 + (n % 7) * 0.62; const r = 2.9 - (y - 1.4) * 0.45; balls.push({ x: m.x + Math.cos(a) * r, y, z: m.z + Math.sin(a) * r, c: BULB[n % BULB.length] }); } });
+      P(new THREE.SphereGeometry(0.2, 8, 6), glowMat('#ffffff'), balls);
+      const gifts = [];
+      marks.forEach((m) => { [[1.9, 1.6, '#d0342c'], [-1.8, 1.4, '#3f86d8'], [0.4, 2.4, '#f2c94c']].forEach(([dx, dz, c]) => gifts.push({ x: m.x + dx, y: 0.4, z: m.z + dz, a: dx, s: [0.9, 0.8, 0.9], c })); });
+      P(new THREE.BoxGeometry(1, 1, 1), flat('#ffffff'), gifts);
+      P(new THREE.BoxGeometry(1, 1, 1), flat('#f6f1e6'), gifts.map((o) => ({ ...o, y: 0.42, s: [0.95, 0.84, 0.18] })));
     } else if (kind === 'moon') {
       const ROUND = ['#f29a3a', '#f2c94c', '#f4d9a0'];
       P(new THREE.SphereGeometry(0.4, 10, 8), glowMat('#ffffff'), hang.map(([p, dx], k) => ({ ...at(p, dx, 4.4), c: ROUND[k % ROUND.length] })));
