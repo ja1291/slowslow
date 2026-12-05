@@ -3011,7 +3011,9 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       if (!busyIn(district)) {
         const q = LOTS.find((l) => l.district === district && R(l.id)?.queued);
         if (q) { start(q.id); persist(); show(q.id); render(); }
-        const u = !q && LOTS.find((l) => l.district === district && nextLevel(l.id) && (R(l.id).upPaid || 0) >= nextLevel(l.id).fish && R(l.id).due == null);
+        // the other player's 動物之家 (共享世界) has a level but no record here: never theirs to start (James 2026-12-06: on
+        // james8209044 this threw every frame once the partner's shelter was built, and every autopilot stopped at once)
+        const u = !q && LOTS.find((l) => l.district === district && !foreignLot(l.id) && R(l.id) && nextLevel(l.id) && (R(l.id).upPaid || 0) >= nextLevel(l.id).fish && R(l.id).due == null);
         if (u) { const r = R(u.id); r.upgrading = true; r.due = buildDue(clock.total, nextLevel(u.id).fish, nextLevel(u.id).days); persist(); show(u.id); render(); }
       }
       const s = CV().style[district];
