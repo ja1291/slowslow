@@ -28,7 +28,11 @@ import { CROPS, SHOPS, MATERIALS, seedName } from './furniture.js';
 //   daily: { day, done: [lot ids used today] },
 // }
 
-export const DISTRICTS = { home: { name: '本里（金門街一帶）' } };
+// need: what opens a district (James 2026-12-05 中期規劃書: every new place is earned, not bought)
+export const DISTRICTS = {
+  home: { name: '本里', full: '本里（金門街一帶）' },
+  banxin: { name: '板橋新莊', full: '板橋新莊', need: { built: ['home', 3] }, needText: '本里先蓋好 3 項' },
+};
 
 export const STREET_STYLES = {
   brick: { name: '紅磚老街', desc: '紅磚人行道、鑄鐵路燈，像老街一樣。', pave: '#b7735c', line: '#9a5a45', post: '#2f2b2c', head: '#fff1c9', trim: '#7a3f2f', wood: '#8a5a3a' },
@@ -91,6 +95,30 @@ export const LOTS = [
   },
   {
     id: 'shop', lot: 'civicShop', district: 'home', name: '空店面', fish: 350, days: 2, w: 14, d: 12, shop: true,
+    effect: '新店開幕，進去買東西。',
+    opts: SHOP_POOL,
+  },
+  // ---- 板橋新莊 (second stage) ----
+  {
+    id: 'river', place: 'riverHome', district: 'banxin', name: '浮洲河濱步道', fish: 600, days: 3, w: 14, d: 8,
+    effect: '河邊多一個好去處。',
+    opts: {
+      deck: { name: '木棧道＋釣魚平台', desc: '沿著河的木棧道，盡頭有釣魚平台（多一個釣點，釣大漢溪的魚）。' },
+      bike: { name: '自行車道＋休息站', desc: '紅色的自行車道和有屋頂的休息站，坐一下精神 +15（每天一次）。' },
+      flowers: { name: '野花草坡', desc: '一整片野花，坐著看河心情 +15，每天還能摘一包花種子。' },
+    },
+  },
+  {
+    id: 'center', lot: 'civicCenter', district: 'banxin', name: '社區活動中心', fish: 900, days: 4, w: 20, d: 16,
+    effect: '每天去一次；節日當天還有社區摸彩。',
+    opts: {
+      plaza: { name: '廟埕廣場', desc: '有戲台和大樹的廣場，阿伯在下棋。每天去心情 +12。' },
+      hall: { name: '現代活動中心', desc: '兩層樓的活動中心，每天有社區課程（心情 +10，常常拿到 2 片木板）。' },
+      library: { name: '圖書館分館', desc: '安靜的小圖書館，每天借書來看心情 +15、精神 +5。' },
+    },
+  },
+  {
+    id: 'shop2', lot: 'civicShop2', kind: 'shop', district: 'banxin', name: '新莊空店面', fish: 350, days: 2, w: 14, d: 12, shop: true,
     effect: '新店開幕，進去買東西。',
     opts: SHOP_POOL,
   },
@@ -332,6 +360,59 @@ const BUILD = {
       for (let k = 0; k < 12; k++) add(g, new THREE.SphereGeometry(0.45, 8, 6), ['#4f9a3c', '#e0383e', '#6fae4f', '#f0a030'][k & 3], -4.5 + (k % 6) * 1.8, 0.75, -3 + Math.floor(k / 6) * 3.4);
     }
   },
+  river(g, opt) {
+    if (opt === 'deck') {
+      add(g, B(13, 0.3, 3), '#a0764a', 0, 0.15, -1.5);
+      for (let k = -6; k <= 6; k += 1) add(g, B(0.08, 0.02, 3), '#7a5a3e', k, 0.31, -1.5);
+      add(g, B(4, 0.3, 3.5), '#a0764a', 4.5, 0.15, -3.6);
+      for (const x of [-6.4, 6.4]) add(g, B(0.15, 1.1, 0.15), '#7a5a3e', x, 0.55, -3);
+      add(g, B(13, 0.12, 0.12), '#7a5a3e', -2, 1.1, -3);
+      add(g, B(4.2, 0.12, 0.12), '#7a5a3e', 4.5, 1.1, -5.35);
+      for (const x of [2.5, 6.5]) add(g, B(0.15, 1.1, 0.15), '#7a5a3e', x, 0.55, -5.35);
+      add(g, C(0.03, 0.06, 3, 6), '#3a3a3a', 5.6, 1.4, -4.8).rotation.x = -0.5;
+      add(g, C(0.35, 0.28, 0.55, 12), '#4f8fd8', 3.6, 0.58, -4.6);
+    } else if (opt === 'bike') {
+      add(g, new THREE.PlaneGeometry(14, 2.4).rotateX(-Math.PI / 2), '#c0504d', 0, 0.07, -1.8);
+      for (let k = -6; k <= 6; k += 2) add(g, new THREE.PlaneGeometry(1, 0.12).rotateX(-Math.PI / 2), '#f4f2ec', k, 0.08, -1.8);
+      for (const [x, z] of [[2.5, 0.2], [5.5, 0.2], [2.5, 2.6], [5.5, 2.6]]) add(g, B(0.2, 2.8, 0.2), '#7a5a3e', x, 1.4, z);
+      add(g, B(3.8, 0.2, 3.2), '#4f7a3e', 4, 2.9, 1.4);
+      add(g, B(2.6, 0.2, 0.7), '#a0764a', 4, 0.7, 1.4);
+      add(g, B(0.9, 1.9, 0.8), '#d8432f', -4, 0.95, 1.4);
+      add(g, B(0.7, 0.6, 0.05), '#bfe0ea', -4, 1.3, 1.82);
+      for (const x of [-1.6, -0.8]) { add(g, new THREE.TorusGeometry(0.35, 0.05, 6, 14), '#2f2b2c', x, 0.4, 0.8); }
+    } else {
+      add(g, new THREE.PlaneGeometry(14, 7).rotateX(-Math.PI / 2), '#8fbf6a', 0, 0.06, 0);
+      const cols = ['#f6cf2a', '#ffffff', '#c27ab0', '#e58fa6', '#f0a020'];
+      for (let k = 0; k < 40; k++) add(g, new THREE.SphereGeometry(0.2, 6, 5), cols[k % 5], -6.4 + ((k * 37) % 128) / 10, 0.25, -3 + ((k * 53) % 60) / 10);
+      add(g, B(2.6, 0.2, 0.8), '#a0764a', 0, 0.75, 0.5);
+      for (const x of [-1.1, 1.1]) add(g, B(0.2, 0.75, 0.7), '#5a4a40', x, 0.37, 0.5);
+    }
+  },
+  center(g, opt) {
+    if (opt === 'plaza') {
+      add(g, new THREE.PlaneGeometry(19, 15).rotateX(-Math.PI / 2), '#c98466', 0, 0.06, 0);
+      add(g, B(8, 1.2, 4), '#8a3a2a', 0, 0.6, -5);
+      for (const x of [-3.6, 3.6]) add(g, B(0.4, 5, 0.4), '#c0392b', x, 3.7, -6.6);
+      add(g, B(8.6, 0.5, 4.6), '#3f6a5a', 0, 6.3, -5).rotation.x = 0.05;
+      add(g, C(0.7, 0.9, 4, 10), '#6b5040', 6, 2, 1);
+      add(g, new THREE.SphereGeometry(3.2, 12, 10), '#3f7a45', 6, 5.6, 1);
+      for (const x of [-3, 0]) { add(g, B(1.4, 0.8, 1.4), '#9a9a92', x, 0.4, 2.5); add(g, B(1.2, 0.05, 1.2), '#e9d8a6', x, 0.82, 2.5); }
+    } else if (opt === 'hall') {
+      add(g, B(16, 7, 9), '#e9e5dc', 0, 3.5, -2.5);
+      add(g, B(16.4, 0.4, 9.4), '#5a6068', 0, 7.2, -2.5);
+      for (let k = 0; k < 4; k++) { add(g, B(2.4, 1.6, 0.1), glassMat(), -5.4 + k * 3.6, 5, 2.02); add(g, B(2.4, 1.6, 0.1), glassMat(), -5.4 + k * 3.6, 2, 2.02); }
+      add(g, B(3, 3, 0.1), glassMat(), 1.8, 1.5, 2.02);
+      board(g, ['社區活動中心'], 0, 6.2, 2.06, 6, 0.9, { bg: '#2f6fb8', fg: '#ffffff', w: 320, h: 48, font: 30 });
+    } else {
+      add(g, B(14, 6, 9), '#c98a5a', 0, 3, -2.5);
+      const roof = add(g, new THREE.ConeGeometry(9.6, 2.6, 4), '#5a4a40', 0, 7.3, -2.5);
+      roof.rotation.y = Math.PI / 4;
+      roof.scale.set(1, 1, 0.64);
+      for (let k = 0; k < 3; k++) add(g, B(2.2, 3, 0.1), glassMat(), -4.4 + k * 4.4, 2.2, 2.02);
+      add(g, B(1.8, 3, 0.1), '#7a5a3e', 0, 1.5, 2.03);
+      board(g, ['圖書館分館'], 0, 4.8, 2.06, 5, 0.9, { bg: '#4f7a3e', fg: '#ffffff', w: 320, h: 56, font: 32 });
+    }
+  },
   shop(g, opt) {
     const s = SHOP_POOL[opt] || Object.values(SHOP_POOL)[0];
     add(g, B(12, 6.5, 8), '#f1ebe0', 0, 3.25, -1.6);
@@ -365,7 +446,7 @@ export function modelOf(lotId, opt, styleKey = 'brick', withGround = true) {
   const lot = LOT[lotId];
   const g = new THREE.Group();
   if (withGround) dressing(g, lot, STREET_STYLES[styleKey] || STREET_STYLES.brick);
-  BUILD[lotId](g, opt);
+  BUILD[lot.kind || lot.id](g, opt);
   return g;
 }
 // a little sample of a street style for its thumbnail: paving, a lamp, a bench, a tree
@@ -382,7 +463,7 @@ function styleSample(key) {
   return g;
 }
 
-export function createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity = null, phone = null, panel, onChange = () => {} }) {
+export function createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity = null, phone = null, explore = null, fishing = null, panel, onChange = () => {} }) {
   const root = new THREE.Group();
   scene.add(root);
   const CV = () => {
@@ -413,8 +494,33 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
 
   // ---- the lots on the map ----
   const sites = {};
+  // a riverside lot: along the street from a riverbank secret place (explore.js), between road and water
+  function riverLot(lot) {
+    const sp = explore?.spots.find((q) => q.def.id === lot.place);
+    if (!sp) return null;
+    const r = sp.g.rotation.y;
+    const nx = -Math.sin(r);
+    const nz = -Math.cos(r);
+    for (const o of [30, -30, 46, -46, 62, -62, 80, -80]) {
+      const x = sp.x + sp.ux * o - nx * 0.5;
+      const z = sp.z + sp.uz * o - nz * 0.5;
+      const ok = [[0, 0], [-6, 0], [6, 0], [0, 3], [-6, 3], [6, 3], [0, -3]].every(([a, b]) => {
+        const px = x + sp.ux * a + nx * b;
+        const pz = z + sp.uz * a + nz * b;
+        return !city.inWater(px, pz) && !city.roadAt(px, pz, 0.5);
+      });
+      if (ok) return { x, z, nx, nz, ux: sp.ux, uz: sp.uz };
+    }
+    return null;
+  }
+  const districtOpen = (district) => {
+    const n = DISTRICTS[district]?.need;
+    if (!n) return true;
+    if (n.built) return builtIn(n.built[0]).length >= n.built[1];
+    return true;
+  };
   for (const lot of LOTS) {
-    const L = city.lots.find((l) => l.purpose === lot.lot);
+    const L = lot.place ? riverLot(lot) : city.lots.find((l) => l.purpose === lot.lot);
     if (!L) continue;
     const g = new THREE.Group();
     g.position.set(L.x, 0, L.z);
@@ -430,6 +536,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       name: `civic_${lot.id}`, x: sp.x, z: sp.z, y: 0, r: 3,
       get label() {
         const s = stateOf(lot.id);
+        if (!districtOpen(lot.district)) return `建設預定地：${lot.name}（還沒開放）`;
         return s === 'busy' ? `${lot.name}：施工中` : s === 'built' ? `${optName(lot.id, R(lot.id).built)}：建設告示牌` : `建設預定地：${lot.name}`;
       },
       run: () => open(lot.id),
@@ -461,6 +568,8 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     play: [],
     garden: [],
     shop: [[0, -1.8, 12, 6.5, 7.6]],
+    river: [],
+    center: [],
   };
   function clearShown(site) {
     if (site.shown) {
@@ -479,6 +588,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (s === 'queued') return ['等待開工', optName(id, r.opt), '等這一區的工程做完'];
     if (s === 'funding' || s === 'rebuildFund') return ['募資中', optName(id, r.opt), `${r.paid} / ${priceOf(id)} 條`];
     if (s === 'built') return [optName(id, r.built), `捐贈：林慢慢`, lot.effect.split('，')[0].slice(0, 14)];
+    if (!districtOpen(lot.district)) return ['還沒開放', lot.name, DISTRICTS[lot.district].needText];
     return ['建設預定地', lot.name, `售價 ${lot.fish} 條・可選 ${Object.keys(lot.opts).length} 種`];
   }
   // draw a lot as it stands (or as `over` says, for a try-out)
@@ -501,8 +611,8 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       add(g, B(1.2, 1.2, 1.2), '#e0b030', lot.w / 2 - 2, 0.6, -lot.d / 2 + 2);
     } else if (r?.built) {
       dressing(g, lot, STREET_STYLES[styleKey]);
-      BUILD[id](g, r.built);
-      for (const [lx, lz, w, h, d] of SOLIDS[id] || []) tmpBox(site, lx, lz, w, h, d);
+      BUILD[lot.kind || id](g, r.built);
+      for (const [lx, lz, w, h, d] of SOLIDS[lot.kind || id] || []) tmpBox(site, lx, lz, w, h, d);
     } else {
       // an empty lot: bare ground and a low rope fence
       add(g, new THREE.PlaneGeometry(lot.w, lot.d).rotateX(-Math.PI / 2), '#a8977c', 0, 0.03, 0).castShadow = false;
@@ -525,11 +635,18 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   function donate(id, n) {
     const lot = LOT[id];
     const r = recOf(id);
-    if (!r.opt) { say('先選要蓋哪一種。'); return; }
-    if (!styleOf(lot.district)) { say('先幫這一區選一種街道風格。'); return; }
+    // (James 2026-12-05: 「補足」按了沒反應. Buttons are never greyed out now; whatever stops a
+    // donation is said at the top of the panel, where it can be seen)
+    if (!districtOpen(lot.district)) { tell(`${DISTRICTS[lot.district].name}還沒開放：${DISTRICTS[lot.district].needText}。`); return; }
+    if (!r.opt) { tell('先選要蓋哪一種。'); return; }
+    if (!styleOf(lot.district)) { view = 'style'; district = lot.district; tell('捐款前要先幫這一區選一種街道風格（第一次免費），選好再回來捐。'); return; }
     const need = priceOf(id) - r.paid;
-    n = Math.min(n, need, Math.floor(save.data.fish || 0));
-    if (n <= 0) { say(need > 0 ? '小魚乾不夠……先去上班吧。' : '這裡已經募滿了。'); return; }
+    const have = Math.floor(save.data.fish || 0);
+    if (need <= 0) { tell('這裡已經募滿了。'); return; }
+    if (have <= 0) { tell(`小魚乾不夠：還差 ${need} 條，身上沒有小魚乾。先去上班吧。`); return; }
+    if (have < Math.min(n, need)) { tell(`小魚乾不夠：要捐 ${Math.min(n, need)} 條，身上只有 ${have} 條。可以先按「捐 10」分次捐。`); return; }
+    n = Math.min(n, need);
+    notice = '';
     save.addFish(-n);
     r.paid += n;
     if (r.paid >= priceOf(id)) {
@@ -555,6 +672,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     r.paid = 0;
     persist();
     show(id);
+    render();
     const near = Math.hypot(player.pos.x - sites[id].x, player.pos.z - sites[id].z) < 150;
     const msg = first ? `「${optName(id, r.built)}」蓋好了！上面有我的名字耶。` : `「${LOT[id].name}」改成${optName(id, r.built)}了。`;
     if (near) say(msg);
@@ -598,9 +716,14 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (!r?.built) return '';
     if (id === 'lamp') return '';
     if (id === 'bus') return '坐在公車亭休息';
-    if (id === 'shop') return `進去逛逛：${SHOP_POOL[r.built]?.name || ''}`;
+    if (LOT[id].shop) return `進去逛逛：${SHOP_POOL[r.built]?.name || ''}`;
+    if (id === 'river' && r.built === 'deck') return fishing?.active ? '' : '在平台上釣魚';
     if (usedToday(id)) return '';
-    return { cats: '看看街貓', play: { slide: '玩溜滑梯', swing: '盪鞦韆', tower: '爬貓跳台' }[r.built], garden: '到菜園領東西' }[id] || '';
+    return {
+      cats: '看看街貓', play: { slide: '玩溜滑梯', swing: '盪鞦韆', tower: '爬貓跳台' }[r.built], garden: '到菜園領東西',
+      river: { bike: '在休息站坐一下', flowers: '坐在草坡上看河' }[r.built],
+      center: { plaza: '到廟埕坐坐', hall: '參加社區課程', library: '借書來看' }[r.built],
+    }[id] || '';
   }
   const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
   function use(id) {
@@ -612,7 +735,12 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       game.rest({ x: p.x, y: 0.95, z: p.z, action: 'sit', mood: 'smile', line: '坐著等一下，風吹起來好舒服。', hop: true, kind: 'rest', face: site.g.rotation.y });
       return;
     }
-    if (id === 'shop') { game.openShop(r.built); return; }
+    if (LOT[id].shop) { game.openShop(r.built); return; }
+    if (id === 'river' && r.built === 'deck') {
+      const seat = site.W(4.5, -4.6);
+      fishing?.fishFrom('home', seat, site.g.rotation.y + Math.PI);
+      return;
+    }
     if (usedToday(id)) return;
     markUsed(id);
     if (id === 'cats') {
@@ -629,6 +757,26 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       needs?.bump('fun', 15);
       player.setMood?.('smile', 3);
       say({ slide: '從城堡上溜下來～再一次！', swing: '盪得好高，看得到屋頂！', tower: '一層一層跳到最上面了！' }[r.built]);
+    } else if (id === 'river') {
+      if (r.built === 'bike') { needs?.bump('energy', 15); say('在休息站喝口水，騎車的人一直跟我打招呼。'); }
+      else {
+        needs?.bump('fun', 15);
+        const flowers = Object.keys(CROPS).filter((k) => CROPS[k].kind === 'flower');
+        const k = pickOne(flowers.length ? flowers : ['marigold']);
+        save.addItem(seedName(k), 1);
+        say(`草坡上的野花好漂亮，撿到一包${CROPS[k].name}的種子。`);
+      }
+      player.setMood?.('smile', 3);
+    } else if (id === 'center') {
+      if (r.built === 'plaza') { needs?.bump('fun', 12); say('看阿伯下棋，旁邊的人比下棋的還緊張。'); }
+      else if (r.built === 'hall') {
+        needs?.bump('fun', 10);
+        if (Math.random() < 0.7) { const m = save.data.mats || (save.data.mats = {}); m.wood = (m.wood || 0) + 2; save.update({ mats: m }); say('今天上木工課，老師多給了我 2 片木板。'); }
+        else say('今天的社區課程是插花，我插得歪歪的。');
+      } else { needs?.bump('fun', 15); needs?.bump('energy', 5); say('借了一本貓咪的繪本，看得好入迷。'); }
+      // 節日當天：社區摸彩
+      if (clock.festival) { const n = 5 + Math.floor(Math.random() * 16); save.addFish(n); say(`今天過節，活動中心在摸彩！抽到 ${n} 條小魚乾。`); }
+      player.setMood?.('smile', 3);
     } else if (id === 'garden') {
       if (r.built === 'beds') {
         const veg = Object.keys(CROPS).filter((k) => CROPS[k].kind === 'veg');
@@ -736,7 +884,11 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     });
     bar.classList.add('show');
   }
+  // a shop can only be in one storefront at a time
+  const shopTaken = (opt, id) => LOTS.find((l) => l.shop && l.id !== id && (R(l.id)?.built === opt || R(l.id)?.opt === opt));
   function choose(id, opt) {
+    if (!districtOpen(LOT[id].district)) { say(`${DISTRICTS[LOT[id].district].name}還沒開放：${DISTRICTS[LOT[id].district].needText}。`); return; }
+    if (LOT[id].shop && shopTaken(opt, id)) { say(`${SHOP_POOL[opt].name}已經在「${shopTaken(opt, id).name}」了。`); return; }
     const r = recOf(id);
     if (r.due != null || r.queued) { say('已經在等開工了，不能換。'); return; }
     if (r.built === opt) { say(`現在就是${optName(id, opt)}。`); return; }
@@ -747,6 +899,9 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
 
   // ---- the panel ----
   let view = null; // null: every lot; 'style'; or a lot id
+  let notice = '';
+  let district = 'home'; // which district the panel shows // why the last button did nothing, shown at the top of the panel
+  const tell = (t) => { notice = t; say(t); render(); };
   const list = panel.querySelector('.list');
   const tabsEl = panel.querySelector('.tabs');
   const foot = panel.querySelector('footer');
@@ -784,12 +939,15 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   }
   function render() {
     if (!panel.classList.contains('show')) return;
-    const district = 'home';
-    const done = builtIn(district).length;
-    tabsEl.innerHTML = [[null, `${DISTRICTS[district].name.split('（')[0]} ${done}/${LOTS.filter((l) => l.district === district).length}`], ['style', '街道風格']]
-      .map(([k, n]) => `<button class="chip tab${(view === k || (k === null && view && view !== 'style')) ? ' on' : ''}" data-k="${k ?? ''}">${n}</button>`).join('');
-    tabsEl.querySelectorAll('button').forEach((b) => { b.onclick = () => { view = b.dataset.k || null; render(); }; });
+    const tabs = Object.keys(DISTRICTS).map((k) => [`d:${k}`, `${districtOpen(k) ? '' : '🔒'}${DISTRICTS[k].name} ${builtIn(k).length}/${LOTS.filter((l) => l.district === k).length}`, k === district && view !== 'style']);
+    tabs.push(['style', `${DISTRICTS[district].name}風格`, view === 'style']);
+    tabsEl.innerHTML = tabs.map(([k, n, on]) => `<button class="chip tab${on ? ' on' : ''}" data-k="${k}">${n}</button>`).join('');
+    tabsEl.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => { const k = b.dataset.k; notice = ''; if (k === 'style') view = 'style'; else { district = k.slice(2); view = null; } render(); };
+    });
     list.innerHTML = '';
+    if (notice) row(`⚠️ ${notice}`, '', [['知道了', () => { notice = ''; render(); }, false]]);
+    if (!districtOpen(district)) row(`🔒 ${DISTRICTS[district].full}還沒開放`, `開放條件：${DISTRICTS[district].needText}。現在可以先看看每塊地有哪些樣子。`, []);
     const st = styleOf(district);
     if (view === 'style') {
       const s = CV().style[district] || {};
@@ -798,7 +956,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       for (const [k, S] of Object.entries(STREET_STYLES)) {
         const using = st === k;
         row(`${using ? '✅ ' : ''}${S.name}`, S.desc, using ? [] : [
-          ['在現場看看', () => tryStyle(district, k), false, !builtIn(district).length],
+          ['在現場看看', () => (builtIn(district).length ? tryStyle(district, k) : tell('這一區還沒有蓋好的地方，風格要等蓋好一塊地才看得出來。可以先看縮圖。')), false],
           [st ? `換成這個（${styleCost(district)} 條）` : '就用這個', () => setStyle(district, k), true, !!s.next],
         ], stylePic(k));
       }
@@ -816,9 +974,9 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
         const need = priceOf(id) - r.paid;
         const have = Math.floor(save.data.fish || 0);
         row(`捐給：${optName(id, r.opt)}`, `還差 ${need} 條（身上 ${have} 條）`, [
-          ['捐 10', () => donate(id, 10), false, have < 1],
-          ['捐 50', () => donate(id, 50), false, have < 1 || need <= 10],
-          [`補足 ${need}`, () => donate(id, need), true, have < need],
+          ['捐 10', () => donate(id, 10), false],
+          ['捐 50', () => donate(id, 50), false],
+          [`補足 ${need}`, () => donate(id, need), true],
         ]);
       }
       const locked = s === 'busy' || s === 'queued';
@@ -827,9 +985,10 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
         const isPick = r.opt === k && !isBuilt;
         const label = isBuilt ? '✅ 現在的樣子' : isPick ? '⭐ 正在募資' : '';
         const price = r.built ? `改成這個 ${Math.ceil(lot.fish / 2)} 條（半價）` : `售價 ${lot.fish} 條`;
-        row(`${o.name}${label ? `　${label}` : ''}`, `${o.desc}<br>${price}・工期 ${lot.days} 天`, isBuilt || locked ? [] : [
+        const taken = lot.shop && !isBuilt && !isPick ? shopTaken(k, id) : null;
+        row(`${o.name}${label ? `　${label}` : ''}`, `${o.desc}<br>${taken ? `已經開在「${taken.name}」了` : `${price}・工期 ${lot.days} 天`}`, isBuilt || locked || taken ? [] : [
           ['在現場看看', () => tryOpt(id, k), false],
-          ...(isPick ? [] : [['選這個', () => { choose(id, k); list.scrollTop = 0; render(); }, true, !st]]),
+          ...(isPick ? [] : [['選這個', () => { choose(id, k); list.scrollTop = 0; if (!styleOf(lot.district) && R(id)?.opt === k) tell(`選好${o.name}了。捐款前要先選這一區的街道風格，按上面的「去選」。`); else render(); }, true]]),
         ], optPic(id, k));
       }
       if (r.opt && r.opt !== r.built && !locked) row('', '捐滿之前都可以換成別的樣子，已經捐的錢會留著。', []);
@@ -841,12 +1000,13 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     }
     if (foot) foot.textContent = '每塊地可以挑想要的樣子，捐滿就開工；同一區一次蓋一塊。蓋好的地方會掛上你的名字。';
   }
-  function open(id = null) { endTry(); view = id; panel.classList.add('show'); render(); }
+  function open(id = null) { endTry(); view = id; notice = ''; if (id && LOT[id]) district = LOT[id].district; panel.classList.add('show'); render(); }
   function close() { panel.classList.remove('show'); }
 
   // ---- every second: finish work, start the next, lamps at night ----
   let tick = 0;
   let t = 0;
+  const opened = Object.fromEntries(Object.keys(DISTRICTS).map((k) => [k, districtOpen(k)]));
   let litNight = -1;
   function update(dt, { indoors = false } = {}) {
     t += dt;
@@ -860,9 +1020,15 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       if (r?.due != null && now >= r.due) finish(id);
     }
     for (const district of Object.keys(DISTRICTS)) {
+      const isOpen = districtOpen(district);
+      if (isOpen !== opened[district]) {
+        if (opened[district] === false) { say(`「${DISTRICTS[district].name}」的建設預定地開放了！選單「城市建設」看看。`); }
+        opened[district] = isOpen;
+        for (const l of LOTS) if (l.district === district) show(l.id);
+      }
       if (!busyIn(district)) {
         const q = LOTS.find((l) => l.district === district && R(l.id)?.queued);
-        if (q) { start(q.id); persist(); show(q.id); }
+        if (q) { start(q.id); persist(); show(q.id); render(); }
       }
       const s = CV().style[district];
       if (s?.next && now >= s.next.due) {

@@ -255,6 +255,12 @@ export function createFishing({ explore, world, save, clock, game, player, needs
     close,
     // the cat walked off (stick moved): put the rod down
     update() { if (game0 && !player.isBusy?.()) close('先不釣了。'); },
+    // 城市建設 (James 2026-12-05): a fishing deck built by the player (civic.js) fishes the same water
+    fishFrom(place, seat, face) {
+      if (game0) return;
+      game.rest({ x: seat.x, y: 0.42, z: seat.z, action: 'sit', mood: 'smile', line: '新的釣魚平台，甩竿！', hop: false, kind: 'rest', face });
+      cast(place);
+    },
     debug: { cast, pull, get g() { return game0; } },
   };
 }

@@ -952,6 +952,12 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
       ['civicShop', H(-40, -70), 14, 12],
     ];
     for (const [purpose, at, w, d] of CIVIC_LOTS) findLot(at[0], at[1], w, d, { search: 320, purpose });
+    // 板橋新莊 (second stage): a community centre near 板橋車站 and a storefront in 新莊
+    const lmAt = (n) => { const l = MAP.landmarks.find((q) => q.n === n && (q.p || q.at)); if (!l) return null; if (!l.p) return [l.at[0] * GEO, l.at[1] * GEO]; const xs = l.p.map((q) => q[0] * GEO); const zs = l.p.map((q) => q[1] * GEO); return [xs.reduce((a, v) => a + v, 0) / xs.length, zs.reduce((a, v) => a + v, 0) / zs.length]; };
+    const st = lmAt('板橋車站') || H(-700, 300);
+    const xz = lmAt('新莊體育館') || H(-1500, -400);
+    findLot(st[0] + 160, st[1] - 120, 20, 16, { search: 360, purpose: 'civicCenter' });
+    findLot(xz[0] + 140, xz[1] + 90, 14, 12, { search: 360, purpose: 'civicShop2' });
   }
 
   // ---- ordinary buildings along every road ----

@@ -2472,7 +2472,7 @@ const landlord = createLandlord({ save, clock, realty, world, mail, thoughts, on
 shop.setLandlord(landlord);
 moneyRef = { stocks, landlord };
 // ---- 城市建設 (James 2026-12-05, 中期規劃書): see civic.js ----
-civicRef = createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity, phone, panel: $('civic'), onChange: () => hud() });
+civicRef = createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity, phone, explore, fishing, panel: $('civic'), onChange: () => hud() });
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });

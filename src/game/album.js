@@ -207,6 +207,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     return best;
   };
   const days = () => job().days || 0;
+  const civicIn = (d) => CIVIC_LOTS.filter((l) => l.district === d && save.data.civic?.lots?.[l.id]?.built).length;
   const setsDone = () => save.data.setsDone || [];
   // rewards fit the field (James 2026-12-04): building and decorating give building materials,
   // planting gives seeds and fertiliser, cooking and eating give vegetables and fruit; work, travel
@@ -259,7 +260,8 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     // 城市建設 (James 2026-12-05): rewards are building materials, like the other building ones
     ['civic1', '一點心意', '捐錢蓋好第一個城市建設', 20, () => [countSeen('civic'), 1]],
     ['civic3', '熱心里民', '蓋好 3 個城市建設', 0, () => [countSeen('civic'), 3], [mat('brick', 15), mat('wood', 15)]],
-    ['civicHome', '本里的好鄰居', '本里 6 個建設預定地都蓋好了', 50, () => [countSeen('civic'), 6], [mat('brick', 25), mat('cement', 25), mat('wood', 25)]],
+    ['civicHome', '本里的好鄰居', '本里 6 個建設預定地都蓋好了', 50, () => [civicIn('home'), 6], [mat('brick', 25), mat('cement', 25), mat('wood', 25)]],
+    ['civicBanxin', '板橋新莊的推手', '板橋新莊 3 個建設預定地都蓋好了', 60, () => [civicIn('banxin'), 3], [mat('brick', 30), mat('cement', 30), mat('glass', 10)]],
     ['findAll', '撿寶達人', '路邊的每一種東西都撿過', 20, () => [countSeen('find'), total('find')], [item(FERTILIZER.name, 4)]],
     ['furn20', '布置控', '擁有過 20 種家具', 0, () => [countSeen('furniture'), 20], [mat('wood', 30), mat('glass', 6)]],
     ['trip1', '第一次全家旅行', '帶回第一個伴手禮', 20, () => [countSeen('souvenir'), 1]],
