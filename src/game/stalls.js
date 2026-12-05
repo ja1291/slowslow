@@ -41,7 +41,7 @@ export function createStalls(scene, { city, world }) {
   const out = [];
   const cooks = [];
   for (const lot of city.lots.filter((l) => l.purpose.startsWith('stall'))) {
-    const key = lot.purpose.replace(/2$/, '');
+    const key = lot.purpose.replace(/[2Y]$/, ''); // (2: near the school; Y: round the 永和 home, James 2026-12-05)
     const look = LOOK[key];
     if (!look) continue;
     const g = new THREE.Group();

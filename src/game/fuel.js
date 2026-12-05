@@ -93,7 +93,7 @@ export function createFuel(scene, { city, save, game, garage, thoughts, dom, onF
   const NAMES = { gasHome: '慢慢加油站 金門店', gasSchool: '慢慢加油站 外雙溪店' };
   // (James 2026-12-05 「廣設加油站 每區至少兩個」: city.js adds gas_<area>_<i> in every district,
   // named after the street they're on)
-  const AREA = { home: '本里', banxin: '板橋新莊', sanchong: '三重', shilin: '士林', luzhou: '蘆洲', tamsui: '淡水', datong: '大同', zhongshan: '中山', yonghe: '永和', wanhua: '萬華', beitou: '北投', xinyi: '信義' };
+  const AREA = { home: '本里', banxin: '板橋新莊', sanchong: '三重', shilin: '士林', luzhou: '蘆洲', tamsui: '淡水', datong: '大同', zhongshan: '中山', yonghe: '永和', zhonghe: '中和', xindian: '新店', zhongzheng: '中正', daan: '大安', wanhua: '萬華', beitou: '北投', xinyi: '信義' };
   const used = new Set(Object.values(NAMES));
   const nameOf = (lot) => {
     if (NAMES[lot.purpose]) return NAMES[lot.purpose];

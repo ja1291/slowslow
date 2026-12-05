@@ -127,6 +127,9 @@ export function createShop({ panel, list, title, balance, close, save, home, say
             row(p.name, `${what}・離家 ${dist}${state}${rent}`, p.price, !let2 && !no, let2 ? '出租中' : no ? '已購買' : '出租', () => { if (landlord.start(p.id)) render(); });
             continue;
           }
+          // 共享世界: the other player bought it (James 2026-12-06「別人買過的房子應該也要同步」)
+          const other = !mine && realty.takenBy?.(p.id);
+          if (other) { row(p.name, `${what}・離家 ${dist}・${other}已經買下了`, p.price, false, '已售出', () => {}); continue; }
           const bought = type === 'land' ? `買下${p.name}了！到現場請施工隊蓋房子。` : `買下${p.name}了！${type === 'apt' ? '到大樓門口搭電梯上樓' : '走到門口就能進去'}，也可以直接按這一列的「出租」租出去。`;
           // 阿咪銀行 房貸 (James 2026-12-05, bank.js): not enough for the whole price but 4 成 down → 房貸買
           const loanOk = bank && !mine && !later && fish < p.price && !bank.houseWhy(p.price);

@@ -139,7 +139,7 @@ function buildPages() {
   const strays = STRAYS.map((c) => ({ id: c.id, name: `街貓・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, pic: () => strayPic(c), hint: `常在${AREA(c.near)}一帶出沒。餵牠三天就會變成朋友。` }));
   const dogs = STRAY_DOGS.map((c) => ({ id: c.id, name: `街犬・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, pic: () => strayPic(c), hint: `常在${AREA(c.near)}一帶出沒。分牠三天吃的就會變成朋友。` }));
   // 魚種圖鑑 (James 2026-12-05 河堤釣魚): every species once it's been caught (fishing.js)
-  const WATER = { home: '浮洲大漢溪', xinzhuang: '新莊河濱', scu: '外雙溪', sanchong: '三重疏洪道', luzhou: '蘆洲老渡口', tamsui: '淡水河口', datong: '大稻埕碼頭' };
+  const WATER = { home: '浮洲大漢溪', xinzhuang: '新莊河濱', scu: '外雙溪', sanchong: '三重疏洪道', luzhou: '蘆洲老渡口', tamsui: '淡水河口', datong: '大稻埕碼頭', xindian: '新店碧潭' };
   const fish = FISH.map((f) => ({
     id: f.id, name: f.name, fished: f.name, pic: () => iconOf('fish', f.id),
     desc: `${f.desc}（${f.where.map((w) => WATER[w]).join('、')}・${f.cm[0]}–${f.cm[1]} 公分）`,
@@ -275,7 +275,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     // 收集 (James 2026-12-05: 「再配上成就或圖鑑系統的解鎖」)
     ...SPOT_MILESTONES.map((n) => [`spot${n}`, `祕密景點 ${n} 個`, `找到 ${n} 個祕密景點`, Math.round(n * 4 + 10), () => [countSeen('spot'), n]]),
     ['spotAll', '城市的祕密', '每一個祕密景點都找到了', 500, () => [countSeen('spot'), total('spot')]],
-    ...Object.entries({ home: '本里', banxin: '板橋新莊', sanchong: '三重', shilin: '士林', luzhou: '蘆洲', tamsui: '淡水', datong: '大同', zhongshan: '中山', yonghe: '永和', wanhua: '萬華', beitou: '北投', xinyi: '信義' }).map(([area, name]) => [`spotArea_${area}`, `${name}的祕密`, `找到${name}每一個祕密景點`, 80, () => [seenOf('spot').filter((id) => AREA_SPOTS[area].includes(id)).length, AREA_SPOTS[area].length]]),
+    ...Object.entries({ home: '本里', banxin: '板橋新莊', sanchong: '三重', shilin: '士林', luzhou: '蘆洲', tamsui: '淡水', datong: '大同', zhongshan: '中山', yonghe: '永和', wanhua: '萬華', beitou: '北投', xinyi: '信義', zhonghe: '中和', xindian: '新店', zhongzheng: '中正', daan: '大安' }).map(([area, name]) => [`spotArea_${area}`, `${name}的祕密`, `找到${name}每一個祕密景點`, 80, () => [seenOf('spot').filter((id) => AREA_SPOTS[area].includes(id)).length, AREA_SPOTS[area].length]]),
     ['spotGarden', '巷弄裡的花園', '找到每一個藏在巷子裡的小花園', 20, () => [kindSeen('garden'), spotsOf('garden').length]],
     ['spotRoof', '屋頂上的貓', '爬上每一個老屋頂', 25, () => [kindSeen('roof'), spotsOf('roof').length]],
     ['spotRiver', '河堤散步', '找到每一個河邊的祕密景點', 20, () => [kindSeen('river'), spotsOf('river').length]],
@@ -306,10 +306,15 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     ['civicTamsui', '淡水的夕陽', '淡水 3 個建設預定地都蓋好了', 100, () => [civicIn('tamsui'), 3], [mat('glass', 30), mat('wood', 50), mat('paint', 20)]],
     ['civicDatong', '大稻埕的老店家', '大同 5 個建設預定地都蓋好了', 110, () => [civicIn('datong'), 5], [mat('brick', 40), mat('wood', 40), mat('paint', 20)]],
     ['civicZhongshan', '中山北路的樟樹', '中山 5 個建設預定地都蓋好了', 120, () => [civicIn('zhongshan'), 5], [mat('glass', 40), mat('wood', 40), mat('paint', 20)]],
-    ['civicYonghe', '永和的豆漿香', '永和 5 個建設預定地都蓋好了', 100, () => [civicIn('yonghe'), 5], [mat('wood', 40), mat('brick', 30), mat('paint', 20)]],
+    ['civicYonghe', '永和的豆漿香', '永和 8 個建設預定地都蓋好了', 100, () => [civicIn('yonghe'), 8], [mat('wood', 40), mat('brick', 30), mat('paint', 20)]],
     ['civicWanhua', '艋舺的紅磚', '萬華 5 個建設預定地都蓋好了', 110, () => [civicIn('wanhua'), 5], [mat('brick', 50), mat('wood', 30), mat('paint', 20)]],
     ['civicBeitou', '北投的溫泉煙', '北投 5 個建設預定地都蓋好了', 120, () => [civicIn('beitou'), 5], [mat('wood', 50), mat('glass', 20), mat('paint', 20)]],
     ['civicXinyi', '101 腳下的城市', '信義 6 個建設預定地都蓋好了', 160, () => [civicIn('xinyi'), 6], [mat('glass', 60), mat('wood', 30), mat('paint', 30)]],
+    // 永和起始線 (James 2026-12-05)
+    ['civicZhonghe', '烘爐地的燈籠', '中和 5 個建設預定地都蓋好了', 100, () => [civicIn('zhonghe'), 5], [mat('brick', 40), mat('wood', 30), mat('paint', 20)]],
+    ['civicXindian', '碧潭的吊橋', '新店 5 個建設預定地都蓋好了', 110, () => [civicIn('xindian'), 5], [mat('wood', 50), mat('cement', 30), mat('paint', 20)]],
+    ['civicZhongzheng', '公館的河岸', '中正 5 個建設預定地都蓋好了', 130, () => [civicIn('zhongzheng'), 5], [mat('brick', 40), mat('glass', 30), mat('paint', 20)]],
+    ['civicDaan', '森林公園的樹蔭', '大安 5 個建設預定地都蓋好了', 140, () => [civicIn('daan'), 5], [mat('wood', 50), mat('glass', 30), mat('paint', 20)]],
     ['shelter1', '動物之家', '蓋好第一間動物之家', 30, () => [CIVIC_LOTS.filter((l) => l.kind === 'shelter' && save.data.civic?.lots?.[l.id]?.built).length, 1], [mat('wood', 20)]],
     ['shelterAll', '每一區都有家', '六區的動物之家都蓋好了', 200, () => [CIVIC_LOTS.filter((l) => l.kind === 'shelter' && save.data.civic?.lots?.[l.id]?.built).length, 6], [mat('wood', 50), mat('brick', 50), mat('glass', 20)]],
     ['rescue10', '小小獸醫', '在動物之家照顧 10 隻受傷生病的小動物', 80, () => [save.data.shelter?.rescued || 0, 10], [mat('wood', 20), mat('cement', 20)]],

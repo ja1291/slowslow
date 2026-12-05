@@ -13,7 +13,9 @@
 //   shared world record (worlds/{wid}/players/{uid}) and are never written into this player's
 //   save (a copy is kept in localStorage only, so the town looks the same offline).
 // - Opening a district counts the builds of everybody in the world (civic.js `builtIn`).
-// - Money, stocks, houses, the bank, 拉拉 and 高市長, street friends and the 圖鑑 stay per player.
+// - Houses: whoever buys one first owns it in the shared world too (claims/house_<id>, James
+//   2026-12-06「別人買過的房子應該也要同步」); the other sees it as theirs, not for sale.
+// - Money, stocks, the houses' insides and rent, the bank, 拉拉 and 高市長, street friends and the 圖鑑 stay per player.
 // - Each player's clock stays their own and stops while they're away (James chose option A).
 // - Gifts: something from the backpack, posted to the other player's mailbox (3 a real day).
 //
@@ -118,7 +120,7 @@ export function createShared({ cloud, save, onChange = () => {} }) {
   async function publish() {
     const a = api();
     if (!a || !S()?.wid || !me || (S().uid && S().uid !== me.uid)) return false;
-    const ds = Object.keys(claims).filter((d) => claims[d] === me.uid);
+    const ds = Object.keys(claims).filter((d) => claims[d] === me.uid && !d.startsWith('house_'));
     const { lots, styles } = civic?.mine(ds) || { lots: {}, styles: {} };
     try {
       await a.F.setDoc(a.F.doc(a.db, 'worlds', S().wid, 'players', me.uid), { name: S().name || '', lots, styles, seen: a.F.serverTimestamp(), day: save.data.clock ? Math.floor(save.data.clock.min / 1440) + 1 : 1 });

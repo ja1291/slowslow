@@ -67,8 +67,9 @@ export function createSharedPanel({ shared, civic, save, panel, say = () => {}, 
       row(`👥 ${esc(p.name)}`, `${ago(p.seen)}${p.day ? `・他的遊戲第 ${p.day} 天` : ''}`);
     }
     const claims = shared.claims;
-    const mine = Object.keys(claims).filter((d) => claims[d] === shared.myUid());
-    const theirs = Object.keys(claims).filter((d) => claims[d] !== shared.myUid());
+    const ds = Object.keys(claims).filter((d) => !d.startsWith('house_')); // (house_<id>: who bought a house, main.js)
+    const mine = ds.filter((d) => claims[d] === shared.myUid());
+    const theirs = ds.filter((d) => claims[d] !== shared.myUid());
     row('我的區', mine.length ? mine.map(dName).join('、') : '還沒有（在一個沒人蓋的區捐款，那一區就是你的）');
     if (p) row(`${esc(p.name)}的區`, theirs.length ? theirs.map(dName).join('、') : '還沒有');
     if (!shared.signedIn) row('目前沒有登入 Google', '對方的建設先照上次看到的樣子。登入後會再更新。', [['用 Google 登入', () => login(), true]]);

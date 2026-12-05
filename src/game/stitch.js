@@ -40,7 +40,7 @@ export const RANKS = [
   { name: '首席幕僚', pay: 70, at: 3 },
   { name: '副市長', pay: 100, at: 5 },
 ];
-const BIKE_ENDS = { banxin: 'river', sanchong: 'sanPark', luzhou: 'ferry', tamsui: 'wharf', datong: 'tpBridge' };
+const BIKE_ENDS = { banxin: 'river', sanchong: 'sanPark', luzhou: 'ferry', tamsui: 'wharf', datong: 'tpBridge', yonghe: 'fuhe', xindian: 'bitan', zhongzheng: 'gongguan', wanhua: 'longshan' };
 const LANE_OPTS = {
   red: { name: '紅色彩色瀝青', desc: '像河濱常見的紅色自行車道，遠遠就看得到。', color: '#c0584a' },
   green: { name: '綠色自行車道', desc: '綠色鋪面，旁邊畫白線，清清爽爽。', color: '#5a9a5a' },
@@ -54,7 +54,7 @@ export const MISSIONS = [
   {
     id: 'bus', name: '公車路網縫合', reward: 600, days: 2,
     brief: '各區的公車只有一條線繞一大圈，從本里去三重要坐好久。去看看幾個站，聽聽大家怎麼說，提一個新的路網。',
-    need: (x) => (x.civic.built('bus') ? null : '本里要先蓋好公車亭'),
+    need: (x) => (x.civic.ownBuilt('bus') ? null : '本里要先蓋好自己的公車亭'),
     points: (x) => ['bus', x.pickIn('banxin'), x.pickIn('sanchong')],
     look: [
       ['站牌上只有一條路線', '候車亭的椅子坐滿了人', '時刻表寫著「約 30 分鐘一班」'],
@@ -79,7 +79,7 @@ export const MISSIONS = [
   {
     id: 'bike1', name: '河濱自行車道（板橋→三重）', reward: 750, days: 3,
     brief: '板橋到三重的河濱，路斷斷續續的，騎到一半就得牽車。把這一段接起來。',
-    need: (x) => (x.civic.districtOpen('sanchong') ? null : '三重要先開放'),
+    need: (x) => (x.civic.ownOpen('sanchong') ? null : '三重要先開放（而且是你的區）'),
     points: (x) => x.bikePoints('banxin', 'sanchong'),
     look: [
       ['河濱步道到這裡就斷了', '堤防的階梯沒有牽車的斜坡', '腳踏車都停在堤防邊'],
@@ -100,7 +100,7 @@ export const MISSIONS = [
   {
     id: 'wall', name: '三重舊工廠圍牆→綠廊', reward: 1050, days: 3,
     brief: '三重有一座荒廢的舊工廠，圍牆把兩條街隔開，大家都要繞一大圈。跟附近的人聊聊，決定把它變成什麼。',
-    need: (x) => (x.civic.districtOpen('sanchong') ? (x.getCorridor() ? null : '（找不到合適的地方）') : '三重要先開放'),
+    need: (x) => (x.civic.ownOpen('sanchong') ? (x.getCorridor() ? null : '（找不到合適的地方）') : '三重要先開放（而且是你的區）'),
     points: (x) => x.corridorPoints(),
     look: [
       ['圍牆上貼滿了舊廣告', '鐵門用鍊子鎖住，鎖都生鏽了', '牆邊堆著沒人收的垃圾'],
@@ -125,7 +125,7 @@ export const MISSIONS = [
   {
     id: 'bike2', name: '河濱自行車道（三重→蘆洲）', reward: 900, days: 3,
     brief: '三重到蘆洲的河濱還沒有車道。接上它，從板橋就能一路騎到蘆洲。',
-    need: (x) => (!x.S().done.includes('bike1') ? '先完成板橋→三重那一段' : x.civic.districtOpen('luzhou') ? null : '蘆洲要先開放'),
+    need: (x) => (!x.S().done.includes('bike1') ? '先完成板橋→三重那一段' : x.civic.ownOpen('luzhou') ? null : '蘆洲要先開放（而且是你的區）'),
     points: (x) => x.bikePoints('sanchong', 'luzhou'),
     look: [
       ['車道在公園這裡就停了', '堤外的路被砂石車壓得坑坑洞洞', '這裡連一個指標都沒有'],
@@ -146,7 +146,7 @@ export const MISSIONS = [
   {
     id: 'bike3', name: '河濱自行車道（蘆洲→淡水）', reward: 1200, days: 4,
     brief: '最後一段：沿著淡水河騎到淡水看夕陽。這是整條河濱自行車道最長的一段。',
-    need: (x) => (!x.S().done.includes('bike2') ? '先完成三重→蘆洲那一段' : x.civic.districtOpen('tamsui') ? null : '淡水要先開放'),
+    need: (x) => (!x.S().done.includes('bike2') ? '先完成三重→蘆洲那一段' : x.civic.ownOpen('tamsui') ? null : '淡水要先開放（而且是你的區）'),
     points: (x) => x.bikePoints('luzhou', 'tamsui'),
     look: [
       ['往北的路只到一半', '河邊的步道長滿了草', '有人在問路要怎麼騎到淡水'],
@@ -168,7 +168,7 @@ export const MISSIONS = [
   {
     id: 'bike4', name: '台北橋自行車道（三重→大同）', reward: 1050, days: 3,
     brief: '每天早上，台北橋上的機車多到像瀑布。要是有一條自行車道從三重河濱騎過橋，到大稻埕，很多人就不用擠機車了。',
-    need: (x) => (x.civic.districtOpen('datong') ? null : '大同要先開放'),
+    need: (x) => (x.civic.ownOpen('datong') ? null : '大同要先開放（而且是你的區）'),
     points: (x) => x.bikePoints('sanchong', 'datong'),
     look: [
       ['河濱的車道到這裡就斷了', '上橋的引道好陡', '有人扛著腳踏車走樓梯'],
@@ -189,7 +189,7 @@ export const MISSIONS = [
   {
     id: 'mural', name: '大稻埕堤防彩繪', reward: 900, days: 2,
     brief: '大稻埕的堤防灰灰的，把河和老街隔開。大家說可以畫上壁畫，讓走到河邊的路變得好看。去聽聽大家想畫什麼。',
-    need: (x) => (x.civic.districtOpen('datong') ? null : '大同要先開放'),
+    need: (x) => (x.civic.ownOpen('datong') ? null : '大同要先開放（而且是你的區）'),
     points: () => ['tpBridge', 'dock', 'dihua'],
     look: [
       ['堤防灰灰的，上面被亂噴漆', '水門的鐵門生鏽了', '從這裡看不到河'],
@@ -210,6 +210,145 @@ export const MISSIONS = [
       cats: { name: '大稻埕的貓', desc: '畫上住在大稻埕的街貓，每一隻都有名字。', colors: ['#e0a050', '#f4f2ec', '#4a4a50'] },
     },
     done: '堤防變成一面長長的壁畫了！走到河邊的路上，大家都停下來拍照。',
+  },
+  // ---- 永和起始線的縫合計畫 (James 2026-12-05「永和路線的人也要有自己的縫合計畫」) ----
+  {
+    id: 'zyBus', name: '中永和公車路網', reward: 600, days: 2, line: 'yonghe',
+    brief: '永和的巷子像迷宮，公車只有一條線繞來繞去，要去中和得轉好幾次車。去看看幾個站，聽聽大家怎麼說，提一個中永和的新路網。',
+    need: (x) => (x.civic.ownBuilt('yhBus') ? null : '永和要先蓋好自己的「永和公車亭」'),
+    points: (x) => ['yhBus', x.pickIn('yonghe'), x.pickIn('zhonghe')],
+    look: [
+      ['站牌上的路線號碼被貼紙蓋住了', '候車亭旁邊停滿了機車', '時刻表寫著「約 25 分鐘一班」'],
+      ['巷子太窄，公車要倒車才轉得過去', '路口的人都在看手機查路線', '沒有一班車直接去中和'],
+      ['這一站離捷運站要走十分鐘', '下雨天大家擠在騎樓下等車', '有人在問路要怎麼去華新街'],
+    ],
+    people: [
+      { who: '賣豆漿的老闆', say: '我每天凌晨三點就要開店，那時候根本沒有公車。', ask: '你最早要幾點的車？', ans: '四點半啦，最早一班要是四點半就好了。', quiz: ['豆漿店老闆希望最早一班車幾點？', '四點半', '早上九點', '中午十二點'] },
+      { who: '去中和上班的姐姐', say: '從永和去中和明明很近，坐公車卻要轉兩次。', ask: '你都在哪裡轉車？', ans: '在頂溪站轉，常常一下車就看到要換的車開走了。', quiz: ['姐姐說在哪裡轉車最麻煩？', '頂溪站', '碧潭', '台北101'] },
+      { who: '買菜的阿嬤', say: '巷子裡的公車站都被機車擋住了，我都看不到車來。', ask: '站牌要怎麼改比較好？', ans: '站牌旁邊畫紅線，不准停機車，車子來就看得到。', quiz: ['阿嬤說站牌旁邊要怎麼改？', '畫紅線不准停機車', '種一棵大樹', '放一台販賣機'] },
+      { who: '國小的導護媽媽', say: '小朋友放學都在路邊等車，好危險。', ask: '學校旁邊需要什麼？', ans: '一個有屋頂的候車亭，離馬路遠一點。' },
+      { who: '計程車司機', say: '永和的巷子我開了二十年還是會迷路。', ask: '公車該怎麼走？', ans: '走大路就好，永和路、中正路、中山路，巷子讓小巴去。' },
+      { who: '公車司機', say: '這條線又長又彎，開一圈下來腰都痠了。', ask: '拆成幾條線比較好？', ans: '拆成兩條，一條繞永和，一條直通中和，在頂溪轉乘。' },
+    ],
+    opts: {
+      blue: { name: '藍色幹線', desc: '班次最密，每 10 分鐘一班。', color: '#3f7fc0', every: 10 },
+      green: { name: '綠色電動公車', desc: '安靜不吵，每 15 分鐘一班。', color: '#5aa86a', every: 15 },
+      soy: { name: '豆漿色小巴', desc: '奶白色的小巴，鑽得進永和的巷子，每 15 分鐘一班。', color: '#e8d8b0', every: 15 },
+    },
+    done: '中永和的公車開通了：永和環線、中永和線，在交會的站可以轉乘。公車經過的建設，回饋金每天多 0.5%。',
+  },
+  {
+    id: 'xdBike', name: '新店溪自行車道（永和→新店）', reward: 750, days: 3, line: 'yonghe',
+    brief: '從永和沿著新店溪往上游騎，騎到一半就沒路了。把這一段接起來，一路騎到碧潭。',
+    need: (x) => (!x.S().done.includes('zyBus') ? '先完成「中永和公車路網」' : x.civic.ownOpen('xindian') ? null : '新店要先開放（而且是你的區）'),
+    points: (x) => x.bikePoints('yonghe', 'xindian'),
+    look: [
+      ['福和橋下的車道到這裡就停了', '堤防的樓梯沒有牽車的斜坡', '週末的跳蚤市場擋住了路'],
+      ['秀朗橋下只有一條窄窄的小路', '路邊的草長得比我還高', '有人牽著腳踏車慢慢走'],
+      ['碧潭邊的人好多', '租天鵝船的人在排隊', '吊橋上有人在拍照'],
+    ],
+    people: [
+      { who: '騎車上班的叔叔', say: '從永和騎到新店，有一段一定要騎上大馬路。', ask: '哪一段最危險？', ans: '秀朗橋那邊，汽車開好快，又沒有車道。', quiz: ['叔叔說哪一段最危險？', '秀朗橋那邊', '永和豆漿店門口', '碧潭吊橋上'] },
+      { who: '跳蚤市場的阿伯', say: '週末我在福和橋下擺攤，騎車的人都要繞過去。', ask: '車道要怎麼走才不會擋到？', ans: '從攤子後面靠河那邊走，大家都方便。', quiz: ['阿伯說車道從哪邊走比較好？', '攤子後面靠河那邊', '穿過攤子中間', '走到橋上面'] },
+      { who: '划天鵝船的情侶', say: '我們想從永和騎車來碧潭，再划一圈天鵝船。', ask: '你們幾點來最好？', ans: '傍晚，夕陽照在潭面上金金的。', quiz: ['情侶說幾點來碧潭最好？', '傍晚', '半夜三點', '早上六點'] },
+      { who: '溪邊釣魚的阿公', say: '溪邊的路好久沒人整理了。', ask: '車道蓋好你會來嗎？', ans: '會啊，騎車來釣魚，回家順便買菜。' },
+      { who: '帶狗散步的姐姐', say: '晚上溪邊太暗了，我都不敢走太遠。', ask: '最需要什麼？', ans: '路燈，每隔一段就要有一盞。' },
+      { who: '新店的高中生', say: '我們想騎車去永和吃豆漿。', ask: '你們會騎多遠？', ans: '從碧潭騎到福和橋，大概四十分鐘吧。' },
+    ],
+    opts: LANE_OPTS,
+    done: '永和到新店的自行車道接通了！兩端各有一個 YouBike 站，可以一路騎到碧潭。',
+  },
+  {
+    id: 'bitanWalk', name: '碧潭水岸步道', reward: 900, days: 3, line: 'yonghe',
+    brief: '碧潭、新店老街和和美山明明很近，中間卻被停車場和圍籬隔開。把它們用一條水岸步道串起來。',
+    need: (x) => (x.civic.ownCount('xindian') >= 3 ? null : `新店要先自己蓋好 3 項（現在 ${x.civic.ownCount('xindian')} 項）`),
+    points: () => ['bitan', 'xdOld', 'hemei'],
+    look: [
+      ['吊橋下的步道只有一半', '潭邊的欄杆生鏽了', '天鵝船碼頭旁邊堆著雜物'],
+      ['老街的巷子走到底就是圍籬', '渡船頭的石階長滿了青苔', '老茶行的阿伯坐在門口喝茶'],
+      ['和美山的登山口被停車場擋住了', '步道口的指標褪色了', '一群小學生在找路'],
+    ],
+    people: [
+      { who: '老茶行的阿伯', say: '以前渡船頭到老街是一條路，後來被圍起來了。', ask: '以前的路是怎麼走的？', ans: '沿著潭邊走，經過渡船頭，一路走到老街口。', quiz: ['以前的路沿著哪裡走？', '沿著潭邊', '從山頂上', '從地下道'] },
+      { who: '步道的志工', say: '和美山的登山口好難找，很多人走錯路。', ask: '怎麼樣比較好找？', ans: '從吊橋那頭一路畫指標，走到登山口就不會錯。', quiz: ['志工說指標要從哪裡畫起？', '從吊橋那頭', '從台北車站', '從老茶行屋頂'] },
+      { who: '天鵝船的老闆', say: '客人划完船都不知道要去哪裡逛。', ask: '你希望他們去哪裡？', ans: '去老街吃東西，再走去看和美山的螢火蟲。', quiz: ['老闆希望客人划完船去哪裡？', '老街吃東西', '回家睡覺', '去機場'] },
+      { who: '推輪椅的兒子', say: '我想推媽媽來看碧潭，可是到處都是階梯。', ask: '步道要注意什麼？', ans: '要有斜坡，輪椅才推得上去。' },
+      { who: '畫畫的阿姨', say: '我每個禮拜都來畫吊橋。', ask: '你最喜歡哪個角度？', ans: '從渡船頭看過去，吊橋和山剛好在一起。' },
+      { who: '昆蟲老師', say: '和美山晚上有螢火蟲，可是步道太亮會嚇跑牠們。', ask: '路燈要怎麼裝？', ans: '低低的、暖暖的燈，照地上就好，不要照天上。' },
+    ],
+    opts: {
+      wood: { name: '木棧水岸步道', desc: '貼著潭邊的木頭步道，走起來咚咚響。', color: '#a8865a' },
+      stone: { name: '洗石子步道', desc: '老街風格的洗石子路面，和渡船頭的石階連在一起。', color: '#b8b2a6' },
+      green: { name: '綠蔭步道', desc: '兩邊種滿樹，夏天走起來好涼。', color: '#7aa860' },
+    },
+    done: '碧潭、新店老街和和美山連起來了！沿著水岸步道就能一路逛過去。',
+  },
+  {
+    id: 'ggLink', name: '公館水岸連通（新店溪→公館）', reward: 1050, days: 3, line: 'yonghe',
+    brief: '從新店溪的河濱到公館，中間隔著高高的堤防和大馬路，騎車的人要扛車爬樓梯。把河濱和公館接起來。',
+    need: (x) => (!x.S().done.includes('xdBike') ? '先完成「新店溪自行車道（永和→新店）」' : x.civic.ownOpen('zhongzheng') ? null : '中正要先開放（而且是你的區）'),
+    points: (x) => x.bikePoints('xindian', 'zhongzheng'),
+    look: [
+      ['河濱車道到堤防就停了', '水門的鐵門好窄', '騎車的人在水門前排隊'],
+      ['堤防外面就是大馬路', '人行道上擠滿了學生', '有人扛著腳踏車走天橋'],
+      ['公館的河邊有一大片空地', '自來水園區的老房子好漂亮', '晚上這裡有人在練團'],
+    ],
+    people: [
+      { who: '扛車的大學生', say: '從河濱去學校，每天都要扛車走天橋。', ask: '最需要什麼？', ans: '一個可以直接騎出去的水門，不用扛車。', quiz: ['大學生最需要什麼？', '可以直接騎出去的水門', '更高的天橋', '更多樓梯'] },
+      { who: '水門管理員', say: '水門可以開大一點，可是颱風天一定要關得起來。', ask: '要注意什麼？', ans: '颱風來之前一個小時要能關好，所以門要好推。', quiz: ['管理員說颱風來之前多久要能關好水門？', '一個小時', '一個月', '一分鐘都不用'] },
+      { who: '河邊練團的樂手', say: '晚上我們在河邊練團，大家都會停下來聽。', ask: '你們希望有什麼？', ans: '一個小小的舞台和幾盞燈，就可以辦河岸音樂會。', quiz: ['樂手希望河邊有什麼？', '小舞台和幾盞燈', '停車場', '加油站'] },
+      { who: '寶藏巖的藝術家', say: '從河邊走上來就是我們的村子。', ask: '你希望路怎麼走？', ans: '經過村子的小路，大家可以順便進來看展。' },
+      { who: '賣烤玉米的阿姨', say: '騎車的人多了，我的生意就好了。', ask: '你攤子擺哪裡？', ans: '水門出口旁邊，大家騎出來就看得到。' },
+      { who: '晨跑的教授', say: '我每天沿著河跑，跑到公館就沒路了。', ask: '要怎麼分才安全？', ans: '跑步和騎車分兩邊，中間畫一條線。' },
+    ],
+    opts: LANE_OPTS,
+    done: '新店溪河濱一路接到公館了！水門變寬，騎車的人不用再扛車。',
+  },
+  {
+    id: 'forestGreen', name: '大安森林公園綠廊（中正→大安）', reward: 1050, days: 3, line: 'yonghe',
+    brief: '從自由廣場走到大安森林公園，要穿過好幾個大路口，夏天曬得頭昏。種一條綠廊，把兩塊綠地接起來。',
+    need: (x) => (x.civic.ownOpen('daan') ? null : '大安要先開放（而且是你的區）'),
+    points: () => ['memorial', 'yongkang', 'forest'],
+    look: [
+      ['自由廣場出來就是大馬路', '人行道上沒有一棵樹', '等紅燈的人都躲在電線桿的影子裡'],
+      ['永康街口的人好多', '騎樓被機車停滿了', '有一棵老榕樹被圍在水泥裡'],
+      ['森林公園的入口好遠', '公園旁邊的人行道很窄', '鷺鷥從公園飛出來停在路燈上'],
+    ],
+    people: [
+      { who: '推娃娃車的爸爸', say: '從廣場推到森林公園，太陽好大，寶寶都哭了。', ask: '最需要什麼？', ans: '一整排大樹，走在樹蔭下就不熱了。', quiz: ['爸爸說最需要什麼？', '一整排大樹', '更多冷氣', '一座天橋'] },
+      { who: '永康街的店長', say: '客人都從捷運站直接走掉，不會走過來。', ask: '要怎麼讓大家走過來？', ans: '路上有樹、有椅子，大家就會慢慢逛過來。', quiz: ['店長說怎樣大家會逛過來？', '路上有樹有椅子', '把路封起來', '只能開車來'] },
+      { who: '賞鳥的老師', say: '鷺鷥會在兩個公園之間飛來飛去。', ask: '綠廊對鳥有幫助嗎？', ans: '有啊，樹連起來，鳥就有地方停，不會撞到玻璃。', quiz: ['老師說綠廊怎麼幫鳥？', '鳥有地方停', '鳥會變大', '鳥會學說話'] },
+      { who: '騎 YouBike 的學生', say: '大路口好難過，紅燈好長。', ask: '路口要怎麼改？', ans: '行人和腳踏車先走幾秒，車子再走。' },
+      { who: '老榕樹旁的阿嬤', say: '這棵榕樹比我還老，根都被水泥壓住了。', ask: '要怎麼救它？', ans: '把旁邊的水泥敲掉，讓根可以喘氣。' },
+      { who: '公園的園丁', say: '種樹不難，難的是每天澆水。', ask: '要種什麼樹？', ans: '種本土的樹，像樟樹和光蠟樹，好照顧又會長很大。' },
+    ],
+    opts: {
+      camphor: { name: '樟樹綠廊', desc: '兩排樟樹，樹蔭連成一條綠色的隧道。', color: '#6a9a50' },
+      flower: { name: '花草步道', desc: '矮矮的花草和木椅，一路開著季節的花。', color: '#c8a0b8' },
+      rain: { name: '雨水花園', desc: '下雨的時候水會流進小花園，晴天是一條小溪。', color: '#7aa8b8' },
+    },
+    done: '自由廣場到大安森林公園的綠廊完成了！一路都是樹蔭，鷺鷥也跟著飛過來了。',
+  },
+  {
+    id: 'hzBike', name: '華中橋自行車道（永和→萬華）', reward: 1200, days: 4, line: 'yonghe',
+    brief: '從永和過華中橋到萬華，橋上的機車道擠得水洩不通。在橋邊加一條自行車道，從永和河濱直接騎到艋舺。',
+    need: (x) => (x.civic.ownOpen('wanhua') ? null : '萬華要先開放（而且是你的區）'),
+    points: (x) => x.bikePoints('yonghe', 'wanhua'),
+    look: [
+      ['永和這頭的引道好陡', '機車道一路排到橋下', '腳踏車只能跟機車擠'],
+      ['橋中間看得到兩邊的河濱', '風好大，帽子差點飛走', '人行道上有人在牽車'],
+      ['萬華這頭的河濱好安靜', '老堤防上畫著艋舺的船', '一群阿公在河邊下棋'],
+    ],
+    people: [
+      { who: '騎機車通勤的阿姨', say: '每天早上華中橋都塞爆，騎車也走不動。', ask: '幾點最塞？', ans: '七點到八點半，整座橋都是機車。', quiz: ['阿姨說華中橋幾點最塞？', '七點到八點半', '下午三點', '半夜'] },
+      { who: '萬華的老師傅', say: '以前艋舺的船就停在這條河邊。', ask: '你希望河邊變成什麼樣？', ans: '大家騎車、散步，又熱鬧起來，像以前一樣。', quiz: ['老師傅希望河邊怎麼樣？', '又熱鬧起來', '變成停車場', '圍起來不准進'] },
+      { who: '騎車的大學生', say: '從永和去西門町，騎車其實很快，可是橋好可怕。', ask: '怎樣比較安全？', ans: '自行車道要用欄杆和機車道隔開。', quiz: ['大學生說自行車道要怎樣才安全？', '用欄杆和機車道隔開', '跟機車一起騎', '只在晚上開'] },
+      { who: '下棋的阿公', say: '車道蓋好，我孫子就可以騎車來看我。', ask: '他住哪裡？', ans: '住永和，騎車過橋十分鐘就到了。' },
+      { who: '龍山寺的志工', say: '假日好多人騎車來拜拜。', ask: '車要停哪裡？', ans: '河濱出口放一排借車站，走過來就到龍山寺。' },
+      { who: '橋下的清潔隊員', say: '橋下常常有人亂丟垃圾。', ask: '車道會讓這裡變好嗎？', ans: '人多了、燈亮了，亂丟的就少了。' },
+    ],
+    opts: LANE_OPTS,
+    done: '華中橋自行車道通了！從永和河濱一路騎到萬華，再去龍山寺走走。',
   },
 ];
 // questions that get nothing useful (小咪 has to pick the right one); each resident gets two
@@ -268,17 +407,17 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
   const appointed = () => S().since != null;
 
   // ---- places ----
-  const PREF = { banxin: ['center', 'river', 'shop2'], sanchong: ['sanPark', 'temple', 'shop3'], shilin: ['creek', 'garden2', 'shop4'], luzhou: ['ferry', 'heritage', 'shop5'], tamsui: ['wharf', 'bridge', 'shop6'], datong: ['dock', 'dihua', 'shop7'], zhongshan: ['expo', 'blvd', 'yuanshan'] };
+  const PREF = { banxin: ['center', 'river', 'shop2'], sanchong: ['sanPark', 'temple', 'shop3'], shilin: ['creek', 'garden2', 'shop4'], luzhou: ['ferry', 'heritage', 'shop5'], tamsui: ['wharf', 'bridge', 'shop6'], datong: ['dock', 'dihua', 'shop7'], zhongshan: ['expo', 'blvd', 'yuanshan'], yonghe: ['park4', 'lehua', 'fuhe', 'yhGarden'], zhonghe: ['huaxin', 'zhPark', 'hongludi'], xindian: ['bitan', 'xdOld', 'hemei'], zhongzheng: ['gongguan', 'memorial', 'guling'], daan: ['forest', 'yongkang', 'shida'], wanhua: ['longshan', 'bopiliao', 'ximen'] };
   const pickIn = (d) => (PREF[d] || []).find((id) => civic.sites[id]);
   const siteAt = (id) => civic.sites[id];
   const ptOf = (id, name = null) => { const s = siteAt(id); if (!s) return null; const p = s.W(0, s.lot.d / 2 + 1.5); return { x: p.x, z: p.z, name: name || (id === 'bus' ? '本里公車亭' : s.lot.name) }; };
+  // a walk between two places (碧潭水岸步道, 大安綠廊): along the streets from one to the next
+  function siteRoute(a, b) { return routeOf(`${a}~${b}`, ptOf(a), ptOf(b)); }
   // the bike route between two districts: along the streets from one riverside place to the next
   const routes = {};
-  function bikeRoute(a, b) {
-    const key = `${a}-${b}`;
+  function bikeRoute(a, b) { return routeOf(`${a}-${b}`, ptOf(BIKE_ENDS[a]), ptOf(BIKE_ENDS[b])); }
+  function routeOf(key, A, B) {
     if (routes[key] !== undefined) return routes[key];
-    const A = ptOf(BIKE_ENDS[a]);
-    const B = ptOf(BIKE_ENDS[b]);
     const r = A && B ? planner.plan(A.x, A.z, 0, B.x, B.z, false) : null;
     routes[key] = r ? { pts: r.pts.map((p) => ({ x: p.x, z: p.z, half: p.r?.half || 5 })), length: r.length, A, B } : null;
     return routes[key];
@@ -374,7 +513,7 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
   const ASKS = [
     '小咪，我想請你當我的「市長幕僚」，幫我把各區縫起來：市府出錢，你出力，完工有酬勞，每天還有津貼。好不好？',
     '小咪，昨天的事你考慮得怎麼樣？幕僚的位子我一直幫你留著。',
-    '我又來了。市府真的需要你，三重的居民也都說你最懂他們。',
+    '我又來了。市府真的需要你，附近的居民也都說你最懂他們。',
     '拜託拜託，市長今天特地早點下班回來問你的。',
     '我把幕僚的名牌都做好了，上面寫你的名字喔……',
     '小咪，我不會放棄的。市長最擅長的就是一直拜託。',
@@ -382,10 +521,13 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
     '連拉拉都說：「你就答應他吧，不然他每天都來。」',
   ];
   const NO = ['好吧……那我明天再來問。', '沒關係，我很有耐心的。明天見。', '唉……市長的心碎了一點點。明天再問。', '我先去寫公文，明天再來拜託你。'];
-  const sanchongReady = () => {
-    const all = LOTS.filter((l) => l.district === 'sanchong' && !l.bonus).length;
-    return civic.districtOpen('sanchong') && all > 0 && civic.builtCount('sanchong') >= Math.ceil(all * 0.8);
+  // (永和起始線, James 2026-12-05: a player who started in 永和 is asked once 新店 is 80% built. Only
+  // this player's own builds count, 「縫合計畫應該是做完前置的人才能接取」)
+  const readyIn = (d) => {
+    const all = LOTS.filter((l) => l.district === d && !l.bonus).length;
+    return civic.ownOpen(d) && all > 0 && civic.ownCount(d) >= Math.ceil(all * 0.8);
   };
+  const sanchongReady = () => readyIn('sanchong') || readyIn('xindian');
   let asking = false;
   function offer() {
     const s = S();
@@ -653,7 +795,7 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
     stations.length = 0;
     walkway = null;
     // bike lanes
-    for (const [id, a, b] of [['bike1', 'banxin', 'sanchong'], ['bike2', 'sanchong', 'luzhou'], ['bike3', 'luzhou', 'tamsui'], ['bike4', 'sanchong', 'datong']]) {
+    for (const [id, a, b] of [['bike1', 'banxin', 'sanchong'], ['bike2', 'sanchong', 'luzhou'], ['bike3', 'luzhou', 'tamsui'], ['bike4', 'sanchong', 'datong'], ['xdBike', 'yonghe', 'xindian'], ['ggLink', 'xindian', 'zhongzheng'], ['hzBike', 'yonghe', 'wanhua']]) {
       if (!done(id)) continue;
       const r = bikeRoute(a, b);
       if (!r) continue;
@@ -661,6 +803,12 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
       builtGroup.add(laneMesh(r.pts, color));
       lanes.push(r);
       for (const end of [r.A, r.B]) if (!stations.some((q) => Math.hypot(q.x - end.x, q.z - end.z) < 20)) { stations.push({ x: end.x, z: end.z, name: end.name }); builtGroup.add(stationMesh(end)); }
+    }
+    // 永和起始線: 碧潭水岸步道 and the 大安 green way, a coloured path along the streets between the places
+    for (const [id, a, b] of [['bitanWalk', 'bitan', 'hemei'], ['forestGreen', 'memorial', 'forest']]) {
+      if (!done(id)) continue;
+      const r = siteRoute(a, b);
+      if (r) builtGroup.add(laneMesh(r.pts, (M[id].opts[s.picked[id]] || Object.values(M[id].opts)[0]).color));
     }
     // the old factory: walls until the job is done, then the way through
     const k = appointed() ? getCorridor() : null;
@@ -909,22 +1057,31 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
   // ---- the bus network (公車路網 done): three lines that meet ----
   if (visitors) {
     visitors.setLines(() => {
-      if (!done('bus') || !civic.built('bus')) return null;
-      const o = M.bus.opts[S().picked.bus] || M.bus.opts.blue;
       const live = (id) => civic.sites[id] && civic.built(id);
+      const out = [];
+      // 中永和公車路網 (永和起始線)
+      if (done('zyBus') && civic.built('yhBus')) {
+        const o2 = M.zyBus.opts[S().picked.zyBus] || M.zyBus.opts.blue;
+        const stop2 = (d) => (PREF[d] || []).find((id) => civic.sites[id] && civic.built(id));
+        const yh = ['yhBus', ...['yhGarden', 'yhCats', 'park4', 'lehua', 'fuhe'].filter(live).slice(0, 3)];
+        const zy = ['yhBus', ...['zhonghe', 'xindian', 'zhongzheng', 'daan'].filter((d) => civic.districtOpen(d)).map(stop2).filter(Boolean)];
+        if (yh.length >= 2) out.push({ name: '永和環線', color: o2.color, every: o2.every, ids: yh });
+        if (zy.length >= 2) out.push({ name: '中永和線', color: o2.color, every: o2.every, ids: zy });
+      }
+      if (!done('bus') || !civic.built('bus')) return out.length ? out : null;
+      const o = M.bus.opts[S().picked.bus] || M.bus.opts.blue;
       const home = ['bus', ...['play', 'garden', 'cats', 'shop', 'lamp'].filter(live).slice(0, 3)];
       const open = (d) => civic.districtOpen(d);
       const stop = (d) => (PREF[d] || []).find((id) => civic.sites[id] && civic.built(id)) || pickIn(d);
       const l2 = ['bus', ...['banxin', 'sanchong', 'shilin'].filter(open).map(stop).filter(Boolean)];
       const l3 = [stop('sanchong'), ...['luzhou', 'tamsui'].filter(open).map(stop)].filter(Boolean);
-      const out = [];
       if (home.length >= 2) out.push({ name: '本里環線', color: o.color, every: o.every, ids: home });
       if (l2.length >= 2) out.push({ name: '板橋三重線', color: o.color, every: o.every, ids: l2 });
       if (l3.length >= 2) out.push({ name: '河岸線', color: o.color, every: o.every, ids: l3 });
       return out.length ? out : null;
     });
   }
-  civic.setRateBonus((id) => (done('bus') && visitors?.stopIds().includes(id) ? 0.005 : 0));
+  civic.setRateBonus((id) => ((done('bus') || done('zyBus')) && visitors?.stopIds().includes(id) ? 0.005 : 0));
   civic.setExtraPay((days) => (appointed() ? [{ head: '市長幕僚', text: `${rank().name}津貼（每天 ${rank().pay} 條${days > 1 ? ` × ${days} 天` : ''}）`, n: rank().pay * days }] : []));
 
   // ---- the panel tab ----
@@ -983,7 +1140,9 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
         }
         return;
       }
-      for (const m of MISSIONS) {
+      // (a player who started in 永和 sees the 永和 line's missions first)
+      const yh = civic.starter('yonghe');
+      for (const m of [...MISSIONS].sort((a, b) => (yh ? (b.line === 'yonghe') - (a.line === 'yonghe') : 0))) {
         if (s.done.includes(m.id)) { const g = s.grade?.[m.id]; row(`✅ ${m.name}`, `${m.opts[s.picked[m.id]]?.name || ''}・領了 ${g?.paid || m.reward} 條${g ? `・民意 ${stars(g.mood)}` : ''}`, []); continue; }
         const why = m.need(x);
         row(`${why ? '🔒 ' : ''}${m.name}`, `${m.brief}<br>酬勞 ${m.reward} 條（預算省下來最多再加三成）・施工 ${m.days} 天${why ? `<br>${why}` : ''}`, why ? [] : [['接下任務', () => { start(m.id); rerender(); }, true]]);

@@ -149,8 +149,9 @@ const save = createSave();
 // cloud saves (Google sign-in); the menu shows the state
 const cloud = createCloud({ save, onStatus: () => cloudUi() });
 // 共享世界 (James 2026-12-05): see shared.js
-const shared = createShared({ cloud, save, onChange: () => sharedPanel?.render() });
+const shared = createShared({ cloud, save, onChange: () => { sharedPanel?.render(); syncHouses(); } });
 let sharedPanel = null;
+let syncHouses = () => {}; // 共享世界: whose the houses are (set up with the real estate below)
 let presence = null; // 線上看到對方 (presence.js), set up further down
 function cloudUi() {
   const el = document.getElementById('cloud-status');
@@ -2287,6 +2288,29 @@ for (const p of realty.props) {
   realty.buy = (id) => { const ok = was(id); if (ok && id === p.id) box.visible = true; return ok; };
 }
 shop.setRealty(realty);
+// 共享世界 (James 2026-12-06「別人買過的房子應該也要同步」): a house or piece of land belongs to whoever
+// bought it first in the shared world (a claim like a district's, worlds/{wid}/claims/house_<id>, so
+// no rule change). The other player's are shown as theirs and are not for sale here. Houses bought
+// before this are claimed the next time the world loads (the first to load gets a house both own)
+const houseKey = (id) => `house_${id}`;
+realty.setTaken((id) => (shared.active && shared.foreign(houseKey(id)) ? shared.nameOfUid(shared.owner(houseKey(id))) : null));
+const houseTried = new Set();
+syncHouses = () => {
+  if (!realtyRef) return;
+  realtyRef.syncTaken();
+  if (!shared.active || !shared.signedIn) return;
+  for (const id of Object.keys(save.data.realty?.owned || {})) {
+    const k = houseKey(id);
+    if (shared.owner(k) || houseTried.has(k)) continue;
+    houseTried.add(k);
+    shared.claim(k);
+  }
+};
+{
+  const was = realty.buy;
+  realty.buy = (id) => { if (realty.takenBy(id)) return false; const ok = was(id); if (ok) syncHouses(); return ok; };
+}
+syncHouses();
 atFamilyHome = () => realty.base === realty.family || (realty.active === 'basement' && realty.family === 'home');
 const elevator = world.interactables.find((i) => i.name === 'elevatorDown');
 function onHouse() {

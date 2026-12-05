@@ -51,16 +51,26 @@ DISTRICTS.luzhou = { name: '蘆洲', full: '蘆洲（李宅古厝、蘆洲老街
 DISTRICTS.tamsui = { name: '淡水', full: '淡水（老街、紅毛城、漁人碼頭）', need: { fishkinds: 8, built: ['luzhou', 3], lot: 'bridge' }, needText: '釣過 8 種魚（或完成河濱自行車道三重→蘆洲段）、蘆洲蓋好 3 項，再分三期捐建「淡水河濱步道橋」', opened: '河濱步道橋通了！淡水的建設預定地開放了，去看夕陽吧。' };
 // 大同、中山 (James 2026-12-05「大同中山 準備製作這兩區」, chose 「照這個做」): both 台北市.
 // 大同: 3 built in 三重, the 縫合計畫「公車路網」 done, then the 台北橋河濱步道 (opener, by the river)
-DISTRICTS.datong = { name: '大同', full: '大同（大稻埕、迪化街一帶）', need: { built: ['sanchong', 3], stitch: 'bus', lot: 'tpBridge' }, needText: '三重蓋好 3 項、完成縫合計畫「公車路網」，再捐建「台北橋河濱步道」', opened: '台北橋河濱步道通了！走過橋就是大稻埕，大同的建設預定地開放了。' };
+DISTRICTS.datong = { name: '大同', full: '大同（大稻埕、迪化街一帶）', need: { built: [['sanchong', 'zhongzheng'], 3], stitch: ['bus', 'zyBus'], lot: 'tpBridge' }, needText: '三重或中正蓋好 3 項、完成縫合計畫「公車路網」或「中永和公車路網」，再捐建「台北橋河濱步道」', opened: '台北橋河濱步道通了！走過橋就是大稻埕，大同的建設預定地開放了。' };
 // 中山: 3 built in 大同, 上班 50 天 (or 4 縫合 missions), then the 花博花海廣場 (opener)
-DISTRICTS.zhongshan = { name: '中山', full: '中山（中山北路、圓山、花博一帶）', need: { built: ['datong', 3], workdays: 50, workAlt: 4, lot: 'expo' }, needText: '大同蓋好 3 項、上班滿 50 天（或完成 4 項縫合計畫），再捐建「花博花海廣場」', opened: '花博花海廣場開幕了！中山北路的樟樹好綠，中山的建設預定地開放了。' };
+DISTRICTS.zhongshan = { name: '中山', full: '中山（中山北路、圓山、花博一帶）', need: { built: [['datong', 'daan'], 3], workdays: 50, workAlt: 4, lot: 'expo' }, needText: '大同或大安蓋好 3 項、上班滿 50 天（或完成 4 項縫合計畫），再捐建「花博花海廣場」', opened: '花博花海廣場開幕了！中山北路的樟樹好綠，中山的建設預定地開放了。' };
 // 北投、萬華、永和、信義 (James 2026-12-05 picked set D「D好了」, before the shared world). Every gate
 // counts builds (so later anyone's builds can count). 永和 (新北, cheapest) comes early: a new
 // player's first district after 板橋新莊. 信義 (priciest) is the late-game goal, its opener in 3 phases.
 DISTRICTS.yonghe = { name: '永和', full: '永和（永和豆漿、樂華夜市、四號公園）', need: { built: ['banxin', 3], hearts: ['lala', 4], lot: 'fuhe' }, needText: '板橋新莊蓋好 3 項、拉拉 ♥4，再捐建「福和河濱公園」', opened: '福和河濱公園開放了！過了橋就是永和，永和的建設預定地開放了，先去喝一碗豆漿吧。' };
-DISTRICTS.wanhua = { name: '萬華', full: '萬華（龍山寺、剝皮寮、西門町）', need: { built: ['datong', 3], built2: ['yonghe', 3], lot: 'bopiliao' }, needText: '大同蓋好 3 項、永和蓋好 3 項，再捐建「剝皮寮老街修繕」', opened: '剝皮寮的紅磚老街修好了！龍山寺的鐘響了一聲，萬華的建設預定地開放了。' };
-DISTRICTS.beitou = { name: '北投', full: '北投（新北投溫泉、地熱谷、北投公園）', need: { built: ['shilin', 3], built2: ['tamsui', 3], lot: 'hotspring' }, needText: '士林蓋好 3 項、淡水蓋好 3 項，再捐建「北投溫泉親水公園」', opened: '溫泉親水公園的水暖暖的！北投的建設預定地開放了，記得帶毛巾。' };
-DISTRICTS.xinyi = { name: '信義', full: '信義（台北101、市政府、四四南村、象山）', need: { built: ['zhongshan', 3], built2: ['wanhua', 3], lot: 'skywalk' }, needText: '中山蓋好 3 項、萬華蓋好 3 項，再分三期捐建「信義空中步道」', opened: '空中步道三期全部接起來了！從步道上看得到 101，信義的建設預定地開放了。' };
+DISTRICTS.wanhua = { name: '萬華', full: '萬華（龍山寺、剝皮寮、西門町）', need: { built: [['datong', 'zhongzheng'], 3], built2: ['yonghe', 3], lot: 'bopiliao' }, needText: '大同或中正蓋好 3 項、永和蓋好 3 項，再捐建「剝皮寮老街修繕」', opened: '剝皮寮的紅磚老街修好了！龍山寺的鐘響了一聲，萬華的建設預定地開放了。' };
+DISTRICTS.beitou = { name: '北投', full: '北投（新北投溫泉、地熱谷、北投公園）', need: { built: [['shilin', 'zhongshan'], 3], built2: [['tamsui', 'daan'], 3], lot: 'hotspring' }, needText: '士林或中山蓋好 3 項、淡水或大安蓋好 3 項，再捐建「北投溫泉親水公園」', opened: '溫泉親水公園的水暖暖的！北投的建設預定地開放了，記得帶毛巾。' };
+DISTRICTS.xinyi = { name: '信義', full: '信義（台北101、市政府、四四南村、象山）', need: { built: [['zhongshan', 'daan'], 3], built2: ['wanhua', 3], lot: 'skywalk' }, needText: '中山或大安蓋好 3 項、萬華蓋好 3 項，再分三期捐建「信義空中步道」', opened: '空中步道三期全部接起來了！從步道上看得到 101，信義的建設預定地開放了。' };
+// 永和起始線 (James 2026-12-05「从永和起始地发展出去的，应该也有属于自己能够扩建的路线…永和应该要有自己的一条
+// 发展线，然后再往中山大同那边靠拢」, approved「可以 開始製作」): 中和 → 新店 → 中正 → 大安. A player who
+// starts in 永和 grows down this line, then joins 大同 / 中山 / 萬華 / 信義 / 北投, whose gates take either
+// line ([a, b]: the better of the two districts counts). Anyone can open these four too.
+DISTRICTS.zhonghe = { name: '中和', full: '中和（烘爐地、華新街一帶）', need: { built: ['yonghe', 3], hearts: ['lala', 3], lot: 'hongludi' }, needText: '永和蓋好 3 項、拉拉 ♥3，再捐建「烘爐地登山口」', opened: '烘爐地的登山口修好了！土地公廟上的燈籠亮起來，中和的建設預定地開放了。' };
+DISTRICTS.xindian = { name: '新店', full: '新店（碧潭、新店老街一帶）', need: { built: ['zhonghe', 3], recycled: 150, recycledAlt: 'yonghe', lot: 'bitan' }, needText: '中和蓋好 3 項、生涯撿過的街上小東西 150 件（或永和全部蓋好），再捐建「碧潭吊橋步道」', opened: '碧潭吊橋步道通了！潭水綠綠的，新店的建設預定地開放了。' };
+DISTRICTS.zhongzheng = { name: '中正', full: '中正（公館、中正紀念堂、牯嶺街）', need: { built: ['xindian', 3], workdays: 25, lot: 'gongguan' }, needText: '新店蓋好 3 項、上班滿 25 天（或完成 3 項縫合計畫），再捐建「公館水岸廣場」', opened: '公館水岸廣場開放了！從新店溪邊一路走到公館，中正的建設預定地開放了。' };
+DISTRICTS.daan = { name: '大安', full: '大安（大安森林公園、永康街、師大）', need: { built: ['zhongzheng', 3], fishkinds: 8, lot: 'forest' }, needText: '中正蓋好 3 項、釣過 8 種魚（或完成一段河濱自行車道），再捐建「大安森林公園入口」', opened: '大安森林公園的新入口打開了！鷺鷥站在池邊，大安的建設預定地開放了。' };
+// (the 城市建設 tabs in this order: the 永和 line right after 永和)
+for (const k of ['wanhua', 'beitou', 'xinyi']) { const v = DISTRICTS[k]; delete DISTRICTS[k]; DISTRICTS[k] = v; }
 // the one-off things a district asks for (task in DISTRICTS.need). who: who asks (by phone, once
 // everything else is done); pile tasks: rubbish to pick up at a secret place (where); fetch tasks:
 // something to collect at a district shop (fixture) before that shop has opened
@@ -106,6 +116,11 @@ export const FIXTURES = [
   { id: 'wanhuaStall', lot: 'wanhuaStall', district: 'wanhua', shop: 'wanhuaStall', name: '華西街小吃', color: '#b83a2a', w: 12, d: 9 },
   { id: 'beitouStall', lot: 'beitouStall', district: 'beitou', shop: 'beitouStall', name: '北投市場小吃', color: '#6a8a5a', w: 12, d: 9 },
   { id: 'xinyiStall', lot: 'xinyiStall', district: 'xinyi', shop: 'xinyiStall', name: '信義美食街', color: '#3a5a8a', w: 12, d: 9 },
+  // 永和起始線 (James 2026-12-05)
+  { id: 'zhongheStall', lot: 'zhongheStall', district: 'zhonghe', shop: 'zhongheStall', name: '華新街南洋小吃', color: '#d8a020', w: 12, d: 9 },
+  { id: 'xindianStall', lot: 'xindianStall', district: 'xindian', shop: 'xindianStall', name: '碧潭河岸小吃', color: '#2f6a8a', w: 12, d: 9 },
+  { id: 'zhongzhengStall', lot: 'zhongzhengStall', district: 'zhongzheng', shop: 'zhongzhengStall', name: '南門市場小吃', color: '#a8452e', w: 12, d: 9 },
+  { id: 'daanStall', lot: 'daanStall', district: 'daan', shop: 'daanStall', name: '師大巷口小吃', color: '#5a4a8a', w: 12, d: 9 },
 ];
 
 export const LOTS = [
@@ -522,6 +537,188 @@ export const LOTS = [
     effect: '新店開幕，進去買東西。',
     opts: SHOP_POOL,
   },
+  // ---- 永和起始線 (James 2026-12-05「永和應該要有自己的一條發展線，然後再往中山大同那邊靠拢」, approved
+  // 「可以 開始製作」): three small starter places in 永和 (like 本里's, for a player who starts in 永和),
+  // then 中和 → 新店 → 中正 → 大安, which joins 大同 / 中山 / 萬華 / 信義 / 北投 by "either line" gates ----
+  {
+    id: 'yhBus', lot: 'civicYhBus', district: 'yonghe', name: '永和公車亭', fish: 150, days: 1, w: 12, d: 7,
+    effect: '可以坐著休息；在公車亭叫車不用等，車子直接開到旁邊。',
+    opts: {
+      wood: { name: '木頭涼亭', desc: '斜屋頂的木頭候車亭，很有味道。' },
+      glass: { name: '玻璃候車亭', desc: '透明的玻璃和鋼架，乾淨明亮。' },
+      mural: { name: '彩繪候車亭', desc: '後牆畫滿了貓和花，等車也不無聊。' },
+    },
+  },
+  {
+    id: 'yhCats', lot: 'civicYhCats', district: 'yonghe', name: '永和街貓角落', fish: 150, days: 1, w: 12, d: 10,
+    effect: '巷口給街貓的小角落，每天去看一次。',
+    opts: {
+      station: { name: '餵食站', desc: '有屋頂的餵食站，三個碗排排放。看完街貓有時候會叼東西給你。' },
+      house: { name: '小木屋', desc: '三間小木屋給街貓睡，每天摸一摸心情 +20。' },
+      plaza: { name: '貓咪廣場', desc: '草地、紙箱塔和隧道，跟街貓一起玩：心情 +10、精神 +10。' },
+    },
+  },
+  {
+    id: 'yhGarden', lot: 'civicYhGarden', district: 'yonghe', name: '永和社區小菜園', fish: 250, days: 2, w: 18, d: 14,
+    effect: '每天可以去領一份。',
+    opts: {
+      beds: { name: '一般菜畦', desc: '四塊整整齊齊的菜畦。每天領 2 包蔬菜種子。' },
+      herb: { name: '香草花園', desc: '圓形花圃種滿香草。每天領九層塔、青蔥各 1。' },
+      greenhouse: { name: '小溫室', desc: '玻璃溫室裡什麼都長得好。每天領 1 樣水果（草莓、番茄或西瓜）。' },
+    },
+  },
+  // ---- 中和 ----
+  {
+    id: 'hongludi', lot: 'civicHongludi', district: 'zhonghe', opener: true, name: '烘爐地登山口', fish: 600, days: 3, w: 18, d: 14,
+    effect: '上烘爐地南山福德宮的登山口；蓋好之後中和就開放了。',
+    opts: {
+      stairs: { name: '石階步道', desc: '一階一階往上的石階，每天爬一段：精神 +18。' },
+      tea: { name: '半山奉茶亭', desc: '爬到一半有人奉茶，每天坐一下：精神 +10、心情 +10。' },
+      view: { name: '夜景平台', desc: '看得到整個雙北的平台，晚上去心情 +22（白天 +8）。' },
+    },
+  },
+  {
+    id: 'huaxin', lot: 'civicHuaxin', district: 'zhonghe', name: '華新街市集', fish: 500, days: 2, w: 18, d: 12,
+    effect: '緬甸街的小市集，每天去逛一次。',
+    opts: {
+      market: { name: '南洋早市', desc: '一整排南洋小吃攤，每天逛：飽足 +15、心情 +6。' },
+      tea: { name: '奶茶鋪', desc: '拉得好高的南洋奶茶，每天喝一杯：精神 +12、心情 +8。' },
+      water: { name: '潑水節廣場', desc: '四月有潑水節的小廣場，每天去玩水心情 +16。' },
+    },
+  },
+  {
+    id: 'zhPark', lot: 'civicZhPark', district: 'zhonghe', name: '中和公園整修', fish: 450, days: 2, w: 20, d: 16,
+    effect: '社區裡的公園，每天去一次。',
+    opts: {
+      dance: { name: '土風舞廣場', desc: '阿姨們每天早上跳舞的地方，跟著跳精神 +14。' },
+      pond: { name: '生態池', desc: '有蝌蚪和蜻蜓的小池塘，每天看一下心情 +14。' },
+      kids: { name: '共融遊戲場', desc: '大家都能玩的遊戲場，每天玩一下心情 +15。' },
+    },
+  },
+  {
+    id: 'lamp13', lot: 'civicLamp13', kind: 'lamp', district: 'zhonghe', name: '中和巷口路燈', fish: 80, days: 1, w: 10, d: 8,
+    effect: '晚上巷口亮起來，每晚第一次經過心情 +5。',
+    opts: LAMP_OPTS,
+  },
+  {
+    id: 'shop13', lot: 'civicShop13', kind: 'shop', district: 'zhonghe', name: '中和空店面', fish: 350, days: 2, w: 14, d: 12, shop: true,
+    effect: '新店開幕，進去買東西。',
+    opts: SHOP_POOL,
+  },
+  // ---- 新店 ----
+  {
+    id: 'bitan', lot: 'civicBitan', district: 'xindian', opener: true, name: '碧潭吊橋步道', fish: 700, days: 3, w: 20, d: 14,
+    effect: '碧潭邊接到吊橋的河岸步道；蓋好之後新店就開放了。',
+    opts: {
+      lights: { name: '吊橋夜燈步道', desc: '河岸一排燈接到吊橋，晚上走心情 +20（白天 +8）。' },
+      swan: { name: '天鵝船碼頭', desc: '租一艘天鵝船划一圈，每天去心情 +16。' },
+      fishing: { name: '碧潭釣魚平台', desc: '伸到潭面的木平台，可以在這裡釣魚。' },
+    },
+  },
+  {
+    id: 'xdOld', lot: 'civicXdOld', district: 'xindian', name: '新店老街修繕', fish: 600, days: 3, w: 20, d: 14,
+    effect: '整修新店渡口旁的老街，每天去一次。',
+    opts: {
+      tea: { name: '文山包種茶行', desc: '老茶行請你喝一杯包種茶，每天去：精神 +12、心情 +8。' },
+      snack: { name: '古早味點心店', desc: '剛起鍋的炸粿和米苔目，每天吃：飽足 +14、心情 +6。' },
+      ferry: { name: '渡船頭小館', desc: '老渡船頭改成的小展館，每天看一下心情 +15。' },
+    },
+  },
+  {
+    id: 'hemei', lot: 'civicHemei', district: 'xindian', name: '和美山步道口', fish: 500, days: 2, w: 18, d: 12,
+    effect: '碧潭對岸的小山步道，每天去一次。',
+    opts: {
+      stairs: { name: '木棧階梯', desc: '好走的木頭階梯，每天爬一段：精神 +16。' },
+      deck: { name: '看潭平台', desc: '從山上看碧潭和吊橋，每天去心情 +16。' },
+      bugs: { name: '昆蟲觀察站', desc: '有放大鏡和圖鑑的小站，每天找一隻蟲：心情 +12，有時撿到好東西。' },
+    },
+  },
+  {
+    id: 'lamp14', lot: 'civicLamp14', kind: 'lamp', district: 'xindian', name: '新店巷口路燈', fish: 80, days: 1, w: 10, d: 8,
+    effect: '晚上巷口亮起來，每晚第一次經過心情 +5。',
+    opts: LAMP_OPTS,
+  },
+  {
+    id: 'shop14', lot: 'civicShop14', kind: 'shop', district: 'xindian', name: '新店空店面', fish: 350, days: 2, w: 14, d: 12, shop: true,
+    effect: '新店開幕，進去買東西。',
+    opts: SHOP_POOL,
+  },
+  // ---- 中正 (台北市) ----
+  {
+    id: 'gongguan', lot: 'civicGongguan', district: 'zhongzheng', opener: true, name: '公館水岸廣場', fish: 800, days: 3, w: 20, d: 16,
+    effect: '新店溪邊接到公館的水岸廣場；蓋好之後中正就開放了。',
+    opts: {
+      deck: { name: '水岸木平台', desc: '河邊的大木平台，每天坐一下看河：精神 +12、心情 +8。' },
+      music: { name: '河岸音樂廣場', desc: '週末有樂團在河邊表演，每天聽一段心情 +18。' },
+      bike: { name: '單車驛站', desc: '騎河濱的人都在這裡休息，每天坐一下精神 +15。' },
+    },
+  },
+  {
+    id: 'memorial', lot: 'civicMemorial', district: 'zhongzheng', name: '自由廣場花園', fish: 800, days: 3, w: 20, d: 16,
+    effect: '中正紀念堂旁的大廣場花園，每天去一次。',
+    opts: {
+      stage: { name: '廣場舞台', desc: '常常有表演的舞台，每天看一段心情 +18。' },
+      flowers: { name: '季節花海', desc: '每一季換一種花，每天去拍照心情 +16。' },
+      kite: { name: '風箏草坪', desc: '放風箏的大草坪，每天跑一圈：精神 +10、心情 +10。' },
+    },
+  },
+  {
+    id: 'guling', lot: 'civicGuling', district: 'zhongzheng', name: '牯嶺街書香小巷', fish: 600, days: 2, w: 18, d: 12,
+    effect: '老書街的小巷，每天去一次。',
+    opts: {
+      books: { name: '舊書攤', desc: '一整排舊書攤，每天翻一本心情 +15，有時撿到好東西。' },
+      theatre: { name: '巷口小劇場', desc: '小小的劇場，每天看一段戲心情 +16。' },
+      records: { name: '黑膠唱片行', desc: '老闆會放一首老歌給你聽，每天去：精神 +8、心情 +12。' },
+    },
+  },
+  {
+    id: 'lamp15', lot: 'civicLamp15', kind: 'lamp', district: 'zhongzheng', name: '中正巷口路燈', fish: 80, days: 1, w: 10, d: 8,
+    effect: '晚上巷口亮起來，每晚第一次經過心情 +5。',
+    opts: LAMP_OPTS,
+  },
+  {
+    id: 'shop15', lot: 'civicShop15', kind: 'shop', district: 'zhongzheng', name: '中正空店面', fish: 350, days: 2, w: 14, d: 12, shop: true,
+    effect: '新店開幕，進去買東西。',
+    opts: SHOP_POOL,
+  },
+  // ---- 大安 (台北市) ----
+  {
+    id: 'forest', lot: 'civicForest', district: 'daan', opener: true, name: '大安森林公園入口', fish: 900, days: 4, w: 20, d: 16,
+    effect: '大安森林公園的新入口；蓋好之後大安就開放了。',
+    opts: {
+      amphi: { name: '露天音樂台', desc: '有白色大屋頂的音樂台，每天聽一段心情 +18。' },
+      pond: { name: '鷺鷥生態池', desc: '池邊站著好多鷺鷥，每天看一下：精神 +10、心情 +10。' },
+      lawn: { name: '森林大草坪', desc: '大樹圍起來的草坪，每天躺一下精神 +18。' },
+    },
+  },
+  {
+    id: 'yongkang', lot: 'civicYongkang', district: 'daan', name: '永康街巷口', fish: 700, days: 3, w: 18, d: 12,
+    effect: '永康街口的小廣場，每天去一次。',
+    opts: {
+      ice: { name: '芒果冰店', desc: '一大碗芒果冰，每天吃一碗：飽足 +12、心情 +12。' },
+      dumpling: { name: '小籠包店', desc: '一籠熱騰騰的小籠包，每天吃：飽足 +18。' },
+      teahouse: { name: '老屋茶館', desc: '日式老屋裡喝茶，每天坐一下：精神 +14、心情 +6。' },
+    },
+  },
+  {
+    id: 'shida', lot: 'civicShida', district: 'daan', name: '師大夜市廣場', fish: 600, days: 2, w: 18, d: 12,
+    effect: '師大夜市旁的小廣場，晚上去逛一圈。',
+    opts: {
+      stalls: { name: '小吃攤', desc: '燈籠下一排小吃攤，每天逛：飽足 +15、心情 +8。' },
+      clothes: { name: '小服飾店', desc: '一間一間的小服飾店，每天逛一圈心情 +15。' },
+      seats: { name: '學生座位區', desc: '有長桌的座位區，坐下來吃東西：飽足 +10、精神 +10。' },
+    },
+  },
+  {
+    id: 'lamp16', lot: 'civicLamp16', kind: 'lamp', district: 'daan', name: '大安巷口路燈', fish: 80, days: 1, w: 10, d: 8,
+    effect: '晚上巷口亮起來，每晚第一次經過心情 +5。',
+    opts: LAMP_OPTS,
+  },
+  {
+    id: 'shop16', lot: 'civicShop16', kind: 'shop', district: 'daan', name: '大安空店面', fish: 350, days: 2, w: 14, d: 12, shop: true,
+    effect: '新店開幕，進去買東西。',
+    opts: SHOP_POOL,
+  },
 ];
 // 貓貓金鋪 (James 2026-12-05: 「新增兩個建設：貓貓金鋪…」): buy and sell gold once it's built (gold.js).
 // `bonus`: added after 板橋新莊 was finished for some players, so it doesn't count towards the
@@ -552,7 +749,7 @@ LOTS.push({
 // 其他地區的建設"): one in each district, opened once everything else there is built (`last`), and
 // grown in three levels (`levels`: what Lv2 and Lv3 cost). What happens inside is shelter.js.
 export const SHELTER_LEVELS = ['收容站', '動物醫療站', '認養廣場'];
-for (const [d, lot, near] of [['home', 'civicShelterHome', '街貓之家旁邊'], ['banxin', 'civicShelterBanxin', ''], ['sanchong', 'civicShelterSanchong', ''], ['shilin', 'civicShelterShilin', ''], ['luzhou', 'civicShelterLuzhou', ''], ['tamsui', 'civicShelterTamsui', ''], ['datong', 'civicShelterDatong', ''], ['zhongshan', 'civicShelterZhongshan', ''], ['yonghe', 'civicShelterYonghe', ''], ['wanhua', 'civicShelterWanhua', ''], ['beitou', 'civicShelterBeitou', ''], ['xinyi', 'civicShelterXinyi', '']]) {
+for (const [d, lot, near] of [['home', 'civicShelterHome', '街貓之家旁邊'], ['banxin', 'civicShelterBanxin', ''], ['sanchong', 'civicShelterSanchong', ''], ['shilin', 'civicShelterShilin', ''], ['luzhou', 'civicShelterLuzhou', ''], ['tamsui', 'civicShelterTamsui', ''], ['datong', 'civicShelterDatong', ''], ['zhongshan', 'civicShelterZhongshan', ''], ['yonghe', 'civicShelterYonghe', ''], ['wanhua', 'civicShelterWanhua', ''], ['beitou', 'civicShelterBeitou', ''], ['xinyi', 'civicShelterXinyi', ''], ['zhonghe', 'civicShelterZhonghe', ''], ['xindian', 'civicShelterXindian', ''], ['zhongzheng', 'civicShelterZhongzheng', ''], ['daan', 'civicShelterDaan', '']]) {
   LOTS.push({
     id: `shelter_${d}`, lot, kind: 'shelter', district: d, last: true, name: `${DISTRICTS[d].name}動物之家`, fish: 400, days: 2, w: 20, d: 16,
     levels: [{ fish: 600, days: 3 }, { fish: 900, days: 4 }],
@@ -1439,6 +1636,133 @@ const BUILD = {
       add(g, C(0.15, 0.3, 4, 8), '#d8ecf8', 0, 2.6, -1);
     }
   },
+  // ---- 永和起始線 (James 2026-12-05): 永和's three starter places look like 本里's ----
+  yhBus(g, opt) { BUILD.bus(g, opt); },
+  yhCats(g, opt) { BUILD.cats(g, opt); },
+  yhGarden(g, opt) { BUILD.garden(g, opt); },
+  // 烘爐地登山口: the hill behind, the temple's roof up on it
+  hongludi(g, opt) {
+    add(g, new THREE.PlaneGeometry(18, 14).rotateX(-Math.PI / 2), '#7fae62', 0, 0.05, 0);
+    const hill = add(g, new THREE.SphereGeometry(8, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), '#3f7a45', 0, 0, -9); hill.scale.y = 0.9;
+    add(g, B(3, 1.2, 2), '#c83a2a', 0, 7.5, -10);
+    add(g, new THREE.ConeGeometry(2.4, 1, 4), '#e0b030', 0, 8.6, -10).rotation.y = Math.PI / 4;
+    for (const x of [-3, 3]) add(g, B(0.5, 4, 0.5), '#c83a2a', x, 2, 4);
+    add(g, B(7, 0.6, 0.6), '#c83a2a', 0, 4.2, 4);
+    board(g, ['烘爐地'], 0, 4.2, 4.35, 3, 0.55, { bg: '#c83a2a', fg: '#ffe6a0', w: 220, h: 46, font: 32 });
+    if (opt === 'stairs') for (let k = 0; k < 9; k++) add(g, B(2.6, 0.3, 0.9), '#9a968c', 0, 0.15 + k * 0.42, 2 - k * 0.9);
+    else if (opt === 'tea') { add(g, B(5, 0.2, 3.4), '#8a3a2a', 0, 2.9, -1).rotation.x = 0.1; for (const [x, z] of [[-2.2, -2.4], [2.2, -2.4], [-2.2, 0.4], [2.2, 0.4]]) add(g, B(0.2, 2.8, 0.2), '#7a5a3e', x, 1.4, z); add(g, B(3, 0.8, 1.2), '#a0764a', 0, 0.4, -1); for (let k = 0; k < 4; k++) add(g, C(0.12, 0.1, 0.2, 8), '#f4ecd8', -1 + k * 0.6, 0.9, -1); }
+    else { add(g, B(9, 0.4, 4), '#a0764a', 0, 1.8, -2); for (const x of [-4.2, 4.2]) add(g, B(0.3, 1.8, 0.3), '#7a5a3e', x, 0.9, -0.2); add(g, B(9, 0.1, 0.1), '#7a5a3e', 0, 2.7, -0.1); for (const x of [-3, 0, 3]) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff1c9' })); m.position.set(x, 3, -0.1); g.add(m); } }
+  },
+  // 華新街: southeast-asian stalls under coloured awnings
+  huaxin(g, opt) {
+    add(g, new THREE.PlaneGeometry(18, 12).rotateX(-Math.PI / 2), '#b8a890', 0, 0.05, 0);
+    board(g, ['華新街'], 0, 4.4, 5.2, 3, 0.7, { bg: '#d8a020', fg: '#7a2e22', w: 240, h: 56, font: 36 });
+    add(g, B(0.2, 4, 0.2), '#5a5a5a', 0, 2, 5.2);
+    if (opt === 'market') [['#e0703a', -5], ['#2f8a6a', 0], ['#d8a020', 5]].forEach(([c, x]) => { add(g, B(3.6, 1, 2), '#a0764a', x, 0.5, -2); add(g, B(4, 0.15, 2.6), c, x, 2.6, -2); for (const s2 of [-1, 1]) add(g, B(0.1, 2.6, 0.1), '#5a5a5a', x + s2 * 1.8, 1.3, -1); for (let k = 0; k < 3; k++) add(g, C(0.3, 0.25, 0.2, 10), '#f4ecd8', x - 1 + k, 1.1, -2); });
+    else if (opt === 'tea') { add(g, B(10, 3.4, 4), '#e8d8b0', 0, 1.7, -3.5); add(g, B(10.4, 0.3, 4.4), '#2f8a6a', 0, 3.5, -3.5); add(g, B(4, 1.1, 1), '#a0764a', 0, 0.55, -1); for (let k = 0; k < 5; k++) add(g, C(0.14, 0.12, 0.4, 8), '#c9905a', -1.6 + k * 0.8, 1.3, -1); for (const x of [-4, 4]) { add(g, C(0.6, 0.6, 0.08, 12), '#e8e2d4', x, 0.8, 2); for (const s2 of [-1, 1]) add(g, C(0.25, 0.25, 0.45, 8), '#2f8a6a', x + s2 * 1, 0.22, 2); } }
+    else { add(g, C(4, 4, 0.2, 24), '#7ab0e0', 0, 0.1, -1); for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; add(g, C(0.06, 0.12, 1.6, 6), '#d8ecf8', Math.cos(a) * 2.6, 1, -1 + Math.sin(a) * 2.6); } for (let k = -6; k <= 6; k += 2) add(g, B(1.2, 0.8, 0.02), ['#e05a5a', '#f2cf4a', '#4f8fd8', '#6fb06a'][(k / 2 + 3) % 4], k, 4.6, -4); }
+  },
+  // 中和公園
+  zhPark(g, opt) {
+    add(g, new THREE.PlaneGeometry(20, 16).rotateX(-Math.PI / 2), '#8fbf6a', 0, 0.05, 0);
+    for (const [x, z] of [[-8, -6], [8, -6], [8, 6]]) { add(g, C(0.4, 0.5, 3, 8), '#6b5040', x, 1.5, z); add(g, new THREE.SphereGeometry(2.2, 10, 8), '#3f7a45', x, 4, z); }
+    if (opt === 'dance') { add(g, C(5, 5, 0.12, 24), '#c9c2b4', 0, 0.08, 0); add(g, B(0.8, 0.6, 0.5), '#2f2b2c', -4.6, 0.3, -3.4); }
+    else if (opt === 'pond') { add(g, C(4, 4, 0.15, 20), '#4f7ab0', -1, 0.1, 0).scale.z = 0.7; for (let k = 0; k < 6; k++) add(g, C(0.05, 0.05, 1.4, 4), '#5a8a3a', 2.6 + (k % 3) * 0.4, 0.7, -1 + k * 0.4); for (let k = 0; k < 3; k++) add(g, B(1.2, 0.06, 0.9), '#3f7a45', -2 + k * 1.4, 0.2, 0.4 * k); }
+    else { add(g, B(1.4, 3, 1.4), '#4f8fd8', -3, 1.5, -2); add(g, B(1.4, 0.15, 4.6), '#f2cf4a', -3, 1.6, 0.6).rotation.x = 0.55; add(g, B(4, 0.2, 4), '#e0703a', 3, 0.3, 0); add(g, new THREE.TorusGeometry(1.2, 0.12, 6, 20), '#6fb06a', 3, 1.5, -2); }
+  },
+  // 碧潭吊橋步道: the water at the back, the white suspension bridge across it
+  bitan(g, opt) {
+    add(g, new THREE.PlaneGeometry(20, 6).rotateX(-Math.PI / 2), '#b8a890', 0, 0.05, 4);
+    add(g, B(20, 0.1, 8), '#5a9ab8', 0, 0.05, -3);
+    for (const x of [-8, 8]) { add(g, B(0.8, 6, 0.8), '#f4f4f2', x, 3, -6); }
+    add(g, B(16, 0.25, 1.6), '#f4f4f2', 0, 2.2, -6);
+    for (let k = 0; k <= 16; k++) { const x = -8 + k; const y = 2.4 + Math.pow((x / 8), 2) * 3.4; add(g, B(0.05, y - 2.2, 0.05), '#d8d8d4', x, 2.2 + (y - 2.2) / 2, -6.7); add(g, B(0.05, y - 2.2, 0.05), '#d8d8d4', x, 2.2 + (y - 2.2) / 2, -5.3); }
+    board(g, ['碧潭'], -6, 2, 6.6, 2.2, 0.7, { bg: '#2f6a8a', fg: '#ffffff', w: 200, h: 60, font: 38 });
+    add(g, B(0.15, 1.6, 0.15), '#7a5a3e', -6, 0.8, 6.6);
+    if (opt === 'lights') for (let x = -8; x <= 8; x += 4) { add(g, C(0.06, 0.08, 3, 6), '#2f2b2c', x, 1.5, 1.2); const m = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff1c9' })); m.position.set(x, 3.1, 1.2); g.add(m); }
+    else if (opt === 'swan') { add(g, B(6, 0.3, 2.4), '#a0764a', 3, 0.3, 0); for (const [x, c] of [[-3, '#f4f4f2'], [-0.5, '#f2b8c8'], [-5.5, '#f6e27a']]) { add(g, new THREE.SphereGeometry(0.9, 10, 8), c, x, 0.5, -2.4).scale.set(1, 0.6, 1.4); add(g, C(0.15, 0.18, 1.2, 8), c, x, 1.3, -1.5); add(g, new THREE.SphereGeometry(0.3, 8, 6), c, x, 2, -1.4); add(g, new THREE.ConeGeometry(0.1, 0.3, 6), '#f08a2a', x, 2, -1.05).rotation.x = Math.PI / 2; } }
+    else { add(g, B(5, 0.3, 6), '#a0764a', 4, 0.35, -3); for (const [x, z] of [[1.6, -5.8], [6.4, -5.8], [1.6, -0.2], [6.4, -0.2]]) add(g, B(0.2, 1.1, 0.2), '#7a5a3e', x, 0.75, z); add(g, B(5, 0.1, 0.1), '#7a5a3e', 4, 1.3, -6); }
+  },
+  // 新店老街: a row of old two-storey shops (the same in all three)
+  xdOld(g, opt) {
+    add(g, B(16, 6, 5), '#d8c8a8', 0, 3, -4.5);
+    add(g, B(16.4, 0.4, 5.4), '#6a5a4a', 0, 6.2, -4.5);
+    for (const x of [-6, -2, 2, 6]) add(g, B(0.5, 3, 0.5), '#b8a888', x, 1.5, -1.6);
+    add(g, B(16, 0.4, 1.2), '#b8a888', 0, 3.2, -1.6);
+    for (const x of [-5, 0, 5]) add(g, B(2, 1.4, 0.1), glassMat(), x, 4.6, -1.95);
+    add(g, new THREE.PlaneGeometry(18, 8).rotateX(-Math.PI / 2), '#b8b2a6', 0, 0.05, 2.5);
+    if (opt === 'tea') { board(g, ['包種茶'], 0, 2.6, -1.2, 2.8, 0.7, { bg: '#3f6a4a', fg: '#f4ead2', w: 240, h: 60, font: 36 }); for (let k = 0; k < 5; k++) add(g, C(0.35, 0.35, 0.6, 10), '#8a6a4a', -2 + k, 0.3, 0); }
+    else if (opt === 'snack') { board(g, ['古早味'], 0, 2.6, -1.2, 2.8, 0.7, { bg: '#e0b030', fg: '#7a2e22', w: 240, h: 60, font: 36 }); add(g, B(4, 1, 1.4), '#a0764a', 0, 0.5, 0.6); add(g, C(0.6, 0.5, 0.4, 12), '#3a3a3a', -1, 1.2, 0.6); }
+    else { board(g, ['新店渡'], 0, 2.6, -1.2, 2.8, 0.7, { bg: '#2f4a6a', fg: '#ffffff', w: 240, h: 60, font: 36 }); add(g, new THREE.SphereGeometry(1.4, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#8a6a4a', 3, 0, 2).scale.set(2, 0.5, 0.8); }
+  },
+  // 和美山步道口
+  hemei(g, opt) {
+    add(g, new THREE.PlaneGeometry(18, 12).rotateX(-Math.PI / 2), '#7fae62', 0, 0.05, 0);
+    const hill = add(g, new THREE.SphereGeometry(7, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), '#4a8a4a', 0, 0, -7); hill.scale.y = 0.8;
+    if (opt === 'stairs') for (let k = 0; k < 8; k++) add(g, B(2.4, 0.3, 0.9), '#a0764a', 0, 0.15 + k * 0.45, 2 - k * 0.9);
+    else if (opt === 'deck') { add(g, B(8, 0.4, 4), '#a0764a', 0, 2.5, -1); for (const x of [-3.6, 3.6]) add(g, B(0.3, 2.5, 0.3), '#7a5a3e', x, 1.25, 0.8); add(g, B(8, 0.1, 0.1), '#7a5a3e', 0, 3.4, 0.9); }
+    else { add(g, B(4, 2.4, 2.6), '#c9a070', 0, 1.2, 1); add(g, B(4.4, 0.2, 3), '#5a7a3a', 0, 2.5, 1); add(g, new THREE.TorusGeometry(0.4, 0.06, 6, 14), '#2f2b2c', 2.6, 1, 2.4); add(g, C(0.03, 0.03, 0.8, 4), '#2f2b2c', 2.9, 0.6, 2.4).rotation.z = 0.6; }
+    board(g, ['和美山步道'], 4, 1.8, 4.5, 3.2, 0.7, { bg: '#3f6a4a', fg: '#ffffff', w: 280, h: 56, font: 32 });
+    add(g, B(0.15, 1.6, 0.15), '#7a5a3e', 4, 0.8, 4.5);
+  },
+  // 公館水岸廣場: the river at the back
+  gongguan(g, opt) {
+    add(g, new THREE.PlaneGeometry(20, 10).rotateX(-Math.PI / 2), '#c9c2b4', 0, 0.05, 3);
+    add(g, B(20, 0.1, 6), '#5a8ab0', 0, 0.05, -5);
+    for (let k = 0; k < 3; k++) add(g, B(20, 0.3, 0.8), '#9a968c', 0, 0.15 + k * 0.3, -1.8 + k * 0.8);
+    if (opt === 'deck') { add(g, B(12, 0.3, 4), '#a0764a', 0, 0.5, 2); for (const x of [-4, 0, 4]) add(g, B(1.6, 0.4, 0.5), '#7a5a3e', x, 0.9, 3.6); }
+    else if (opt === 'music') { add(g, B(8, 0.8, 4), '#2f2b2c', 0, 0.4, 2); add(g, new THREE.SphereGeometry(4, 16, 8, 0, Math.PI, 0, Math.PI / 2), '#f4f4f2', 0, 0.8, 0.5).rotation.y = Math.PI; for (let k = 0; k < 3; k++) add(g, B(0.6, 1.2, 0.6), '#5a5a62', -2 + k * 2, 1.4, 2); }
+    else { for (let k = 0; k < 6; k++) { const x = -6 + k * 1.4; for (const s2 of [-1, 1]) add(g, new THREE.TorusGeometry(0.35, 0.05, 6, 14), '#2f2b2c', x, 0.4, 3 + s2 * 0.45).rotation.y = Math.PI / 2; add(g, B(0.06, 0.06, 0.9), '#f2cf4a', x, 0.6, 3); } add(g, B(4, 2.6, 2.4), '#e8e2d4', 5, 1.3, 2.5); add(g, B(4.4, 0.2, 2.8), '#c0584a', 5, 2.7, 2.5); }
+    board(g, ['公館水岸'], -6, 2, 7.4, 3, 0.7, { bg: '#2f6a8a', fg: '#ffffff', w: 256, h: 56, font: 34 });
+    add(g, B(0.15, 1.8, 0.15), '#7a5a3e', -6, 0.9, 7.4);
+  },
+  // 自由廣場: the white arch at the back
+  memorial(g, opt) {
+    add(g, new THREE.PlaneGeometry(20, 16).rotateX(-Math.PI / 2), '#d8d4cc', 0, 0.05, 0);
+    add(g, B(12, 7, 2), '#f4f4f2', 0, 3.5, -7);
+    add(g, B(12.6, 0.8, 2.4), '#2f5a9a', 0, 7.4, -7);
+    for (const x of [-4, 0, 4]) add(g, B(2.4, 4.6, 2.2), '#d8d4cc', x, 2.3, -7);
+    if (opt === 'stage') { add(g, B(10, 1, 5), '#2f2b2c', 0, 0.5, -1); for (let k = 0; k < 5; k++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: ['#ff6ad8', '#7af0ff', '#fff36a'][k % 3] })); m.position.set(-4 + k * 2, 4, -3.4); g.add(m); } for (const x of [-4.8, 4.8]) add(g, B(0.3, 4, 0.3), '#5a5a62', x, 2, -3.4); }
+    else if (opt === 'flowers') { for (let r = 0; r < 4; r++) for (let k = 0; k < 14; k++) add(g, new THREE.SphereGeometry(0.28, 6, 5), ['#e05a7a', '#f6cf2a', '#c27ab0', '#ffffff'][r], -8.5 + k * 1.3, 0.3, -2 + r * 1.6); }
+    else { add(g, new THREE.PlaneGeometry(18, 10).rotateX(-Math.PI / 2), '#8fbf6a', 0, 0.07, 1); for (const [x, y, c] of [[-4, 6, '#e05a5a'], [2, 7.5, '#4f8fd8'], [6, 5.5, '#f2cf4a']]) { const k = add(g, B(1.2, 1.2, 0.05), c, x, y, 0); k.rotation.z = Math.PI / 4; } }
+  },
+  // 牯嶺街: shelves of old books along the lane
+  guling(g, opt) {
+    add(g, new THREE.PlaneGeometry(18, 12).rotateX(-Math.PI / 2), '#b8b2a6', 0, 0.05, 0);
+    add(g, B(16, 4, 3), '#d8d0c0', 0, 2, -4.5);
+    add(g, B(16.4, 0.3, 3.4), '#5a4a40', 0, 4.1, -4.5);
+    if (opt === 'books') for (const x of [-5, 0, 5]) { add(g, B(3.4, 1.8, 0.8), '#7a5a3e', x, 0.9, -1.5); for (let k = 0; k < 6; k++) add(g, B(0.45, 0.6, 0.6), ['#c8a070', '#8a6a4a', '#e0d0b0', '#6a8aa0'][k % 4], x - 1.3 + k * 0.52, 1.5, -1.5); }
+    else if (opt === 'theatre') { board(g, ['小劇場'], 0, 3, -2.9, 3, 0.8, { bg: '#2f2b2c', fg: '#ffd27a', w: 240, h: 64, font: 40 }); add(g, B(3, 2.4, 0.1), '#8a2a2a', 0, 1.2, -2.95); for (let k = 0; k < 6; k++) add(g, B(1, 0.4, 0.8), '#c83a2a', -3 + (k % 3) * 3, 0.2, 1 + Math.floor(k / 3) * 1.4); }
+    else { board(g, ['黑膠唱片'], 0, 3, -2.9, 3, 0.7, { bg: '#2f2b2c', fg: '#ffffff', w: 240, h: 56, font: 34 }); for (let k = 0; k < 5; k++) add(g, C(0.5, 0.5, 0.03, 20), '#1a1a1a', -3 + k * 1.5, 1.6, -2.9).rotation.x = Math.PI / 2; add(g, B(2, 0.9, 1), '#a0764a', 0, 0.45, 0); }
+  },
+  // 大安森林公園: big trees all round
+  forest(g, opt) {
+    add(g, new THREE.PlaneGeometry(20, 16).rotateX(-Math.PI / 2), '#7fae62', 0, 0.05, 0);
+    for (const [x, z] of [[-8, -6], [-4, -7], [4, -7], [8, -6], [-8, 6], [8, 6]]) { add(g, C(0.5, 0.6, 3.6, 8), '#5a4a3a', x, 1.8, z); add(g, new THREE.SphereGeometry(2.6, 10, 8), '#2f6a3f', x, 4.6, z); }
+    if (opt === 'amphi') { add(g, B(8, 0.8, 4), '#c9c2b4', 0, 0.4, -2); add(g, new THREE.SphereGeometry(4.6, 16, 8, 0, Math.PI, 0, Math.PI / 2), '#f4f4f2', 0, 0.8, -3).rotation.y = Math.PI; for (let k = 0; k < 3; k++) add(g, B(12 - k * 2, 0.3, 0.8), '#9a968c', 0, 0.15, 2 + k * 1.2); }
+    else if (opt === 'pond') { add(g, C(5, 5, 0.15, 24), '#4f7ab0', 0, 0.1, 0).scale.z = 0.6; for (const [x, z] of [[-2, -0.5], [1.5, 0.8], [3, -1]]) { add(g, new THREE.SphereGeometry(0.4, 8, 6), '#f4f4f2', x, 1.1, z).scale.set(0.8, 0.7, 1.2); add(g, C(0.03, 0.03, 0.8, 4), '#2a2a2a', x, 0.5, z); } }
+    else { add(g, new THREE.PlaneGeometry(14, 10).rotateX(-Math.PI / 2), '#9ccf72', 0, 0.07, 0); [['#e05a5a', -3, 1], ['#4f8fd8', 3, -1]].forEach(([c, x, z]) => add(g, B(2.6, 0.04, 2), c, x, 0.1, z)); }
+    board(g, ['大安森林公園'], 0, 2.2, 7.4, 4.4, 0.8, { bg: '#2f6a3f', fg: '#ffffff', w: 340, h: 56, font: 32 });
+    add(g, B(0.15, 1.8, 0.15), '#7a5a3e', 0, 0.9, 7.4);
+  },
+  // 永康街口
+  yongkang(g, opt) {
+    add(g, new THREE.PlaneGeometry(18, 12).rotateX(-Math.PI / 2), '#c9c2b4', 0, 0.05, 0);
+    add(g, B(16, 4, 4), '#e8e2d4', 0, 2, -4);
+    add(g, B(16.4, 0.3, 4.4), '#4a4a50', 0, 4.1, -4);
+    if (opt === 'ice') { board(g, ['芒果冰'], 0, 3, -1.9, 2.6, 0.7, { bg: '#f2b030', fg: '#ffffff', w: 220, h: 60, font: 38 }); for (const x of [-4, 0, 4]) { add(g, C(0.7, 0.7, 0.08, 12), '#e8e2d4', x, 0.8, 1.5); add(g, new THREE.SphereGeometry(0.35, 8, 6), '#f6b02a', x, 1.05, 1.5); } }
+    else if (opt === 'dumpling') { board(g, ['小籠包'], 0, 3, -1.9, 2.6, 0.7, { bg: '#c83a2a', fg: '#ffffff', w: 220, h: 60, font: 38 }); for (let k = 0; k < 4; k++) add(g, C(0.6, 0.6, 0.35, 12), '#c9a46a', -1.5 + k, 0.4 + (k % 2) * 0.35, 0); }
+    else { board(g, ['茶館'], 0, 3, -1.9, 2.2, 0.7, { bg: '#3f6a4a', fg: '#f4ead2', w: 200, h: 60, font: 38 }); add(g, B(3, 0.4, 2), '#c8b070', 0, 0.2, 1.5); add(g, C(0.18, 0.14, 0.24, 8), '#c9a46a', 0, 0.55, 1.5); }
+  },
+  // 師大夜市廣場
+  shida(g, opt) {
+    add(g, new THREE.PlaneGeometry(18, 12).rotateX(-Math.PI / 2), '#a8a29a', 0, 0.05, 0);
+    board(g, ['師大夜市'], 0, 4.6, 5.2, 3.4, 0.8, { bg: '#2f2b2c', fg: '#ffd27a', w: 280, h: 64, font: 38 });
+    add(g, B(0.2, 4.2, 0.2), '#5a5a5a', 0, 2.1, 5.2);
+    if (opt === 'stalls') { [['#e0703a', -5], ['#4f8fd8', 0], ['#6fb06a', 5]].forEach(([c, x]) => { add(g, B(3.6, 1.1, 2), '#a0764a', x, 0.55, -3); add(g, B(4, 0.15, 2.6), c, x, 2.6, -3); }); for (let k = -6; k <= 6; k += 2) add(g, new THREE.SphereGeometry(0.4, 8, 6), '#d8302a', k, 3.6, -0.6).scale.y = 1.3; }
+    else if (opt === 'clothes') { for (const x of [-5, 0, 5]) { add(g, B(4, 3, 3), '#e8e2d4', x, 1.5, -4); add(g, B(1.4, 2, 0.1), glassMat(), x, 1.2, -2.45); for (let k = 0; k < 3; k++) add(g, B(0.5, 0.8, 0.05), ['#e05a7a', '#4f8fd8', '#f2cf4a'][k], x - 0.7 + k * 0.7, 1.4, -2.3); } }
+    else { add(g, B(14, 0.15, 5), '#4a6a8a', 0, 3.2, -0.5); for (const x of [-4, 0, 4]) { add(g, B(2.4, 0.1, 1), '#e8e2d4', x, 0.8, 0); for (const s2 of [-1, 1]) add(g, B(2.4, 0.4, 0.3), '#a0764a', x, 0.22, s2 * 0.9); } }
+  },
   // 動物之家: the house at the back, the yard in front; level 2 adds the clinic wing, level 3 the
   // adoption corner (the animals themselves are shelter.js's)
   shelter(g, opt, level = 1) {
@@ -1685,17 +2009,24 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   function needParts(district) {
     let n = DISTRICTS[district]?.need;
     if (!n) return [];
-    if (starterD(district)) n = n.lot ? { lot: n.lot } : {}; // a joining player's own first district: only its opener
+    // a joining player's own first district: only its opener; 永和 for the 永和起始線 is the player's
+    // 本里 (James 2026-12-05 approved plan: open at once), so its builds can start on day one
+    if (starterD(district)) n = district === 'yonghe' ? {} : n.lot ? { lot: n.lot } : {};
     const out = [];
-    if (n.built) { const k = builtIn(n.built[0]).length; out.push({ key: 'built', text: `${DISTRICTS[n.built[0]].name}蓋好 ${Math.min(k, n.built[1])}/${n.built[1]} 項`, ok: k >= n.built[1] }); }
-    if (n.built2) { const k = builtIn(n.built2[0]).length; out.push({ key: 'built2', text: `${DISTRICTS[n.built2[0]].name}蓋好 ${Math.min(k, n.built2[1])}/${n.built2[1]} 項`, ok: k >= n.built2[1] }); }
+    // ([a, b] = either district: the 永和起始線 joins the 金門街 line, James 2026-12-05)
+    for (const key of ['built', 'built2']) {
+      if (!n[key]) continue;
+      const ds = [].concat(n[key][0]);
+      const k = Math.max(...ds.map((d) => builtIn(d).length));
+      out.push({ key, text: `${ds.map((d) => DISTRICTS[d].name).join('或')}蓋好 ${Math.min(k, n[key][1])}/${n[key][1]} 項`, ok: k >= n[key][1] });
+    }
     if (n.hearts) { const h = affinity?.heartsOf?.(n.hearts[0]) ?? 0; out.push({ key: 'hearts', text: `${HEART_NAME[n.hearts[0]]} ♥${Math.min(h, n.hearts[1])}/${n.hearts[1]}`, ok: h >= n.hearts[1] }); }
     // D (James 2026-12-05): the slow conditions each have a quicker way round
     const stitched = save.data.stitch?.done || [];
-    if (n.recycled) { const k = save.data.pickedLife ?? lifeStart(save.data); const all = LOTS.filter((l) => l.district === 'home'); const allHome = all.every((l) => V(l.id)?.built); out.push({ key: 'recycled', text: `生涯撿過的街上小東西 ${Math.min(k, n.recycled)}/${n.recycled} 件（或本里 ${all.length} 項全部蓋好）`, ok: k >= n.recycled || allHome }); }
+    if (n.recycled) { const k = save.data.pickedLife ?? lifeStart(save.data); const altD = n.recycledAlt || 'home'; const all = LOTS.filter((l) => l.district === altD); const allHome = all.every((l) => V(l.id)?.built); out.push({ key: 'recycled', text: `生涯撿過的街上小東西 ${Math.min(k, n.recycled)}/${n.recycled} 件（或${DISTRICTS[altD].name} ${all.length} 項全部蓋好）`, ok: k >= n.recycled || allHome }); }
     if (n.workdays) { const k = save.data.job?.days || 0; const alt = n.workAlt || 3; out.push({ key: 'workdays', text: `上班 ${Math.min(k, n.workdays)}/${n.workdays} 天（或完成 ${alt} 項縫合計畫 ${Math.min(alt, stitched.length)}/${alt}）`, ok: k >= n.workdays || stitched.length >= alt }); }
-    if (n.stitch) out.push({ key: 'stitch', text: `完成縫合計畫「${{ bus: '公車路網' }[n.stitch] || n.stitch}」`, ok: stitched.includes(n.stitch) });
-    if (n.fishkinds) { const names = new Set(FISH.map((f) => f.name)); const k = Object.keys(save.data.fishing?.caught || {}).filter((nm) => names.has(nm)).length; out.push({ key: 'fishkinds', text: `釣過 ${Math.min(k, n.fishkinds)}/${n.fishkinds} 種魚（或完成自行車道三重→蘆洲段）`, ok: k >= n.fishkinds || stitched.includes('bike2') }); }
+    if (n.stitch) { const ids = [].concat(n.stitch); out.push({ key: 'stitch', text: `完成縫合計畫${ids.map((q) => `「${{ bus: '公車路網', zyBus: '中永和公車路網' }[q] || q}」`).join('或')}`, ok: ids.some((q) => stitched.includes(q)) }); }
+    if (n.fishkinds) { const names = new Set(FISH.map((f) => f.name)); const k = Object.keys(save.data.fishing?.caught || {}).filter((nm) => names.has(nm)).length; out.push({ key: 'fishkinds', text: `釣過 ${Math.min(k, n.fishkinds)}/${n.fishkinds} 種魚（或完成自行車道三重→蘆洲段、永和→新店段）`, ok: k >= n.fishkinds || stitched.includes('bike2') || stitched.includes('xdBike') }); }
     if (n.letters) { const k = save.data.alumni?.n || 0; out.push({ key: 'letters', text: `學生的感謝信 ${Math.min(k, n.letters)}/${n.letters} 封`, ok: k >= n.letters }); }
     if (n.task) out.push({ key: 'task', text: TASKS[n.task].text, ok: !!CV().tasks[n.task], task: n.task });
     if (n.lot) out.push({ key: 'lot', text: `捐建「${LOT[n.lot].name}」`, ok: !!V(n.lot)?.built });
@@ -1704,9 +2035,10 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     // (this player's own clock) 3 more builds of this player's own, anywhere, stand in for it.
     for (const q of out) {
       if ((q.key !== 'built' && q.key !== 'built2') || q.ok) continue;
-      const need = n[q.key][0];
-      if (!foreignD(need)) continue;
-      const rest = out.every((o) => o === q || o.key === 'lot' || o.ok || ((o.key === 'built' || o.key === 'built2') && foreignD(n[o.key][0])));
+      const ds = [].concat(n[q.key][0]);
+      const need = ds[0];
+      if (!ds.every(foreignD)) continue;
+      const rest = out.every((o) => o === q || o.key === 'lot' || o.ok || ((o.key === 'built' || o.key === 'built2') && [].concat(n[o.key][0]).every(foreignD)));
       const wk = `${district}:${q.key}`;
       const W = CV().wait || (CV().wait = {});
       if (W[wk]?.alt) { q.ok = true; continue; }
@@ -1802,6 +2134,8 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     artpark: [],
     fuhe: [], park4: [], lehua: [], bopiliao: [[0, -4.5, 16, 5, 5]], longshan: [], ximen: [],
     hotspring: [], bathhouse: [[0, -4, 14, 4.6, 5]], beitouPark: [], skywalk: [], elephant: [], village44: [[0, -4.5, 16, 5, 3.6]], plaza: [],
+    yhBus: [], yhCats: [], yhGarden: [], hongludi: [], huaxin: [], zhPark: [], bitan: [], xdOld: [[0, -4.5, 16, 5, 6]], hemei: [],
+    gongguan: [], memorial: [[0, -7, 12, 2, 7]], guling: [[0, -4.5, 16, 3, 4]], forest: [], yongkang: [[0, -4, 16, 4, 4]], shida: [],
   };
   function clearShown(site) {
     if (site.shown) {
@@ -2331,12 +2665,16 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   // ---- using what's built (each once a game day) ----
   const D = () => { const d = CV().daily; if (d.day !== clock.day) { d.day = clock.day; d.done = []; } return d; };
   const usedToday = (id) => D().done.includes(id);
+  // 永和起始線 (James 2026-12-05): 永和's three starter places work like 本里's
+  const TWIN = { yhBus: 'bus', yhCats: 'cats', yhGarden: 'garden' };
   const markUsed = (id) => { D().done.push(id); persist(); };
   function useLabel(id) {
     const r = V(id);
     if (!r?.built) return '';
     if ((LOT[id].kind || id) === 'lamp' || LOT[id].kind === 'shelter') return '';
-    if (id === 'bus') return '坐在公車亭休息';
+    const k = TWIN[id] || id;
+    if (k === 'bus') return '坐在公車亭休息';
+    if (id === 'bitan' && r.built === 'fishing') return fishing?.active ? '' : '在碧潭平台釣魚';
     if (LOT[id].shop) return `進去逛逛：${SHOP_POOL[r.built]?.name || ''}`;
     if (id === 'gold') return gold ? '進金鋪買賣黃金' : '';
     if (id === 'bank') return bank ? '進阿咪銀行' : '';
@@ -2377,14 +2715,28 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       elephant: { stairs: '爬一段象山', deck: '上觀景台', photo: '拍一張 101' }[r.built],
       village44: { market: '逛眷村市集', craft: '逛文創小店', story: '看老兵故事' }[r.built],
       plaza: { stage: '看舞台表演', tree: '看聖誕樹', fountain: '看音樂噴泉' }[r.built],
-    }[id] || '';
+      hongludi: { stairs: '爬一段石階', tea: '在奉茶亭坐一下', view: '在平台看夜景' }[r.built],
+      huaxin: { market: '逛南洋早市', tea: '喝一杯奶茶', water: '去廣場玩水' }[r.built],
+      zhPark: { dance: '跳土風舞', pond: '看生態池', kids: '玩遊戲場' }[r.built],
+      bitan: { lights: '走一趟吊橋步道', swan: '划天鵝船' }[r.built],
+      xdOld: { tea: '喝一杯包種茶', snack: '吃古早味點心', ferry: '看渡船頭小館' }[r.built],
+      hemei: { stairs: '爬一段和美山', deck: '在平台看碧潭', bugs: '找昆蟲' }[r.built],
+      gongguan: { deck: '在河邊坐一下', music: '聽河岸音樂', bike: '在單車驛站休息' }[r.built],
+      memorial: { stage: '看舞台表演', flowers: '逛花海', kite: '放風箏' }[r.built],
+      guling: { books: '翻舊書', theatre: '看小劇場', records: '聽黑膠唱片' }[r.built],
+      forest: { amphi: '聽音樂台表演', pond: '看鷺鷥', lawn: '躺在大草坪上' }[r.built],
+      yongkang: { ice: '吃芒果冰', dumpling: '吃小籠包', teahouse: '在茶館喝茶' }[r.built],
+      shida: { stalls: '逛小吃攤', clothes: '逛小服飾店', seats: '坐下來吃東西' }[r.built],
+
+    }[k] || '';
   }
   const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
   function use(id) {
     const r = V(id);
     if (!r?.built) return;
     const site = sites[id];
-    if (id === 'bus') {
+    const k = TWIN[id] || id;
+    if (k === 'bus') {
       const p = site.W(0, -0.4);
       game.rest({ x: p.x, y: 0.95, z: p.z, action: 'sit', mood: 'smile', line: '坐著等一下，風吹起來好舒服。', hop: true, kind: 'rest', face: site.g.rotation.y });
       return;
@@ -2407,6 +2759,11 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       fishing?.fishFrom('luzhou', seat, site.g.rotation.y + Math.PI);
       return;
     }
+    if (id === 'bitan' && r.built === 'fishing') {
+      const seat = site.W(4, -4.6);
+      fishing?.fishFrom('xindian', seat, site.g.rotation.y + Math.PI);
+      return;
+    }
     if (id === 'dock' && r.built === 'fishing') {
       const seat = site.W(4, -4.6);
       fishing?.fishFrom('datong', seat, site.g.rotation.y + Math.PI);
@@ -2414,7 +2771,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     }
     if (usedToday(id)) return;
     markUsed(id);
-    if (id === 'cats') {
+    if (k === 'cats') {
       if (r.built === 'house') { needs?.bump('fun', 20); say('摸摸睡在小木屋裡的街貓。呼嚕呼嚕……'); }
       else if (r.built === 'plaza') { needs?.bump('fun', 10); needs?.bump('energy', 10); say('跟街貓一起在廣場上跑來跑去！'); }
       else {
@@ -2631,6 +2988,72 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       else if (r.built === 'tree') { const night = clock.hour >= 18 || clock.hour < 5; needs?.bump('fun', night ? 20 : 10); say(night ? '大樹上的燈全部亮了，好像下了一場星星雨。' : '好大一棵樹，晚上亮燈一定很美。'); }
       else { needs?.bump('fun', 16); say('噴泉跟著音樂跳舞，水花噴到我的鼻子上。'); }
       player.setMood?.('smile', 3);
+    } else if (id === 'hongludi') {
+      if (r.built === 'stairs') { needs?.bump('energy', 18); say('一階一階爬上去，土地公廟的屋頂越來越近。'); }
+      else if (r.built === 'tea') { needs?.bump('energy', 10); needs?.bump('fun', 10); say(pickOne(['奉茶的阿伯倒了一杯青草茶給我，涼涼的。', '坐在奉茶亭休息，聽爬山的人聊天。'])); }
+      else { const night = clock.hour >= 18 || clock.hour < 5; needs?.bump('fun', night ? 22 : 8); say(night ? '整個雙北的燈都亮了，好像打翻了一盒金粉。' : '白天看得到好遠，晚上再來看夜景。'); }
+      player.setMood?.('smile', 3);
+    } else if (id === 'huaxin') {
+      if (r.built === 'market') { needs?.bump('food', 15); needs?.bump('fun', 6); say(pickOne(['吃了一碗魚湯麵，酸酸辣辣的。', '老闆娘給我試吃一塊椰子糕。', '烤餅剛起鍋，好香。'])); }
+      else if (r.built === 'tea') { needs?.bump('energy', 12); needs?.bump('fun', 8); say('奶茶從好高的地方倒下來，一滴都沒灑出去！'); }
+      else { needs?.bump('fun', 16); say('廣場的小朋友在潑水，我也被潑到了……'); }
+      player.setMood?.('smile', 3);
+    } else if (id === 'zhPark') {
+      if (r.built === 'dance') { needs?.bump('energy', 14); say('跟著阿姨們跳土風舞，一二三、轉圈圈。'); }
+      else if (r.built === 'pond') { needs?.bump('fun', 14); say(pickOne(['蜻蜓停在荷葉上，我屏住呼吸。', '池子裡有好多蝌蚪，快變青蛙了。'])); }
+      else { needs?.bump('fun', 15); say('從溜滑梯滑下來，跳進圓圓的爬網裡。'); }
+      player.setMood?.('smile', 3);
+    } else if (id === 'bitan') {
+      if (r.built === 'lights') { const night = clock.hour >= 18 || clock.hour < 5; needs?.bump('fun', night ? 20 : 8); say(night ? '吊橋的燈倒映在潭面上，晃啊晃的。' : '白天的吊橋白白的，晚上燈亮了一定更漂亮。'); }
+      else { needs?.bump('fun', 16); say(pickOne(['踩著天鵝船划了一圈，腿好痠。', '天鵝船划到吊橋下面，抬頭看好高。'])); }
+      player.setMood?.('smile', 3);
+    } else if (id === 'xdOld') {
+      if (r.built === 'tea') { needs?.bump('energy', 12); needs?.bump('fun', 8); say('包種茶好香，有一點花的味道。'); }
+      else if (r.built === 'snack') { needs?.bump('food', 14); needs?.bump('fun', 6); say('炸粿脆脆的，配一碗米苔目剛剛好。'); }
+      else { needs?.bump('fun', 15); say('以前過河都要坐渡船，船夫一撐竿就到對岸了。'); }
+      player.setMood?.('smile', 3);
+    } else if (id === 'hemei') {
+      if (r.built === 'stairs') { needs?.bump('energy', 16); say('木頭階梯一路往上，樹上的松鼠一直看我。'); }
+      else if (r.built === 'deck') { needs?.bump('fun', 16); say('從平台看下去，碧潭綠綠的，吊橋小小的。'); }
+      else {
+        needs?.bump('fun', 12);
+        if (Math.random() < 0.3) { const it = pickOne(['落葉', '樹枝', '小貝殼']); save.addItem(it, 1); say(`在步道邊找到一隻獨角仙！旁邊還撿到一個${it}。`); }
+        else say(pickOne(['放大鏡下的螞蟻搬著一片葉子。', '找到一隻好大的竹節蟲，像一根樹枝。']));
+      }
+      player.setMood?.('smile', 3);
+    } else if (id === 'gongguan') {
+      if (r.built === 'deck') { needs?.bump('energy', 12); needs?.bump('fun', 8); say('坐在河邊的木平台，看騎車的人一台一台過去。'); }
+      else if (r.built === 'music') { needs?.bump('fun', 18); say(pickOne(['今天是學生樂團，鼓打得好大聲。', '河邊有人在唱民歌，大家跟著拍手。'])); }
+      else { needs?.bump('energy', 15); say('單車驛站的大哥給我一杯水，說前面就是公館了。'); }
+      player.setMood?.('smile', 3);
+    } else if (id === 'memorial') {
+      if (r.built === 'stage') { needs?.bump('fun', 18); say(pickOne(['廣場上有人在跳街舞，好多人圍著看。', '今天是國樂團，二胡拉得好好聽。'])); }
+      else if (r.built === 'flowers') { needs?.bump('fun', 16); say('一整片花海，我在花中間拍了一張照片。'); }
+      else { needs?.bump('energy', 10); needs?.bump('fun', 10); say('風箏飛好高，我一直追著線跑。'); }
+      player.setMood?.('smile', 3);
+    } else if (id === 'guling') {
+      if (r.built === 'books') {
+        needs?.bump('fun', 15);
+        if (Math.random() < 0.3) { const it = pickOne(['手寫明信片', '紙摺小船']); save.addItem(it, 1); say(`舊書裡夾著一張${it}，老闆說送我。`); }
+        else say(pickOne(['翻到一本好舊的童話書，插畫好可愛。', '老闆在打瞌睡，書堆比他還高。']));
+      } else if (r.built === 'theatre') { needs?.bump('fun', 16); say('小劇場在演一隻貓找家的故事，我看得好認真。'); }
+      else { needs?.bump('energy', 8); needs?.bump('fun', 12); say('老闆放了一張老唱片，沙沙的聲音好溫暖。'); }
+      player.setMood?.('smile', 3);
+    } else if (id === 'forest') {
+      if (r.built === 'amphi') { needs?.bump('fun', 18); say(pickOne(['音樂台在演奏爵士樂，大家坐在草地上聽。', '有人在彈吉他唱歌，好放鬆。'])); }
+      else if (r.built === 'pond') { needs?.bump('energy', 10); needs?.bump('fun', 10); say('鷺鷥站在池邊一動也不動，好像在比賽誰先眨眼。'); }
+      else { needs?.bump('energy', 18); say('躺在大草坪上，樹葉的影子在身上晃來晃去。'); }
+      player.setMood?.('smile', 3);
+    } else if (id === 'yongkang') {
+      if (r.built === 'ice') { needs?.bump('food', 12); needs?.bump('fun', 12); say('芒果冰好大一碗，吃到頭都凍住了！'); }
+      else if (r.built === 'dumpling') { needs?.bump('food', 18); say('小籠包一咬湯就流出來，燙燙燙！'); }
+      else { needs?.bump('energy', 14); needs?.bump('fun', 6); say('日式老屋好安靜，喝一口茶，聽外面的蟬叫。'); }
+      player.setMood?.('smile', 3);
+    } else if (id === 'shida') {
+      if (r.built === 'stalls') { needs?.bump('food', 15); needs?.bump('fun', 8); say(pickOne(['滷味老闆多送我一顆鳥蛋。', '燈籠底下一攤接一攤，每一攤都好香。'])); }
+      else if (r.built === 'clothes') { needs?.bump('fun', 15); say('小店裡有一頂貓耳帽，好想要……'); }
+      else { needs?.bump('food', 10); needs?.bump('energy', 10); say('跟大學生一起擠在長桌，吃一碗蔥油餅加蛋。'); }
+      player.setMood?.('smile', 3);
     } else if (id === 'heritage') {
       if (r.built === 'teahouse') { needs?.bump('energy', 15); needs?.bump('fun', 5); say('老闆泡了一壺烏龍，小杯子喝起來剛剛好。'); }
       else if (r.built === 'museum') { needs?.bump('fun', 17); say(pickOne(['老照片裡的蘆洲都是田，還有好多鴨子。', '渡船的模型做得好細，連船槳都有。', '展櫃裡有一個以前的竹編貓籠……我才不要進去。'])); }
@@ -2656,7 +3079,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
         else say('蝴蝶飛來飛去，忍住不撲……撲了一下。');
       }
       player.setMood?.('smile', 3);
-    } else if (id === 'garden') {
+    } else if (k === 'garden') {
       if (r.built === 'beds') {
         const veg = Object.keys(CROPS).filter((k) => CROPS[k].kind === 'veg');
         const a = pickOne(veg);
@@ -2677,8 +3100,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   }
   // 公車亭 (James 2026-12-05): call the car from the bus stop and it comes straight there
   function busStopNear(p) {
-    if (R('bus')?.built == null || stateOf('bus') === 'busy' || !sites.bus) return false;
-    return Math.hypot(p.x - sites.bus.x, p.z - sites.bus.z) < 14;
+    return ['bus', 'yhBus'].some((id) => !!V(id)?.built && stateOf(id) !== 'busy' && sites[id] && Math.hypot(p.x - sites[id].x, p.z - sites[id].z) < 14);
   }
 
   // ---- 在現場看看: a see-through version on the lot, nothing paid ----
@@ -3046,7 +3468,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       }
     }
     // the street cats on their lot: a little wiggle of the tail
-    for (const m of sites.cats?.shown?.userData?.cats || []) if (m.tail) m.tail.rotation.z = Math.sin(t * 2 + m.group.position.x) * 0.4;
+    for (const m of [...(sites.cats?.shown?.userData?.cats || []), ...(sites.yhCats?.shown?.userData?.cats || [])]) if (m.tail) m.tail.rotation.z = Math.sin(t * 2 + m.group.position.x) * 0.4;
     if (trial?.kind === 'opt' && !nearSite(trial.id, 140)) { endTry(); say('試看的東西收起來了。'); }
   }
 
@@ -3057,6 +3479,9 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     builtCount: (district = null) => LOTS.filter((l) => (!district || l.district === district) && V(l.id)?.built).length,
     // 共享世界
     foreign: foreignD, ownerName, mine: mineFor, refreshShared, canJoin, myDistricts,
+    // 縫合計畫 (James 2026-12-05「縫合計畫應該是做完前置的人才能接取」): a mission's prerequisites are
+    // this player's own: their own built lot, a district open and theirs (not the other player's)
+    ownBuilt: (id) => !!R(id)?.built, ownCount: (d) => LOTS.filter((l) => l.district === d && !l.bonus && R(l.id)?.built).length, ownOpen: (d) => !foreignD(d) && districtOpen(d), starter: (d) => starterD(d),
     places: () => [
       ...Object.values(sites).map((s) => ({ name: V(s.lot.id)?.built ? optName(s.lot.id, V(s.lot.id).built) : `建設預定地：${s.lot.name}`, x: s.x, z: s.z, kind: V(s.lot.id)?.built ? 'park' : 'work', major: false })),
       ...Object.keys(CV().after).filter((id) => afterOf(id) && sites[id]).map((id) => ({ name: afterOf(id).kind === 'talk' ? '完工任務：聽大家怎麼說' : '完工任務：拍完工照', x: sites[id].x, z: sites[id].z, kind: 'work', major: true })),

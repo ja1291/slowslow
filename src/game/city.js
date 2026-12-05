@@ -16,7 +16,7 @@ import { buildCampus, inCampus } from './campus.js';
 // 永和起始線 (James 2026-12-05「永和應該要有自己的一條發展線」): 中和/新店/中正/大安 come in as a third
 // generation (g: 3). GEN3 stays false until city.js places them, so their map data can land first
 // without touching anything
-const GEN3 = false;
+const GEN3 = true;
 const g3 = (o) => GEN3 || !(o.g === 3 || o.d === 'new3');
 const MAP = (() => {
   const ids = new Set(BASE_MAP.roads.map((r) => r.id));
@@ -36,7 +36,7 @@ export const DISTRICT_AREAS = DISTRICT_MAP.areas || {};
 export const NEWD = new Set(['datong', 'zhongshan', 'beitou', 'beitouWay', 'wanhua', 'yonghe', 'yongheWay', 'xinyi', 'xinyiWay']);
 // 北投、萬華、永和、信義 (James 2026-12-05「D好了」) are a second generation (`gen` 2, `g: 2` in
 // districts.json): left out of everything placed for 大同/中山 (gen 1) too, so those don't move either
-const genOf = (o) => (o.g === 2 || o.d === 'new2' ? 2 : NEWD.has(o.d) || o.d === 'new' ? 1 : 0);
+const genOf = (o) => (o.g === 3 || o.d === 'new3' ? 3 : o.g === 2 || o.d === 'new2' ? 2 : NEWD.has(o.d) || o.d === 'new' ? 1 : 0);
 export const GEO = 0.4;
 const LANE = 5.2;
 const SIDEWALK = 3.2;
@@ -228,7 +228,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     const total = r.ow ? Math.max(1, Math.min(3, r.l)) : Math.max(2, Math.min(6, r.l || ROAD[r.k].lanes));
     roads.push({
       id: r.id, name: r.n, kind: r.k, oneway: !!r.ow, bridge: !!r.b, elevated,
-      lanes: total, half: (total * LANE) / 2, pts: r.p.map(g), ends: r.e, extra: !!r.x, district: r.d || null, newd: NEWD.has(r.d), gen: genOf(r),
+      lanes: total, half: (total * LANE) / 2, pts: r.p.map(g), ends: r.e, extra: !!r.x, district: r.d || null, newd: NEWD.has(r.d) || genOf(r) === 3, gen: genOf(r),
     });
   }
   // One width per street: OSM tags lanes per piece, so a street would bulge and pinch every block.
@@ -238,7 +238,9 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     const votes = new Map();
     for (const r of roads) {
       if (!r.name) continue;
-      for (const k of r.gen === 2 ? [`${r.name}|${r.kind}|${r.oneway}|2`] : [`${r.name}|${r.kind}|${r.oneway}`, `${r.name}|${r.kind}|${r.oneway}|2`]) {
+      // (中和/新店/中正/大安, gen 3, the same way: theirs vote only among themselves and follow everyone's)
+      const lv = r.gen >= 2 ? r.gen : 0;
+      for (const k of ['', '|2', '|3'].filter((_, i) => (i ? i + 1 : 0) >= lv).map((t) => `${r.name}|${r.kind}|${r.oneway}${t}`)) {
         if (!votes.has(k)) votes.set(k, new Map());
         const m = votes.get(k);
         m.set(r.lanes, (m.get(r.lanes) || 0) + r.pts.length);
@@ -246,7 +248,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     }
     for (const r of roads) {
       if (!r.name) continue;
-      const m = votes.get(`${r.name}|${r.kind}|${r.oneway}${r.gen === 2 ? '|2' : ''}`);
+      const m = votes.get(`${r.name}|${r.kind}|${r.oneway}${r.gen >= 2 ? `|${r.gen}` : ''}`);
       r.lanes = [...m.entries()].sort((x, y) => y[1] - x[1])[0][0];
       r.half = (r.lanes * LANE) / 2;
     }
@@ -542,7 +544,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   }
   const tmpW = [];
   const inWater = (x, z) => waterGrid.query(x, z, x, z, tmpW).some((w) => w.test(x, z));
-  const parks = MAP.parks.map((p) => ({ name: p.n, poly: p.p.map(g), extra: !!p.x, newd: NEWD.has(p.d), gen: genOf(p) }));
+  const parks = MAP.parks.map((p) => ({ name: p.n, poly: p.p.map(g), extra: !!p.x, newd: NEWD.has(p.d) || genOf(p) === 3, gen: genOf(p) }));
   for (const p of parks) p.test = polyTester(p.poly);
   for (const p of parks) {
     const xs = p.poly.map((q) => q[0]);
@@ -824,7 +826,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     if (isArea) {
       const col = /大學|國小|國中|學/.test(lm.n) ? '#d8cfb8' : /運動場|球場/.test(lm.n) ? '#c96a52' : '#a9c585';
       root.add(flatPoly(poly, 0.006, new THREE.MeshLambertMaterial({ color: col })));
-      lmSolids.push({ name: lm.n, poly, area: true, newd: lm.d === 'new' || lm.d === 'new2', gen: genOf(lm) });
+      lmSolids.push({ name: lm.n, poly, area: true, newd: lm.d === 'new' || lm.d === 'new2' || lm.d === 'new3', gen: genOf(lm) });
       label(lm.n, cx, 14, cz, Math.min(40, Math.max(18, lm.n.length * 4)));
       continue;
     }
@@ -844,7 +846,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       root.add(roof);
     }
     const s = addSolid(poly, 0, h, { mesh, occluder: true, landmark: lm.n });
-    lmSolids.push({ name: lm.n, poly, solid: s, newd: lm.d === 'new' || lm.d === 'new2', gen: genOf(lm) });
+    lmSolids.push({ name: lm.n, poly, solid: s, newd: lm.d === 'new' || lm.d === 'new2' || lm.d === 'new3', gen: genOf(lm) });
     label(lm.n, cx, h + 8, cz, Math.min(40, Math.max(16, lm.n.length * 4)));
     // a sign at street level on the south face, readable from the camera
     void top;
@@ -866,14 +868,16 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   const campus = buildCampus({ root, addSolid, label, flatPoly, ribbon, roadAt, zones, scene });
 
   // ---- home: an apartment block beside 金門街, a little way in from 大觀路 ----
+  const old3 = (q) => q.gen !== 3; // everything placed before 中和/新店/中正/大安 ignores their streets
   const home = (() => {
     const step = MAP.route.steps.find((st) => st[0] === '金門街') || MAP.route.steps[0];
     const tx = step[1] * GEO;
     const tz = step[2] * GEO;
     let best = null;
     let bd = Infinity;
-    const named = roads.filter((r) => r.name === '金門街' && !r.elevated && !r.bridge);
-    for (const r of named.length ? named : roads) {
+    // (gen 3 left out: 中正 has a 金門街 of its own, and nothing older may move)
+    const named = roads.filter((r) => r.name === '金門街' && !r.elevated && !r.bridge && r.gen !== 3);
+    for (const r of named.length ? named : roads.filter((q) => q.gen !== 3)) {
       for (let i = 0; i < r.pts.length - 1; i++) {
         const [ax, az] = r.pts[i];
         const [bx, bz] = r.pts[i + 1];
@@ -892,12 +896,12 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
             const cz = z + nz * (r.half + 25);
             const ex = x + nx * (r.half + 8);
             const ez = z + nz * (r.half + 8);
-            const hit = roadAt(cx, cz, 22);
-            const hit2 = roadAt(ex, ez, 2);
+            const hit = roadAt(cx, cz, 22, old3);
+            const hit2 = roadAt(ex, ez, 2, old3);
             // room for the little 居家雜貨 shop next door, too
             const sx = x + ux * 36 + nx * (r.half + 18);
             const sz = z + uz * 36 + nz * (r.half + 18);
-            const hit3 = roadAt(sx, sz, 10);
+            const hit3 = roadAt(sx, sz, 10, old3);
             if ((hit && hit.road !== r) || (hit2 && hit2.road !== r) || (hit3 && hit3.road !== r) || inWater(cx, cz) || inWater(sx, sz)) continue;
             const d = Math.hypot(x - tx, z - tz);
             if (d < bd) { bd = d; best = { x, z, ux, uz, nx, nz, half: r.half, road: r.name }; }
@@ -964,14 +968,14 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
           let front = true;
           for (let a = -125; a <= 50 && front; a += 4) {
             for (const b of [h.half + 2, h.half + 6, h.half + 10, h.half + 13]) {
-              if (roadAt(h.x + h.ux * a + h.nx * b, h.z + h.uz * a + h.nz * b, 1.5, (o) => o !== r)) { front = false; break; }
+              if (roadAt(h.x + h.ux * a + h.nx * b, h.z + h.uz * a + h.nz * b, 1.5, (o) => o !== r && o.gen !== 3)) { front = false; break; }
             }
           }
           if (!front) continue;
           const ok = keepsOf(h).every((k) => {
-            if (roadAt(k.x, k.z, k.r * 0.9, (o) => o !== r)) return false;
+            if (roadAt(k.x, k.z, k.r * 0.9, (o) => o !== r && o.gen !== 3)) return false;
             if (inWater(k.x, k.z) || inPark(k.x, k.z, false, false, 2)) return false;
-            return !lmSolids.some((l) => k.x > l.b[0] - k.r && k.x < l.b[1] + k.r && k.z > l.b[2] - k.r && k.z < l.b[3] + k.r);
+            return !lmSolids.some((l) => l.gen !== 3 && k.x > l.b[0] - k.r && k.x < l.b[1] + k.r && k.z > l.b[2] - k.r && k.z < l.b[3] + k.r);
           });
           if (ok) { bd = d; best = h; }
         }
@@ -1040,7 +1044,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   // extra: may use the later districts' streets too (everything placed before them doesn't, so it
   // stays where it was)
   function lotClear(cx, cz, ux, uz, nx, nz, w, d, own, maxGen = 1) {
-    const only = maxGen >= 2 ? null : (r) => !(r.gen >= 2);
+    const only = (r) => !(r.gen > maxGen);
     for (let a = -w / 2 + 0.5; a <= w / 2 - 0.4; a += 1.5) {
       for (let q = -d / 2 + 0.5; q <= d / 2 - 0.4; q += 1.5) {
         const x = cx + ux * a + nx * q;
@@ -1061,7 +1065,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   let lotCall = 0;
   function findLot(tx, tz, w, d, opts = {}) {
     const i = lotCall++;
-    const sig = `${opts.purpose || ''}|${tx.toFixed(2)}|${tz.toFixed(2)}|${w}|${d}|${opts.search || 260}|${opts.clearOf || 0}|${!!opts.late}|${!!opts.extra}${opts.gen2 ? '|g2' : ''}`;
+    const sig = `${opts.purpose || ''}|${tx.toFixed(2)}|${tz.toFixed(2)}|${w}|${d}|${opts.search || 260}|${opts.clearOf || 0}|${!!opts.late}|${!!opts.extra}${opts.gen2 ? '|g2' : ''}${opts.gen3 ? '|g3' : ''}${opts.post ? '|p' : ''}`;
     const hit = cacheOk && cache.lots[i];
     if (hit && hit.sig === sig) {
       rec.lots[i] = hit;
@@ -1073,10 +1077,11 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     rec.lots[i] = { sig, best };
     return best;
   }
-  function findLotNow(tx, tz, w, d, { search = 260, purpose = '', clearOf = 0, late = false, extra = false, gen2 = false } = {}) {
+  function findLotNow(tx, tz, w, d, { search = 260, purpose = '', clearOf = 0, late = false, extra = false, gen2 = false, gen3 = false, post = false } = {}) {
     // gen2: a lot of 北投/萬華/永和/信義, the only lots that see their streets, parks and landmarks
-    const maxGen = gen2 ? 2 : 1;
-    const only = gen2 ? null : (q) => !(q.gen >= 2);
+    // gen3: a lot of 中和/新店/中正/大安 (永和起始線), which see those too
+    const maxGen = gen3 ? 3 : gen2 ? 2 : 1;
+    const only = (q) => !(q.gen > maxGen);
     let best = null;
     let bd = Infinity;
     const far = search + 200;
@@ -1119,7 +1124,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
             // lot could still hang over the river, a park or another road, e.g. a 加油站 half in the water, a
             // house with a park's trees through it, empty land on a bridge. Now the whole rectangle has to be clear)
             if (!lotClear(cx, cz, ux, uz, nx, nz, w, d, r, maxGen)) continue;
-            if (dd < bd) { bd = dd; best = { x: cx, z: cz, ux, uz, nx, nz, w, d, r: rad, road: r.name, roadHalf: r.half, kerb: [x + nx * (r.half + 1), z + nz * (r.half + 1)], purpose, ...(late ? { late } : {}) }; }
+            if (dd < bd) { bd = dd; best = { x: cx, z: cz, ux, uz, nx, nz, w, d, r: rad, road: r.name, roadHalf: r.half, kerb: [x + nx * (r.half + 1), z + nz * (r.half + 1)], purpose, ...(late ? { late } : {}), ...(post ? { post } : {}) }; }
           }
         }
       }
@@ -1412,6 +1417,82 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     }
   }
 
+  // 永和起始線 (James 2026-12-05「可以 開始製作」): 中和、新店、中正、大安, the third generation, the
+  // same template again with `gen3` lots. They come after every older lot and are `post` lots: the
+  // older building passes don't know them (so no building or colour before them changes); the
+  // gen-3 pass below takes down whatever stands on them. Centres from the real map (lat/lon × GEO).
+  const NEW_DISTRICTS3 = [
+    ['zhonghe', [1350, 1800], [
+      ['civicHongludi', [1162, 2215], 18, 14], // 烘爐地登山口, the opener
+      ['civicHuaxin', [1533, 2025], 18, 12], // 華新街 (緬甸街)
+      ['civicZhPark', [1300, 1600], 20, 16], // 中和公園
+      ['civicLamp13', [1250, 1450], 10, 8],
+      ['civicShop13', [1280, 1400], 14, 12], // by 中和區公所
+      ['zhongheStall', [1626, 1792], 12, 9], // by 興南夜市
+      ['house26', [1450, 1650], 26, 22],
+      ['house27', [1150, 1900], 26, 22],
+    ], 'civicZhPark'],
+    ['xindian', [2750, 3050], [
+      ['civicBitan', [2701, 3252], 20, 14], // 碧潭吊橋, the opener (with a fishing deck)
+      ['civicXdOld', [2840, 2900], 20, 14], // 新店老街
+      ['civicHemei', [2558, 3522], 18, 12], // 和美山步道口
+      ['civicLamp14', [2780, 3000], 10, 8],
+      ['civicShop14', [2881, 2768], 14, 12], // by 新店區公所
+      ['xindianStall', [2650, 3080], 12, 9], // 碧潭風景區
+      ['house28', [2700, 2850], 26, 22],
+      ['house29', [2950, 3000], 26, 22],
+    ], 'civicXdOld'],
+    ['zhongzheng', [2050, 300], [
+      ['civicGongguan', [2436, 735], 20, 16], // 公館水岸廣場 (自來水園區), the opener
+      ['civicMemorial', [1922, -166], 20, 16], // 中正紀念堂 自由廣場
+      ['civicGuling', [1828, -73], 18, 12], // 牯嶺街
+      ['civicLamp15', [2050, 250], 10, 8],
+      ['civicShop15', [2038, 376], 14, 12], // by 紀州庵
+      ['zhongzhengStall', [2000, -60], 12, 9], // by 南門市場
+      ['house30', [1900, 450], 26, 22],
+      ['house31', [2200, 200], 26, 22],
+    ], 'civicGuling'],
+    ['daan', [2700, 100], [
+      ['civicForest', [2674, 180], 20, 16], // 大安森林公園, the opener (at its edge)
+      ['civicYongkang', [2409, -146], 18, 12], // 永康街
+      ['civicShida', [2392, 243], 18, 12], // 師大夜市
+      ['civicLamp16', [2800, -50], 10, 8],
+      ['civicShop16', [2850, 250], 14, 12],
+      ['daanStall', [2600, 350], 12, 9], // by 溫州公園
+      ['house32', [2900, -200], 26, 22],
+      ['house33', [3000, 300], 26, 22],
+    ], 'civicYongkang'],
+  ];
+  for (const [area, [cx, cz], table, near] of NEW_DISTRICTS3) {
+    const o = { search: 360, late: true, extra: true, gen3: true, post: true };
+    for (const [purpose, at, w, d] of table) findLot(at[0], at[1], w, d, { ...o, purpose });
+    const n = lots.find((l) => l.purpose === near);
+    findLot((n?.x ?? cx) + 40, (n?.z ?? cz) + 30, 20, 16, { ...o, search: 320, purpose: `civicShelter${area[0].toUpperCase()}${area.slice(1)}` });
+    for (let i = 0; i < 8; i++) {
+      const a = 0.4 + (i * Math.PI * 2) / 8;
+      const dd = 150 + (i % 3) * 80;
+      findLot(cx + Math.cos(a) * dd, cz + Math.sin(a) * dd, 16, 14, { ...o, purpose: `spot_${area}_${i}` });
+    }
+    for (let i = 0; i < 2; i++) {
+      const a = 1.1 + i * Math.PI;
+      findLot(cx + Math.cos(a) * 260, cz + Math.sin(a) * 260, 30, 24, { ...o, search: 420, purpose: `gas_${area}_${i}` });
+    }
+  }
+  // the 永和 home street (James 2026-12-05「然後永和也要有房屋相關的店面」「然後那些食物的店家跟攤販也得有啊
+  // 不然家人的需求怎麼解決」): the same shops 金門街 has round it, placed the same way round the 永和
+  // 三合院: 慢慢房屋, 慢慢衛浴設備行 and the seven food stalls (purposes end in Y)
+  if (homeYonghe) {
+    const h = homeYonghe;
+    const o = { late: true, extra: true, gen2: true, post: true };
+    // the three 永和 starter lots for the 永和 line, near the house
+    findLot(h.x + h.ux * 90 + h.nx * 20, h.z + h.uz * 90 + h.nz * 20, 12, 8, { ...o, search: 260, purpose: 'civicYhBus' });
+    findLot(h.x - h.ux * 160 - h.nx * 40, h.z - h.uz * 160 - h.nz * 40, 16, 12, { ...o, search: 300, purpose: 'civicYhCats' });
+    findLot(h.x + h.ux * 150 - h.nx * 60, h.z + h.uz * 150 - h.nz * 60, 18, 14, { ...o, search: 300, purpose: 'civicYhGarden' });
+    for (const k of ['stallRoast', 'stallDrum', 'stallBuffet', 'stallTako', 'stallMisua', 'stallFried', 'stallDrink']) findLot(h.x + h.nx * 40 - h.ux * 10, h.z + h.nz * 40 - h.uz * 10, 12, 10, { ...o, search: 420, purpose: `${k}Y` });
+    findLot(h.x - h.ux * 140 + h.nx * 30, h.z - h.uz * 140 + h.nz * 30, 16, 12, { ...o, search: 300, purpose: 'agencyY' });
+    findLot(h.x - h.ux * 200 + h.nx * 30, h.z - h.uz * 200 + h.nz * 30, 18, 13, { ...o, search: 320, purpose: 'bathShopY' });
+  }
+
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);
   let bldgs = [];
@@ -1422,12 +1503,12 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   let nRand = 0;
   if (fromCache) {
     const f = cache.bldgs;
-    for (let k = 0; k < f.length; k += 8) bldgs.push({ x: f[k], z: f[k + 1], w: f[k + 2], d: f[k + 3], h: f[k + 4], ang: f[k + 5], r: f[k + 6], dead: f[k + 7] === 1 ? 1 : 0, nd: f[k + 7] === 2 ? 1 : 0 });
+    for (let k = 0; k < f.length; k += 8) bldgs.push({ x: f[k], z: f[k + 1], w: f[k + 2], d: f[k + 3], h: f[k + 4], ang: f[k + 5], r: f[k + 6], dead: f[k + 7] % 2 ? 1 : 0, nd: f[k + 7] >= 2 ? 1 : 0 }); // (3: both: a 大同/中山 building under a later street)
     for (let k = 0; k < cache.nRand; k++) rand0();
   }
   else rand = () => { nRand++; return rand0(); };
   const tmpB = [];
-  const onLateLot = (cx, cz, rad) => lots.some((k) => k.late && Math.hypot(cx - k.x, cz - k.z) < k.r + rad + 2);
+  const onLateLot = (cx, cz, rad) => lots.some((k) => k.late && !k.post && Math.hypot(cx - k.x, cz - k.z) < k.r + rad + 2);
   // old: as it was before 大同/中山 (their streets, parks and landmarks don't count), so the
   // random numbers drawn and every building placed come out the same
   const oldRoad = (r) => !r.newd;
@@ -1660,6 +1741,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
           let bd = 90;
           let mine = false;
           for (const sg of segGrid.query(cx - 90, cz - 90, cx + 90, cz + 90, tmpS)) {
+            if (sg.road.gen > 2) continue; // (中和/新店/中正/大安's come later)
             const [qx, qz] = closestOnSeg(cx, cz, sg.ax, sg.az, sg.bx, sg.bz);
             const dd = Math.hypot(qx - cx, qz - cz);
             if (dd < bd) { bd = dd; ang = Math.atan2(sg.bx - sg.ax, sg.bz - sg.az); mine = sg.road.gen === 2; }
@@ -1667,6 +1749,86 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
           if (!mine || !freeSpot(cx, cz, rad * 0.8, false, 2)) continue;
           const tall = key === 'xinyi' ? (hr < 0.25 ? 70 + hh * 80 : 18 + hh * 30) : key === 'beitou' ? 8 + hh * 16 : hr < 0.08 ? 45 + hh * 40 : 12 + hh * 24;
           add2(cx, cz, w, dd0, tall, ang, rad * 0.8);
+        }
+      }
+    }
+  }
+  // 中和、新店、中正、大安 (永和起始線, James 2026-12-05): the third generation the same way, with its
+  // own random numbers, after everything else. The `post` lots (theirs and the 永和 home street's
+  // shops) take down what stands on them here too; taken-down buildings stay in the list, marked,
+  // so every colour drawn below stays the same
+  if (!fromCache) {
+    const posts = lots.filter((k) => k.post);
+    const onPost = (x, z, r) => posts.some((k) => Math.hypot(x - k.x, z - k.z) < k.r + r + 2);
+    const hit3 = (b) => {
+      if (onPost(b.x, b.z, b.r)) return true;
+      if (roadAt(b.x, b.z, SIDEWALK + b.r * 0.95, (r) => r.gen === 3)) return true;
+      if (parkGrid.query(b.x, b.z, b.x, b.z, tmpP).some((p) => p.gen === 3 && p.test(b.x, b.z))) return true;
+      return lmSolids.some((l) => l.gen === 3 && b.x > l.b[0] - b.r && b.x < l.b[1] + b.r && b.z > l.b[2] - b.r && b.z < l.b[3] + b.r && pointInPoly(b.x, b.z, l.poly));
+    };
+    for (const b of bldgs) if (!b.dead && hit3(b)) b.dead = 1;
+    for (const b of onLate) if (!b.dead && hit3(b)) b.dead = 1;
+    // (a dead building no longer holds its ground)
+    const free3 = (cx, cz, rad) => !onPost(cx, cz, rad) && !placed.query(cx - rad - 20, cz - rad - 20, cx + rad + 20, cz + rad + 20, tmpB).some((b) => !b.dead && Math.hypot(b.x - cx, b.z - cz) < b.r + rad) && freeSpot(cx, cz, rad, false, 3);
+    const r5 = mulberry(2028);
+    const add3 = (cx, cz, w, d, h, ang, rad) => {
+      const b = { x: cx, z: cz, w, d, h, ang, r: rad, nd: 1 };
+      placed.add(b, cx - b.r, cz - b.r, cx + b.r, cz + b.r);
+      if (!onLateLot(cx, cz, b.r)) bldgs.push(b);
+    };
+    for (const r of roads) {
+      if (r.gen !== 3 || r.elevated || r.bridge) continue;
+      const tall = r.kind === 'primary' || r.kind === 'trunk' || r.kind === 'secondary';
+      const tower = r.district === 'daan' || r.district === 'zhongzheng' ? 1.25 : 1; // 台北市: a bit taller
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const [ax, az] = r.pts[i];
+        const [bx, bz] = r.pts[i + 1];
+        const L = Math.hypot(bx - ax, bz - az);
+        if (L < 6) continue;
+        const ux = (bx - ax) / L;
+        const uz = (bz - az) / L;
+        const ang = Math.atan2(ux, uz);
+        for (const side of [-1, 1]) {
+          let t = 4 + r5() * 6;
+          while (t < L - 4) {
+            const w = 9 + r5() * 12;
+            const d = 9 + r5() * 12;
+            const off = r.half + SIDEWALK + 0.6 + d / 2;
+            const cx = ax + ux * (t + w / 2) - uz * side * off;
+            const cz = az + uz * (t + w / 2) + ux * side * off;
+            const rad = Math.hypot(w, d) / 2;
+            const hh = r5();
+            if (t + w < L && free3(cx, cz, rad * 0.8)) add3(cx, cz, w, d, (tall ? 16 + hh * 34 : 10 + hh * 20) * tower, ang, rad * 0.8);
+            t += w + 0.8 + r5() * 3;
+          }
+        }
+      }
+    }
+    const tmpS = [];
+    for (const key of ['zhonghe', 'xindian', 'zhongzheng', 'daan']) {
+      let a = Infinity; let b = -Infinity; let c = Infinity; let d = -Infinity;
+      for (const r of roads) if (r.gen === 3 && r.district === key) for (const [x, z] of r.pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); }
+      const STEP = 26;
+      for (let x = a; x < b; x += STEP) {
+        for (let z = c; z < d; z += STEP) {
+          const cx = x + (r5() - 0.5) * 12;
+          const cz = z + (r5() - 0.5) * 12;
+          const w = 10 + r5() * 12;
+          const dd0 = 10 + r5() * 12;
+          const hr = r5();
+          const hh = r5();
+          const rad = Math.hypot(w, dd0) / 2;
+          let ang = 0;
+          let bd = 90;
+          let mine = false;
+          for (const sg of segGrid.query(cx - 90, cz - 90, cx + 90, cz + 90, tmpS)) {
+            const [qx, qz] = closestOnSeg(cx, cz, sg.ax, sg.az, sg.bx, sg.bz);
+            const dd = Math.hypot(qx - cx, qz - cz);
+            if (dd < bd) { bd = dd; ang = Math.atan2(sg.bx - sg.ax, sg.bz - sg.az); mine = sg.road.gen === 3; }
+          }
+          if (!mine || !free3(cx, cz, rad * 0.8)) continue;
+          const tall = key === 'xindian' ? 9 + hh * 18 : key === 'daan' ? (hr < 0.15 ? 50 + hh * 50 : 14 + hh * 26) : hr < 0.08 ? 45 + hh * 40 : 12 + hh * 24;
+          add3(cx, cz, w, dd0, tall, ang, rad * 0.8);
         }
       }
     }
@@ -1774,7 +1936,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   const route = MAP.route.p.map(g);
 
   // what to keep for the next start (citycache.js), only when this start worked anything out
-  const toCache = !cache || !cacheOk || !fromCache ? { lots: rec.lots, bldgs: Float64Array.from(rec.bldgs.flatMap((b) => [b.x, b.z, b.w, b.d, b.h, b.ang, b.r, b.nd ? 2 : b.dead ? 1 : 0])), nRand: rec.nRand } : null;
+  const toCache = !cache || !cacheOk || !fromCache ? { lots: rec.lots, bldgs: Float64Array.from(rec.bldgs.flatMap((b) => [b.x, b.z, b.w, b.d, b.h, b.ang, b.r, (b.nd ? 2 : 0) + (b.dead ? 1 : 0)])), nRand: rec.nRand } : null;
   return {
     root, solids, roads, route, zones, bounds, roadAt, inWater, inPark, segGrid, updateOccluders,
     addSolid, addColliders, buildingCount: bldgs.length, landmarks: lmSolids, home, homes: { kinmen: home, ...(homeYonghe ? { yonghe: homeYonghe } : {}) }, campus,

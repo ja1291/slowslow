@@ -25,8 +25,11 @@ function signTex(text, bg, fg = '#fff') {
 }
 
 export function createBathShop(scene, { city, world }) {
-  const l = city.lots.find((q) => q.purpose === 'bathShop');
-  if (!l) return { places: () => [] };
+  // one by 金門街 and one round the 永和 home (bathShopY, James 2026-12-05「然後永和也要有房屋相關的店面」)
+  const places = city.lots.filter((q) => q.purpose === 'bathShop' || q.purpose === 'bathShopY').flatMap((l) => drawShop(scene, city, world, l));
+  return { places: () => places };
+}
+function drawShop(scene, city, world, l) {
   const g = new THREE.Group();
   g.position.set(l.x, 0, l.z);
   g.rotation.y = Math.atan2(-l.nx, -l.nz); // local +z faces the road
@@ -77,6 +80,6 @@ export function createBathShop(scene, { city, world }) {
   };
   solid(0, zc, W, D, Hh);
   const front = new THREE.Vector3(0, 0, zc + D / 2 + 2).applyMatrix4(g.matrixWorld);
-  world.interactables.push({ name: 'bathShop', x: front.x, z: front.z, y: 0, r: 4, label: '逛衛浴設備行（馬桶、洗手台、浴缸）', run: (gm) => gm.openShop('bath') });
-  return { places: () => [{ name: '慢慢衛浴設備行', x: front.x, z: front.z, kind: 'shop', major: false }] };
+  world.interactables.push({ name: l.purpose, x: front.x, z: front.z, y: 0, r: 4, label: '逛衛浴設備行（馬桶、洗手台、浴缸）', run: (gm) => gm.openShop('bath') });
+  return [{ name: '慢慢衛浴設備行', x: front.x, z: front.z, kind: 'shop', major: false }];
 }

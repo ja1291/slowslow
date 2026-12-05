@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { toon } from '../parts.js';
-import { mulberry } from './city.js';
+import { mulberry, DISTRICT_AREAS, GEO } from './city.js';
 import { makePerson } from './npc.js';
 import { gridPlan } from './walkpilot.js';
 import { seedName, CATALOG } from './furniture.js';
@@ -23,6 +23,12 @@ import { CLOTHES, CAT_WEAR } from './wardrobe.js';
 const SIDEWALK = 3.2;
 // the middle of 三重 in the game's metres (OSM 重陽路一帶 × GEO)
 export const SANCHONG = [690, -1300];
+// 永和起始線 (James 2026-12-05): the middle of each new district's fetched box, in world units
+const areaMid = (k, fb) => { const a = DISTRICT_AREAS[k]; return a ? [((a[0][0] + a[1][0]) / 2) * GEO, ((a[0][1] + a[1][1]) / 2) * GEO] : fb; };
+const ZH = areaMid('zhonghe', [1150, 1820]);
+const XD = areaMid('xindian', [2310, 2950]);
+const ZZ = areaMid('zhongzheng', [1690, 140]);
+const DA = areaMid('daan', [2560, 230]);
 
 // ---- the secret places ----
 // lot: a lot city.js keeps free (purpose); river: a riverbank found near a place at runtime
@@ -71,6 +77,19 @@ export const SPOTS = [
   { id: 'gardenXinyi', lot: 'spotGardenXinyi', district: 'xinyi', kind: 'garden', name: '101 腳下的小花園', line: '抬頭看 101，脖子都酸了。花園裡的人都在拍照。', desc: '101 旁邊一個安靜的小花園。', fish: 16, seed: 'tulip' },
   { id: 'roofXinyi', lot: 'spotRoofXinyi', district: 'xinyi', kind: 'roof', name: '眷村老屋的屋頂', line: '矮矮的老屋頂旁邊就是 101，一高一矮好好笑。', desc: '四四南村老屋的屋頂，抬頭就是 101。', fish: 16 },
   { id: 'hillXinyi', lot: 'spotHillXinyi', district: 'xinyi', kind: 'garden', name: '象山的大石頭', line: '爬上大石頭，整個台北都在腳下，101 就在對面。', desc: '象山步道上大家拍 101 的大石頭。', fish: 17, seed: 'sunflower' },
+  // 永和起始線 (James 2026-12-05): 中和、新店、中正、大安
+  { id: 'gardenZhonghe', lot: 'spotGardenZhonghe', district: 'zhonghe', kind: 'garden', name: '南山福德宮後的石階', line: '石階一路往上，香爐的煙飄得好高，回頭看得到整個中和。', desc: '烘爐地土地公廟後面的老石階。', fish: 13, seed: 'marigold' },
+  { id: 'roofZhonghe', lot: 'spotRoofZhonghe', district: 'zhonghe', kind: 'roof', name: '華新街的頂樓', line: '樓下飄上來咖哩和奶茶的香味，曬衣架上掛著花花的紗籠。', desc: '緬甸街老公寓的頂樓。', fish: 13 },
+  { id: 'riverZhonghe', lot: 'spotRiverZhonghe', district: 'zhonghe', kind: 'garden', name: '中和公園的老榕樹', line: '老榕樹的根爬滿了石頭，樹下好涼。', desc: '中和公園裡的大榕樹。', fish: 13, seed: 'sunflower' },
+  { id: 'riverXindian', lot: 'spotRiverXindian', district: 'xindian', kind: 'river', name: '碧潭的大石頭', line: '潭水綠到看不到底，吊橋在頭頂上輕輕晃。', desc: '碧潭邊的一塊大石頭，看得到吊橋。', fish: 14 },
+  { id: 'gardenXindian', lot: 'spotGardenXindian', district: 'xindian', kind: 'garden', name: '和美山的螢火蟲步道', line: '天快黑了，草叢裡一閃一閃的，是螢火蟲！', desc: '和美山上的一小段步道，春天有螢火蟲。', fish: 15, seed: 'hydrangea' },
+  { id: 'roofXindian', lot: 'spotRoofXindian', district: 'xindian', kind: 'roof', name: '新店老街的屋頂', line: '屋頂上看得到渡船頭，一艘小船慢慢划過去。', desc: '新店老街老房子的屋頂。', fish: 14 },
+  { id: 'riverZhongzheng', lot: 'spotRiverZhongzheng', district: 'zhongzheng', kind: 'river', name: '寶藏巖下的河岸', line: '山坡上的小房子一層疊一層，河邊的風好舒服。', desc: '寶藏巖下面的新店溪河岸。', fish: 15 },
+  { id: 'gardenZhongzheng', lot: 'spotGardenZhongzheng', district: 'zhongzheng', kind: 'garden', name: '紀州庵的老院子', line: '日式老房子的院子，老樹下有人在看書。', desc: '紀州庵文學森林的院子。', fish: 15, seed: 'lily' },
+  { id: 'roofZhongzheng', lot: 'spotRoofZhongzheng', district: 'zhongzheng', kind: 'roof', name: '看得到紀念堂的屋頂', line: '藍色的大屋頂就在眼前，鴿子一群一群飛過去。', desc: '看得到中正紀念堂的頂樓。', fish: 16 },
+  { id: 'gardenDaan', lot: 'spotGardenDaan', district: 'daan', kind: 'garden', name: '青田街的老樹下', line: '日式宿舍的老樹好高，巷子裡只聽得到蟬叫。', desc: '青田街日式宿舍旁的大樹。', fish: 16, seed: 'tulip' },
+  { id: 'roofDaan', lot: 'spotRoofDaan', district: 'daan', kind: 'roof', name: '永康街的屋頂', line: '樓下排隊買芒果冰的人一路排到巷口。', desc: '永康街老公寓的頂樓。', fish: 16 },
+  { id: 'pondDaan', lot: 'spotPondDaan', district: 'daan', kind: 'garden', name: '森林公園的祕密水池', line: '公園最裡面的水池，鷺鷥站在石頭上，好像睡著了。', desc: '大安森林公園深處的小水池。', fish: 17, seed: 'orchid' },
   { id: 'roofSanchong', lot: 'spotRoofSanchong', district: 'sanchong', kind: 'roof', name: '三重的鐵皮屋頂', line: '一整片鐵皮屋頂！遠遠看得到台北的高樓。', desc: '三重老公寓頂樓加蓋的鐵皮屋頂，曬滿了衣服。', fish: 14 },
 ];
 
@@ -183,6 +202,10 @@ export const AREA_SPOTS = {
   wanhua: ['riverWanhua', 'gardenWanhua', 'roofWanhua'],
   beitou: ['gardenBeitou', 'roofBeitou', 'valleyBeitou'],
   xinyi: ['gardenXinyi', 'roofXinyi', 'hillXinyi'],
+  zhonghe: ['gardenZhonghe', 'roofZhonghe', 'riverZhonghe'],
+  xindian: ['riverXindian', 'gardenXindian', 'roofXindian'],
+  zhongzheng: ['riverZhongzheng', 'gardenZhongzheng', 'roofZhongzheng'],
+  daan: ['gardenDaan', 'roofDaan', 'pondDaan'],
 };
 // 祕密景點的寶物 (James 2026-12-05: 「解鎖秘密基地的好處是裡面會隨機刷出一些好東西 好的獎勵有特殊裝飾品
 // 或是服裝…普通的話就是魚乾（10-20個）或是罐罐（1-2個）」): the rare ones, made just for this
@@ -315,8 +338,48 @@ export const MORE_SPOTS = {
     ['garden', 'plain', '國父紀念館的樹下', '大樹下有人在打太極拳，動作好慢好慢。', '國父紀念館旁邊的老樹下。', 'tulip'],
     ['roof', '#bfc9b8', '最高的停車場屋頂', '停車場的頂樓沒有人，風好大，101 好近。', '信義區停車場的頂樓。'],
   ],
+  zhonghe: [
+    ['garden', 'shrine', '圓通寺的石階', '山上的老寺，石階兩邊都是青苔，好安靜。', '中和圓通寺前的老石階。', 'lily'],
+    ['roof', '#e3c9a8', '興南夜市的頂樓', '樓下的夜市好熱鬧，屋頂上卻吹得到山風。', '興南夜市樓上的頂樓。'],
+    ['garden', 'pond', '四號公園的小水池', '水池邊的阿伯在餵魚，魚都游過來了。', '中和四號公園裡的小水池。', 'sunflower'],
+    ['roof', '#cfd6dc', '看得到烘爐地的屋頂', '晚上烘爐地的土地公亮起來，好像在山上看著大家。', '看得到烘爐地的頂樓。'],
+    ['garden', 'plain', '緬甸街的小巷', '巷子裡曬著一排香料，聞起來好香。', '華新街旁邊的小巷。', 'basil'],
+    ['roof', '#d9c2c2', '南勢角的老公寓頂樓', '頂樓的阿嬤種了一整排辣椒，紅通通的。', '南勢角老公寓的頂樓。'],
+    ['garden', 'shrine', '巷口的小土地公', '小小的土地公廟前面放了一盤水果。', '中和巷口的小土地公廟。', 'marigold'],
+    ['roof', '#bfc9b8', '看得到捷運的屋頂', '捷運從旁邊開過去，窗戶裡的人跟我揮手。', '看得到捷運高架的頂樓。'],
+  ],
+  xindian: [
+    ['garden', 'pond', '碧潭邊的小水灣', '小水灣裡有好多小魚，游來游去。', '碧潭旁邊的小水灣。', 'lily'],
+    ['roof', '#e3c9a8', '渡船頭旁的屋頂', '從這裡看得到渡船慢慢划過潭面。', '新店渡船頭旁邊的屋頂。'],
+    ['garden', 'shrine', '太平宮前的老樹', '廟前的老樹好大，樹下的阿公在泡茶。', '新店太平宮前面的老樹。', 'marigold'],
+    ['roof', '#cfd6dc', '看得到吊橋的頂樓', '晚上吊橋亮燈，白白的一條線掛在潭上。', '看得到碧潭吊橋的頂樓。'],
+    ['garden', 'plain', '溪邊的茶園小徑', '小徑兩邊是一排排的茶樹，聞起來好清香。', '新店溪邊的茶園小徑。', 'lavender'],
+    ['roof', '#d9c2c2', '北新路的老公寓頂樓', '頂樓的鴿子籠裡有好多鴿子，咕咕咕。', '北新路老公寓的頂樓。'],
+    ['garden', 'pond', '和美山腳的小池塘', '池塘邊有一隻青蛙，看到我就跳進水裡。', '和美山山腳的小池塘。', 'hydrangea'],
+    ['roof', '#bfc9b8', '看得到山的屋頂', '四面都是綠綠的山，好像住在森林裡。', '看得到群山的頂樓。'],
+  ],
+  zhongzheng: [
+    ['garden', 'pond', '植物園的荷花池', '一整池的荷花，葉子上的水珠滾來滾去。', '台北植物園的荷花池。', 'lily'],
+    ['roof', '#e3c9a8', '牯嶺街的老屋頂', '老屋頂上曬著一疊舊書，風一吹就翻頁。', '牯嶺街舊書攤樓上的屋頂。'],
+    ['garden', 'shrine', '南門市場後的小巷', '市場後面的小巷，阿姨在包粽子。', '南門市場後面的小巷。', 'basil'],
+    ['roof', '#cfd6dc', '公館的頂樓', '樓下都是學生，騎腳踏車的、背書包的。', '公館老公寓的頂樓。'],
+    ['garden', 'plain', '自來水園區的草坡', '老水廠旁邊的草坡，可以一路滾下去。', '自來水園區旁邊的草坡。', 'sunflower'],
+    ['roof', '#d9c2c2', '寶藏巖的小屋頂', '山坡上的小屋頂，一間疊一間，像積木。', '寶藏巖山坡上的小屋頂。'],
+    ['garden', 'pond', '二二八公園的水池', '水池裡的烏龜疊在一起曬太陽。', '二二八公園的水池。', 'hydrangea'],
+    ['roof', '#bfc9b8', '看得到總統府的屋頂', '紅磚的總統府好大，鐘塔好高。', '看得到總統府的頂樓。'],
+  ],
+  daan: [
+    ['garden', 'plain', '溫州公園的樹下', '公園小小的，大樹下有人在下棋。', '溫州街旁的小公園。', 'sunflower'],
+    ['roof', '#e3c9a8', '師大夜市的頂樓', '樓下的鹽酥雞好香，香到屋頂上來了。', '師大夜市樓上的頂樓。'],
+    ['garden', 'shrine', '龍泉街的小廟', '巷子裡的小廟，貓咪睡在香爐旁邊。', '龍泉街巷子裡的小廟。', 'marigold'],
+    ['roof', '#cfd6dc', '看得到台大的屋頂', '椰林大道好長，騎腳踏車的人來來去去。', '看得到台大椰林大道的頂樓。'],
+    ['garden', 'pond', '青田七六的院子', '日式老房子的院子，有一口小水缸。', '青田七六的院子。', 'hydrangea'],
+    ['roof', '#d9c2c2', '麗水街的老公寓頂樓', '頂樓種滿了九重葛，紫紫紅紅的。', '麗水街老公寓的頂樓。'],
+    ['garden', 'plain', '大安森林公園的竹林', '竹林裡風一吹就沙沙響，好涼。', '大安森林公園裡的小竹林。', 'tulip'],
+    ['roof', '#bfc9b8', '看得到 101 的屋頂', '遠遠的 101 晚上亮起來，像一根蠟燭。', '看得到 101 的大安頂樓。'],
+  ],
 };
-const MORE_DISTRICT = { sanchong: 'sanchong', shilin: 'shilin', luzhou: 'luzhou', tamsui: 'tamsui', datong: 'datong', zhongshan: 'zhongshan', yonghe: 'yonghe', wanhua: 'wanhua', beitou: 'beitou', xinyi: 'xinyi' };
+const MORE_DISTRICT = { sanchong: 'sanchong', shilin: 'shilin', luzhou: 'luzhou', tamsui: 'tamsui', datong: 'datong', zhongshan: 'zhongshan', yonghe: 'yonghe', wanhua: 'wanhua', beitou: 'beitou', xinyi: 'xinyi', zhonghe: 'zhonghe', xindian: 'xindian', zhongzheng: 'zhongzheng', daan: 'daan' };
 for (const [area, rows] of Object.entries(MORE_SPOTS)) {
   rows.forEach(([kind, style, name, line, desc, seed], i) => {
     const id = `${kind}_${area}_${i}`;
@@ -476,6 +539,62 @@ const MORE_CATS = {
     ['石石', 'greyTabby', 'hillXinyi', '象山大石頭上的灰虎斑，跟 101 一起拍照。'],
     ['阿信', 'cow', 'roofXinyi', '信義區巷子裡的黑白貓，穿得像上班族。'],
   ],
+  zhonghe: [
+    ['阿烘', 'orange', 'gardenZhonghe', '烘爐地石階上的胖橘貓，香客都會摸摸牠。'],
+    ['咖哩', 'ginger', 'roofZhonghe', '華新街的橘虎斑，身上有咖哩的香味。'],
+    ['紗籠', 'calico', 'roofZhonghe', '曬紗籠的頂樓上的三花，跟紗籠一樣花。'],
+    ['榕榕', 'tabby', 'riverZhonghe', '中和公園老榕樹下的虎斑，最愛睡在樹根上。'],
+    ['土地', 'grey', 'gardenZhonghe', '土地公廟前的老灰貓，像在幫土地公顧門。'],
+    ['南勢', 'black', 'roofZhonghe', '南勢角的黑貓，晚上眼睛亮晶晶。'],
+    ['奶茶', 'cream', 'roofZhonghe', '奶茶鋪門口的奶茶色貓，名字就這樣來的。'],
+    ['阿景', 'greyTabby', 'riverZhonghe', '景平路上的灰虎斑，每天在公車站等人。'],
+    ['小興', 'white', 'riverZhonghe', '興南夜市的白貓，攤販都偷偷餵牠。'],
+    ['圓圓', 'tortie', 'gardenZhonghe', '圓通寺的玳瑁貓，跟師父一樣安靜。'],
+    ['舞舞', 'tux', 'riverZhonghe', '跳土風舞的阿姨們養的賓士貓。'],
+    ['辣辣', 'cow', 'roofZhonghe', '頂樓辣椒盆旁邊的黑白貓。'],
+  ],
+  xindian: [
+    ['碧碧', 'white', 'riverXindian', '碧潭邊的白貓，常常坐在大石頭上看天鵝船。'],
+    ['吊橋', 'greyTabby', 'riverXindian', '吊橋下的灰虎斑，走吊橋一點都不怕晃。'],
+    ['渡渡', 'orange', 'roofXindian', '渡船頭的胖橘貓，以前會跟著渡船過河。'],
+    ['包種', 'cream', 'roofXindian', '老茶行的奶茶色貓，最愛睡在茶葉罐旁邊。'],
+    ['螢螢', 'black', 'gardenXindian', '和美山的黑貓，晚上跟螢火蟲一起出來。'],
+    ['小溪', 'tabby', 'riverXindian', '溪邊的虎斑，會用爪子撈小魚。'],
+    ['碗粿', 'ginger', 'roofXindian', '碗粿攤的橘虎斑，等著老闆掉一小塊。'],
+    ['茶茶', 'calico', 'gardenXindian', '茶園小徑的三花，身上有茶香。'],
+    ['山山', 'grey', 'gardenXindian', '山腳下的老灰貓，看起來好有智慧。'],
+    ['天鵝', 'white', 'riverXindian', '天鵝船碼頭的小白貓，以為自己是天鵝。'],
+    ['北新', 'tux', 'roofXindian', '北新路的賓士貓，每天在騎樓巡邏。'],
+    ['小美', 'tortie', 'gardenXindian', '和美山步道口的玳瑁貓。'],
+  ],
+  zhongzheng: [
+    ['紀念', 'white', 'roofZhongzheng', '紀念堂廣場的白貓，跟鴿子一起曬太陽。'],
+    ['公公', 'orange', 'riverZhongzheng', '公館河岸的胖橘貓，學生都叫牠公公。'],
+    ['舊書', 'grey', 'gardenZhongzheng', '牯嶺街舊書攤的灰貓，睡在一疊詩集上。'],
+    ['寶寶', 'calico', 'riverZhongzheng', '寶藏巖的三花，住在山坡上的小房子裡。'],
+    ['南南', 'ginger', 'gardenZhongzheng', '南門市場的橘虎斑，最愛聞粽子香。'],
+    ['荷荷', 'cream', 'gardenZhongzheng', '植物園荷花池邊的奶茶色貓。'],
+    ['紀州', 'tabby', 'gardenZhongzheng', '紀州庵老院子的虎斑，跟作家一樣愛發呆。'],
+    ['水水', 'greyTabby', 'riverZhongzheng', '自來水園區的灰虎斑，喜歡聽水聲。'],
+    ['小劇', 'tux', 'roofZhongzheng', '小劇場門口的賓士貓，像穿了禮服。'],
+    ['夜夜', 'black', 'riverZhongzheng', '河岸音樂會的黑貓，聽到鼓聲就出來。'],
+    ['廈廈', 'tortie', 'roofZhongzheng', '廈門街的玳瑁貓，喜歡在老洋房的窗台上睡覺。'],
+    ['黑膠', 'cow', 'roofZhongzheng', '黑膠唱片行的黑白貓，跟唱片一樣黑白分明。'],
+  ],
+  daan: [
+    ['森森', 'tabby', 'pondDaan', '大安森林公園的虎斑，最愛在草地上打滾。'],
+    ['芒果', 'orange', 'roofDaan', '芒果冰店門口的胖橘貓，顏色跟芒果一樣。'],
+    ['小籠', 'cream', 'roofDaan', '小籠包店的奶茶色貓，等蒸籠打開的那一刻。'],
+    ['青田', 'grey', 'gardenDaan', '青田街日式宿舍的老灰貓，好有氣質。'],
+    ['師師', 'calico', 'roofDaan', '師大夜市的三花，大學生都愛跟牠拍照。'],
+    ['椰林', 'white', 'gardenDaan', '台大椰林大道的白貓，在腳踏車之間鑽來鑽去。'],
+    ['鷺鷺', 'greyTabby', 'pondDaan', '森林公園水池邊的灰虎斑，每天跟鷺鷥對看。'],
+    ['溫溫', 'ginger', 'gardenDaan', '溫州街的橘虎斑，咖啡館的客人都認識牠。'],
+    ['麗麗', 'tortie', 'roofDaan', '麗水街九重葛下的玳瑁貓。'],
+    ['音樂', 'tux', 'pondDaan', '露天音樂台的賓士貓，演出的時候坐第一排。'],
+    ['竹竹', 'black', 'pondDaan', '竹林裡的黑貓，躲起來就找不到。'],
+    ['安安', 'cow', 'gardenDaan', '大安巷子裡的黑白貓，阿嬤們都很疼牠。'],
+  ],
 };
 const MORE_DOGS = {
   home: [
@@ -582,8 +701,48 @@ const MORE_DOGS = {
     ['步步', 'white', 'roofXinyi', '空中步道上的白狗，跟上班族一起走。'],
     ['小一', 'shiba', 'gardenXinyi', '101 前廣場的柴犬，每天對著大樓叫。'],
   ],
+  zhonghe: [
+    ['阿福', 'yellow', 'gardenZhonghe', '烘爐地土地公廟的大黃狗，每天陪香客爬石階。'],
+    ['咖咖', 'brown', 'roofZhonghe', '華新街的土狗，攤販都餵牠吃烤餅。'],
+    ['興興', 'black', 'riverZhonghe', '興南夜市的黑狗，夜市一開就出來。'],
+    ['景景', 'white', 'riverZhonghe', '景平路的白狗，每天陪阿伯散步。'],
+    ['小柴', 'shiba', 'riverZhonghe', '中和公園的柴犬，跟著跳舞的阿姨轉圈。'],
+    ['點點', 'spot', 'gardenZhonghe', '圓通寺山腳的花斑狗。'],
+    ['阿南', 'tan', 'roofZhonghe', '南勢角巷口的米色狗，會幫忙看機車。'],
+    ['奶奶', 'cream', 'gardenZhonghe', '奶茶鋪老闆娘養的老狗，最愛趴在門口。'],
+  ],
+  xindian: [
+    ['碧碧', 'yellow', 'riverXindian', '碧潭邊的大黃狗，每天在吊橋下游泳。'],
+    ['渡伯', 'brown', 'roofXindian', '渡船頭的老土狗，船夫說牠以前也會坐船。'],
+    ['小山', 'black', 'gardenXindian', '和美山步道的黑狗，會帶登山客走到山頂。'],
+    ['茶茶', 'tan', 'gardenXindian', '茶園的米色狗，喜歡在茶樹之間追蝴蝶。'],
+    ['阿新', 'shiba', 'roofXindian', '新店老街的柴犬，跟每個人打招呼。'],
+    ['雪球', 'white', 'riverXindian', '碧潭邊的白狗，跑起來像一顆雪球。'],
+    ['花花', 'spot', 'riverXindian', '天鵝船碼頭的花斑狗，看到船就叫。'],
+    ['米糕', 'cream', 'roofXindian', '碗粿攤旁的奶油色狗，乖乖等老闆收攤。'],
+  ],
+  zhongzheng: [
+    ['大公', 'yellow', 'riverZhongzheng', '公館河岸的大黃狗，學生都會分牠麵包。'],
+    ['寶藏', 'brown', 'riverZhongzheng', '寶藏巖的土狗，守著山坡上的小房子。'],
+    ['小黑', 'black', 'roofZhongzheng', '紀念堂附近的黑狗，跟著儀隊走正步。'],
+    ['南南', 'tan', 'gardenZhongzheng', '南門市場的米色狗，最愛聞滷肉香。'],
+    ['阿柴', 'shiba', 'gardenZhongzheng', '植物園的柴犬，在荷花池邊散步。'],
+    ['白白', 'white', 'roofZhongzheng', '廈門街的白狗，會在老洋房門口睡午覺。'],
+    ['點點', 'spot', 'riverZhongzheng', '河岸音樂會的花斑狗，聽到音樂就搖尾巴。'],
+    ['書書', 'cream', 'gardenZhongzheng', '舊書攤老闆的老狗，比老闆還愛看書。'],
+  ],
+  daan: [
+    ['森林', 'yellow', 'pondDaan', '大安森林公園的大黃狗，每天在草坪上跑好幾圈。'],
+    ['小安', 'brown', 'gardenDaan', '溫州街的土狗，咖啡館的常客。'],
+    ['黑皮', 'black', 'roofDaan', '師大夜市的黑狗，鹽酥雞攤的好朋友。'],
+    ['芒芒', 'tan', 'roofDaan', '永康街的米色狗，夏天最愛躺在冰店門口。'],
+    ['柴柴', 'shiba', 'pondDaan', '森林公園的柴犬，跟鷺鷥比賽誰站得久。'],
+    ['棉花', 'white', 'gardenDaan', '青田街的白狗，乾乾淨淨像一團棉花。'],
+    ['斑斑', 'spot', 'gardenDaan', '台大椰林大道的花斑狗，跟著腳踏車跑。'],
+    ['布丁', 'cream', 'pondDaan', '音樂台旁邊的奶油色狗，聽音樂會從不缺席。'],
+  ],
 };
-const GATED = { sanchong: 'sanchong', shilin: 'shilin', luzhou: 'luzhou', tamsui: 'tamsui', datong: 'datong', zhongshan: 'zhongshan', yonghe: 'yonghe', wanhua: 'wanhua', beitou: 'beitou', xinyi: 'xinyi' }; // 本里 and 板橋新莊 are open from the start
+const GATED = { sanchong: 'sanchong', shilin: 'shilin', luzhou: 'luzhou', tamsui: 'tamsui', datong: 'datong', zhongshan: 'zhongshan', yonghe: 'yonghe', wanhua: 'wanhua', beitou: 'beitou', xinyi: 'xinyi', zhonghe: 'zhonghe', xindian: 'xindian', zhongzheng: 'zhongzheng', daan: 'daan' }; // 本里 and 板橋新莊 are open from the start
 const FAR_OFF = [30, -32, 40, -42, 50, -52, 60, -62];
 for (const [list, more, dog] of [[STRAYS, MORE_CATS, false], [STRAY_DOGS, MORE_DOGS, true]]) {
   for (const [area, rows] of Object.entries(more)) {
@@ -1490,6 +1649,10 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     { key: 'wanhua', at: spotAt('roofWanhua') || [1211, -398], r0: 20, r1: 300, n: 1, district: 'wanhua' },
     { key: 'beitou', at: spotAt('roofBeitou') || [1493, -4687], r0: 20, r1: 300, n: 1, district: 'beitou' },
     { key: 'xinyi', at: spotAt('roofXinyi') || [3834, -177], r0: 20, r1: 300, n: 1, district: 'xinyi' },
+    { key: 'zhonghe', at: spotAt('roofZhonghe') || ZH, r0: 20, r1: 300, n: 1, district: 'zhonghe' },
+    { key: 'xindian', at: spotAt('roofXindian') || XD, r0: 20, r1: 300, n: 1, district: 'xindian' },
+    { key: 'zhongzheng', at: spotAt('roofZhongzheng') || ZZ, r0: 20, r1: 300, n: 1, district: 'zhongzheng' },
+    { key: 'daan', at: spotAt('roofDaan') || DA, r0: 20, r1: 300, n: 1, district: 'daan' },
   ];
   // sidewalk points per region, gathered once
   const walkPts = {};
