@@ -795,8 +795,10 @@ export const CATALOG = {
   // and everything is placed by the player). Not sold: everyone has one of each. `lala` says
   // where 拉拉 stands and sits to use it (item-local, before rotation); `bed` marks the bed she
   // sleeps in (the cat then gets in with her instead).
+  // (James 2026-12-05 「為什麼拉拉都是在客廳打地鋪」: there was one bed in the whole game, the one in the
+  // 三合院, so a family moved to a bought house had none. 家具館 sells it now.)
   bigBed: {
-    name: '雙人床', price: 0, sold: [], cat: 'furniture', points: 10, w: 10, d: 9, starter: true, desc: '拉拉和小咪的床。',
+    name: '雙人床', price: 120, sold: ['furniture'], cat: 'furniture', points: 10, w: 10, d: 9, starter: true, desc: '拉拉、高市長和小咪的床。每個家的主屋要有一張，不然他們只能打地鋪。',
     build(g) {
       // frame, white sheet, two pillows, and a thick blue duvet up to the pillows, the sheet folded
       // over its top edge (James 2026-12-04: the duvet has to be there so the cat can get under

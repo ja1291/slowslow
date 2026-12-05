@@ -454,7 +454,7 @@ const needs = createNeeds({ save, player, cat, home, world, scene, game, isHome:
 const clock = createClock({ save });
 const clockEl = $('clock');
 const phone = createPhone({ save, clock, dom: { btn: $('btn-phone'), panel: $('phone'), banner: $('phone-banner'), call: $('phone-call') } });
-lala = createLala(scene, { door: doors.flat, city, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos) && atFamilyHome(), atWork: () => atWorkNow(), walls: () => build.blockRects(), gift: (c) => { build.give(c); hud(); } });
+lala = createLala(scene, { door: doors.flat, city, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos) && atFamilyHome(), atWork: () => atWorkNow(), walls: () => build.blockRects(), gift: (c) => { build.give(c); hud(); }, bedWhere: () => ({ stored: (save.data.storage?.bigBed || 0) > 0, room: realtyRef?.roomsWith(realtyRef.family, 'bigBed')[0] || null }) });
 world.interactables.push(lala.item);
 // 高市長, 拉拉's husband (James 2026-12-04)
 const gao = createGao(scene, { door: doors.flat, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos) && atFamilyHome(), atWork: () => atWorkNow(), walls: () => build.blockRects() });
@@ -2049,7 +2049,7 @@ world.interactables.push({
   name: 'moveFamily', x: HOME.x + 4, z: -8.6, y: 0, r: 2.6,
   get label() { return `請拉拉和高市長搬來${realty.nameOf(realty.active)}住`; },
   enabled: () => world.isFlat(player.pos) && realty.active !== realty.family && realty.active !== 'basement' && !realty.room,
-  run: () => { realty.moveFamily(realty.active); thoughts.say('拉拉和高市長搬過來了！'); setTimeout(() => phone.receive('lala', pick2(['新家好漂亮！謝謝小咪❤️', '搬家完成～我們的新家！', '市長說他要睡靠窗那邊😂'])), 2500); },
+  run: () => { realty.moveFamily(realty.active); thoughts.say(home.has('bigBed') ? '拉拉和高市長搬過來了！' : '拉拉和高市長搬過來了！……這個家還沒有床，要擺一張雙人床（倉庫，或大遠百 1F 家具館）。'); setTimeout(() => phone.receive('lala', pick2(['新家好漂亮！謝謝小咪❤️', '搬家完成～我們的新家！', '市長說他要睡靠窗那邊😂'])), 2500); },
 });
 const pick2 = (a) => a[Math.floor(Math.random() * a.length)];
 // where the vehicles park

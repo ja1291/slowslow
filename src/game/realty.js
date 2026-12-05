@@ -465,6 +465,14 @@ export function createRealty(scene, { city, world, save, game, home, build, play
     redraw: () => props.forEach(draw),
     props, buy, forSale, gate, moveFamily, setPark, applyPark, switchTo, hooks, parkHooks, nameOf, owned, built,
     addRoom, hasRoom, houseOf, roomNames,
+    // the rooms of a house (not its main one) where a piece of furniture stands: their names
+    roomsWith(base, itemId) {
+      const out = [];
+      const has = (id, d) => (R().active === id ? save.data.homeItems : d?.homeItems || []).some((h) => h.id === itemId);
+      for (const [r, d] of Object.entries(R().rooms?.[base] || {})) if (has(`${base}:${r}`, d)) out.push(roomNames[r] || r);
+      if (base === 'home' && has('basement', save.data.basement?.roomData)) out.push('地下室');
+      return out;
+    },
     get active() { return R().active; },
     // the house the cat is in (whichever of its rooms), and the room, if it is not the main one
     get base() { return baseOf(R().active); },

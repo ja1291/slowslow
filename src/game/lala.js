@@ -516,7 +516,7 @@ const LINES = {
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-export function createLala(scene, { door = null, city, home, bubbles, needs, player, game, save, phone, clock, isHome, atWork = () => false, walls = () => [], gift = null }) {
+export function createLala(scene, { door = null, city, home, bubbles, needs, player, game, save, phone, clock, isHome, atWork = () => false, walls = () => [], gift = null, bedWhere = () => null }) {
   void city;
   const L = buildPerson();
   scene.add(L.group);
@@ -604,6 +604,20 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   }
   const first = (id) => home.placedOf(id)[0] || null;
   let floorBed = null; // where she rolled out her blanket
+  // 打地鋪 because this house has no bed in its main room (James 2026-12-05 「為什麼拉拉都是在客廳打
+  // 地鋪」: nothing said why). Once a night she says so, and every third night she texts where a bed
+  // is to be had: in the storeroom, in another room of the house, or at 家具館.
+  function noBedHint() {
+    const st = S();
+    const night = clock.dayMin < 720 ? clock.day - 1 : clock.day;
+    if (st.noBedNight === night || first('bigBed')) return;
+    st.noBedNight = night;
+    const w = bedWhere() || {};
+    const how = w.stored ? '倉庫裡有一張雙人床，按「布置」幫我擺到主屋好嗎？' : w.room ? `床放在${w.room}，我們睡不到那邊。按「布置」收起來，改擺到主屋好嗎？` : '大遠百 1F 家具館有賣雙人床，幫我們買一張好嗎？';
+    if (isHome()) bubbles.show(speaker, '這個家沒有床……今天先打地鋪。', headY() + 1.6, 4);
+    if (st.noBedText == null || night - st.noBedText >= 3) { st.noBedText = night; phone.receive('lala', `這個家的主屋沒有床，我跟市長先打地鋪🥲 ${how}🙏`); }
+    save.update({ lala: st });
+  }
   let bedShut = 0; // no way to the bed until then (performance.now()): she sleeps on the floor
   function freeFloorSpot() {
     const grid = blockedGrid();
@@ -1226,6 +1240,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
         if (Math.hypot(cdx, cdz) < 10) heading = turn(heading, Math.atan2(cdx, cdz), dt * 3);
       }
       const asleep = act === 'sleep';
+      if (asleep && state.spot && state.spot.top == null && state.t > 1) noBedHint();
       if ((state.act === 'cook' || state.act === 'wash' || state.act === 'collect') && state.t > state.dur && choreDone) { const f = choreDone; choreDone = null; f(); }
       if (state.retry && state.t > state.dur) go(state.retry);
       else if (hold === act) { /* testing */ } else if (asleep ? !sleepTime() : state.t > state.dur) {
