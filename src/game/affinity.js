@@ -18,7 +18,10 @@ import { CATALOG, DISHES } from './furniture.js';
 // Level-ups also say so on screen. The menu tile 💕 好感度 shows the hearts and what's next.
 
 // points for heart 1…10. Widened (James 2026-12-05): ♥10 at 2000, the gaps growing heart by heart.
-export const HEARTS = [40, 110, 210, 340, 500, 700, 940, 1220, 1580, 2000];
+// James 2026-12-06「減少家人1-3階親密度的花費」「減少3-4成」: ♥1–♥3 about 35% fewer points (40/110/210 →
+// 26/70/135); from ♥4 on as before. Someone already between the new and the old line gets that heart
+// (and its letter) the next time their 好感度 goes up.
+export const HEARTS = [26, 70, 135, 340, 500, 700, 940, 1220, 1580, 2000];
 const OLD_HEARTS = [8, 20, 36, 56, 80, 108, 140, 176, 216, 260];
 // a save from before: the same hearts, the same way along to the next one (no gifts sent again)
 function widen(p) {
@@ -131,6 +134,20 @@ export function createAffinity({ save, clock, needs, thoughts, mail, give }) {
     onChange?.(who, got);
     return got;
   }
+  // (James 2026-12-06, the cheaper ♥1–♥3 above) once per save: a heart the new lines already give
+  // but the old ones didn't gets its letter now (only those: a letter already sent isn't sent again)
+  const V3_OLD = [40, 110, 210, 340, 500, 700, 940, 1220, 1580, 2000];
+  setTimeout(() => {
+    const a = A();
+    if (a.v3) return;
+    for (const who of ['lala', 'gao']) {
+      const p = a[who]?.p || 0;
+      const was = V3_OLD.filter((h) => p >= h).length;
+      for (let lv = was + 1; lv <= heartsOf(p); lv++) levelUp(who, lv);
+    }
+    a.v3 = true;
+    persist();
+  }, 0);
   function levelUp(who, lv) {
     const per = PEOPLE[who];
     const gifts = per.rewards[lv - 1] || [];
