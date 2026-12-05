@@ -270,6 +270,7 @@ export function createShared({ cloud, save, onChange = () => {} }) {
 
   return {
     get active() { return !!S()?.wid; },
+    get wid() { return S()?.wid || null; },
     get signedIn() { return !!me; },
     get name() { return S()?.name || ''; },
     get code() { return world?.code || S()?.code || ''; },

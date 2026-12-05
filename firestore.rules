@@ -47,6 +47,14 @@ service cloud.firestore {
           && request.resource.data.lots.size() <= 200;
         allow delete: if false;
       }
+      // 線上看到對方 (presence.js): where each cat is while playing, written by its own player
+      match /live/{uid} {
+        allow read: if isMember(wid);
+        allow create, update: if isMember(wid) && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['x', 'z', 'h', 'm', 'e', 'at'])
+          && request.resource.data.m in ['walk', 'car', 'moto', 'in'];
+        allow delete: if false;
+      }
       match /gifts/{id} {
         allow read: if signedIn() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
         allow create: if isMember(wid) && request.resource.data.from == request.auth.uid

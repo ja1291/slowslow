@@ -1068,3 +1068,6 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 @keyframes pack-pop { 0% { transform: scale(0.7) rotate(-8deg); } 70% { transform: scale(1.1) rotate(3deg); } 100% { transform: scale(1); } }
 /* 共享世界 (James 2026-12-05): name / invite code boxes */
 .world-in { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; font-size: 16px; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(43, 45, 51, 0.25); user-select: text; -webkit-user-select: text; }
+/* 線上看到對方: wave / heart when the other cat is close by */
+.world-emotes { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); display: none; gap: 8px; z-index: 6; }
+.world-emotes.show { display: flex; }

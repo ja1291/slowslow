@@ -18,6 +18,7 @@ import { createSave, fresh, describe, when, SNAP_NAMES } from './save.js';
 import { createCloud } from './cloud.js';
 import { createShared } from './shared.js';
 import { createSharedPanel } from './shared-panel.js';
+import { createPresence } from './presence.js';
 import { createReporter, snapshot } from './report.js';
 import { createAudit, freeFurniture } from './audit.js';
 import { createCooking } from './cooking.js';
@@ -150,6 +151,7 @@ const cloud = createCloud({ save, onStatus: () => cloudUi() });
 // 共享世界 (James 2026-12-05): see shared.js
 const shared = createShared({ cloud, save, onChange: () => sharedPanel?.render() });
 let sharedPanel = null;
+let presence = null; // 線上看到對方 (presence.js), set up further down
 function cloudUi() {
   const el = document.getElementById('cloud-status');
   if (!el) return;
@@ -2658,6 +2660,7 @@ function frame(now) {
   // (close behind the cat its head is high on the screen: the bubble stays on it, never off the top)
   thoughts.update(dt, { x: (head.x * 0.5 + 0.5) * app.clientWidth, y: Math.max(fppT > 0.5 ? app.clientHeight * 0.3 : -1e9, (-head.y * 0.5 + 0.5) * app.clientHeight) + app.offsetTop });
   syncViewPop();
+  presence?.update(dt);
   bubbles.update(dt);
 
   saveT += dt;
@@ -2868,9 +2871,16 @@ $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.op
 shared.attach({ civic: civicRef, mail });
 sharedPanel = createSharedPanel({ shared, civic: civicRef, save, panel: $('world'), say: (t) => thoughts.say(t), login: () => cloud.login(), homeMove: (d) => (d && d !== HOME_AT && city.homes?.[d] && START_PLACES[d] ? { name: START_PLACES[d], go: () => { persist('quiet'); save.snapshot('mark', '搬家前'); pickStart(d); } } : null) });
 $('btn-world').onclick = () => { $('menu').classList.remove('show'); sharedPanel.open(); };
+// 線上看到對方 (James 2026-12-06): the other player's cat in the city, see presence.js
+presence = createPresence({
+  shared, cloud, scene, createCat, carModel: car.object, motoModel: moto.object, player, rideOf: () => ride, catHeading: () => cat.object.rotation.y,
+  isIndoors: (p) => world.isIndoors(p), thoughts, bubbles,
+  onNear: (p) => { const el = $('world-emotes'); const on = !!p; if (el.classList.contains('show') !== on) el.classList.toggle('show', on); },
+});
+document.querySelectorAll('#world-emotes button').forEach((b) => { b.onclick = () => presence.emote(b.dataset.k); });
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { shared, get sharedPanel() { return sharedPanel; }, collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { shared, get presence() { return presence; }, get sharedPanel() { return sharedPanel; }, collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');
