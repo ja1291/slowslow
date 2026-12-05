@@ -107,6 +107,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   const hooks = { onChange: null, onSelect: null };
   let mode = 'furniture'; // or 'build' (施工)
   let blockers = null; // walls built in the flat (from the build module)
+  let crossesWall = null; // (ax, az, bx, bz) -> true when a straight move goes through a built wall
   // 自由擺放 (James 2026-12-04): wall pieces also hang on the partition walls. The build module
   // hands over the faces of every partition (collinear stretches merged, doorways leave gaps).
   let partitionFaces = () => [];
@@ -606,6 +607,12 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       const fp = floorPoint(e, 0);
       if (!fp) return;
       const res = resolve(drag.p.rec.id, fp[0] - drag.grab[0], fp[1] - drag.grab[1], drag.p.rec.q, drag.p);
+      // not through a wall: a piece goes to another room by way of the doorway (James 2026-12-05)
+      if (!CATALOG[drag.p.rec.id].wall && crossesWall?.(drag.p.rec.x, drag.p.rec.z, res.x, res.z)) {
+        if (!drag.wallHit) { drag.wallHit = true; game.say('隔著牆過不去，從門口那邊拖過去。'); }
+        markOutline(drag.p, false);
+        return;
+      }
       moveTo(drag.p, res);
       drag.ok = res.ok;
       drag.why = res.why;
@@ -947,7 +954,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       }
       hooks.onChange?.();
     },
-    setBlockers(f) { blockers = f; },
+    setBlockers(f, cross) { blockers = f; if (cross) crossesWall = cross; },
     setPartitionFaces(f) { partitionFaces = f; },
     // for testing: take one from storage and put it where (x, z) resolves to
     debugPlaceAt(id, x, z, q = 0) {

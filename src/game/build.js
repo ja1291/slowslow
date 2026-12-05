@@ -1011,6 +1011,28 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     },
     // does a furniture footprint run into a wall?
     blocks(r) { return this.blockRects().some((b) => overlap(r, b)); },
+    // does a straight move from (ax, az) to (bx, bz) go through a built wall? (a doorway lets it
+    // through) James 2026-12-05: furniture was dragged straight through a partition into the next room
+    crossesWall(ax, az, bx, bz) {
+      const solid = (k) => walls.has(k) && !doors.has(k);
+      const cell = (x, z) => [Math.floor((x - X0) / CELL), Math.floor((z - Z0) / CELL)];
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2));
+      let [i, j] = cell(ax, az);
+      for (let s = 1; s <= n; s++) {
+        const [i2, j2] = cell(ax + ((bx - ax) * s) / n, az + ((bz - az) * s) / n);
+        if (i2 === i && j2 === j) continue;
+        const vk = (ii, jj) => `v,${Math.max(ii, i2)},${jj}`;
+        const hk = (ii, jj) => `h,${ii},${Math.max(jj, j2)}`;
+        if (i2 !== i && j2 === j) { if (solid(vk(i, j))) return true; } else if (j2 !== j && i2 === i) { if (solid(hk(i, j))) return true; } else {
+          const viaX = solid(`v,${Math.max(i, i2)},${j}`) || solid(`h,${i2},${Math.max(j, j2)}`);
+          const viaZ = solid(`h,${i},${Math.max(j, j2)}`) || solid(`v,${Math.max(i, i2)},${j2}`);
+          if (viaX && viaZ) return true;
+        }
+        i = i2;
+        j = j2;
+      }
+      return false;
+    },
     stats() {
       const f = S().floor;
       const rc = roomCells();
