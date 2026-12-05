@@ -1,3 +1,4 @@
+import { freeFurniture } from './audit.js';
 import { dressLook } from './wardrobe.js';
 
 // Trips (James 2026-12-04, after 旅行青蛙): now and then 拉拉 and 高市長 go off somewhere — a day
@@ -160,7 +161,7 @@ export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHo
       if (o.bring?.bag) { save.addItem(o.bring.bag, 1); got = `${o.bring.bag}放進你的背包了`; }
       if (o.bring?.item) {
         const id = home.randomCheap?.();
-        if (id) { save.data.storage[id] = (save.data.storage[id] || 0) + 1; save.update({ storage: save.data.storage }); got = `買了一個小東西給你，在倉庫裡`; }
+        if (id) { save.data.storage[id] = (save.data.storage[id] || 0) + 1; freeFurniture(id); save.update({ storage: save.data.storage }); got = `買了一個小東西給你，在倉庫裡`; }
       }
       phone.receive('lala', got ? `我們回來了！${got}🎁` : pick(['我們回來囉～', '到家了！好累但好開心']));
     } else {
@@ -169,6 +170,7 @@ export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHo
       st.history = st.history.slice(-20);
       const gift = P.gift;
       save.data.storage[gift] = (save.data.storage[gift] || 0) + 1;
+      freeFurniture(gift);
       save.update({ storage: save.data.storage });
       const seen = (st.collected = st.collected || []);
       if (!seen.includes(a.key)) seen.push(a.key);

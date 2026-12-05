@@ -1,4 +1,5 @@
 import { play } from './sfx.js';
+import { freeFurniture } from './audit.js';
 import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { CATALOG, SHOPS } from './furniture.js';
@@ -314,6 +315,7 @@ export function createGachaCounter({ save, clock, thoughts }) {
         const isNew = !g.got[id];
         g.got[id] = (g.got[id] || 0) + 1;
         save.data.storage[id] = (save.data.storage[id] || 0) + 1;
+        freeFurniture(id); // 對帳: a capsule costs the same whatever comes out
         save.update({ gacha: g, storage: save.data.storage });
         save.flush();
         foot.querySelectorAll('button').forEach((b) => { b.disabled = true; });

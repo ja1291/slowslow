@@ -19,6 +19,12 @@ const KEY = 'slowslow.audit.v1';
 const KEEP = 300;
 const MAX_REPORTS = 4; // per visit: one bug repeated many times needs one message, not a flood
 
+// pieces handed out for free (a secret place's treasure, a gift from a letter or the family, a
+// harvest, a capsule): the modules that give them say so here, and the next check takes them off
+// what has to be paid for (James 2026-12-05: a 秘密基地 treasure showed up as 對帳異常)
+const freebies = {};
+export function freeFurniture(id, n = 1) { freebies[id] = (freebies[id] || 0) + n; }
+
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
 
 // furniture in every place: id → { where: n }. The room the cat is in lives in save.data.homeItems;
@@ -53,7 +59,7 @@ export function createAudit({ save, report }) {
   const marks = (d) => JSON.stringify([
     d.mail?.claimed?.length, d.album?.claimed?.length, Object.keys(d.realty?.rooms?.home || {}).length,
     Object.values(d.realty?.rooms || {}).reduce((a, r) => a + Object.keys(r || {}).length, 0), d.plumbed?.length,
-    Object.keys(d.realty?.owned || {}).length, d.wishes?.lala?.count, d.wishes?.gao?.count, d.setsDone?.length, d.homeLevel?.best,
+    Object.keys(d.realty?.owned || {}).length, d.wishes?.lala?.count, d.wishes?.gao?.count, d.setsDone?.length, d.homeLevel?.best, d.explore?.loot?.length,
   ]);
 
   const stamp = () => {
@@ -110,6 +116,9 @@ export function createAudit({ save, report }) {
     }
     const df = fish - base.fish;
     const free = m !== base.marks;
+    // what was given away for free since the last check is not owed
+    for (const u of ups) u[1] -= Math.min(u[1], freebies[u[0]] || 0);
+    for (let i = ups.length - 1; i >= 0; i--) if (!ups[i][1]) ups.splice(i, 1);
     const name = (id) => CATALOG[id]?.name || id;
     const cost = ups.reduce((a, [id, n]) => a + price(id) * n, 0);
     const back = downs.reduce((a, [id, n]) => a + Math.floor(price(id) / 2) * n, 0);
@@ -125,6 +134,7 @@ export function createAudit({ save, report }) {
     // so a gap is only believed when it is still there at the next check
     if ((unpaid || lost) && !held) { held = true; return; }
     held = false;
+    for (const k of Object.keys(freebies)) delete freebies[k];
     if (ups.length || downs.length) {
       write('家具', [...ups.map(([id, n]) => `+${n} ${name(id)}`), ...downs.map(([id, n]) => `-${n} ${name(id)}`)].join(' ') + `｜魚 ${df >= 0 ? '+' : ''}${df}${free ? '｜有信件/擴建/成就變動' : ''}`);
       if (unpaid) flag('家具憑空多出來', `${ups.map(([id, n]) => `${name(id)}×${n}`).join('、')}（價值 ${cost} 條）只扣了 ${Math.max(0, -df)} 條`);

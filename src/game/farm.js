@@ -1,3 +1,4 @@
+import { freeFurniture } from './audit.js';
 import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { CROPS, seedName, FERTILIZER } from './furniture.js';
@@ -281,6 +282,7 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom,
     const n = YIELD[c.kind] + (p.fert ? 1 : 0);
     if (c.kind === 'flower') {
       save.data.storage[c.pot] = (save.data.storage[c.pot] || 0) + n;
+      freeFurniture(c.pot, n);
       save.update({ storage: save.data.storage });
       game.say(`收成 ${n} 盆${c.name}！放進倉庫了，回家可以擺出來。`);
     } else {

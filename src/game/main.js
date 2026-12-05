@@ -14,7 +14,7 @@ import { createPickups } from './pickups.js';
 import { createSave, fresh, describe, when, SNAP_NAMES } from './save.js';
 import { createCloud } from './cloud.js';
 import { createReporter, snapshot } from './report.js';
-import { createAudit } from './audit.js';
+import { createAudit, freeFurniture } from './audit.js';
 import { createCooking } from './cooking.js';
 import { createKitchenLife } from './kitchenlife.js';
 import { createWishes } from './wishes.js';
@@ -865,7 +865,7 @@ function giveGift(g) {
   if (g.kind === 'mat') build.give({ [g.key]: g.n });
   else if (g.kind === 'fish') save.addFish(g.n);
   else if (g.kind === 'item') save.addItem(g.key, g.n || 1);
-  else if (g.kind === 'furniture') { save.data.storage[g.key] = (save.data.storage[g.key] || 0) + (g.n || 1); save.update({ storage: save.data.storage }); }
+  else if (g.kind === 'furniture') { save.data.storage[g.key] = (save.data.storage[g.key] || 0) + (g.n || 1); freeFurniture(g.key, g.n || 1); save.update({ storage: save.data.storage }); }
   else if (g.kind === 'buff') grantBuff(g.key, g.days || 1); // 聖誕老人亂送禮 (James 2026-12-05)
   else if (g.kind === 'clothes') { const w = save.data.wardrobe || (save.data.wardrobe = { owned: [], wear: { lala: {}, gao: {}, cat: {} } }); w.owned = w.owned || []; if (!w.owned.includes(g.key)) w.owned.push(g.key); save.update({ wardrobe: w }); }
   hud();
