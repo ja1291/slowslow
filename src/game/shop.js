@@ -108,7 +108,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     if (SHOPS[current].realty && realty) {
       const here = realty.homePos();
       for (const type of ['house', 'apt', 'land']) {
-        head(type === 'house' ? '透天厝（買了就能住，每間都有浴室）' : type === 'apt' ? '電梯大樓（房間全部蓋好，越貴越豪華）' : '空地（蓋外殼另付 400 條＋磚塊 120、水泥 80、木板 60、玻璃 12）');
+        head(type === 'house' ? '透天厝（買了就能住，每間都有浴室）' : type === 'apt' ? '電梯大樓（房間全部蓋好，越貴越豪華）' : '空地（蓋外殼另付 200 條＋磚塊 120、水泥 80、木板 60、玻璃 12）');
         for (const p of realty.props.filter((q) => q.type === type)) {
           const mine = realty.owned(p.id);
           const far = Math.round(Math.hypot(p.door.x - here.x, p.door.z - here.z) / GEO / 10) * 10; // map units → metres
@@ -116,7 +116,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
           // James 2026-12-05: 「房屋每日收租應該列在購買時的說明區，原先的說明可以再簡短一點」: one short
           // line on what the house is, one on what it brings in when let (當房東, landlord.js)
           const what = type === 'land' ? '空地' : HOUSE_GRADES[p.grade].short;
-          const dist = far >= 1000 ? `${(far / 1000).toFixed(1)} 公里` : `${far} 公尺`;
+          const dist = (far >= 1000 ? `${(far / 1000).toFixed(1)} 公里` : `${far} 公尺`) + (p.loc?.length ? `・地段：${p.loc.join('、')}` : ''); // 地段 (James 2026-12-05)
           const rent = landlord ? `<br>${type === 'land' ? '蓋好後' : ''}日租 ${landlord.rentOf(p.id)} 條・修繕 ${landlord.repairOf(p.id).join('～')} 條` : '';
           // James 2026-12-05 「我要直接去房仲那邊出租新房子」: once bought, the house's own row turns into its
           // 出租 button, so a new house can be let on the spot without moving in or even walking in

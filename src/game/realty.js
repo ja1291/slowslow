@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { freshHouse } from './build.js';
+import BASE_MAP from '../data/map.json';
 
 // Real estate (James 2026-12-04): houses and empty land for sale round the city, sold at 慢慢房屋
 // near home. A house comes ready to live in (walls painted, rooms, floors, windows); land is
@@ -175,6 +176,29 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   const forSale = (p) => !p.district || gate.open(p.district);
   lots.filter((l) => /^land\d$/.test(l.purpose)).forEach((l) => { const i = +l.purpose.slice(4); props.push({ id: l.purpose, lot: l, type: 'land', name: LAND_NAMES[i], price: LAND_PRICE[i], color: '#e6e2d6', grade: 'shell' }); });
   lots.filter((l) => /^apt\d$/.test(l.purpose)).forEach((l) => { const t = TOWERS[+l.purpose.slice(3)]; if (t) props.push({ id: l.purpose, lot: l, type: 'apt', name: `${t.name} ${t.at} 樓`, tower: t, price: t.price, color: t.color, grade: t.grade }); });
+  // 地段 (James 2026-12-05:「士林的地價應該要比新北市高，提高售價以及租金」「房屋售價跟租金還是要稍微看地段」):
+  // 士林 is in 台北市, ×1.4 on the list price; then each place is worth a little more or less by what
+  // is round it: a wide main road in front +8% (a narrow lane −6%), the river in view +7%, a park next
+  // door +4%, 板橋車站 within walking distance +6%. Kept between ×0.9 and ×1.2, rounded to 100.
+  // Rent (landlord.js) follows the price, so a house already let gets the new rent; nothing is
+  // charged to anyone who bought before.
+  const STATION = (BASE_MAP.landmarks || []).find((l) => l.n === '板橋車站')?.at || null;
+  const near = (test, x, z, r) => { for (let a = 0; a < 12; a++) for (const d of [r * 0.5, r]) if (test(x + Math.cos(a * 0.52) * d, z + Math.sin(a * 0.52) * d)) return true; return false; };
+  for (const p of props) {
+    const l = p.lot;
+    const tags = [];
+    let f = 1;
+    if (l.roadHalf >= 8) { f += 0.08; tags.push('大馬路'); } else if (l.roadHalf <= 4.5) { f -= 0.06; tags.push('巷弄'); }
+    if (near((x, z) => city.inWater(x, z), l.x, l.z, 90) || /河景|水岸/.test(p.name)) { f += 0.07; tags.push('河景'); }
+    if (city.inPark && near((x, z) => city.inPark(x, z), l.x, l.z, 60)) { f += 0.04; tags.push('近公園'); }
+    if (STATION && Math.hypot(l.x - STATION[0], l.z - STATION[1]) < 450) { f += 0.06; tags.push('近車站'); }
+    f = Math.max(0.9, Math.min(1.2, f));
+    const city2 = p.district === 'shilin' ? 1.4 : 1;
+    if (city2 > 1) tags.unshift('台北市');
+    p.base = p.price;
+    p.price = Math.round((p.price * city2 * f) / 100) * 100;
+    p.loc = tags;
+  }
   const agency = { x: 0, z: 0 };
   const homeSpot = world.carSpot.pos.clone();
   const homeHeading = world.carSpot.heading;
