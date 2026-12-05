@@ -7,7 +7,7 @@ import { iconOf } from './icons.js';
 import { img } from './thumbs.js';
 import { thumbOf } from './shop.js';
 import { CLOTHES, CAT_WEAR, SLOT_NAMES, STYLE_NAMES } from './wardrobe.js';
-import { SPOTS, STRAYS } from './explore.js';
+import { SPOTS, STRAYS, STRAY_DOGS } from './explore.js';
 
 // 圖鑑與成就 (James 2026-12-04): a record of everything the cat has had in its paws, and the
 // milestones it has reached. Nothing else in the game has to report here: the album looks at the
@@ -52,10 +52,15 @@ function buildPages() {
   // 探索 (James 2026-12-05): the secret places found, and the street cats made friends with
   const KIND = { garden: '藏在巷子裡的小地方', roof: '要爬上去才看得到', river: '在河邊' };
   const spots = SPOTS.map((s) => ({ id: s.id, name: s.name, desc: s.desc, flag: (ex) => (ex.spots || []).includes(s.id), hint: `${KIND[s.kind]}。街貓朋友會帶路。` }));
-  const strays = STRAYS.map((c) => ({ id: c.id, name: `街貓・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, hint: '在街上遇到的貓，餵牠三天就會變成朋友。' }));
+  const AREA = (id) => ({ gardenHome: '金門街', roofHome: '金門街', riverHome: '浮洲河堤', gardenLin: '林家花園', roofStation: '板橋車站', gardenTemple: '新莊老街', roofXinzhuang: '新莊體育館', riverXinzhuang: '新莊河濱', gardenSCU: '外雙溪', riverSCU: '外雙溪' }[id] || '街上');
+  const strays = STRAYS.map((c) => ({ id: c.id, name: `街貓・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, hint: `常在${AREA(c.near)}一帶出沒。餵牠三天就會變成朋友。` }));
+  const dogs = STRAY_DOGS.map((c) => ({ id: c.id, name: `街狗・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, hint: `常在${AREA(c.near)}一帶出沒。分牠三天吃的就會變成朋友。` }));
+  // the secret places by kind, for the achievements
+  const spotsOf = (kind) => SPOTS.filter((s) => s.kind === kind).map((s) => s.id);
   return [
     { key: 'spot', name: '祕密景點', list: spots },
     { key: 'stray', name: '街貓朋友', list: strays },
+    { key: 'dog', name: '街狗朋友', list: dogs },
     { key: 'crop', name: '作物', list: crops },
     { key: 'dish', name: '料理', list: dishes },
     { key: 'food', name: '小吃', list: foods },
@@ -78,6 +83,8 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
   const seenOf = (key) => A().seen[key] || (A().seen[key] = []);
   const countSeen = (key) => seenOf(key).length;
   const total = (key) => PAGES.find((p) => p.key === key).list.length;
+  const kindSeen = (kind) => seenOf('spot').filter((id) => SPOTS.find((s) => s.id === id)?.kind === kind).length;
+  const spotsOf = (kind) => SPOTS.filter((s) => s.kind === kind);
 
   // ---- milestones: [id, name, what to do, reward in 小魚乾, reached?] ----
   const job = () => save.data.job || {};
@@ -140,8 +147,15 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     ['foodAll', '什麼都吃過', '每一種小吃都買過', 20, () => [countSeen('food'), total('food')], [crop('strawberry', 4), crop('watermelon', 2), crop('corn', 4)]],
     ['spot3', '小小探險家', '找到 3 個祕密景點', 15, () => [countSeen('spot'), 3]],
     ['spotAll', '城市的祕密', '每一個祕密景點都找到了', 60, () => [countSeen('spot'), total('spot')]],
+    ['spotGarden', '巷弄裡的花園', '找到每一個藏在巷子裡的小花園', 20, () => [kindSeen('garden'), spotsOf('garden').length]],
+    ['spotRoof', '屋頂上的貓', '爬上每一個老屋頂', 25, () => [kindSeen('roof'), spotsOf('roof').length]],
+    ['spotRiver', '河堤散步', '找到每一個河邊的祕密景點', 20, () => [kindSeen('river'), spotsOf('river').length]],
     ['stray1', '第一個街貓朋友', '和一隻街貓變成朋友', 10, () => [countSeen('stray'), 1]],
-    ['strayAll', '街貓的老大', '每一區的街貓都是朋友', 40, () => [countSeen('stray'), total('stray')]],
+    ['stray5', '貓緣很好', '和 5 隻街貓變成朋友', 25, () => [countSeen('stray'), 5]],
+    ['strayAll', '街貓的老大', '10 隻街貓都是朋友', 60, () => [countSeen('stray'), total('stray')]],
+    ['dog1', '第一個街狗朋友', '和一隻街狗變成朋友', 10, () => [countSeen('dog'), 1]],
+    ['dog4', '狗狗也喜歡我', '和 4 隻街狗變成朋友', 25, () => [countSeen('dog'), 4]],
+    ['dogAll', '貓狗一家親', '8 隻街狗都是朋友', 50, () => [countSeen('dog'), total('dog')]],
     ['findAll', '撿寶達人', '路邊的每一種東西都撿過', 20, () => [countSeen('find'), total('find')], [item(FERTILIZER.name, 4)]],
     ['furn20', '布置控', '擁有過 20 種家具', 0, () => [countSeen('furniture'), 20], [mat('wood', 30), mat('glass', 6)]],
     ['trip1', '第一次全家旅行', '帶回第一個伴手禮', 20, () => [countSeen('souvenir'), 1]],

@@ -37,12 +37,31 @@ export const SPOTS = [
 ];
 
 // ---- the street cats ----
+// near: the secret place it hangs around (its patch), off: how far along the street from there.
+// spots: the secret places it will lead 小咪 to. (James 2026-12-05: 10 cats and 8 dogs)
 export const STRAYS = [
-  { id: 'orange', name: '橘子', coat: '#e39a4b', belly: '#f6dcbc', area: 'home', spots: ['gardenHome', 'roofHome', 'riverHome'], desc: '金門街的橘貓，很胖，最愛罐罐。' },
-  { id: 'black', name: '黑糖', coat: '#2f2b2c', belly: '#3d3839', area: 'banqiao', spots: ['gardenLin', 'roofStation'], desc: '板橋車站一帶的黑貓，眼睛是金色的。' },
-  { id: 'white', name: '麻糬', coat: '#f4f1ea', belly: '#ffffff', area: 'xinzhuang', spots: ['gardenTemple', 'roofXinzhuang', 'riverXinzhuang'], desc: '新莊老街的白貓，廟公都叫牠麻糬。' },
-  { id: 'calico', name: '三花', coat: '#f4efe8', belly: '#ffffff', patches: ['#e08a3a', '#2f2b2c'], area: 'scu', spots: ['gardenSCU', 'riverSCU'], desc: '東吳校園附近的三花貓，學生都會餵牠。' },
+  { id: 'orange', name: '橘子', coat: '#e39a4b', belly: '#f6dcbc', near: 'gardenHome', off: 0, spots: ['gardenHome', 'roofHome', 'riverHome'], desc: '金門街的橘貓，很胖，最愛罐罐。' },
+  { id: 'tabby', name: '虎斑', coat: '#9a8468', belly: '#d9ccb6', stripes: '#5a4a3a', near: 'roofHome', off: 10, spots: ['roofHome', 'gardenHome'], desc: '在老公寓冷氣機上睡午覺的虎斑貓，跳得最高。' },
+  { id: 'grey', name: '灰灰', coat: '#8e9196', belly: '#c9cbce', near: 'riverHome', off: -12, spots: ['riverHome', 'roofHome'], desc: '浮洲河堤的灰貓，常常坐著看釣魚的阿伯。' },
+  { id: 'black', name: '黑糖', coat: '#2f2b2c', belly: '#3d3839', eyes: '#e0b030', near: 'gardenLin', off: 0, spots: ['gardenLin', 'roofStation'], desc: '林家花園一帶的黑貓，眼睛是金色的。' },
+  { id: 'tux', name: '紳士', coat: '#2f2b2c', belly: '#f4f1ea', near: 'roofStation', off: 12, spots: ['roofStation', 'gardenLin'], desc: '板橋車站旁的賓士貓，胸前白白的像打了領結。' },
+  { id: 'white', name: '麻糬', coat: '#f4f1ea', belly: '#ffffff', near: 'gardenTemple', off: 0, spots: ['gardenTemple', 'roofXinzhuang', 'riverXinzhuang'], desc: '新莊老街的白貓，廟公都叫牠麻糬。' },
+  { id: 'cream', name: '奶茶', coat: '#e6cfb0', belly: '#f6ead8', near: 'roofXinzhuang', off: -10, spots: ['roofXinzhuang', 'gardenTemple'], desc: '新莊體育館附近的奶茶色貓，聽到球聲就會躲起來。' },
+  { id: 'tortie', name: '玳瑁', coat: '#3d3230', belly: '#5a4a40', patches: ['#c8742f', '#e0a050'], near: 'riverXinzhuang', off: 12, spots: ['riverXinzhuang', 'gardenTemple'], desc: '新莊河濱蘆葦叢裡的玳瑁貓，花色很像烤焦的布丁。' },
+  { id: 'calico', name: '三花', coat: '#f4efe8', belly: '#ffffff', patches: ['#e08a3a', '#2f2b2c'], near: 'gardenSCU', off: 0, spots: ['gardenSCU', 'riverSCU'], desc: '東吳校園附近的三花貓，學生都會餵牠。' },
+  { id: 'siamese', name: '咖啡', coat: '#efe3cf', belly: '#f6ede0', points: '#5a4334', eyes: '#4f8fd8', near: 'riverSCU', off: -10, spots: ['riverSCU', 'gardenSCU'], desc: '外雙溪邊的暹羅貓，臉和腳都像沾了咖啡。' },
 ];
+export const STRAY_DOGS = [
+  { id: 'dogBlack', dog: true, name: '小黑', coat: '#2b2829', belly: '#3a3637', near: 'gardenHome', off: 22, spots: ['gardenHome', 'riverHome', 'roofHome'], desc: '金門街巷口的台灣土狗，看起來兇，其實很怕鞭炮。' },
+  { id: 'dogYellow', dog: true, name: '阿黃', coat: '#d6a45a', belly: '#f0d6a8', near: 'riverHome', off: 20, spots: ['riverHome', 'gardenHome'], desc: '浮洲河堤的黃狗，每天陪晨跑的人跑一段。' },
+  { id: 'dogWhite', dog: true, name: '白白', coat: '#f2efe8', belly: '#ffffff', near: 'gardenLin', off: -18, spots: ['gardenLin', 'roofStation'], desc: '林家花園外的白狗，總是在門口迎接遊客。' },
+  { id: 'dogSpot', dog: true, name: '斑點', coat: '#f2efe8', belly: '#ffffff', patches: ['#2f2b2c', '#2f2b2c'], near: 'roofStation', off: -20, spots: ['roofStation', 'gardenLin'], desc: '車站前的花斑狗，會跟著下班的人走到捷運口。' },
+  { id: 'dogBrown', dog: true, name: '可可', coat: '#7a4a2a', belly: '#b07a50', near: 'gardenTemple', off: 20, spots: ['gardenTemple', 'riverXinzhuang'], desc: '慈祐宮的廟狗，拜拜的人都會分牠一點東西。' },
+  { id: 'dogShiba', dog: true, name: '柴柴', coat: '#d0803a', belly: '#f6e6d0', near: 'roofXinzhuang', off: 22, spots: ['roofXinzhuang', 'gardenTemple', 'riverXinzhuang'], desc: '新莊體育館附近的柴犬，不知道為什麼總是在笑。' },
+  { id: 'dogGrey', dog: true, name: '灰熊', coat: '#6f6a66', belly: '#a8a29c', near: 'riverXinzhuang', off: -20, spots: ['riverXinzhuang', 'roofXinzhuang'], desc: '新莊河濱的大灰狗，個子大，脾氣超好。' },
+  { id: 'dogCream', dog: true, name: '饅頭', coat: '#e9d8b8', belly: '#f6ecd8', near: 'gardenSCU', off: 20, spots: ['gardenSCU', 'riverSCU'], desc: '東吳校狗，學生幫牠掛了學生證。' },
+];
+
 const FEEDS_TO_FRIEND = 3;
 const CAT_FOOD = ['乾乾', '罐罐', '肉泥'];
 
@@ -89,22 +108,37 @@ function makeStray(def) {
   skull.scale.set(1.1, 0.95, 0.95);
   skull.castShadow = true;
   head.add(skull);
-  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), belly);
-  muzzle.scale.set(1.2, 0.8, 0.8);
-  muzzle.position.set(0, -0.1, 0.33);
+  const dog = !!def.dog;
+  const pts = def.points ? toon(def.points) : coat; // a siamese's darker face, ears, legs and tail
+  // a dog: a longer snout, a black nose and its ears flopped or pricked (a 柴犬's stand up)
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), dog ? coat : def.points ? pts : belly);
+  muzzle.scale.set(dog ? 1.1 : 1.2, dog ? 0.85 : 0.8, dog ? 1.9 : 0.8);
+  muzzle.position.set(0, -0.1, dog ? 0.42 : 0.33);
   head.add(muzzle);
   for (const s of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.32, 4), coat);
-    ear.position.set(0.24 * s, 0.38, 0);
-    ear.rotation.z = -0.25 * s;
-    head.add(ear);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), new THREE.MeshBasicMaterial({ color: def.id === 'black' ? '#e0b030' : '#2b2d33' }));
+    if (dog && def.id !== 'dogShiba') {
+      const ear = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.38, 0.24), toon(def.ears || def.coat));
+      ear.position.set(0.36 * s, 0.12, -0.02);
+      ear.rotation.z = 0.35 * s;
+      head.add(ear);
+    } else {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.32, 4), pts);
+      ear.position.set(0.24 * s, 0.38, 0);
+      ear.rotation.z = -0.25 * s;
+      head.add(ear);
+    }
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), new THREE.MeshBasicMaterial({ color: def.eyes || '#2b2d33' }));
     eye.position.set(0.15 * s, 0.05, 0.36);
     head.add(eye);
   }
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), new THREE.MeshBasicMaterial({ color: '#d98a8a' }));
-  nose.position.set(0, -0.04, 0.48);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(dog ? 0.08 : 0.04, 6, 4), new THREE.MeshBasicMaterial({ color: dog ? '#2b2829' : '#d98a8a' }));
+  nose.position.set(0, dog ? -0.02 : -0.04, dog ? 0.8 : 0.48);
   head.add(nose);
+  if (def.stripes) for (let k = 0; k < 4; k++) {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 0.14), toon(def.stripes));
+    st.position.set(0, 1.12, -0.45 + k * 0.3);
+    g.add(st);
+  }
   if (def.patches) {
     def.patches.forEach((c, k) => {
       const p = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), toon(c));
@@ -120,7 +154,7 @@ function makeStray(def) {
   for (const [x, z] of [[-0.22, 0.38], [0.22, 0.38], [-0.22, -0.4], [0.22, -0.4]]) {
     const pivot = new THREE.Group();
     pivot.position.set(x, 0.62, z);
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.62, 6), coat);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.08, 0.62, 6), pts);
     leg.position.y = -0.31;
     pivot.add(leg);
     g.add(pivot);
@@ -128,12 +162,14 @@ function makeStray(def) {
   }
   const tail = new THREE.Group();
   tail.position.set(0, 0.95, -0.7);
-  const t1 = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.8, 6), coat);
-  t1.position.y = 0.4;
+  const t1 = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, dog ? 0.6 : 0.8, 6), pts);
+  t1.position.y = dog ? 0.3 : 0.4;
   tail.add(t1);
   tail.rotation.x = -0.5;
   g.add(tail);
-  g.scale.setScalar(1.05);
+  // dogs are bigger than 小咪 (and longer in the leg)
+  if (dog) g.scale.set(1.45, 1.55, 1.5);
+  else g.scale.setScalar(1.05);
   return { group: g, head, legs, tail, body };
 }
 
@@ -244,7 +280,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     let at = null;
     if (def.lot) {
       const lot = city.lots.find((l) => l.purpose === def.lot);
-      if (lot) at = { x: lot.x, z: lot.z, nx: lot.nx, nz: lot.nz, w: lot.w, d: lot.d, kerb: lot.kerb };
+      if (lot) at = { x: lot.x, z: lot.z, nx: lot.nx, nz: lot.nz, ux: lot.ux, uz: lot.uz, w: lot.w, d: lot.d, kerb: lot.kerb };
     } else at = riverbank(def.river);
     if (!at) continue;
     const g = new THREE.Group();
@@ -252,7 +288,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     g.rotation.y = Math.atan2(-at.nx, -at.nz); // local +z faces the road
     root.add(g);
     g.updateMatrixWorld(true);
-    const sp = { def, x: at.x, z: at.z, g, kerb: at.kerb, entry: null, found: () => E().spots.includes(def.id) };
+    const sp = { def, x: at.x, z: at.z, ux: at.ux, uz: at.uz, g, kerb: at.kerb, entry: null, found: () => E().spots.includes(def.id) };
     if (def.kind === 'garden') {
       // low hedges round three sides, an opening onto the lane; flower beds, a tree, a bench
       const hedge = toon('#5f8f4a');
@@ -366,15 +402,23 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
   }
 
   // ---- street cats ----
-  const AREA_AT = {
-    home: () => spotById('gardenHome')?.kerb || [home.x + 20, home.z + 20],
-    banqiao: () => spotById('gardenLin')?.kerb || spotById('roofStation')?.kerb,
-    xinzhuang: () => spotById('gardenTemple')?.kerb || spotById('roofXinzhuang')?.kerb,
-    scu: () => spotById('gardenSCU')?.kerb || spotById('riverSCU')?.kerb,
+  // its patch: on the pavement by the secret place it hangs round, a little way along the street
+  const homeOf = (def) => {
+    const sp = spotById(def.near) || spots[0];
+    if (!sp) return null;
+    const [kx, kz] = sp.kerb || [sp.x, sp.z];
+    const ux = sp.ux ?? 1;
+    const uz = sp.uz ?? 0;
+    for (const o of [def.off, def.off * 0.6, def.off * 1.4, -def.off, 0]) {
+      const x = kx + ux * o;
+      const z = kz + uz * o;
+      if (!city.inWater(x, z) && freeAt(x, z, 0.8)) return [x, z];
+    }
+    return [kx, kz];
   };
   const cats = [];
-  for (const def of STRAYS) {
-    const at = AREA_AT[def.area]();
+  for (const def of [...STRAYS, ...STRAY_DOGS]) {
+    const at = homeOf(def);
     if (!at) continue;
     const m = makeStray(def);
     root.add(m.group);
@@ -405,30 +449,37 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       run: () => interactCat(c),
     });
   }
+  // what each kind says
+  const SAY = {
+    cat: { purr: '呼嚕呼嚕……', meh: '喵。', ask: '喵？', love: '喵嗚～（蹭蹭）', lead: '喵！（跟我來）', wait: '喵～（快點）', here: '喵！（就是這裡）', befriend: '吃完蹭了蹭我', bag: '一直盯著我的背包' },
+    dog: { purr: '（尾巴搖到看不見）', meh: '汪。', ask: '汪？', love: '汪汪！（撲上來舔臉）', lead: '汪！（跟我來）', wait: '汪汪！（快點）', here: '汪！（就是這裡）', befriend: '吃完繞著我轉圈圈，還翻肚子', bag: '一直聞我的背包' },
+  };
+  const said = (c) => SAY[c.def.dog ? 'dog' : 'cat'];
   function interactCat(c) {
     const s = catSave(c);
     const n = c.def.name;
+    const w = said(c);
     c.state = 'idle';
     c.t = 3;
     face(c, player.pos.x, player.pos.z);
     if (s.friend) {
       const todo = undiscovered(c);
       if (todo.length) { startLead(c, todo[0]); return; }
-      bubbles.show(c.sp, '呼嚕呼嚕……', 1.9, 2);
+      bubbles.show(c.sp, w.purr, c.def.dog ? 2.7 : 1.9, 2);
       player.setMood('smile', 2);
       needs?.bump('fun', 4);
       thoughts.say(`${n}知道的地方都去過了。現在只是單純的好朋友。`);
       return;
     }
     if (s.day === clock.day) {
-      bubbles.show(c.sp, '喵。', 1.9, 1.6);
+      bubbles.show(c.sp, w.meh, c.def.dog ? 2.7 : 1.9, 1.6);
       thoughts.say(`${n}今天吃過了，明天再來。`);
       return;
     }
     const f = foodInBag();
     if (!f) {
-      bubbles.show(c.sp, '喵？', 1.9, 1.6);
-      thoughts.say(`${n}一直盯著我的背包……身上沒有乾乾、罐罐或肉泥，下次帶來。`);
+      bubbles.show(c.sp, w.ask, c.def.dog ? 2.7 : 1.9, 1.6);
+      thoughts.say(`${n}${w.bag}……身上沒有乾乾、罐罐或肉泥，下次帶來。`);
       return;
     }
     save.addItem(f, -1);
@@ -441,12 +492,12 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     needs?.bump('fun', 6);
     if (s.fed >= FEEDS_TO_FRIEND) {
       s.friend = true;
-      bubbles.show(c.sp, '喵嗚～（蹭蹭）', 1.9, 2.5);
-      thoughts.say(`${n}吃完蹭了蹭我。我們是朋友了！牠好像想帶我去哪裡。`);
+      bubbles.show(c.sp, w.love, c.def.dog ? 2.7 : 1.9, 2.5);
+      thoughts.say(`${n}${w.befriend}。我們是朋友了！牠好像想帶我去哪裡。`);
       hooks.onFriend?.(c.def);
     } else {
-      bubbles.show(c.sp, '（大口吃）', 1.9, 2);
-      thoughts.say(`${n}吃了${f}。${s.fed === 1 ? '還是有點怕我。' : '靠近一點了。'}（${s.fed}/${FEEDS_TO_FRIEND}）`);
+      bubbles.show(c.sp, '（大口吃）', c.def.dog ? 2.7 : 1.9, 2);
+      thoughts.say(`${c.def.dog ? `分了一點${f}給${n}` : `${n}吃了${f}`}。${s.fed === 1 ? '還是有點怕我。' : '靠近一點了。'}（${s.fed}/${FEEDS_TO_FRIEND}）`);
     }
     persist();
   }
@@ -459,7 +510,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     c.lead = sp;
     c.state = 'lead';
     c.waitT = 0;
-    bubbles.show(c.sp, '喵！（跟我來）', 1.9, 2.5);
+    bubbles.show(c.sp, said(c).lead, c.def.dog ? 2.7 : 1.9, 2.5);
     thoughts.say(`${c.def.name}往前走了幾步，回頭看我。跟上去！`);
   }
 
@@ -722,7 +773,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
         // wait for 小咪, looking back
         c.waitT += dt;
         face(c, p.x, p.z);
-        if (c.waitT > 1.5 && c.waitT < 1.5 + dt * 1.5) bubbles.show(c.sp, '喵～（快點）', 1.9, 1.6);
+        if (c.waitT > 1.5 && c.waitT < 1.5 + dt * 1.5) bubbles.show(c.sp, said(c).wait, c.def.dog ? 2.7 : 1.9, 1.6);
         if (dP > 70) { c.state = 'idle'; c.lead = null; thoughts.say(`${c.def.name}等不到我，自己走掉了。下次再找牠帶路。`); }
       } else {
         c.waitT = 0;
@@ -736,8 +787,8 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
             c.state = 'arrived';
             c.t = 25;
             c.lead = null;
-            bubbles.show(c.sp, '喵！（就是這裡）', 1.9, 2.5);
-            thoughts.say(sp.def.kind === 'roof' ? `${c.def.name}跳上箱子，又跳上冷氣機……原來可以爬上屋頂！` : `${c.def.name}停下來了。這裡是……`);
+            bubbles.show(c.sp, said(c).here, c.def.dog ? 2.7 : 1.9, 2.5);
+            thoughts.say(sp.def.kind === 'roof' ? (c.def.dog ? `${c.def.name}對著屋角的箱子一直叫……箱子、冷氣機，好像可以一路跳上屋頂！` : `${c.def.name}跳上箱子，又跳上冷氣機……原來可以爬上屋頂！`) : `${c.def.name}停下來了。這裡是……`);
           }
         }
       }
