@@ -120,6 +120,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     return out;
   }
   let defsCache = null;
+  let placingPreview = false; // tryOn is looking for a spot for a 試擺 piece
   const wallDef = (key) => (defsCache || wallDefs())[key] || WALLS[key] || null;
   // pieces on partitions hang a bit lower: those walls are 5 high, not 9
   const PART_Y = 3.0;
@@ -169,6 +170,9 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   function resolve(id, x, z, q, ignore) {
     const it = CATALOG[id];
     const skip = (p) => p === ignore || (ignore && p.rec.parent === ignore.rec.uid);
+    // (James 2026-12-05 家具抓蟲: a bought piece set on a 試擺 cabinet was lost with it when the
+    // trial piece was taken away, or left floating when it was bought elsewhere)
+    const asPreview = ignore ? !!ignore.rec.preview : placingPreview;
     if (it.wall) {
       defsCache = wallDefs();
       // the nearest face, on the side the pointer is (a partition's face only counts along its length)
@@ -217,7 +221,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     if (it.small || mid) {
       for (const p of placed) {
         const host = CATALOG[p.rec.id];
-        if (skip(p) || !host.surface || p.rec.parent) continue;
+        if (skip(p) || !host.surface || p.rec.parent || (p.rec.preview && !asPreview)) continue;
         const s = surfaceRect(p);
         if (x < s[0] || x > s[1] || z < s[2] || z > s[3]) continue;
         const y = host.surface.y + (p.rec.y || 0);
@@ -330,7 +334,11 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     scene.remove(p.group);
     for (const s of p.solids) city.solids.remove(s, s.min.x, s.min.z, s.max.x, s.max.z);
     removeInteractions(p);
-    placed.splice(placed.indexOf(p), 1);
+    // (James 2026-12-05 家具抓蟲: taking a piece that was already gone — the selection after a
+    // doorway was cleared — spliced at -1 and quietly deleted the last piece in the room)
+    const i = placed.indexOf(p);
+    if (i >= 0) placed.splice(i, 1);
+    if (selected === p) select(null);
   }
   function refresh(p) {
     for (const s of p.solids) city.solids.remove(s, s.min.x, s.min.z, s.max.x, s.max.z);
@@ -352,7 +360,9 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     undoStack.push(snapshot());
     if (undoStack.length > 40) undoStack.shift();
   }
+  let storeMark = '';
   function persist() {
+    storeMark = JSON.stringify(save.data.storage);
     save.update({ homeItems: placed.filter((p) => !p.rec.preview).map((p) => ({ ...p.rec })), storage: save.data.storage, styles: save.data.styles });
     save.flush();
     checkComfort();
@@ -367,9 +377,34 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     for (const p of [...placed]) take(p);
     undoStack.length = 0;
     uidNext = 1 + Math.max(0, ...(save.data.homeItems || []).map((h) => h.uid || 0));
-    for (const rec of save.data.homeItems || []) if (CATALOG[rec.id]) put({ q: 0, y: 0, ...rec });
+    for (const rec of withoutOrphans(save.data.homeItems)) put({ q: 0, y: 0, ...rec });
     applyStyles();
     hooks.onChange?.();
+  }
+  // things standing on a piece that isn't there any more (it was a 試擺 piece, or it went to
+  // storage some other way) would float in the air: they go into storage
+  function withoutOrphans(list) {
+    const recs = (list || []).filter((x) => CATALOG[x.id]);
+    const uids = new Set(recs.map((r) => r.uid));
+    const out = [];
+    let n = 0;
+    for (const r of recs) {
+      if (r.parent && !uids.has(r.parent)) { save.data.storage[r.id] = (save.data.storage[r.id] || 0) + 1; n++; } else out.push(r);
+    }
+    if (n) { save.data.homeItems = out; save.update({ homeItems: out, storage: save.data.storage }); }
+    return out;
+  }
+  // a piece and whatever stands on it (a wall shelf's vase) into storage; 試擺 pieces just go.
+  // Returns how many went into storage. (James 2026-12-05 家具抓蟲: a shelf taken off a wall
+  // left its things floating in the air)
+  function stowWith(p) {
+    let n = 0;
+    for (const c of [...childrenOf(p), p]) {
+      if (!placed.includes(c)) continue;
+      take(c);
+      if (!c.rec.preview) { save.data.storage[c.rec.id] = (save.data.storage[c.rec.id] || 0) + 1; n++; }
+    }
+    return n;
   }
   function restore(snap) {
     const s = JSON.parse(snap);
@@ -661,12 +696,14 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   function stowSelected() {
     const p = selected;
     if (!p) return;
-    if (p.rec.preview) { for (const c of [...childrenOf(p), p]) take(c); select(null); hooks.onChange?.(); return; }
     pushUndo();
+    // only what was paid for goes into storage: a 試擺 piece (or one sitting on this) just goes
+    // (a 試擺 vase on a real cabinet used to come back as a free vase when the cabinet was put away)
     for (const c of [...childrenOf(p), p]) {
-      save.data.storage[c.rec.id] = (save.data.storage[c.rec.id] || 0) + 1;
+      if (!c.rec.preview) save.data.storage[c.rec.id] = (save.data.storage[c.rec.id] || 0) + 1;
       take(c);
     }
+    if (p.rec.preview) { select(null); persist(); return; }
     play('stow');
     game.say(`把${CATALOG[p.rec.id].name}收起來了。`);
     select(null);
@@ -711,11 +748,13 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   function tryOn(id) {
     const it = CATALOG[id];
     let res = null;
+    placingPreview = true;
     if (it.wall) {
       outer: for (const key of ['n', 'w', 'e']) for (let v = 0; v <= 13; v += 0.5) for (const sgn of [1, -1]) { const a = v * sgn; const t = resolve(id, key === 'n' ? a : WALLS[key].at, key === 'n' ? WALLS.n.at : a, 0, null); if (t.ok) { res = t; break outer; } }
     } else {
       outer: for (let r = 0; r < 16; r += 0.5) for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) { const t = resolve(id, editCam.x + Math.cos(a) * r, editCam.z + Math.sin(a) * r, 0, null); if (t.ok && !t.parent) { res = t; break outer; } if (r === 0) break; }
     }
+    placingPreview = false;
     if (!res) { game.say('家裡沒有空位可以試擺了。'); return false; }
     const rec = { uid: uidNext++, id, x: res.x, z: res.z, q: res.q, y: res.y || 0, on: false, preview: true };
     if (res.wall) rec.wall = res.wall;
@@ -730,11 +769,12 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     if (save.data.fish < it.price) { game.say(`小魚乾不夠，${it.name}售價 ${it.price} 條。`); return false; }
     save.addFish(-it.price);
     undoStack.length = 0; // bought is bought: 復原 from before would take the paid piece away again
+    const was = selected === p;
     take(p);
     const rec = { ...p.rec };
     delete rec.preview;
     const q = put(rec);
-    if (selected === p) select(q);
+    if (was) select(q);
     persist();
     return true;
   }
@@ -748,8 +788,12 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   }
   function clearPreviews() {
     const list = previews();
-    for (const p of list) take(p);
+    for (const p of list) {
+      for (const c of childrenOf(p)) if (!c.rec.preview) { take(c); save.data.storage[c.rec.id] = (save.data.storage[c.rec.id] || 0) + 1; }
+      take(p);
+    }
     if (selected?.rec.preview) select(null);
+    persist();
     if (list.length) hooks.onChange?.();
     return list.length;
   }
@@ -827,7 +871,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   // has none, and a reload inside one used to put away whatever stood on x = -4, James 2026-12-05)
   FIXED = save.data.house?.noFixed ? [ENTRY] : FIXED_3HY;
   {
-    const recs = (save.data.homeItems || []).filter((x) => CATALOG[x.id]);
+    const recs = withoutOrphans(save.data.homeItems);
     const moved = new Set();
     for (const r of recs) {
       if (r.wall || r.parent || CATALOG[r.id].flat) continue;
@@ -859,7 +903,8 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     clearRect(rect) {
       let n = 0;
       for (const p of [...placed]) {
-        if (p.rec.wall || CATALOG[p.rec.id].flat) continue;
+        // (a piece up on another goes with its host; checked on its own as well it was stored twice)
+        if (p.rec.wall || p.rec.parent || CATALOG[p.rec.id].flat || !placed.includes(p)) continue;
         if (!overlap(rectOf(p.rec.id, p.rec.x, p.rec.z, p.rec.q || 0), rect)) continue;
         // (a 試擺 piece was never bought: it just goes, James 2026-12-05 — it used to land in
         // storage, so a counter tried out by a doorway turned into a free one, again and again)
@@ -878,10 +923,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
         const at = wallDef(side).axis === 'x' ? p.rec.x : p.rec.z;
         const w = CATALOG[p.rec.id].w;
         if (at + w / 2 <= a || at - w / 2 >= b) continue;
-        take(p);
-        if (p.rec.preview) continue; // (試擺: never bought, nothing to store)
-        save.data.storage[p.rec.id] = (save.data.storage[p.rec.id] || 0) + 1;
-        n++;
+        n += stowWith(p);
       }
       if (n) persist();
       return n;
@@ -931,9 +973,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
         const a = W ? (W.axis === 'x' ? p.rec.x : p.rec.z) : 0;
         const h = CATALOG[p.rec.id].w / 2;
         if (W && W.segs.some(([s0, s1]) => a - h >= s0 - 0.01 && a + h <= s1 + 0.01)) continue;
-        take(p);
-        if (!p.rec.preview) save.data.storage[p.rec.id] = (save.data.storage[p.rec.id] || 0) + 1;
-        n++;
+        n += stowWith(p);
       }
       if (n) { persist(); game.say(`牆拆掉了，上面掛的 ${n} 樣東西收回倉庫。`); }
       return n;
@@ -961,7 +1001,12 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     placedOf: (id) => placed.filter((p) => p.rec.id === id && !p.rec.preview),
     get selected() { return selected; },
     rotateSelected, stowSelected, fromStorage, sell, setStyle,
-    undo() { if (undoStack.length) restore(undoStack.pop()); else game.say('沒有可以復原的了。'); },
+    undo() {
+      // the storage changed from outside 布置 since (bought in a shop, a gift from the mailbox, a
+      // doorway cleared): going back would lose those or bring things back twice (James 2026-12-05)
+      if (undoStack.length && storeMark && JSON.stringify(save.data.storage) !== storeMark) { undoStack.length = 0; game.say('倉庫的東西有變動（買了或收到新東西），之前的步驟不能復原了。'); return; }
+      if (undoStack.length) restore(undoStack.pop()); else game.say('沒有可以復原的了。');
+    },
     canUndo: () => undoStack.length > 0,
     comfort, nextReward, sets,
     editCam, cameraFor,
