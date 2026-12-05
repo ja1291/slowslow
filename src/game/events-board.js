@@ -29,7 +29,7 @@ import { activeBuffs, buffLeft } from './buffs.js';
 // save.data.events = { seen: [ids], claimed: [keys], picked: { key: choice index } }. The red dot shows while a running event is
 // unseen or still has its reward in it.
 
-export function createEventsBoard({ save, clock, decoFor, festIndex, give, giftName, say, dom }) {
+export function createEventsBoard({ save, clock, decoFor, festIndex, give, giftName, say, notify, dom }) {
   let events = [];
   const S = () => save.data.events || (save.data.events = { seen: [], claimed: [] });
   const today = () => new Date().toISOString().slice(0, 10);
@@ -44,7 +44,20 @@ export function createEventsBoard({ save, clock, decoFor, festIndex, give, giftN
   const claimed = (e) => S().claimed.includes(keyOf(e));
   const hasReward = (e) => e.gifts?.length || e.choices?.length;
   const waiting = () => running().filter((e) => !S().seen.includes(keyOf(e)) || (hasReward(e) && !claimed(e))).length;
+  // 活動開跑通知 (James 2026-12-05: 「節慶活動可以點選時 請跳信件通知」): the first time an event
+  // with something to claim or pick is running for this save (once per key, so a perYear event
+  // writes again next year), a letter goes in the mailbox.
+  function tell() {
+    if (!notify) return;
+    const s = S();
+    const told = s.told || (s.told = []);
+    const fresh = running().filter((e) => hasReward(e) && !claimed(e) && !told.includes(keyOf(e)));
+    if (!fresh.length) return;
+    for (const e of fresh) { told.push(keyOf(e)); notify(e, keyOf(e)); }
+    save.update({ events: s });
+  }
   function badge() {
+    tell();
     const n = waiting();
     dom.badge.textContent = n ? String(n) : '';
     dom.button.classList.toggle('has', running().length > 0);

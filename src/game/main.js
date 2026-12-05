@@ -897,6 +897,7 @@ const eventsBoard = createEventsBoard({
   save, clock, decoFor, festIndex, giftName,
   give: (g) => { giveGift(g); thoughts.say('收到活動獎勵了！'); },
   say: (t) => setTimeout(() => thoughts.say(t), 1200),
+  notify: (e, key) => mail.post({ id: `ev-${key}`, title: `${e.icon || '🎁'} 節慶活動開始了：${e.title}`, from: '林慢慢營運團隊', date: `第 ${clock.day} 天`, body: `「${e.title}」現在可以參加了！\n\n點畫面上方的 🎁 節慶活動就能看到。${e.choices?.length ? '\n記得去許願喔～' : '\n記得去領獎勵喔～'}` }),
   dom: { button: $('btn-events'), badge: $('events-badge'), panel: $('events'), list: $('events-list'), close: $('events-close'), buffs: $('events-buffs') },
 });
 $('btn-mail').onclick = () => { $('menu').classList.remove('show'); mail.show(); };
