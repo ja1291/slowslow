@@ -23,17 +23,21 @@
 // (James 2026-12-05 again: 「股票收益我覺得要再高一點」. Fair value now grows 0.2% a day (was 0.1%)
 // and dividends are ×1.2 again (about 1–2.3% a week). Same holding sim: about 15 → 23 條 a game day,
 // losing weeks 21% → 12%. Still under half a day at work.)
+// (James 2026-12-05, third time: 「股市的收入可以再增加一倍速度 然後下跌的虧損增加0.5倍就好」. Each day's
+// rise is ×2 (RULES.up) and each fall ×1.5 (RULES.down), dividends ×2 (about 2–4.6% a week). Same sim:
+// about 23 → 47 條 a game day, losing weeks 12% → 10%, but a losing week costs about 129 條 (was 68),
+// worst week about −690. Close to a day at work now, his call.)
 export const STOCKS = [
-  { id: 'tjd', name: '台雞電', what: '晶片', base: 100, vol: 0.022, div: 0.012 },
-  { id: 'hh', name: '紅海', what: '代工', base: 40, vol: 0.024, div: 0.016 },
-  { id: 'lhk', name: '聯花科', what: '手機晶片', base: 90, vol: 0.03, div: 0.01 },
-  { id: 'tdd', name: '台達店', what: '電源', base: 60, vol: 0.022, div: 0.013 },
-  { id: 'fbj', name: '富幫金', what: '金融', base: 30, vol: 0.015, div: 0.019 },
-  { id: 'chd', name: '中花電', what: '電信', base: 50, vol: 0.012, div: 0.023 },
-  { id: 'cr', name: '常榮', what: '航運', base: 45, vol: 0.034, div: 0.012 },
-  { id: 'ty', name: '桶一', what: '食品', base: 35, vol: 0.014, div: 0.019 },
+  { id: 'tjd', name: '台雞電', what: '晶片', base: 100, vol: 0.022, div: 0.024 },
+  { id: 'hh', name: '紅海', what: '代工', base: 40, vol: 0.024, div: 0.032 },
+  { id: 'lhk', name: '聯花科', what: '手機晶片', base: 90, vol: 0.03, div: 0.02 },
+  { id: 'tdd', name: '台達店', what: '電源', base: 60, vol: 0.022, div: 0.026 },
+  { id: 'fbj', name: '富幫金', what: '金融', base: 30, vol: 0.015, div: 0.038 },
+  { id: 'chd', name: '中花電', what: '電信', base: 50, vol: 0.012, div: 0.046 },
+  { id: 'cr', name: '常榮', what: '航運', base: 45, vol: 0.034, div: 0.024 },
+  { id: 'ty', name: '桶一', what: '食品', base: 35, vol: 0.014, div: 0.038 },
 ];
-export const RULES = { cap: 5000, fee: 0.01, limit: 0.1, growth: 0.002, pull: 0.02, divEvery: 7, splitEvery: 28, split: 0.02, newsChance: 0.4, open: 9 * 60 };
+export const RULES = { cap: 5000, fee: 0.01, limit: 0.1, growth: 0.002, up: 2, down: 1.5, pull: 0.02, divEvery: 7, splitEvery: 28, split: 0.02, newsChance: 0.4, open: 9 * 60 };
 
 const GOOD = [
   (n) => `${n}的新產品大賣，訂單排到明年`,
@@ -99,6 +103,7 @@ export function stepMarket(S, m) {
     // (three uniforms make a bell near enough; its width is `vol`)
     const z = (rnd(S.seed, m, 1, i) + rnd(S.seed, m, 2, i) + rnd(S.seed, m, 3, i) - 1.5) * 2;
     let r = s.vol * z - RULES.pull * Math.log(p0 / fair(s, m)) + RULES.growth + (push[s.id] || 0);
+    r *= r > 0 ? RULES.up : RULES.down;
     r = Math.max(-RULES.limit, Math.min(RULES.limit, r));
     S.px[s.id] = Math.max(1, round1(p0 * (1 + r)));
   });
