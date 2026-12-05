@@ -1428,7 +1428,8 @@ $('btn-view-reset').onclick = () => { input.resetView(); if (home.editing) home.
 // 卡點回歸 (James 2026-12-05): players slip through a wall into the empty space round the room.
 // In the house: back to the middle of the room the cat is in (or the nearest room, from outside
 // them all), on a spot no furniture stands on. In the mall or the classroom: back to where the cat
-// walked in. Safe to press any time.
+// walked in. Outdoors (2026-12-05): the nearest street's pavement; in a vehicle: the vehicle back on
+// the nearest street. Safe to press any time.
 const farZone = (p) => (Math.abs(p.x - MALL_X) < 1500 ? 'mall' : Math.abs(p.x - CLASS_X) < 1500 ? 'class' : null);
 const MALL_X = -12000;
 const CLASS_X = -16000;
@@ -1441,7 +1442,8 @@ setInterval(() => {
 $('btn-unstuck').onclick = () => {
   $('menu').classList.remove('show');
   const p = player.pos;
-  if (ride) { thoughts.say('開車的時候用不到這個喔。'); return; }
+  if (ride) { unstuckRide(); return; }
+  if (walkPilotRef?.active) walkPilotRef.stop();
   if (world.isFlat(p)) {
     const [x, z] = build.roomCenter(p.x - HOME.x, p.z - HOME.z);
     fade(() => { player.teleport(new THREE.Vector3(HOME.x + x, 0, HOME.z + z)); placeCamera(0, true); thoughts.say('呼，回到房間裡了。'); });
@@ -1451,8 +1453,58 @@ $('btn-unstuck').onclick = () => {
     fade(() => { player.teleport(zoneEntry.clone()); placeCamera(0, true); thoughts.say('回到門口了。'); });
     return;
   }
-  thoughts.say('外面沒有卡住啦，在屋子裡卡住的時候再用。');
+  // 戶外也能用 (James 2026-12-05 「卡點回歸不僅限室內」): on a roof, in a hidden spot, behind a
+  // building, wedged in a park: back onto the pavement of the nearest street, on a free spot.
+  // Nowhere near a street (or lost off the map): back to the door of home.
+  const spot = !world.isIndoors(p) && isFinite(p.x) && isFinite(p.z) ? streetSpot(p) : null;
+  if (spot) {
+    fade(() => { player.teleport(spot.pos, spot.heading); placeCamera(0, true); thoughts.say('呼，回到路邊了。'); });
+    return;
+  }
+  const out = world.places.lobbyOut;
+  fade(() => { player.teleport(out.pos.clone(), out.heading); placeCamera(0, true); thoughts.say('找不到路，先回家門口。'); });
 };
+// the nearest free spot on a street's pavement (either side), or on the road itself as a last try
+function streetSpot(p) {
+  const at = summonPilot.nearestRoad(p.x, p.z, 400);
+  if (!at) return null;
+  const half = at.road.half || 5;
+  // across the street: (cos h, -sin h) is the right-hand side when facing along it
+  const ax = Math.cos(at.heading);
+  const az = -Math.sin(at.heading);
+  const sides = [1, -1].sort((a, b) => Math.hypot(at.x + ax * a * half - p.x, at.z + az * a * half - p.z) - Math.hypot(at.x + ax * b * half - p.x, at.z + az * b * half - p.z));
+  const fx = Math.sin(at.heading);
+  const fz = Math.cos(at.heading);
+  const tryAt = new THREE.Vector3();
+  for (const off of [half + SIDEWALK / 2, half + 0.8, half - 1.5]) {
+    for (const sd of sides) {
+      for (const along of [0, 3, -3, 6, -6, 10, -10]) {
+        tryAt.set(at.x + ax * sd * off + fx * along, 0, at.z + az * sd * off + fz * along);
+        if (player.isFree(tryAt)) return { pos: tryAt.clone(), heading: Math.atan2(at.x - tryAt.x, at.z - tryAt.z) };
+      }
+    }
+  }
+  return null;
+}
+// in the car / on the scooter and wedged somewhere: the vehicle (with the cat in it) is set back
+// on the nearest street, along the lane
+function unstuckRide() {
+  const v = ride;
+  if (autopilot?.active) autopilot.stop();
+  const vp = v.object.position;
+  const at = isFinite(vp.x) && isFinite(vp.z) ? summonPilot.nearestRoad(vp.x, vp.z, 400) : null;
+  fade(() => {
+    if (at) {
+      const side = (at.road.half || 5) - (v.halfW || 2) - 0.6;
+      v.place(at.x - Math.cos(at.heading) * side, at.z + Math.sin(at.heading) * side, at.heading);
+    } else {
+      const s = v === moto ? world.motoSpot : world.carSpot;
+      v.place(s.pos.x, s.pos.z, s.heading);
+    }
+    placeCamera(0, true);
+    thoughts.say(at ? `${VNAME(v)}回到路上了。` : `${VNAME(v)}先回家門口。`);
+  });
+}
 $('menu-close').onclick = closeMenu;
 // ---- 從頭開始, with a safety net (James 2026-12-04: with a Google account linked, starting over
 // wiped the account's save too). Type the words to confirm; the old save is backed up on this
