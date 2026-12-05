@@ -152,7 +152,8 @@ export function createSave(store = localStore) {
     get recovered() { return loaded.from ? { from: loaded.from, at: loaded.at } : null; },
     // the game calls this with live state; it is written out every few seconds
     update(patch) { Object.assign(data, patch); dirty = true; },
-    addFish(n) { data.fish = Math.max(0, data.fish + n); dirty = true; listeners.forEach((f) => f(data)); },
+    addFish(n) { data.fish = Math.max(0, Math.round((data.fish + n) * 10) / 10); // (tenths: 8折 at the shops the player funded)
+      dirty = true; listeners.forEach((f) => f(data)); },
     addItem(name, n = 1) { data.bag[name] = (data.bag[name] || 0) + n; dirty = true; listeners.forEach((f) => f(data)); },
     flush() {
       if (!dirty || locked) return false;

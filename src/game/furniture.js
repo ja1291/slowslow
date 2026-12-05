@@ -1179,9 +1179,9 @@ export const SHOPS = {
   // 城市建設的空店面 (James 2026-12-05, civic.js): shops that move in once the player has paid to
   // fit out the empty storefront and picked them. Snacks and drinks only (fill under 35), so 拉拉 and
   // 高市長 never order from a shop that hasn't opened yet.
-  civicBakery: { name: '慢慢麵包坊', greet: '老闆：剛出爐的！菠蘿麵包還燙燙的喔。', stall: true },
-  civicCafe: { name: '轉角咖啡', greet: '店員：今天的豆子是淺焙，貓咪要喝牛奶嗎？', stall: true },
-  civicSweets: { name: '貓掌甜點', greet: '店員：每一塊蛋糕上面都有一個貓掌印喔～', stall: true },
+  civicBakery: { funded: true, name: '慢慢麵包坊', greet: '老闆：剛出爐的！菠蘿麵包還燙燙的喔。', stall: true },
+  civicCafe: { funded: true, name: '轉角咖啡', greet: '店員：今天的豆子是淺焙，貓咪要喝牛奶嗎？', stall: true },
+  civicSweets: { funded: true, name: '貓掌甜點', greet: '店員：每一塊蛋糕上面都有一個貓掌印喔～', stall: true },
   // 三重 (James 2026-12-05 中期規劃書): open once 三重 is (civic.js)
   sanStall: { name: '三重古早味', greet: '阿姨：滷肉飯大碗小碗？豬血湯加不加韭菜？', stall: true },
   // 士林 (James 2026-12-05 中期規劃書)

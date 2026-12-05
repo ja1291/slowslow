@@ -1211,30 +1211,58 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   // ---- 店面分紅 (James 2026-12-05: "建設本身也回本，例如店面每週用信件分一點營收給小咪"): a shop in
   // a storefront the cat paid for sends a letter every 7 days with a share of its takings
   // (30–50 條, so the 350 comes back in about two months)
-  const SHOP_LINES = {
-    civicBakery: ['這禮拜的菠蘿麵包每天都賣光，早上七點就有人排隊。', '有個小朋友每天放學都來買紅豆麵包，說是要給阿公吃。'],
-    civicCafe: ['這禮拜好多上班族來買美式，拉花的貓臉大家都拍照。', '下雨天大家都躲進來喝拿鐵，座位全滿。'],
-    civicSweets: ['貓掌餅乾變成人氣伴手禮了！', '草莓蛋糕上的草莓這禮拜特別甜，客人都說好吃。'],
+  // 店面營收日報 (James 2026-12-05: "店面的營收改為每天寄信給玩家並報告營收（營收應該要是浮動的）").
+  // Every morning one letter covers every storefront: yesterday's customers and takings, which move
+  // with the day of the week and the luck of the day, and 小咪's 3% share of each. That comes to
+  // about 3–10 條 a shop a day, the same ~40 a week as the weekly letter it replaces. Days missed
+  // (asleep for longer, away) are added up into the next letter, at most 7.
+  const SHOP_DAY = {
+    civicBakery: { base: 110, ticket: 1.6, good: ['早上七點就有人排隊，菠蘿麵包全部賣光。', '附近國小校外教學，小朋友一人一個紅豆麵包。'], bad: ['下雨天，客人少了一點。', '烤箱下午出了點狀況，提早收攤。'] },
+    civicCafe: { base: 90, ticket: 2, good: ['上班族一早排隊買美式，拉花的貓臉大家都在拍照。', '有人在網路上推薦了我們的鬆餅。'], bad: ['今天很熱，大家都去喝手搖了。', '咖啡機保養，下午才開門。'] },
+    civicSweets: { base: 80, ticket: 2.2, good: ['貓掌餅乾變成人氣伴手禮了！', '有人一次訂了三個草莓蛋糕辦生日。'], bad: ['平日下午，客人比較少。', '下雨天，外送單比較多，來店的人少。'] },
   };
+  const SHOP_SHARE = 0.03;
+  function dayTake(key, day) {
+    const S = SHOP_DAY[key] || SHOP_DAY.civicBakery;
+    const weekend = day % 7 === 5 || day % 7 === 6;
+    const luck = 0.65 + Math.random() * 0.7; // 0.65–1.35
+    const people = Math.round(S.base * (weekend ? 1.3 : 1) * luck);
+    const take = Math.round(people * S.ticket);
+    const note = luck > 1.15 ? pickOne(S.good) : luck < 0.8 ? pickOne(S.bad) : weekend ? '週末人比較多。' : '';
+    return { people, take, share: Math.max(1, Math.round(take * SHOP_SHARE)), note };
+  }
   function payShops() {
     if (!mail) return;
+    const cv = CV();
+    const upTo = clock.day - 1; // report whole days only
+    if (cv.shopDay == null) { cv.shopDay = upTo; persist(); return; }
+    if (upTo <= cv.shopDay) return;
+    const from = Math.max(cv.shopDay + 1, upTo - 6);
+    cv.shopDay = upTo;
+    const lines = [];
+    let total = 0;
     for (const lot of LOTS) {
       if (!lot.shop) continue;
       const r = R(lot.id);
       if (!r?.built || stateOf(lot.id) === 'busy') continue;
-      if (r.since == null) { r.since = clock.day; persist(); continue; } // built before this came in: from today
-      const weeks = Math.floor((clock.day - r.since) / 7);
-      if (weeks < 1 || (r.paidWeeks || 0) >= weeks) continue;
-      r.paidWeeks = weeks;
+      if (r.since == null) r.since = clock.day - 1;
+      const days = [];
+      for (let d = Math.max(from, r.since); d <= upTo; d++) days.push(dayTake(r.built, d));
+      if (!days.length) continue;
       const sh = SHOP_POOL[r.built];
-      const n = 30 + Math.floor(Math.random() * 21);
-      persist();
-      mail.post({
-        id: `civicShop-${lot.id}-${weeks}`, title: `${sh?.name || '新店'}的分紅（第 ${weeks} 週）`, from: `${sh?.name || '新店'}老闆`, date: `第 ${clock.day} 天`,
-        body: `林慢慢你好：\n\n${pickOne(SHOP_LINES[r.built] || ['這禮拜生意不錯。'])}店面是你捐的，這禮拜的營收分你一點，謝謝你！\n\n（${lot.name}）`,
-        gifts: [{ kind: 'fish', n }],
-      });
+      const sum = (k) => days.reduce((a, q) => a + q[k], 0);
+      const share = sum('share');
+      total += share;
+      const note = days.length === 1 ? days[0].note : `（${days.length} 天合計）`;
+      lines.push(`・${sh?.name || '新店'}：來客 ${sum('people')} 人，營收 ${sum('take')} 條，分你 ${share} 條。${note}`);
     }
+    persist();
+    if (!total) return;
+    mail.post({
+      id: `civicShopDay-${upTo}`, title: `店面營收日報（第 ${upTo} 天）`, from: '你捐的店面老闆們', date: `第 ${clock.day} 天`,
+      body: `林慢慢你好：\n\n${from === upTo ? `第 ${upTo} 天` : `第 ${from}～${upTo} 天`}的營收報告：\n\n${lines.join('\n')}\n\n店面是你捐的，營收的 3% 分給你，一共 ${total} 條。來店裡買東西一律 8 折喔！`,
+      gifts: [{ kind: 'fish', n: total }],
+    });
   }
 
   // what shelter.js wants to hear about

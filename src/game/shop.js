@@ -33,6 +33,10 @@ export const styleTag = (o) => (o.style ? `${{ ...STYLE_NAMES, eu: '歐式' }[o.
 
 export function createShop({ panel, list, title, balance, close, save, home, say, garage = null, homeLevel = null }) {
   let current = null;
+  // 8折 (James 2026-12-05: "玩家在該店面買物資應該要有8折優惠"): at the storefronts the player funded
+  const off = () => (SHOPS[current]?.funded ? 0.8 : 1);
+  const cost = (p) => Math.round(p * off() * 10) / 10;
+  const tag = (p) => (off() < 1 ? `8折 ${cost(p)} 條（原價 ${p}）` : `售價 ${p} 條`);
   let realty = null; // set once the real estate is up (James 2026-12-04)
   let landlord = null; // 當房東 (James 2026-12-05)
   const owned = (kind, key) => (kind === 'floor' ? save.data.styles.ownedFloor : save.data.styles.ownedWall).includes(key);
@@ -78,7 +82,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     const vk = SHOPS[current].vehicles;
     const farmShopFoot = (k) => (SHOPS[k].farm ? '種子和肥料放進背包；公園每天也撿得到幾包。菜圃在三合院右邊。' : '');
     const foot = document.getElementById('shop-foot');
-    if (foot) foot.textContent = (SHOPS[current].realty ? '房子和地都在地圖上標「售」。買了可以請家人搬過去，或直接按「出租」租出去（不用先搬進去）；也可以在選單設定停車的家。' : '') || (SHOPS[current].stall ? '家人肚子餓時會傳訊息點餐，買回家走到他們旁邊就能一起吃。' : '') || (SHOPS[current].clothes ? (SHOPS[current].clothes === 'cat' ? '在選單的「換衣服」幫小咪戴上。' : SHOPS[current].clothes === 'glasses' ? '家人的：回家走到拉拉或高市長旁邊選「換衣服」。小咪的：選單的「換衣服」。' : '回家走到拉拉或高市長旁邊，選「換衣服」幫他們換上。') : '') || farmShopFoot(current) || (vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' || SHOPS[current].mats ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。');
+    if (foot) foot.textContent = (SHOPS[current].funded ? '這家店是你捐的，買東西一律 8 折。' : '') + ((SHOPS[current].realty ? '房子和地都在地圖上標「售」。買了可以請家人搬過去，或直接按「出租」租出去（不用先搬進去）；也可以在選單設定停車的家。' : '') || (SHOPS[current].stall ? '家人肚子餓時會傳訊息點餐，買回家走到他們旁邊就能一起吃。' : '') || (SHOPS[current].clothes ? (SHOPS[current].clothes === 'cat' ? '在選單的「換衣服」幫小咪戴上。' : SHOPS[current].clothes === 'glasses' ? '家人的：回家走到拉拉或高市長旁邊選「換衣服」。小咪的：選單的「換衣服」。' : '回家走到拉拉或高市長旁邊，選「換衣服」幫他們換上。') : '') || farmShopFoot(current) || (vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' || SHOPS[current].mats ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。'));
     if (vk && garage) {
       head(vk === 'car' ? '汽車（買了直接停在門口，舊的收進車庫，隨時可以換回來）' : '機車（買了直接停在門口，舊的收進車庫，隨時可以換回來）');
       const base = MODELS[vk][0];
@@ -252,7 +256,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
       head('吃的（放進背包，回家在碗那邊吃）');
       for (const [key, f] of foods) {
         const n = save.data.bag[f.name] || 0;
-        row(f.name, `${f.desc}${n ? `・持有 ${n}` : ''}`, f.price, fish >= f.price, `售價 ${f.price} 條`, () => buyFood(key), iconOf('food', key));
+        row(f.name, `${f.desc}${n ? `・持有 ${n}` : ''}`, cost(f.price), fish >= cost(f.price), tag(f.price), () => buyFood(key), iconOf('food', key));
       }
     }
     const human = Object.entries(LALA_FOOD).filter(([, f]) => f.sold.includes(current));
@@ -260,7 +264,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
       head(SHOPS[current].stall ? '外帶（放進背包，回家拿給拉拉或高市長，也可以一起吃）' : '幫拉拉買吃的（放進背包，回家拿給她）');
       for (const [key, f] of human) {
         const n = save.data.bag[f.name] || 0;
-        row(f.name, `${f.desc}${n ? `・持有 ${n}` : ''}`, f.price, fish >= f.price, `售價 ${f.price} 條`, () => buyLalaFood(key), iconOf('food', key));
+        row(f.name, `${f.desc}${n ? `・持有 ${n}` : ''}`, cost(f.price), fish >= cost(f.price), tag(f.price), () => buyLalaFood(key), iconOf('food', key));
       }
     }
     for (const [kind, label] of [['floor', '地板'], ['wall', '牆紙']]) {
@@ -333,8 +337,8 @@ export function createShop({ panel, list, title, balance, close, save, home, say
   }
   function buyLalaFood(key) {
     const f = LALA_FOOD[key];
-    if (save.data.fish < f.price) return;
-    save.addFish(-f.price);
+    if (save.data.fish < cost(f.price)) return;
+    save.addFish(-cost(f.price));
     save.addItem(f.name, 1);
     save.flush();
     say(`買了${f.name}，帶回去給拉拉。`);
@@ -342,8 +346,8 @@ export function createShop({ panel, list, title, balance, close, save, home, say
   }
   function buyFood(key) {
     const f = FOOD[key];
-    if (save.data.fish < f.price) return;
-    save.addFish(-f.price);
+    if (save.data.fish < cost(f.price)) return;
+    save.addFish(-cost(f.price));
     save.addItem(f.name, 1);
     save.flush();
     say(`買了${f.name}，放進背包。`);
@@ -395,7 +399,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
       label = `買（售價 ${price} 條）`;
     } else if (kind === 'food') {
       const f = FOOD[key];
-      name = f.name; desc = f.desc; price = f.price;
+      name = f.name; desc = f.desc; price = cost(f.price);
       const n = save.data.bag[f.name] || 0;
       note = n ? `持有 ${n} 份` : '買了放進背包，回家在碗那邊吃';
       label = `買一份（售價 ${price} 條）`;
