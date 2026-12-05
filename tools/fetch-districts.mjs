@@ -3,7 +3,7 @@
 // the same projection and format as map.json. city.js adds them to map.json's roads (ways already
 // in map.json are skipped there). Runs in GitHub Actions (.github/workflows/districts.yml); the game
 // never calls OSM itself.
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 
 const LAT0 = 25.03;
 const LON0 = 121.47;
@@ -19,9 +19,16 @@ const AREAS = {
   // 竹圍) so it can be driven to
   tamsui: '25.158,121.405,25.186,121.455',
   tamsuiWay: '25.095,121.425,25.160,121.480',
+  // 大同 and 中山 (James 2026-12-05「大同中山準備製作這兩區」): 大稻埕, 迪化街, 台北橋 to 三重; 中山北路,
+  // 圓山, 花博公園, 美術館
+  datong: '25.050,121.498,25.075,121.522',
+  zhongshan: '25.048,121.515,25.078,121.545',
 };
+// ADD=datong,zhongshan fetches only those and adds them to the districts.json already there, leaving
+// every older district exactly as it was (a fresh fetch of those could move the game's lots)
+const ADD = (process.env.ADD || '').split(',').filter(Boolean);
 // the water of a district that map.json doesn't have (the 淡水河 mouth), cut to the area's box
-const WATER = { tamsui: true, tamsuiWay: true };
+const WATER = { tamsui: true, tamsuiWay: true, datong: true };
 
 const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
@@ -114,6 +121,8 @@ const STREETS = {
   luzhou: ['得勝街', '中正路', '三民路', '民族路', '中山一路', '中山二路', '長安街', '光華路', '成功路', '集賢路', '復興路'],
   tamsui: ['中正路', '公明街', '重建街', '清水街', '真理街', '三民街', '中山路', '英專路', '學府路', '文化路', '觀海路', '沙崙路', '新民街', '水源街一段'],
   tamsuiWay: [],
+  datong: ['迪化街一段', '迪化街二段', '民生西路', '民權西路', '南京西路', '延平北路二段', '延平北路三段', '歸綏街', '涼州街', '重慶北路二段', '環河北路一段', '貴德街', '西寧北路', '甘州街'],
+  zhongshan: ['中山北路一段', '中山北路二段', '中山北路三段', '林森北路', '民族東路', '玉門街', '酒泉街', '農安街', '雙城街', '長安西路', '南京東路一段', '新生北路二段', '錦州街'],
 };
 // keep the part of a closed ring inside a box (Sutherland–Hodgman)
 function clipRing(ring, [x0, z0], [x1, z1]) {
@@ -136,9 +145,14 @@ function clipRing(ring, [x0, z0], [x1, z1]) {
 }
 
 async function main() {
-  const out = { about: 'Projected from OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0). Metres from 25.03N 121.47E, x east, z south.', built: new Date().toISOString().slice(0, 10), areas: {}, roads: [], parks: [], landmarks: [], water: [] };
-  const seen = new Set();
+  const fresh = { about: 'Projected from OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0). Metres from 25.03N 121.47E, x east, z south.', built: new Date().toISOString().slice(0, 10), areas: {}, roads: [], parks: [], landmarks: [], water: [] };
+  const old = ADD.length && existsSync('src/data/districts.json') ? JSON.parse(readFileSync('src/data/districts.json', 'utf8')) : null;
+  const out = old || fresh;
+  const seen = new Set(out.roads.map((r) => r.id));
+  if (old && existsSync('src/data/map.json')) for (const r of JSON.parse(readFileSync('src/data/map.json', 'utf8')).roads) seen.add(r.id);
+  const oldParks = out.parks.length;
   for (const [key, box] of Object.entries(AREAS)) {
+    if (old && !ADD.includes(key)) continue;
     const [s, w, n, e] = box.split(',').map(Number);
     out.areas[key] = [proj(n, w), proj(s, e)]; // [min corner, max corner] in projected metres
     const els = await overpass(`roads ${key}`, `[out:json][timeout:240];(
@@ -159,13 +173,34 @@ async function main() {
     }
     await sleep(4000);
     const parkEls = await overpass(`parks ${key}`, `[out:json][timeout:240];(way["leisure"="park"](${box});relation["leisure"="park"](${box}););out geom;`);
-    for (const el of parkEls) for (const r of rings(el, 8)) if (area(r) > 15000) out.parks.push({ n: el.tags?.name || '', p: r });
+    for (const el of parkEls) for (const r of rings(el, 8)) if (area(r) > 15000 && !out.parks.slice(0, oldParks).some((q) => q.n && q.n === el.tags?.name)) out.parks.push({ n: el.tags?.name || '', p: r, ...(old ? { d: key } : {}) });
     await sleep(4000);
     if (WATER[key]) {
       const wEls = await overpass(`water ${key}`, `[out:json][timeout:300];(way["natural"="water"](${box});relation["natural"="water"](${box});way["waterway"="riverbank"](${box});relation["waterway"="riverbank"](${box}););out geom;`);
-      for (const el of wEls) for (const r of rings(el, 8)) { const c = clipRing(r, out.areas[key][0], out.areas[key][1]); if (c.length > 2 && area(c) > 20000) out.water.push(c); }
+      for (const el of wEls) for (const r of rings(el, 8)) { const c = clipRing(r, out.areas[key][0], out.areas[key][1]); if (c.length > 2 && area(c) > 20000) { if (old) (out.water2 = out.water2 || []).push({ d: key, p: c }); else out.water.push(c); } }
       await sleep(4000);
     }
+  }
+  const NEW_NAMES = { datong: ['臺北霞海城隍廟', '台北霞海城隍廟', '霞海城隍廟', '永樂市場', '大稻埕碼頭', '台北橋', '臺北橋', '大稻埕慈聖宮', '慈聖宮', '迪化街'], zhongshan: ['圓山大飯店', '臺北市立美術館', '台北市立美術館', '花博公園', '臺北典藏植物園', '圓山公園', '中山站', '圓山站', '林安泰古厝', '晶華酒店'] };
+  if (old) {
+    const have = new Set(out.landmarks.map((l) => l.n));
+    const names = ADD.flatMap((k) => NEW_NAMES[k] || []);
+    const lmEls = await overpass('landmarks new', `[out:json][timeout:240];(${names.map((n) => `nwr["name"="${n}"](25.04,121.49,25.09,121.55);`).join('')});out geom;`);
+    for (const el of lmEls) {
+      const t = el.tags || {};
+      if (have.has(t.name)) continue;
+      const kind = t.shop || t.amenity || t.leisure || t.building || t.tourism || t.historic || t.landuse || '';
+      let poly = null;
+      let at = null;
+      if (el.type === 'node') at = proj(el.lat, el.lon);
+      else { const rs = rings(el, 4).sort((a, b) => area(b) - area(a)); if (rs.length) poly = rs[0]; }
+      if (!poly && !at) continue;
+      have.add(t.name);
+      out.landmarks.push({ n: t.name, k: kind, h: Number(t.height) || Number(t['building:levels']) * 3.3 || 0, p: poly, at, d: 'new' });
+    }
+    writeFileSync('src/data/districts.json', JSON.stringify(out));
+    console.log(`added: roads ${out.roads.length}, parks ${out.parks.length}, landmarks ${out.landmarks.length}, water2 ${(out.water2 || []).length}`);
+    return;
   }
   const NAMES = ['士林夜市', '芝山岩', '士林官邸', '士林區公所', '士林市場', '湧蓮寺', '蘆洲李宅古蹟', '蘆洲李宅', '蘆洲區公所', '蘆洲國小', '紅毛城', '淡水紅毛城', '淡水福佑宮', '福佑宮', '淡水漁人碼頭', '漁人碼頭', '淡水站', '真理大學', '滬尾砲台', '淡水禮拜堂', '小白宮'];
   const lmEls = await overpass('landmarks', `[out:json][timeout:240];(${NAMES.map((n) => `nwr["name"="${n}"](25.07,121.45,25.11,121.55);nwr["name"="${n}"](25.155,121.40,25.19,121.46);`).join('')});out geom;`);
