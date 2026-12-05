@@ -128,6 +128,7 @@ export function createAffinity({ save, clock, needs, thoughts, mail, give }) {
     const after = heartsOf(s.p);
     for (let lv = before + 1; lv <= after; lv++) levelUp(who, lv);
     persist();
+    onChange?.(who, got);
     return got;
   }
   function levelUp(who, lv) {
@@ -180,7 +181,7 @@ export function createAffinity({ save, clock, needs, thoughts, mail, give }) {
     const liked = LIKES[who].includes(name);
     giftFor = null;
     thoughts.say(liked ? `${PEOPLE[who].name}：「是${name}！你怎麼知道我喜歡？」` : `${PEOPLE[who].name}：「謝謝你的${name}。」`);
-    add(who, liked ? 5 : 2);
+    if (!add(who, liked ? 5 : 2)) onChange?.(who, 1); // (a present is a present, the day's points full or not)
   }
 
   function render(el) {
@@ -234,7 +235,10 @@ export function createAffinity({ save, clock, needs, thoughts, mail, give }) {
 
   let gainMult = () => 1;
   // 肚子餓 (James 2026-12-05): a little off, never below the heart they're at
-  function lose(who, n) { const s = P(who); const h = heartsOf(s.p); s.p = Math.max(h ? HEARTS[h - 1] : 0, s.p - n); persist(); }
+  function lose(who, n) { const s = P(who); const h = heartsOf(s.p); s.p = Math.max(h ? HEARTS[h - 1] : 0, s.p - n); persist(); onChange?.(who, -n); }
+  // somebody's 好感度 went up (n > 0; a present counts even when the day's points are full) or down:
+  // main.js shows it on that person's face (James 2026-12-05 建模)
+  let onChange = null;
   let wishText = () => ''; // 心願 (James 2026-12-05, wishes.js)
-  return { setGainMult: (f) => { gainMult = f; }, lose, setWishText: (f) => { wishText = f; }, render, add, familyOptions, heartsOf: (who) => heartsOf(A()[who].p), get state() { return A(); } };
+  return { setGainMult: (f) => { gainMult = f; }, setOnChange: (f) => { onChange = f; }, lose, setWishText: (f) => { wishText = f; }, render, add, familyOptions, heartsOf: (who) => heartsOf(A()[who].p), get state() { return A(); } };
 }

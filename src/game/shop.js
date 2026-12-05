@@ -22,7 +22,7 @@ export function thumbOf(kind, key) {
       angle: c.slot === 'shoes' ? 0.9 : c.slot === 'face' ? 0.3 : 0.35, tilt: c.slot === 'hat' ? 0.3 : c.slot === 'face' ? 0.08 : 0.2, pad: c.slot === 'shoes' ? 1.1 : c.slot === 'face' ? 0.95 : 1.15,
     });
   }
-  if (kind === 'catWear') return snap(`w:${key}`, () => { const head = new THREE.Group(); const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshLambertMaterial({ color: '#c9c6c0' })); ball.scale.set(0.5, 0.42, 0.42); head.add(ball); catWear(head).set({ [CAT_WEAR[key].slot]: key }); return head; }, { angle: 0.5, tilt: 0.3, pad: 1.0 });
+  if (kind === 'catWear') return snap(`w:${key}`, () => { const head = new THREE.Group(); const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshLambertMaterial({ color: '#c9c6c0' })); ball.scale.set(0.56, 0.47, 0.46); head.add(ball); catWear(head).set({ [CAT_WEAR[key].slot]: key }); return head; }, { angle: 0.5, tilt: 0.3, pad: 1.0 });
   return '';
 }
 const STARS = (n) => '★'.repeat(n || 1);

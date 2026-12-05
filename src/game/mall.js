@@ -3,7 +3,7 @@ import { toon } from '../parts.js';
 import { CATALOG, SHOPS, STYLES, FOOD } from './furniture.js';
 import { makePerson } from './npc.js';
 import { CLOTHES, CAT_WEAR, dressLook, catWear, MANNEQUIN } from './wardrobe.js';
-import { buildPerson } from './lala.js';
+import { buildPerson, freeze } from './lala.js';
 import { mulberry } from './city.js';
 import { buildCinema, buildGacha } from './mallplus.js';
 
@@ -287,7 +287,9 @@ function buildMall(scene, { world, bubbles, game, floor: level = '1F' }) {
         const L = buildPerson(dressLook(MANNEQUIN, { [it.slot]: id }));
         L.eyes.forEach((e) => { e.visible = false; });
         L.mouth.visible = false;
-        place(L.group, 2.5, 2.5, 'clothes', id, it.name, `${it.name} ${it.price}條`);
+        // (James 2026-12-05 建模: it never moves, so it is baked to two or three meshes; a jointed
+        // one was about twenty draw calls, and there are 37 on this floor)
+        place(freeze(L.group), 2.5, 2.5, 'clothes', id, it.name, `${it.name} ${it.price}條`);
       }
       // 慢慢眼鏡行: the cat's sizes too (the same ones as in her own shop)
       if (c.clothes === 'glasses') catStands((w) => w.slot === 'face');

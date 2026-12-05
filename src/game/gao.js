@@ -2,8 +2,7 @@ import { buffOn } from './buffs.js';
 import * as THREE from 'three';
 import { HOME } from './world.js';
 import { CATALOG, LALA_FOOD, rotPoint, BED_LIE, BED_TOP } from './furniture.js';
-import { buildPerson, restyle, findPath, freeCell, G, X0, Z0, NX, NZ, PAD, drawTv, screenOff, animateProps, bedMove, bedTime, SIT_EDGE, SIT_BED, bedEntries, pickNew } from './lala.js';
-import { dressLook } from './wardrobe.js';
+import { buildPerson, dresser, setFace, findPath, freeCell, G, X0, Z0, NX, NZ, PAD, drawTv, screenOff, animateProps, bedMove, bedTime, SIT_EDGE, SIT_BED, bedEntries, pickNew, hungerPangs, BED_DOWN } from './lala.js';
 
 // 高市長 (James 2026-12-04): 拉拉's husband, the cat's other human. Same chunky style as 拉拉,
 // from his photos: short thick messy black hair, clear-framed glasses, a loose light grey tee,
@@ -59,13 +58,17 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
 
   const P = {
     stand: { lie: 0, skirt: 0, legs: 0, armL: [0, 0.1], armR: [0, -0.1], head: [0, 0], eyes: 1 },
-    sitTv: { lie: 0, skirt: -1.35, legs: 1.35, armL: [-0.4, 0.5], armR: [-0.4, -0.5], head: [0.05, 0], eyes: 1 },
+    // on the sofa (James 2026-12-05 建模: he sat down inside the cushion, his legs out of sight
+    // in it): on top of it, his short legs out in front of him, the feet over the edge
+    sitTv: { lie: 0, skirt: -1.35, legs: 0.75, armL: [-0.4, 0.5], armR: [-0.4, -0.5], head: [0.05, 0], eyes: 1 },
     standTv: { lie: 0, skirt: 0, legs: 0, armL: [-1.2, 0.9], armR: [-1.2, -0.9], head: [0.05, 0], eyes: 1 },
     lie: { lie: 1, skirt: 0, legs: 0, armL: [0, 0.15], armR: [0, -0.15], head: [0, 0], eyes: 0, blanket: true },
     phoneLie: { lie: 1, skirt: 0, legs: 0, armL: [-1.5, 0.36], armR: [-1.5, -0.36], head: [0.34, 0], eyes: 1, phone: true, blanket: true, cover: 0.8 },
     sitEdge: SIT_EDGE,
     sitBed: SIT_BED,
-    stretch: { lie: 0, skirt: 0, legs: 0, armL: [-2.9, 0.3], armR: [-2.9, -0.3], head: [-0.25, 0], eyes: 1 },
+    // (James 2026-12-05 建模: the arms went straight up through the sides of his head; they go
+    // up and out now, clear of it)
+    stretch: { lie: 0, skirt: 0, legs: 0, armL: [-2.8, -0.5], armR: [-2.8, 0.5], head: [-0.25, 0], eyes: 1 },
     pet: { lie: 0, skirt: 0, legs: 0, armL: [-0.3, 0.2], armR: [-1.05, -0.15], head: [0.4, 0], eyes: 1 },
     eat: { lie: 0, skirt: 0, legs: 0, armL: [-1.2, 0.3], armR: [-1.9, -0.25], head: [0.1, 0], eyes: 1 },
   };
@@ -76,6 +79,28 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
   P.chore = { ...P.stand, armL: [-1.1, 0.35], armR: [-1.3, -0.3], head: [0.35, 0] };
   const cur = JSON.parse(JSON.stringify(P.stand));
   let target = P.stand;
+
+  // ---- his face (James 2026-12-05 建模), the same way as 拉拉's: what he is doing -> a face, and
+  // over that (first match wins) asleep, a reaction for a moment, with the cat, kept waiting for
+  // a meal (in bursts: hungerPangs in lala.js; not on his way out on a trip), the small hours
+  const FACE_FOR = { pet: 'content', eat: 'happy', stretch: 'content', cook: 'focus', tv: 'neutral', phone: 'neutral', wash: 'neutral', collect: 'neutral', wander: 'neutral' };
+  const SAY_FACE = { tv: 'happy', phone: 'happy', wander: 'happy' };
+  let reaction = null;
+  let reactT = 0;
+  const pangs = hungerPangs();
+  function react(mood, secs = 2.5) { if (!(state?.kind === 'do' && state.act === 'sleep')) { reaction = mood; reactT = secs; } }
+  function faceNow(dt) {
+    if (reaction && (reactT -= dt) <= 0) reaction = null;
+    if (target.eyes === 0) return 'asleep';
+    if (reaction) return reaction;
+    if (FACE_FOR[state.kind]) return FACE_FOR[state.kind];
+    const g = S();
+    if (pangs.on(dt, !!g.want && !trip)) return clock.total - g.asked > 60 ? 'grumpy' : 'hungry';
+    const act = state.kind === 'do' ? state.act : state.act || state.then?.act;
+    const h = clock.hour;
+    if (h >= 23 || h < 6 || act === 'sleep' || (state.kind === 'getup' && state.bed)) return 'sleepy';
+    return (state.kind === 'do' && FACE_FOR[act]) || 'neutral';
+  }
 
   function blockedGrid() {
     const b = new Uint8Array(NX * NZ);
@@ -135,7 +160,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       let s = null;
       let fallback = null;
       for (const at of bedEntries(1.9)) {
-        const t = place(bed, { at, seat: [1.9, BED_LIE, -0.4], face: 0 }, act === 'sleep' ? 'lie' : 'phoneLie');
+        const t = place(bed, { at, seat: [1.9, BED_LIE, -0.4 + BED_DOWN], face: 0 }, act === 'sleep' ? 'lie' : 'phoneLie');
         fallback = fallback || t;
         if (!freeCell(grid, t.at[0], t.at[1])) continue;
         s = s || t;
@@ -150,7 +175,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       const tv = first('tvStand');
       if (!tv) return null;
       const sofa = first('sofa');
-      if (sofa) { const s = place(sofa, { at: [0, 2.4], seat: [0.9, 1.15, 0.3], face: 0 }, 'sitTv'); s.face = Math.atan2(tv.rec.x - s.x, tv.rec.z - s.z); s.screen = tv.group.userData.screen; return s; }
+      if (sofa) { const s = place(sofa, { at: [0, 2.4], seat: [0.9, 1.62, 0.15], face: 0 }, 'sitTv'); s.face = Math.atan2(tv.rec.x - s.x, tv.rec.z - s.z); s.screen = tv.group.userData.screen; return s; }
       // standing a few steps in front of the screen
       const [fx, fz] = rotPoint(4.5, 2.2, tv.rec.q);
       const x = tv.rec.x + fx;
@@ -278,6 +303,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     heading = 0;
     state = { kind: 'do', act: 'wander', t: 0, dur: 4, spot: { pose: 'stand' } };
     if (justBack) { justBack = false; return; }
+    react('happy', 3);
     if (isHome()) bubbles.show(speaker, pick(['我回來了～', '市長下班了！', '回家囉，今天好累。']), 5.2, 3);
     else phone.receive('gao', pick(['到家了。你在哪？', '下班回家了，家裡沒人？', '我到家了，冰箱有布丁不准吃（是給拉拉的）。']));
   }
@@ -297,6 +323,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
         g.want = keys[Math.floor(Math.random() * keys.length)];
         g.meal = name;
         g.asked = clock.total;
+        pangs.show(4);
         phone.receive('gao', pickNew('ask', [`${name}有著落了嗎？想吃${LALA_FOOD[g.want].name}。`, `小咪，${name}幫我帶${LALA_FOOD[g.want].name}好嗎？市長請客（小魚乾你出）。`, `餓了。${LALA_FOOD[g.want].name}，一份，謝謝。`, `${name}時間。${LALA_FOOD[g.want].name}，可以嗎？`, `報告小咪：市長的${name}還沒有著落，建議方案是${LALA_FOOD[g.want].name}。`, `肚子比議會還吵。${name}想吃${LALA_FOOD[g.want].name}。`]));
       }
     }
@@ -417,6 +444,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       return null;
     }
     bubbles.show(speaker, pick([`現在才${h}點欸，睡什麼。`, '還早吧？公文還沒看完。', '小咪，你是不是想霸佔沙發？', '市長沒那麼早睡啦。']), 5.2, 3);
+    react('surprised', 1.8);
     return null;
   }
   function eatWith(key) {
@@ -443,6 +471,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     onMeal?.(f, { x: pos.x + fx * 0.8, z: pos.z + fz * 0.8 }); // the dishes stay where they ate (James 2026-12-05)
     target = P.eat;
     bubbles.show(speaker, wanted ? pick([`${f.name}！你最懂我。`, '一起吃吧，你也吃一點。', '開動。']) : pick([`${f.name}也行，謝啦。`, '雖然不是我點的，還是謝謝。']), 5.2, 3);
+    if (!wanted) react('surprised', 1.4); // (then the happy face of eating)
     needs.bump('food', f.home ? 35 : 20);
     needs.bump('fun', 8);
     needs.love(f.home ? 4 : 2);
@@ -597,6 +626,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       if (state.t > state.dur) go(choose());
     }
     L.group.visible = state.kind !== 'away' && present;
+    if (!L.group.visible) { reaction = null; L.popT = 0; } // (nothing waits for him to come back: as 拉拉)
     // pose blending (same rig as 拉拉)
     const k = 1 - Math.exp(-dt * 6);
     for (const key of ['lie', 'skirt', 'legs', 'eyes']) cur[key] += ((target[key] ?? 0) - cur[key]) * k;
@@ -625,6 +655,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     L.head.rotation.x = cur.head[0];
     const blink = cur.eyes > 0.5 && (t % 3.7) < 0.12 ? 0.1 : 1;
     for (const e of L.eyes) e.scale.y = Math.max(0.12, cur.eyes * blink);
+    setFace(L, faceNow(dt)); // (animateProps eases it across)
     animateProps(L, cur, target, dt, { quilt: state.spot?.quilt || '#f3efe6', bed: !!state.spot?.top || !!state.top });
     // the TV, while he's watching
     const scr = state.kind === 'do' && state.act === 'tv' ? state.spot?.screen : null;
@@ -638,6 +669,8 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     if (near && lineCool < 0 && state.kind === 'do') {
       lineCool = 30 + Math.random() * 20;
       const L3 = { sleep: ['Zzz……公文……', '嗯……小咪……'], tv: ['這段好看，過來一起看。', '臥底身分快要曝光了……'], phone: ['你看這隻貓，跟你好像。', '新聞好多。'], wander: ['小咪，今天乖不乖？', '有沒有看到我的眼鏡布？'], stretch: ['腰……腰……'] }[state.act] || ['嗯。'];
+      if (S().want) pangs.show(3.2); // (the complaint, and the face that goes with it)
+      else if (SAY_FACE[state.act]) react(SAY_FACE[state.act], 2.6);
       bubbles.show(speaker, S().want ? pickNew('hungryBubble', [`${LALA_FOOD[S().want].name}呢？市長餓了。`, '肚子在開會，議題是吃飯。', `${LALA_FOOD[S().want].name}，拜託，市長快沒電了。`, '餓著肚子批公文，字都歪了。', '小咪，救救市長的胃。', '民以食為天，市長也是。']) : pick(L3), state.spot?.pose === 'lie' ? 4.6 : 5.2, 3);
     }
     solid.enabled = present && (state.kind === 'walk' || (state.kind === 'do' && state.act === 'wander') || state.kind === 'pet' || state.kind === 'eat');
@@ -664,7 +697,10 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     setOnGive: (f) => { const was = onGive; onGive = was ? (n) => { was(n); f(n); } : f; }, // several listeners (wishes, 孝親費)
     setOnMissed: (f) => { onMissed = f; },
     get mealState() { return S(); },
-    dress: (wear) => restyle(L, dressLook(LOOK, wear)),
+    dress: dresser(L, LOOK, react), // (the same as 拉拉's: lala.js)
+    // a face for a moment: 'happy', 'surprised' … (the names in FACES, lala.js). main.js calls it
+    // when his 好感度 goes up (happy) or down (grumpy)
+    react,
     setTrip: (t) => { if (!t && trip) justBack = true; trip = t; },
     setTripReply: (f) => { tripReply = f; },
     setPresent: (on) => { if (on && !present && state.kind !== 'away') go(choose(), true); present = on; },

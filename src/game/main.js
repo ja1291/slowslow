@@ -2582,7 +2582,6 @@ function frame(now) {
   const onMoto = ride === moto && player.isDriving();
   cat.setWind(onMoto ? Math.min(1, Math.max(0, (Math.abs(moto.speed) - 6) / 16)) : 0);
   cat.setHelmet(onMoto); // a white helmet with the ears out (James 2026-12-04)
-  catWearer.hideHat(onMoto);
   // in bed: the duvet goes over the cat (only its head peeks out)
   for (const b of home.placedOf('bigBed')) {
     const cv = b.group.userData.cover;
@@ -2734,6 +2733,8 @@ $('btn-luck').onclick = () => {
 };
 // ---- 好感度 (James 2026-12-04): 拉拉 and 高市長, ten hearts each (affinity.js) ----
 const affinity = createAffinity({ save, clock, needs, thoughts, mail, give: giveGift });
+// on their faces (James 2026-12-05 建模): a smile for a moment when it goes up, a scowl when it drops
+affinity.setOnChange((who, n) => (who === 'lala' ? lala : gao).react(n > 0 ? 'happy' : 'grumpy', n > 0 ? 2.5 : 3));
 function openAffinity() {
   const box = $('aff-pick');
   if (!menuEl.classList.contains('show')) popIn(menuEl);

@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { toon, withOutline } from '../parts.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { toon, withOutline, withNormalOutline, outlineMat, markOutline } from '../parts.js';
+import { bodyU } from '../body.js';
+import { COLLAR } from '../rig.js';
 
 // Clothes (James 2026-12-04): the 2F of 大遠百 has 美式 / 日式 / 台式 clothing counters, a shoe shop
 // and a shop just for 小咪. The cat buys clothes for 拉拉 and 高市長 (and itself), then dresses them
@@ -79,9 +82,9 @@ export const CAT_WEAR = {
   catBell: { name: '鈴鐺項圈', slot: 'neck', price: 20, color: '#2f6fb0', desc: '走路叮叮噹噹。' },
   catBowtie: { name: '格紋領結', slot: 'neck', price: 28, color: '#7a2f3a', desc: '正式場合用（例如吃罐罐）。' },
   catScarf: { name: '毛線圍巾', slot: 'neck', price: 35, color: '#e2b04a', desc: '冬天騎車戴。' },
-  catBeret: { name: '貝雷帽', slot: 'hat', price: 32, color: '#b8473a', desc: '畫家貓。' },
+  catBeret: { name: '貝雷帽', slot: 'hat', price: 32, color: '#b8473a', coversEars: true, desc: '畫家貓。' },
   catBeanie: { name: '毛球毛帽', slot: 'hat', price: 30, color: '#7aa6c8', desc: '頂端有一顆毛球。' },
-  catStraw: { name: '小草帽', slot: 'hat', price: 26, color: '#e6c77f', desc: '耳朵從帽沿兩邊鑽出來。' },
+  catStraw: { name: '小草帽', slot: 'hat', price: 26, color: '#e6c77f', coversEars: true, desc: '耳朵從帽沿兩邊鑽出來。' },
   catFlowers: { name: '花圈', slot: 'hat', price: 40, color: '#f3a6b8', desc: '在公園撿的花編的（其實是買的）。' },
   catCrown: { name: '小皇冠', slot: 'hat', price: 260, color: '#e6b422', desc: '純金（騙你的）。存很久才買得起。' },
   catRound: { name: '小圓框眼鏡', slot: 'face', eyewear: 'round', price: 45, color: '#3a3a3a', desc: '看起來很會讀書。' },
@@ -104,8 +107,9 @@ export const CAT_WEAR = {
 };
 
 export const PERSON_SLOTS = ['hat', 'face', 'top', 'bottom', 'shoes'];
-// a plain shop mannequin: everything a soft grey except the piece on show
-export const MANNEQUIN = { shortHair: true, pants: true, colors: { skin: '#e9e4dc', hair: '#e9e4dc', top: '#dcd7cf', skirt: '#cfcac1', shoe: '#cfcac1', shoeAccent: '#cfcac1', sock: '#e9e4dc', blush: '#e9e4dc' } };
+// a plain shop mannequin: everything a soft grey except the piece on show (`still`: it never
+// moves or changes its face, so lala.buildPerson leaves out everything that is only there for that)
+export const MANNEQUIN = { shortHair: true, bald: true, still: true, pants: true, colors: { skin: '#e9e4dc', hair: '#e9e4dc', top: '#dcd7cf', skirt: '#cfcac1', shoe: '#cfcac1', shoeAccent: '#cfcac1', sock: '#e9e4dc', blush: '#e9e4dc' } };
 export const CAT_SLOTS = ['hat', 'face', 'neck'];
 
 // put a piece on (or, id null, take off what is in `slot`): a one-piece and a bottom never go
@@ -116,6 +120,9 @@ export function putOn(wear, slot, id) {
   if (CLOTHES[wear.top]?.onepiece) delete wear.bottom;
   return wear;
 }
+
+// did `after` put on a piece that was not on in `before`? (not: took one off, or nothing changed)
+export const putOnNew = (before, after) => PERSON_SLOTS.some((slot) => after[slot] && CLOTHES[after[slot]] && after[slot] !== before[slot]);
 
 // a person's look: their base, with whatever they're wearing on top
 export function dressLook(base, wear = {}) {
@@ -162,8 +169,9 @@ export function printTexture(base, p) {
   const key = `${base}|${p.kind}|${p.ink}`;
   if (printCache.has(key)) return printCache.get(key);
   const c = document.createElement('canvas');
-  c.width = c.height = 64;
+  c.width = c.height = 128; // (drawn in 64 units at twice the size: the flowers were a blur close up)
   const g = c.getContext('2d');
+  g.scale(2, 2);
   g.fillStyle = base;
   g.fillRect(0, 0, 64, 64);
   g.fillStyle = p.ink;
@@ -215,9 +223,25 @@ export function printTexture(base, p) {
 // ---- eyewear (James 2026-12-05 面部裝飾): one set of shapes for people and for the cat. P says
 // where that head's eyes are, how big a lens is and how thick the frame. In head space, facing +z.
 const FACE_P = {
-  person: { ex: 0.28, ey: -0.03, ez: 0.86, r: 0.19, yaw: 0.3, t: 0.03, arm: [0.84, 0.3] }, // (the arm ends inside the short hair: further out it came back through it as a loose dash)
-  cat: { ex: 0.2, ey: 0, ez: 0.48, r: 0.13, yaw: 0.3, t: 0.02, arm: null },
+  person: { ex: 0.28, ey: -0.02, ez: 0.86, r: 0.19, yaw: 0.3, t: 0.03, arm: true }, // (a little up the face, so the blush shows under the frames)
+  cat: { ex: 0.2, ey: 0, ez: 0.48, r: 0.13, yaw: 0.3, t: 0.02, arm: [[0.455, 0.3], [0.555, 0.15], [0.582, -0.03]] }, // (the arm bends twice to lie along the round head, a finger off it, back to its widest point: with one bend it stood off the cheek and showed from behind as a hook)
 };
+// An arm of a pair of glasses: from the outer edge of a rim (xr across, zr forward, at height y,
+// on side sd) round the head to the ear, close to the skin and in under the hair (2026-12-05: it
+// was a straight bar that stood off the cheek and stopped short of the ear).
+export function templeArm(sd, xr, zr, y, t, mat) {
+  const a = 0.885; // half across the head at the ears
+  const b = zr / Math.sqrt(Math.max(0.05, 1 - (xr / a) ** 2));
+  const u1 = Math.acos(Math.min(1, xr / a)); // at the rim (0 is the ear)
+  const u0 = 0.05;
+  const g = new THREE.Group();
+  g.scale.set(a, 1, b);
+  g.position.y = y;
+  const arc = new THREE.Mesh(new THREE.TorusGeometry(1, (t * 0.55) / 0.9, 4, 10, u1 - u0).rotateX(Math.PI / 2), mat);
+  arc.rotation.y = sd > 0 ? -u0 : -(Math.PI - u1);
+  g.add(arc);
+  return g;
+}
 let heartGeo = null;
 function heart() {
   if (heartGeo) return heartGeo;
@@ -226,6 +250,7 @@ function heart() {
   s.bezierCurveTo(-1.6, 0.1, -0.9, 1.2, 0, 0.45);
   s.bezierCurveTo(0.9, 1.2, 1.6, 0.1, 0, -0.9);
   heartGeo = new THREE.ShapeGeometry(s, 10);
+  heartGeo.userData.shared = true; // (every pair of heart glasses uses this one: never disposed with a pair)
   return heartGeo;
 }
 export function eyewear(kind, color, who = 'person') {
@@ -235,6 +260,7 @@ export function eyewear(kind, color, who = 'person') {
   const frame = toon(color);
   const dark = new THREE.MeshBasicMaterial({ color: '#1c1c1e', side: THREE.DoubleSide }); // (seen from behind too)
   const tinted = kind === 'shades' || kind === 'heart';
+  const bars = [];
   for (const sd of [-1, 1]) {
     const eye = new THREE.Group();
     eye.position.set(sd * P.ex, P.ey, P.ez);
@@ -260,27 +286,41 @@ export function eyewear(kind, color, who = 'person') {
       put(new THREE.CircleGeometry(r * 1.12, 18), 0, 0, 0, dark).scale.y = 0.84;
       put(new THREE.TorusGeometry(r * 1.12, t * 0.8, 6, 20), 0, 0, 0).scale.y = 0.84;
     } else if (kind === 'heart') {
+      // solid pink hearts, the same on 拉拉 and on the cat (James 2026-12-05 建模: the cat's had
+      // turned into thin frames with a faint tint; back to the pair that was already in the game)
       const rim = put(heart(), 0, -r * 0.05, -0.004, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.55), side: THREE.DoubleSide }));
       rim.scale.setScalar(r * 1.22);
       const lens = put(heart(), 0, -r * 0.05, 0, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
       lens.scale.setScalar(r * 1.02);
     }
-    // the arm, from the outer edge back into the hair (people only: the cat's sit on its nose)
-    if (P.arm) {
-      const ax = sd * (P.ex + r * Math.cos(P.yaw));
-      const az = P.ez - r * Math.sin(P.yaw);
-      const dx = sd * P.arm[0] - ax;
-      const dz = P.arm[1] - az;
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(t, t, Math.hypot(dx, dz)), frame);
-      arm.position.set(ax + dx / 2, P.ey + (tinted ? r * 0.3 : 0), az + dz / 2);
-      arm.rotation.y = Math.atan2(dx, dz);
-      g.add(arm);
+    // the arm: on people from the outer edge round to the ear; on the cat (James 2026-12-05 建模)
+    // short straight pieces through the points in P.arm, back along the side of the round head
+    if (P.arm === true) {
+      const w = kind === 'catEye' ? 1.2 : kind === 'square' ? 1.16 : 1.1;
+      g.add(templeArm(sd, P.ex + r * w * Math.cos(P.yaw), P.ez - r * w * Math.sin(P.yaw), P.ey + (tinted || kind === 'catEye' ? r * 0.3 : 0.01), t, frame));
+    } else if (P.arm) {
+      let ax = sd * (P.ex + r * Math.cos(P.yaw));
+      let az = P.ez - r * Math.sin(P.yaw);
+      for (const [px, pz] of P.arm) {
+        const dx = sd * px - ax;
+        const dz = pz - az;
+        bars.push(new THREE.BoxGeometry(t, t, Math.hypot(dx, dz) + t * 0.5).rotateY(Math.atan2(dx, dz)).translate(ax + dx / 2, P.ey + (tinted ? r * 0.3 : 0), az + dz / 2));
+        ax += dx;
+        az += dz;
+      }
     }
   }
   // across the nose: sunglasses have a bar along the top, the others a short bridge
   const bz = P.ez + r * Math.sin(P.yaw) * 0.85;
   const bridge = new THREE.Mesh(new THREE.BoxGeometry(tinted ? 2 * P.ex : 2 * (P.ex - r) + r * 0.5, t * (tinted ? 1.4 : 1), t), frame);
   bridge.position.set(0, P.ey + (tinted ? r * 0.42 : r * 0.12), bz);
+  if (bars.length) {
+    // (the cat's arms and the bridge are one mesh: seven draw calls for them was six too many)
+    bars.push(bridge.geometry.translate(0, bridge.position.y, bz));
+    bridge.position.set(0, 0, 0);
+    bridge.geometry = mergeGeometries(bars);
+    bars.forEach((b) => b.dispose());
+  }
   g.add(bridge);
   return g;
 }
@@ -292,16 +332,40 @@ export function personHat(h) {
   const g = new THREE.Group();
   const mat = toon(h.color);
   const mk = (geo, x, y, z, m = mat) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; withOutline(o, 0.025); g.add(o); return o; };
+  // (2026-12-05) a crown that fits the head: a ball round the hair, cut off above the eyebrows
+  // (the rim was on them), no wider there than the hair it sits on, with a soft band round the rim
+  const RIM = 0.33;
+  const crown = (band) => {
+    const R = 0.925;
+    const cut = Math.acos((RIM - 0.08) / R);
+    mk(new THREE.SphereGeometry(R, 20, 8, 0, Math.PI * 2, 0, cut), 0, 0.08, 0).scale.set(1.065, 1, 1.035); // (no finer than the head under it: with the band this was twice the triangles of the old cap)
+    // (the band's outline is a fatter ring, not a bigger one: scaled up, it cut through the top of
+    // a thick cuff in a broken hair of ink. James 2026-12-05 建模)
+    const rr = R * Math.sin(cut) - 0.012;
+    const b = new THREE.Mesh(new THREE.TorusGeometry(rr, band, 8, 20), mat);
+    b.position.set(0, RIM + band * 0.5, 0);
+    b.rotation.x = Math.PI / 2;
+    b.scale.set(1.065, 1.035, 1);
+    b.castShadow = true;
+    const hull = new THREE.Mesh(new THREE.TorusGeometry(rr, band + 0.025, 8, 20), outlineMat);
+    hull.renderOrder = -1;
+    b.add(markOutline(hull));
+    g.add(b);
+  };
   if (h.kind === 'cap') {
-    mk(new THREE.SphereGeometry(0.95, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), 0, 0.22, 0).scale.set(1.04, 0.85, 1.02);
-    const brim = mk(new THREE.CylinderGeometry(0.62, 0.62, 0.06, 18, 1, false, -Math.PI / 2, Math.PI), 0, 0.26, 0.6);
-    brim.scale.set(1, 1, 0.9);
+    crown(0.035);
+    // the peak: out over the brow, dipping a little, and the button on top
+    const brim = mk(new THREE.CylinderGeometry(0.6, 0.6, 0.055, 18, 1, false, -Math.PI / 2, Math.PI), 0, RIM + 0.02, 0.62);
+    brim.scale.set(1, 1, 0.92);
+    brim.rotation.x = 0.2;
+    mk(new THREE.SphereGeometry(0.07, 10, 8), 0, 1.0, 0).scale.y = 0.6;
   } else if (h.kind === 'bucket') {
-    mk(new THREE.CylinderGeometry(0.72, 0.92, 0.6, 20), 0, 0.62, 0);
+    mk(new THREE.CylinderGeometry(0.74, 0.95, 0.7, 20), 0, 0.67, 0);
     mk(new THREE.CylinderGeometry(1.28, 1.28, 0.05, 24), 0, 0.33, 0);
   } else if (h.kind === 'catEar') {
-    // a soft beanie with two cat ears (pink inside)
-    mk(new THREE.SphereGeometry(0.93, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), 0, 0.2, 0);
+    // a soft beanie with two cat ears (pink inside). (James 2026-12-05 建模: the same crown as the
+    // knitted hat now. Its own ball sat higher than the hair and cut through it in a ragged line.)
+    crown(0.085);
     for (const s of [-1, 1]) {
       const ear = mk(new THREE.ConeGeometry(0.3, 0.5, 4), s * 0.5, 1.0, 0);
       ear.rotation.z = -s * 0.3;
@@ -312,50 +376,190 @@ export function personHat(h) {
     // 斗笠: a wide shallow cone
     mk(new THREE.ConeGeometry(1.6, 0.75, 24), 0, 0.82, 0);
     mk(new THREE.TorusGeometry(1.0, 0.03, 6, 20), 0, 0.5, 0, toon('#8a6a3a')).rotation.x = Math.PI / 2;
-  } else {
-    mk(new THREE.SphereGeometry(0.93, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), 0, 0.2, 0);
-    mk(new THREE.TorusGeometry(0.88, 0.1, 8, 24), 0, 0.28, 0).rotation.x = Math.PI / 2;
-  }
+  } else crown(0.085); // a knitted hat: the same crown with a thick turned-up cuff
   return g;
 }
 
-// ---- the cat's accessories, on its head ----
+// ---- the cat's accessories ----
+// On the cat herself the head (cat.js) offers places to put things, each a group that the cat
+// moves (James 2026-12-05 建模):
+//   hat    on the head; lifted off while the scooter helmet is on
+//   neck   the collar: its centre, y its axis, z its front. It sits round the join of head and
+//          chest whatever her pose (rig.js); hung from the head it floated under the chin as a
+//          hoop whenever she stood
+//   hang   the front of the collar, upright: a bell or a scarf end hangs from here, and lies out
+//          on the floor in front of her when she lies down instead of going through it
+//   back   her back: the cape lays itself on it
+// A bare stand-in head (shop thumbnail, mall stand) has none of them: there everything sits on
+// the head, where it is on the cat when she sits.
+const V1 = new THREE.Vector3();
+const V2 = new THREE.Vector3();
+const V3 = new THREE.Vector3();
+
+// One line weight for everything she wears, in her own units whatever the piece's size (James
+// 2026-12-05 建模: withOutline takes the mesh's scale for its size, so on these small ready-sized
+// shapes the line came out a hair wide, next to the full line of the collar they hang from). Rings
+// get the normal-pushed line; the rest a copy grown by `t` on every side.
+function wearLine(o, t) {
+  const geo = o.geometry;
+  if (geo.type === 'TorusGeometry') return withNormalOutline(o, t);
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const { min, max } = geo.boundingBox;
+  const half = V1.set(Math.max(-min.x, max.x), Math.max(-min.y, max.y), Math.max(-min.z, max.z)); // (from its own origin, which the copy grows from)
+  const hull = markOutline(new THREE.Mesh(geo, outlineMat));
+  hull.scale.set(1 + t / Math.max(half.x * o.scale.x, 1e-3), 1 + t / Math.max(half.y * o.scale.y, 1e-3), 1 + t / Math.max(half.z * o.scale.z, 1e-3));
+  hull.renderOrder = -1;
+  o.add(hull);
+  return o;
+}
+
+// The cape's cloth (小英雄披風): a sheet that lies on her back from the collar to the rump,
+// following the spine in every pose, standing a little further off the coat towards its rounded
+// hem, and lifting and rippling at the hem with the wind of her own speed. `surface` is where her
+// back is (body.js). The dark line round it is a band along the sheet's edge (a single sheet has
+// no back for the usual inside-out hull to show).
+// (James 2026-12-05 建模: it was a stiff board with no line, its hem in the air when she sat.)
+const CAPE = { nu: 9, nv: 8, from: bodyU(0.87), side: bodyU(0.26), mid: bodyU(0.1), wide: [0.8, 1.2], lift: [0.02, 0.05], line: 0.024 };
+const capeLineMat = new THREE.MeshBasicMaterial({ color: outlineMat.color, side: THREE.DoubleSide });
+function capeCloth(color, surface) {
+  const { nu, nv } = CAPE;
+  const index = [];
+  for (let j = 0; j < nv - 1; j++) {
+    for (let i = 0; i < nu - 1; i++) {
+      const a = j * nu + i;
+      index.push(a, a + nu, a + 1, a + 1, a + nu, a + nu + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  const pos = new THREE.BufferAttribute(new Float32Array(nu * nv * 3), 3);
+  const nor = new THREE.BufferAttribute(new Float32Array(nu * nv * 3), 3);
+  geo.setAttribute('position', pos);
+  geo.setAttribute('normal', nor);
+  geo.setIndex(index);
+  const cloth = new THREE.Mesh(geo, toon(color));
+  cloth.material.side = THREE.DoubleSide;
+  cloth.castShadow = true;
+  // the edge, once round: [vertex, the one or two neighbours it points away from] each
+  const round = [];
+  for (let i = 0; i < nu; i++) round.push(i, i + nu, i === 0 ? 1 : i === nu - 1 ? nu - 2 : -1);
+  for (let j = 1; j < nv - 1; j++) round.push(j * nu + nu - 1, j * nu + nu - 2, -1);
+  for (let i = nu - 1; i >= 0; i--) { const k = (nv - 1) * nu + i; round.push(k, k - nu, i === 0 ? k + 1 : i === nu - 1 ? k - 1 : -1); }
+  for (let j = nv - 2; j >= 1; j--) round.push(j * nu, j * nu + 1, -1);
+  const n = round.length / 3;
+  const edge = new THREE.BufferAttribute(new Float32Array(n * 6), 3);
+  const band = new THREE.BufferGeometry();
+  band.setAttribute('position', edge);
+  band.setIndex(Array.from({ length: n }, (_, m) => { const a = m * 2; const b = ((m + 1) % n) * 2; return [a, a + 1, b, b, a + 1, b + 1]; }).flat());
+  const rim = markOutline(new THREE.Mesh(band, capeLineMat));
+  cloth.add(rim);
+  cloth.frustumCulled = rim.frustumCulled = false; // (re-laid every frame)
+  const P = pos.array;
+  // air: 0 still .. 1 running flat out or riding fast; shown: 0 .. 1 as it unrolls down her back
+  // when it is put on
+  cloth.userData.lay = (t = 0, air = 0, shown = 1) => {
+    for (let j = 0; j < nv; j++) {
+      const k = (j / (nv - 1)) * shown; // 0 at the collar .. 1 at the hem
+      for (let i = 0; i < nu; i++) {
+        const x = (i / (nu - 1)) * 2 - 1; // across
+        const u = CAPE.from + (CAPE.side + (CAPE.mid - CAPE.side) * (1 - x * x) - CAPE.from) * k;
+        const a = x * (CAPE.wide[0] + (CAPE.wide[1] - CAPE.wide[0]) * k);
+        const lift = CAPE.lift[0] + (CAPE.lift[1] - CAPE.lift[0]) * k + air * k * k * (1 - 0.8 * x * x) * (0.12 + 0.05 * Math.sin(t * 13 - k * 5 + x * 2.2));
+        surface(u, a, lift, V1, V2);
+        V1.toArray(P, (j * nu + i) * 3);
+        V2.toArray(nor.array, (j * nu + i) * 3);
+      }
+    }
+    for (let m = 0; m < n; m++) {
+      V1.fromArray(P, round[m * 3] * 3).toArray(edge.array, m * 6);
+      V3.copy(V1).addScaledVector(V2.fromArray(P, round[m * 3 + 1] * 3).sub(V1).normalize(), -CAPE.line);
+      if (round[m * 3 + 2] >= 0) V3.addScaledVector(V2.fromArray(P, round[m * 3 + 2] * 3).sub(V1).normalize(), -CAPE.line);
+      V3.toArray(edge.array, m * 6 + 3);
+    }
+    pos.needsUpdate = nor.needsUpdate = edge.needsUpdate = true;
+  };
+  return cloth;
+}
+// where a stand-in head's "back" is: straight down behind it
+function standBack(u, a, lift, point, normal) {
+  const d = (CAPE.from - u) * 1.15;
+  normal.set(Math.sin(a), 0.2 * Math.cos(a), -Math.cos(a)).normalize();
+  point.set(0.33 * Math.sin(a), -0.34 - d, 0.02 - 0.33 * Math.cos(a) - d * 0.2).addScaledVector(normal, lift);
+}
+
+// (a stand-in's collar: tipped as the cat's is when she sits, and just high enough under the ball
+// that the ball fills the ring; any lower and the ring hung clear of it, a hoop with the
+// thumbnail's white showing through)
+const STAND_NECK = -0.4;
+
 export function catWear(head) {
   const root = new THREE.Group();
   head.add(root);
+  const on = head.userData;
+  const at = { hat: on.hat || root, neck: on.neck, hang: on.hang, back: on.back || root };
+  if (!at.neck) {
+    at.neck = new THREE.Group();
+    at.neck.position.set(0, STAND_NECK, 0.03);
+    at.neck.rotation.x = 0.18;
+    at.hang = new THREE.Group();
+    at.hang.position.set(0, STAND_NECK - Math.sin(0.18) * COLLAR, 0.03 + Math.cos(0.18) * COLLAR);
+    root.add(at.neck, at.hang);
+  }
   const parts = { hat: null, neck: null, face: null };
+  // one thing she can wear: `g` goes on her head (a hat on the hat mount), and it may have a
+  // `ring` for round her neck, things `hung` from the ring's front (`length` = how far down they
+  // reach, `lean` = how far back of straight down their end is, an angle) and a `cloth` for her
+  // back
   function make(id) {
     const it = CAT_WEAR[id];
     const g = new THREE.Group();
     const mat = toon(it.color);
-    const mk = (geo, x, y, z, m = mat, outline = 0.02) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; if (outline) withOutline(o, outline); g.add(o); return o; };
-    if (it.eyewear) { g.add(eyewear(it.eyewear, it.color, 'cat')); return g; }
+    const w = { id, g, ring: null, hung: null, cloth: null, length: 0, lean: 0, k: 1 };
+    const lined = [];
+    const mk = (geo, x, y, z, m = mat, outline = 0.018, into = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; if (outline) lined.push([o, outline]); into.add(o); return o; };
+    if (it.eyewear) { g.add(eyewear(it.eyewear, it.color, 'cat')); return w; }
+    // a band round the neck, its outline following it all the way round. Every neck item hangs
+    // off this one (James 2026-12-05 建模: the others' rings sat half inside the head and showed
+    // as a ragged sliver under the chin).
+    const collar = (tube) => {
+      w.ring = new THREE.Group();
+      w.hung = new THREE.Group();
+      mk(new THREE.TorusGeometry(COLLAR, tube, 6, 20).rotateX(Math.PI / 2), 0, 0, 0, mat, 0.024, w.ring);
+      return w.hung;
+    };
     switch (id) {
       case 'catBandana': {
-        mk(new THREE.TorusGeometry(0.32, 0.05, 6, 18), 0, -0.36, 0.02).rotation.x = Math.PI / 2 - 0.25;
-        const tri = mk(new THREE.ConeGeometry(0.22, 0.34, 3), 0, -0.48, 0.3);
-        tri.rotation.set(Math.PI + 0.35, 0, 0);
+        // with its corner hanging down the chest
+        const hung = collar(0.045);
+        const tri = mk(new THREE.ConeGeometry(0.2, 0.3, 3), 0, -0.085, -0.035, mat, 0.016, hung);
+        tri.rotation.set(Math.PI + 0.42, 0, 0);
         tri.scale.set(1, 1, 0.35);
+        // (its corner lies back against the chest)
+        w.length = 0.3;
+        w.lean = 0.41;
         break;
       }
       case 'catBell': {
-        mk(new THREE.TorusGeometry(0.32, 0.045, 6, 18), 0, -0.36, 0.02).rotation.x = Math.PI / 2 - 0.25;
-        mk(new THREE.SphereGeometry(0.08, 10, 8), 0, -0.47, 0.34, toon('#e6b422'));
+        const hung = collar(0.04);
+        mk(new THREE.SphereGeometry(0.08, 10, 8), 0, -0.1, 0.03, toon('#e6b422'), 0.016, hung);
+        w.length = 0.19;
         break;
       }
       case 'catBowtie': {
-        for (const sd of [-1, 1]) { const w = mk(new THREE.ConeGeometry(0.1, 0.2, 4), sd * 0.1, -0.4, 0.34); w.rotation.z = sd * Math.PI / 2; w.scale.set(1, 1, 0.5); }
+        for (const sd of [-1, 1]) { const b = mk(new THREE.ConeGeometry(0.1, 0.2, 4), sd * 0.1, -0.4, 0.34); b.rotation.z = sd * Math.PI / 2; b.scale.set(1, 1, 0.5); }
         mk(new THREE.SphereGeometry(0.05, 8, 6), 0, -0.4, 0.37);
         break;
       }
       case 'catScarf': {
-        const ring = mk(new THREE.TorusGeometry(0.33, 0.09, 8, 20), 0, -0.37, 0.02);
-        ring.rotation.x = Math.PI / 2 - 0.25;
-        const tail = mk(new THREE.BoxGeometry(0.14, 0.38, 0.06), 0.16, -0.55, 0.3);
+        const hung = collar(0.075);
+        const tail = mk(new THREE.BoxGeometry(0.14, 0.36, 0.06), 0.15, -0.2, 0.02, mat, 0.016, hung);
         tail.rotation.z = 0.2;
+        w.length = 0.4;
         break;
       }
       case 'catBeret': {
+        // (the small flat beret tipped over one ear that players already own; the model work
+        // had made it a wide one over the whole crown, which nobody asked for: James 2026-12-05
+        // 建模, what was shipped keeps its look)
         const b = mk(new THREE.SphereGeometry(0.36, 18, 10), 0.05, 0.42, -0.06);
         b.scale.set(1, 0.32, 0.95);
         b.rotation.z = -0.2;
@@ -419,18 +623,19 @@ export function catWear(head) {
         break;
       }
       case 'catCape': {
-        mk(new THREE.TorusGeometry(0.32, 0.04, 6, 18), 0, -0.36, 0.02).rotation.x = Math.PI / 2 - 0.25;
-        const cape = mk(new THREE.BoxGeometry(0.62, 0.05, 0.7), 0, -0.42, -0.4);
-        cape.rotation.x = 0.35;
-        mk(new THREE.SphereGeometry(0.05, 8, 6), 0, -0.44, 0.33, toon('#e6b422'), 0);
+        const hung = collar(0.04);
+        mk(new THREE.SphereGeometry(0.05, 8, 6), 0, -0.01, 0.045, toon('#e6b422'), 0, hung);
+        w.cloth = capeCloth(it.color, at.back.userData.surface || standBack);
         break;
       }
       case 'catFishBib': {
-        mk(new THREE.TorusGeometry(0.32, 0.035, 6, 18), 0, -0.36, 0.02).rotation.x = Math.PI / 2 - 0.25;
-        const bib = mk(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 14, 1, false, 0, Math.PI), 0, -0.5, 0.3);
-        bib.rotation.set(Math.PI / 2 - 0.3, 0, Math.PI);
-        const fish = mk(new THREE.SphereGeometry(0.05, 8, 6), 0, -0.55, 0.35, toon('#f08a3a'), 0);
+        const hung = collar(0.035);
+        // (the round side down: it used to hang sideways, one half of it missing)
+        const bib = mk(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 14, 1, false, -Math.PI / 2, Math.PI), 0, 0, 0.01, mat, 0.016, hung);
+        bib.rotation.x = Math.PI / 2 - 0.12;
+        const fish = mk(new THREE.SphereGeometry(0.05, 8, 6), 0, -0.1, 0.045, toon('#f08a3a'), 0, hung);
         fish.scale.set(1.8, 0.8, 0.5);
+        w.length = 0.24;
         break;
       }
       case 'catGradCap': {
@@ -442,33 +647,102 @@ export function catWear(head) {
         cap.rotation.set(-0.1, 0, -0.06);
         g.add(cap);
         const gold = toon('#e6b422');
-        const add = (o, outline = 0.02) => { o.castShadow = true; if (outline) withOutline(o, outline); cap.add(o); return o; };
-        const skull = add(new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.27, 0.17, 18), mat));
+        const skull = mk(new THREE.CylinderGeometry(0.23, 0.27, 0.17, 18), 0, 0, 0, mat, 0.018, cap);
         skull.scale.z = 0.92;
-        const board = add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.04, 0.6), mat));
-        board.position.y = 0.105;
-        add(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.025, 10), gold), 0).position.y = 0.137;
+        mk(new THREE.BoxGeometry(0.6, 0.04, 0.6), 0, 0.105, 0, mat, 0.018, cap);
+        mk(new THREE.CylinderGeometry(0.035, 0.035, 0.025, 10), 0, 0.137, 0, gold, 0, cap);
         // the cord across the board to the corner, then down over the edge
         const run = Math.hypot(0.26, 0.26);
-        const cord = add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, run, 5), gold), 0);
-        cord.position.set(0.13, 0.135, 0.13);
+        const cord = mk(new THREE.CylinderGeometry(0.012, 0.012, run, 5), 0.13, 0.135, 0.13, gold, 0, cap);
         cord.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 1).normalize());
-        const drop = add(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 5), gold), 0);
-        drop.position.set(0.27, 0.05, 0.27);
-        const tassel = add(new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.05, 0.14, 8), gold), 0.012);
-        tassel.position.set(0.27, -0.09, 0.27);
+        mk(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 5), 0.27, 0.05, 0.27, gold, 0, cap);
+        mk(new THREE.CylinderGeometry(0.022, 0.05, 0.14, 8), 0.27, -0.09, 0.27, gold, 0.012, cap);
         break;
       }
       default: break;
     }
-    return g;
+    // (now that every piece has its final scale)
+    for (const [o, t] of lined) wearLine(o, t);
+    return w;
   }
-  function set(wear = {}) {
-    for (const slot of CAT_SLOTS) {
-      if (parts[slot]) { root.remove(parts[slot]); parts[slot] = null; }
-      const id = wear[slot];
-      if (id && CAT_WEAR[id]) { parts[slot] = make(id); root.add(parts[slot]); }
+  // what is taken off is thrown away properly: its shapes and materials leave the graphics card
+  // (James 2026-12-05 建模: every change of clothes used to leave them there for good). The line
+  // materials and the heart shape are shared and stay.
+  function discard(w) {
+    for (const o of [w.g, w.ring, w.hung, w.cloth]) {
+      if (!o) continue;
+      o.removeFromParent();
+      o.traverse((m) => {
+        if (!m.isMesh) return;
+        if (!m.geometry.userData.shared) m.geometry.dispose();
+        if (!m.userData.outline) m.material.dispose();
+      });
     }
   }
-  return { set, root, hideHat: (on) => { if (parts.hat) parts.hat.visible = !on; }, make };
+  // On the cat herself nothing pops on or off (James 2026-12-05 建模: every change is animated):
+  // a piece grows into place and shrinks away again, a hat from the crown of the head, glasses
+  // from the nose, a collar from the neck, and the cape unrolls down her back. cat.js calls
+  // `tick` every frame. A stand-in head just shows the piece.
+  const live = !!on.back;
+  const FROM = { hat: [0, 0.45, 0], face: [0, 0, 0.42], neck: [0, -0.4, 0.3] };
+  const leaving = [];
+  let first = true;
+  // what hangs from the collar now (rig.js tips `hang` forward by these when she lies down). On
+  // the cat herself they go over to a new piece's, or to nothing, in a moment and not at once:
+  // lying down, the piece being taken off swung to a new angle in one frame before it shrank away.
+  const reach = { length: 0, lean: 0 };
+  if (live) Object.assign(at.hang.userData, reach);
+  function show(w, k) {
+    w.k = k;
+    const e = Math.max(k * k * (3 - 2 * k), 1e-3);
+    for (const o of [w.g, w.ring, w.hung]) if (o) o.scale.setScalar(e);
+    w.g.position.fromArray(FROM[CAT_WEAR[w.id].slot]).multiplyScalar(1 - e);
+  }
+  function tick(t, dt, air) {
+    const hung = at.hang.userData;
+    const ease = 1 - Math.exp(-dt * 12);
+    hung.length += (reach.length - hung.length) * ease;
+    hung.lean += (reach.lean - hung.lean) * ease;
+    for (const slot of CAT_SLOTS) {
+      const w = parts[slot];
+      if (w && w.k < 1) show(w, Math.min(w.k + dt / 0.2, 1));
+      if (w && w.cloth) w.cloth.userData.lay(t, air, w.k * (2 - w.k));
+    }
+    for (let i = leaving.length - 1; i >= 0; i--) {
+      const w = leaving[i];
+      if (w.k - dt / 0.14 <= 0) { discard(w); leaving.splice(i, 1); continue; }
+      show(w, w.k - dt / 0.14);
+      if (w.cloth) w.cloth.userData.lay(t, air, w.k * w.k);
+    }
+  }
+  if (live) on.tick = tick;
+  function set(wear = {}) {
+    for (const slot of CAT_SLOTS) {
+      const id = wear[slot] && CAT_WEAR[wear[slot]] ? wear[slot] : null;
+      // (only what changed is rebuilt)
+      if ((parts[slot] ? parts[slot].id : null) === id) continue;
+      if (parts[slot]) {
+        if (live && !first) leaving.push(parts[slot]);
+        else discard(parts[slot]);
+      }
+      parts[slot] = null;
+      if (!id) continue;
+      const w = make(id);
+      parts[slot] = w;
+      (slot === 'hat' ? at.hat : root).add(w.g);
+      if (w.ring) { at.neck.add(w.ring); at.hang.add(w.hung); }
+      if (w.cloth) at.back.add(w.cloth);
+      if (live && !first) show(w, 0);
+      else if (w.cloth) w.cloth.userData.lay();
+    }
+    reach.length = parts.neck ? parts.neck.length : 0;
+    reach.lean = parts.neck ? parts.neck.lean : 0;
+    if (live && first) Object.assign(at.hang.userData, reach);
+    first = false;
+    // the fur tufts in her ears (cat.js) draw in under a hat that covers them: they would poke
+    // through it. A crown or a hair clip leaves them be.
+    if (on.setEarTufts) on.setEarTufts(!(parts.hat && CAT_WEAR[parts.hat.id].coversEars));
+  }
+  // (on the cat herself the hat mount puts the hat away for the helmet, see cat.js)
+  return { set, root };
 }

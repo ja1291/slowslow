@@ -1,15 +1,15 @@
 import { buffOn } from './buffs.js';
 import * as THREE from 'three';
-import { printTexture, personHat, personFace, dressLook } from './wardrobe.js';
+import { printTexture, personHat, personFace, templeArm, dressLook, putOnNew } from './wardrobe.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { toon, withOutline } from '../parts.js';
+import { toon, outlineMat, markOutline } from '../parts.js';
 import { HOME } from './world.js';
 import { LALA_FOOD, CATALOG, MATERIALS, rotPoint, BED_LIE, BED_TOP } from './furniture.js';
 
 // 拉拉: 林慢慢's human (James 2026-12-04). She lives in the flat and keeps to her own day:
 // asleep in bed at night, otherwise watching TV from the beanbag, scrolling her phone, working at
-// the computer, or pottering about. Drawn in a chunky, big-head toy style (round head about half
-// her height, dot eyes, rosy cheeks), dressed like the reference: long dark hair with a full
+// the computer, or pottering about. Drawn in a chunky, big-head toy style (a round head on a short
+// neck, about two and a half heads tall, dot eyes, rosy cheeks), dressed like the reference: long dark hair with a full
 // fringe, dark green sweatshirt, long black pleated skirt, white trainers.
 //
 // Her things (bed, desk with the computer, TV, beanbag) are ordinary furniture the player places
@@ -28,6 +28,470 @@ const C = {
 // one of the family, in the same chunky big-head style: 拉拉 by default; `look` swaps colours and
 // parts for 高市長 (short messy hair, clear glasses, a loose grey tee, black trousers, a bead
 // bracelet and a forearm tattoo; James 2026-12-04, from his photos)
+//
+// The rig (2026-12-05: a short neck, a slightly smaller head, elbows and knees, a face that can change):
+//   group > model > waist > skirt (the skirt, or the seat of the trousers)
+//                         > thighs[2] (hip to knee: the trouser legs, or her legs under the skirt)
+//                         > legs > legL, legR (pivot at the knee line) > knees[2] (shin and shoe)
+//                 > hem (the bottom of the top, tucked up when sitting)
+//                 > arms[2] (shoulder: the upper arm) > elbows[2] (forearm and hand)
+//                 > head (scaled HEAD_S: hair, hat and eyewear are all in head space) > eyes[2], mouth
+// These are joints: each ends up as one or two meshes (see `collapse`). `torso` is not a node any
+// more but the mesh of the `model` joint itself: the body, the neck and the collar in one piece.
+// The old keys work as before. `poseJoints` (called from animateProps every frame) bends the new
+// joints to go with whatever the shoulders and legs are doing; with nothing driving them they sit
+// at a gentle rest bend.
+//
+// Draw calls (James 2026-12-05 建模): every part is built as a mesh with its outline hull, then
+// `collapse` bakes the ones that never move against each other into one mesh per joint (see there).
+// So add parts freely with `put`; a part that has to move by itself goes on a `pivot` of its own.
+const HEAD_Y = 3.22; // the middle of the head (it was 2.95, sunk into the shoulders)
+// … so in the 雙人床 they lie that much further down it (the places in furniture.js are where the
+// feet go: the taller body had its head in the headboard. James 2026-12-05 建模)
+export const BED_DOWN = HEAD_Y - 2.95;
+const HEAD_S = 0.95; // the head against the body: about 2.5 heads tall with the neck showing
+const ELBOW_REST = 0.2;
+const KNEE_REST = 0.05;
+const HIP_Y = -0.2; // the hip joint below the waist
+const THIGH = 0.75; // from there to the knee line (`legs`, at -0.95)
+const SKULL = [1.08, 0.98, 1]; // the skull is a 0.82 ball, this much wider and lower
+const O_BIG = 0.028; // outlines: the head, hair, body and skirt
+const O_SMALL = 0.022; // limbs, hands, shoes, ears
+
+// a closed shape turned round the y axis, through [radius, y] points given from the bottom up
+// (u = 0.5 in front, the seam down the back)
+function lathe(pts, seg = 12, smooth = 0) {
+  let p = pts.map(([r, y]) => new THREE.Vector2(r, y));
+  if (smooth) {
+    p = new THREE.SplineCurve(p).getSpacedPoints(smooth);
+    for (const v of p) v.x = Math.max(0, v.x);
+    if (pts[0][0] === 0) p[0].x = 0;
+    if (pts[pts.length - 1][0] === 0) p[p.length - 1].x = 0;
+  }
+  return new THREE.LatheGeometry(p, seg, -Math.PI);
+}
+// Every shape a person is built from is made once and used again in every build after that
+// (James 2026-12-05 建模: building a person had come to cost two and a half times what it did,
+// and 41 of them are built while the page loads). `key` says what the shape is. Never change a
+// shape that came from here: make another under its own key (as printUV does).
+// (The key goes into a userData of the shape's own: geometry.clone() hands the copy the SAME
+// userData object as its source, so naming a copy renamed the source too, the next build asked
+// for a longer key, missed, and made another copy: every printed top leaked six shapes a build.)
+const SHAPES = new Map();
+function once(key, make) {
+  let g = SHAPES.get(key);
+  if (!g) { g = make(); g.userData = { ...g.userData, shared: key }; SHAPES.set(key, g); }
+  return g;
+}
+const smooth = (k) => k * k * (3 - 2 * k);
+const gBall = (r, w, h) => once(`ball|${r}|${w}|${h}`, () => new THREE.SphereGeometry(r, w, h));
+const gTube = (r0, r1, h, seg) => once(`tube|${r0}|${r1}|${h}|${seg}`, () => new THREE.CylinderGeometry(r0, r1, h, seg));
+const gRing = (r, t, rs, ts, arc = Math.PI * 2) => once(`ring|${r}|${t}|${rs}|${ts}|${arc}`, () => new THREE.TorusGeometry(r, t, rs, ts, arc));
+const gBox = (x, y, z) => once(`box|${x}|${y}|${z}`, () => new THREE.BoxGeometry(x, y, z));
+const gDisc = (r, seg, a0 = 0, arc = Math.PI * 2) => once(`disc|${r}|${seg}|${a0}|${arc}`, () => new THREE.CircleGeometry(r, seg, a0, arc));
+// a limb: from a ball of radius r0 at the origin down to radius r1 at -len, closed there by a
+// cap r1 * k deep (1: a ball like the top; less: nearly flat with a soft corner, for a sleeve, a
+// trouser cuff). Always closed, so its outline never shows from inside.
+function limb(r0, r1, len, seg = 10, k = 1) {
+  return once(`limb|${r0}|${r1}|${len}|${seg}|${k}`, () => {
+    const pts = [];
+    const cap = 3;
+    for (let i = 0; i <= cap; i++) { const a = (i / cap) * Math.PI / 2; pts.push([r1 * Math.sin(a), -len - r1 * k * Math.cos(a)]); }
+    for (let i = 0; i <= cap; i++) { const a = (i / cap) * Math.PI / 2; pts.push([r0 * Math.cos(a), r0 * Math.sin(a)]); }
+    return lathe(pts, seg);
+  });
+}
+// a drop: 1 long (round at +0.5, the point at -0.5) and 1 across at its widest
+function dropGeo() {
+  const pts = [];
+  const n = 8;
+  for (let i = 0; i <= n; i++) { const t = 1 - i / n; pts.push([i === 0 || i === n ? 0 : 0.5 * Math.sin(Math.PI * t ** 0.6), 0.5 - t]); }
+  return lathe(pts, 8);
+}
+// flatten a shape between two heights (a capsule lying down becomes a sole, or the upper on it)
+function clampY(geo, lo, hi) {
+  const p = geo.attributes.position;
+  const n = geo.attributes.normal;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    if (y < lo) { p.setY(i, lo); n.setXYZ(i, 0, -1, 0); } else if (y > hi) { p.setY(i, hi); n.setXYZ(i, 0, 1, 0); }
+  }
+  geo.computeBoundingBox();
+  return geo;
+}
+// A shell of hair on the head: a ball of radius R from `top(yaw)` (the crown if not given) down
+// to `lower(yaw, i)`, both heights on the ball, at each of the `yaws` (0 = the front, going round
+// by +x). The lower edge is the hairline: any line at all, so one shell is a whole head of hair.
+function shellGeo(R, yaws, lower, rows = 8, top = null) {
+  const pos = [];
+  const nor = [];
+  const idx = [];
+  const at = (y) => Math.acos(Math.max(-1, Math.min(1, y / R)));
+  for (let i = 0; i < yaws.length; i++) {
+    const yaw = yaws[i];
+    const t0 = top ? at(top(yaw, i)) : 0;
+    const t1 = at(lower(yaw, i));
+    for (let j = 0; j <= rows; j++) {
+      const th = t0 + (t1 - t0) * (j / rows);
+      const x = Math.sin(th) * Math.sin(yaw);
+      const y = Math.cos(th);
+      const z = Math.sin(th) * Math.cos(yaw);
+      pos.push(R * x, R * y, R * z);
+      nor.push(x, y, z);
+    }
+  }
+  for (let i = 0; i < yaws.length - 1; i++) for (let j = 0; j < rows; j++) {
+    const a = i * (rows + 1) + j;
+    const b = (i + 1) * (rows + 1) + j;
+    idx.push(a, a + 1, b, b, a + 1, b + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  return g;
+}
+// a hairline all the way round, the same on both sides: [yaw from the front (0..PI), height]
+// points, eased from one to the next -> { yaws, lower } for shellGeo
+function hairline(keys) {
+  const lower = (yaw) => ramp(keys, Math.min(Math.PI, Math.abs(yaw)));
+  const half = [0];
+  for (let k = 1; k < keys.length; k++) {
+    const d = keys[k][0] - keys[k - 1][0];
+    const dh = Math.abs(keys[k][1] - keys[k - 1][1]);
+    const n = Math.max(1, Math.ceil(d / 0.24), Math.min(Math.ceil(d / 0.045), Math.ceil(dh / 0.03) + 1)); // (close together only where the line turns)
+    for (let i = 1; i <= n; i++) half.push(keys[k - 1][0] + (d * i) / n);
+  }
+  const yaws = [...half.slice(1).reverse().map((a) => -a), ...half];
+  return { yaws, lower };
+}
+// one lock of a fringe: a piece of shell from yaw a0 to a1, top to bottom, the lower edge nearly
+// straight (it slopes by `slant` across the lock) with its two corners rounded off
+function fringeGeo(R, a0, a1, top, bottom, slant = 0, cw = 0.28, ch = 0.06, cols = 12) {
+  const yaws = [];
+  for (let i = 0; i <= cols; i++) yaws.push(a0 + ((a1 - a0) * i) / cols);
+  const lower = (yaw, i) => {
+    const u = i / cols;
+    const e = Math.min(1, Math.max(0, (Math.abs(2 * u - 1) - (1 - cw)) / cw));
+    return bottom + slant * (u - 0.5) + ch * (1 - Math.sqrt(1 - e * e));
+  };
+  return shellGeo(R, yaws, lower, 3, () => top);
+}
+// Prints that repeat (flowers, checks, stripes): one repeat of the cloth is the same size on
+// every part, whatever its shape. [the size of a repeat in the world, the texture's own repeat
+// (wardrobe.printTexture)]. On a tube: so many whole repeats round it, the height by the metre.
+// (Paws, stars and the white lines of a track top are not in here: on the body they are mapped by
+// height like a band, see `placed` in buildPerson, and on the sleeves by the shape's own 0..1.)
+const TILE = { flower: [0.5, 3, 2], check: [0.58, 3, 2], stripe: [0.4, 1, 3] };
+function printUV(geo, print, round, ys = 1) {
+  const T = print && TILE[print.kind];
+  if (!T || !geo.attributes.uv) return geo;
+  return once(`${geo.userData.shared}|${print.kind}|${round}|${ys}`, () => {
+    const g = geo.clone();
+    const uv = g.attributes.uv;
+    const p = g.attributes.position;
+    const nu = Math.max(1, Math.round(round / T[0]));
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, print.kind === 'stripe' ? uv.getX(i) : (uv.getX(i) * nu) / T[1], (p.getY(i) * ys) / T[0] / T[2]);
+    return g;
+  });
+}
+// a skirt is a cone: the cloth laid out flat, as it was cut, so nothing stretches toward the hem
+// (the join is down the back); stripes go round it
+function coneUV(geo, print, slope) {
+  const T = print && TILE[print.kind];
+  const uv = geo.attributes.uv;
+  const p = geo.attributes.position;
+  if (!T) return geo;
+  const sb = slope / Math.hypot(1, slope);
+  for (let i = 0; i < uv.count; i++) {
+    const s = Math.hypot(p.getX(i), p.getZ(i)) / sb;
+    const a = (uv.getX(i) - 0.5) * Math.PI * 2 * sb;
+    if (print.kind === 'stripe') uv.setY(i, -s / T[0] / T[2]);
+    else uv.setXY(i, (s * Math.sin(a)) / T[0] / T[1], (-s * Math.cos(a)) / T[0] / T[2]);
+  }
+  return geo;
+}
+// prints with a place (a band across the chest, a placket down the front): by height on the body
+function heightUV(geo, y0, span) {
+  return once(`${geo.userData.shared}|h|${y0}|${span}`, () => {
+    const g = geo.clone();
+    const uv = g.attributes.uv;
+    const p = g.attributes.position;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, 0.5 + (p.getY(i) + y0) / span);
+    return g;
+  });
+}
+
+// Long hair as ONE piece (James 2026-12-05 建模: the back of it was a separate plank that came
+// away from the bob when the head tipped). A thick curtain that starts up inside the cap, follows
+// the round of the head down to the nape (it comes through the cap on the way, lying flat on it,
+// so there is no edge to see) and falls straight from there down the back, narrowing to a round
+// end at the hips. It is the look James approved: the cap is a bob to the jaw, and only the back
+// of it goes on down, as wide as the nape, so from the side the cheek, the neck and the shoulder
+// are all in view (it had become a curtain right round to the temples that rested on the
+// shoulders: in profile the face was a sliver and there was no neck). Head space, the head's
+// middle at the origin; psi is the angle round the head from the back. Closed everywhere but the
+// top, the two skins welded along the edges so the outline can follow the normals.
+const CAP = { R: 0.875, at: [0, 0.02, 0], s: [1.08, 0.99, 1.01] }; // the cap of her hair (a ball, a little wider than deep)
+const HAIR_KEYS = {
+  bottom: [[0, -2.28], [0.38, -2.24], [0.62, -2.1], [0.78, -1.8], [0.88, -1.3], [0.98, -0.8], [1.08, -0.55], [1.3, -0.5]], // by |psi|: the fall behind, the bob at the sides
+  rx: [[-2.3, 0.52], [-1.7, 0.69], [-1.05, 0.775], [-0.5, 0.771]], // by height: half across, below where it leaves the head
+  rz: [[-2.3, 0.61], [-1.7, 0.65], [-1.05, 0.675], [-0.55, 0.68]], // … and how far back
+  out: [[0.9, 1], [1.15, 0]], // by |psi|: it comes out through the cap behind; at the sides it stays inside it
+  at: [0, 0.2, 0.38, 0.52, 0.64, 0.74, 0.82, 0.9, 0.98, 1.06, 1.18, 1.3], // the |psi| it has points at: close together where its edge turns in under the bob
+};
+// how far out the hair is at height y: on the cap (from just inside it at the top to just outside,
+// `out`: how much of that) while that is wider than the fall below
+function hairR(keys, y, k, out = 1) {
+  const on = k * Math.sqrt(Math.max(0, CAP.R ** 2 - ((y - CAP.at[1]) / CAP.s[1]) ** 2)) - 0.015 + 0.03 * out * Math.min(1, Math.max(0, (0.05 - y) / 0.35));
+  return y >= keys[keys.length - 1][0] ? on : ramp(keys, y);
+}
+// [at, value] keys, eased from one to the next (a hairline, the width of the hair by height)
+function ramp(keys, v) {
+  if (v <= keys[0][0]) return keys[0][1];
+  for (let k = 1; k < keys.length; k++) {
+    if (v > keys[k][0]) continue;
+    return keys[k - 1][1] + (keys[k][1] - keys[k - 1][1]) * smooth((v - keys[k - 1][0]) / Math.max(1e-6, keys[k][0] - keys[k - 1][0]));
+  }
+  return keys[keys.length - 1][1];
+}
+function longHairGeo(top = 0.15, thick = 0.22, NV = 9) {
+  const half = HAIR_KEYS.at;
+  const psis = [...half.slice(1).reverse().map((a) => -a), ...half];
+  const NU = psis.length - 1;
+  const pos = [];
+  const idx = [];
+  const round = (e) => Math.sqrt(Math.max(0, 1 - e * e)); // (the thickness runs out in a round edge)
+  const inner = (i, j) => (i === 0 || i === NU || j === NV ? i * (NV + 1) + j : (NU + 1) * (NV + 1) + i * (NV + 1) + j);
+  for (const skin of [0, 1]) {
+    for (let i = 0; i <= NU; i++) {
+      const psi = psis[i];
+      const b = ramp(HAIR_KEYS.bottom, Math.abs(psi));
+      const out = ramp(HAIR_KEYS.out, Math.abs(psi));
+      const ee = round(Math.max(0, (Math.abs((2 * i) / NU - 1) - 0.8) / 0.2));
+      for (let j = 0; j <= NV; j++) {
+        const sj = j / NV;
+        const y = top + (b - top) * sj;
+        const f = ee * round(Math.max(0, (sj - 0.89) / 0.11));
+        const t = (thick / 2) * (skin ? 1 + f : 1 - f); // (the two skins close on the middle of it)
+        pos.push((hairR(HAIR_KEYS.rx, y, CAP.s[0], out) - t) * Math.sin(psi), y, -(hairR(HAIR_KEYS.rz, y, CAP.s[2], out) - t) * Math.cos(psi));
+      }
+    }
+  }
+  for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
+    const a = i * (NV + 1) + j;
+    const c = (i + 1) * (NV + 1) + j;
+    idx.push(a, c, a + 1, c, c + 1, a + 1); // (the outer skin, facing out)
+    idx.push(inner(i, j), inner(i, j + 1), inner(i + 1, j), inner(i + 1, j), inner(i, j + 1), inner(i + 1, j + 1));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+// When the head tips, the hair on it goes with it and the hair hanging below stays where it was,
+// bending between the two at the nape: a morph target (so it costs nothing and cannot come
+// apart): the shape with the head tipped forward by HAIR_TIP, each point turned back about the
+// middle of the head by as much as it hangs free (poseJoints sets how much of it applies).
+const HAIR_TIP = 0.4;
+const HAIR_STAY = 0.9; // (not quite all of it: the ends swing out a little)
+function hang(geo) {
+  const P = geo.attributes.position;
+  const d = new Float32Array(P.count * 3);
+  for (let i = 0; i < P.count; i++) {
+    const y = P.getY(i);
+    const z = P.getZ(i);
+    const e = Math.min(1, Math.max(0, (-0.3 - y) / 0.5)); // (free below the nape)
+    const a = -HAIR_TIP * HAIR_STAY * e * e * (3 - 2 * e);
+    d[i * 3 + 1] = y * Math.cos(a) - z * Math.sin(a) - y;
+    d[i * 3 + 2] = y * Math.sin(a) + z * Math.cos(a) - z;
+  }
+  geo.morphAttributes.position = [new THREE.BufferAttribute(d, 3)];
+  geo.morphTargetsRelative = true;
+  return geo;
+}
+// All of her hair that hangs, in one mesh: the long fall and the two cheek locks. Two morph
+// targets: 0 the head tipped forward (above), 1 lying down, when the locks draw up to the cheek
+// (James 2026-12-05 建模: in bed they lay stiff down to the collar, two dark spikes on the white
+// sheet seen from the pillow end). poseJoints sets how much of each.
+const LOCK = { at: [0.75, 0.28, 0.31], lean: 0.05, up: 0.4 }; // (`up`: what is left of its length lying down)
+function hangingHair() {
+  const fall = longHairGeo();
+  const lock = lathe([[0, -1.1], [0.085, -1.09], [0.12, -1.02], [0.135, -0.8], [0.142, -0.4], [0.135, -0.1], [0.09, 0.035], [0, 0.06]], 8, 9);
+  const where = (sd) => new THREE.Matrix4().makeTranslation(sd * LOCK.at[0], LOCK.at[1], LOCK.at[2]).multiply(new THREE.Matrix4().makeRotationZ(-sd * LOCK.lean));
+  const up = new THREE.Matrix4().makeScale(0.92, LOCK.up, 0.92);
+  const parts = [{ geo: fall, m: new THREE.Matrix4() }, { geo: lock, m: where(-1) }, { geo: lock, m: where(1) }];
+  const g = fuse(parts, { normal: true });
+  const P = g.attributes.position.array;
+  const n0 = fall.attributes.position.count;
+  hang(g);
+  const tip = g.morphAttributes.position[0].array;
+  for (let i = n0 * 3; i < tip.length; i++) tip[i] = 0; // (the locks go with the head)
+  const lie = fuse([parts[0], { geo: lock, m: where(-1).multiply(up) }, { geo: lock, m: where(1).multiply(up) }]).attributes.position.array;
+  for (let i = 0; i < lie.length; i++) lie[i] -= P[i];
+  g.morphAttributes.position.push(new THREE.BufferAttribute(lie, 3));
+  return alike(g);
+}
+// The three meshes that change shape (her long hair, a skirt, the brows and cheeks) are drawn by
+// one shader program between them (James 2026-12-05 建模: each had its own, and the programs
+// compiled at load had nearly doubled). For that they must look alike to the renderer: the same
+// number of morph targets (MORPHS: the spare ones do nothing) and a colour for every vertex
+// (white: the colour itself is the material's, `tinted`).
+const MORPHS = 3;
+function alike(geo) {
+  const n = geo.attributes.position.count;
+  const m = geo.morphAttributes.position;
+  while (m.length < MORPHS) m.push(geo.morphTargetsRelative ? new THREE.BufferAttribute(new Float32Array(n * 3), 3) : geo.attributes.position.clone());
+  if (!geo.attributes.color) geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+  return geo;
+}
+const tinted = (mat) => { mat.vertexColors = true; return mat; };
+
+// ---- one mesh for each rigid piece (James 2026-12-05 建模: the new joints had doubled the draw
+// calls: 81 and 96 meshes against 49 and 73) ----
+// The model is built part by part as before (a mesh and its outline hull each), then collapsed:
+// under each joint (anything made by `pivot`: userData.joint) the parts that hang straight off it
+// are baked into
+//   * one mesh for everything in a plain toon colour (the colour goes into the vertices; they
+//     all share PLAIN, across people too),
+//   * one mesh for each other material (a printed cloth, the clear glasses, an unlit detail),
+//   * one mesh for all their outline hulls.
+// Hats and eyewear from wardrobe.js are plain groups inside the head, so their plain-coloured
+// parts and their outlines melt into the head's meshes; what is in another material (dark or
+// see-through lenses, the inside of a brim) costs one draw call per material: +1 for sunglasses,
+// +4 for the heart ones. A printed top is +3 (body, and each arm). `userData.keep` on an object
+// leaves it and everything under it alone (the skirt with its lap morph, the bedclothes, the phone).
+const PLAIN = toon('#ffffff');
+PLAIN.vertexColors = true;
+// A mesh that changes shape never shares a material with one that does not (James 2026-12-05
+// 建模: the renderer keeps what it last compiled a material for ON the material, so with the
+// brows on PLAIN, the hair's and the skirt's hulls on outlineMat, and their shadows through the
+// renderer's one depth material, it worked the program out again at every switch between the two
+// kinds, eight to twelve times a frame; the old game never did). Each of these is one material
+// for all the people, and compiles to a program that was there already.
+const MARKS = PLAIN.clone(); // brows and cheeks
+const HULL_MORPH = outlineMat.clone(); // the outline of the long hair, of a skirt
+const DEPTH_MORPH = new THREE.MeshDepthMaterial(); // their shadows (as the renderer's own depth material is made)
+const isHull = (mat) => mat === outlineMat || mat === HULL_MORPH;
+const _bakeN = new THREE.Matrix3();
+const WHITE = new THREE.Color(1, 1, 1);
+// several parts into one geometry: [{ geo, m (where it is), c (its colour) }]. Written out by
+// hand (it was a copy of each part and then BufferGeometryUtils.mergeGeometries, which between
+// them took a fifth of the time of a build).
+function fuse(parts, { normal = false, uv = false, color = false } = {}) {
+  let nv = 0;
+  let ni = 0;
+  for (const { geo } of parts) { const n = geo.attributes.position.count; nv += n; ni += geo.index ? geo.index.count : n; }
+  const pos = new Float32Array(nv * 3);
+  const nor = normal ? new Float32Array(nv * 3) : null;
+  const uvs = uv ? new Float32Array(nv * 2) : null;
+  const col = color ? new Float32Array(nv * 3) : null;
+  const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  let v0 = 0;
+  let i0 = 0;
+  for (const { geo, m, c } of parts) {
+    const A = geo.attributes;
+    const n = A.position.count;
+    const e = m.elements;
+    const P = A.position.array;
+    for (let i = 0, o = v0 * 3; i < n * 3; i += 3, o += 3) {
+      const x = P[i];
+      const y = P[i + 1];
+      const z = P[i + 2];
+      pos[o] = e[0] * x + e[4] * y + e[8] * z + e[12];
+      pos[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      pos[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    }
+    if (nor) {
+      const k = _bakeN.getNormalMatrix(m).elements;
+      const N = A.normal.array;
+      for (let i = 0, o = v0 * 3; i < n * 3; i += 3, o += 3) {
+        const x = N[i];
+        const y = N[i + 1];
+        const z = N[i + 2];
+        const a = k[0] * x + k[3] * y + k[6] * z;
+        const b = k[1] * x + k[4] * y + k[7] * z;
+        const d = k[2] * x + k[5] * y + k[8] * z;
+        const l = 1 / (Math.hypot(a, b, d) || 1);
+        nor[o] = a * l;
+        nor[o + 1] = b * l;
+        nor[o + 2] = d * l;
+      }
+    }
+    if (uvs && A.uv) uvs.set(A.uv.array, v0 * 2);
+    if (col) {
+      const own = A.color ? A.color.array : null; // (a mesh that was fused before: its colours are in it)
+      for (let i = 0, o = v0 * 3; i < n * 3; i += 3, o += 3) {
+        col[o] = c.r * (own ? own[i] : 1);
+        col[o + 1] = c.g * (own ? own[i + 1] : 1);
+        col[o + 2] = c.b * (own ? own[i + 2] : 1);
+      }
+    }
+    if (geo.index) { const I = geo.index.array; for (let i = 0; i < I.length; i++) idx[i0 + i] = I[i] + v0; i0 += I.length; } else { for (let i = 0; i < n; i++) idx[i0 + i] = v0 + i; i0 += n; }
+    v0 += n;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  if (nor) g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  if (uvs) g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  if (col) g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  return g;
+}
+const isPlain = (mat) => mat.isMeshToonMaterial && !mat.map && !mat.transparent && mat.side === THREE.FrontSide;
+// `all`: nothing is left as it is (a model that never moves: a mesh that could change shape is
+// baked in the shape it has, and `keep` counts for nothing). `flat`: and no joints either, the
+// whole of it becomes the root's own meshes, less whatever is hidden (see `freeze`).
+function collapse(root, all = false, flat = false) {
+  root.updateMatrixWorld(true);
+  const jobs = new Map(); // joint -> { inv, plain, hull, other: Map(material -> parts), gone }
+  const visit = (o, joint) => {
+    if (flat ? !o.visible : o.userData.keep && !all) return;
+    if (o.userData.joint && !flat) joint = o;
+    if (o.isMesh && (all || !o.geometry.morphAttributes.position)) {
+      let J = jobs.get(joint);
+      if (!J) jobs.set(joint, (J = { inv: new THREE.Matrix4().copy(joint.matrixWorld).invert(), plain: [], hull: [], other: new Map(), gone: [], shadow: false }));
+      const part = { geo: o.geometry, m: new THREE.Matrix4().multiplyMatrices(J.inv, o.matrixWorld), c: WHITE };
+      if (isHull(o.material)) J.hull.push(part);
+      else if (isPlain(o.material)) { part.c = o.material.color; J.plain.push(part); J.shadow = J.shadow || o.castShadow; } else {
+        if (!J.other.has(o.material)) J.other.set(o.material, []);
+        J.other.get(o.material).push(part);
+      }
+      J.gone.push(o);
+    }
+    for (const c of o.children) visit(c, joint);
+  };
+  visit(root, root);
+  const made = new Map(); // joint -> { plain, hull, other: Map(material -> mesh) }
+  for (const [joint, J] of jobs) {
+    for (const o of J.gone) {
+      let p = o.parent;
+      if (!p) continue; // (it went with its parent)
+      p.remove(o);
+      while (p !== joint && !p.userData.joint && !p.isMesh && !p.children.length) { const up = p.parent; up.remove(p); p = up; } // (a hat's group, emptied)
+    }
+    if (flat) {
+      // (what is left was hidden, or is empty)
+      for (const c of [...joint.children]) joint.remove(c);
+    }
+    const out = { plain: null, hull: null, other: new Map() };
+    if (J.plain.length) { out.plain = new THREE.Mesh(fuse(J.plain, { normal: true, color: true }), PLAIN); out.plain.castShadow = J.shadow; joint.add(out.plain); }
+    for (const [mat, list] of J.other) { const mesh = new THREE.Mesh(fuse(list, { normal: true, uv: true, color: !!mat.vertexColors }), mat); mesh.castShadow = !!mat.isMeshToonMaterial; joint.add(mesh); out.other.set(mat, mesh); }
+    if (J.hull.length) { out.hull = new THREE.Mesh(fuse(J.hull), outlineMat); out.hull.renderOrder = -1; joint.add(markOutline(out.hull)); }
+    made.set(joint, out);
+  }
+  return made;
+}
+// A model that will never move again (a shop mannequin; James 2026-12-05 建模: the mall's second
+// floor has 37 of them): everything of it that shows, baked into one mesh for the plain colours,
+// one for each other material (a printed cloth, a dark lens) and one for all the outlines. Hide
+// what should not show first. The picture is the same; the rig is gone.
+export function freeze(group) {
+  collapse(group, true, true);
+  return group;
+}
+
 export function buildPerson(look = {}) {
   const m = (c) => toon(c);
   const colors = { ...C, ...(look.colors || {}) };
@@ -36,176 +500,603 @@ export function buildPerson(look = {}) {
   if (look.topPrint) mats.top = m(printTexture(colors.top, look.topPrint));
   if (look.bottomPrint && !look.pants) mats.skirt = m(printTexture(colors.skirt, look.bottomPrint));
   if (look.onepiece) mats.skirt = mats.top; // 連身 (James 2026-12-05): the same cloth all the way down
-  const mesh = (geo, mat, x, y, z, parent, outline = 0.03) => {
-    const o = new THREE.Mesh(geo, mat);
-    o.position.set(x, y, z);
-    o.castShadow = true;
-    if (outline) withOutline(o, outline);
-    parent.add(o);
-    return o;
+  const tPrint = look.topPrint || null;
+  const bPrint = look.onepiece ? tPrint : look.pants ? null : look.bottomPrint || null;
+  // (a band, a placket: it has a place on the body, so it is mapped by height. Paws, stars and
+  // the lines of a track top go the same way: they do not repeat by the metre like the ones in TILE)
+  const placed = tPrint && !TILE[tPrint.kind];
+  // `look.still`: a model that will never move or change its face (a shop mannequin, a
+  // thumbnail). It gets no phone, no bedclothes and only the one face, and nothing in it is kept
+  // apart to change shape later (James 2026-12-05 建模: 37 of these are built while the page loads).
+  const still = !!look.still;
+  const sleeveMat = tPrint && tPrint.kind === 'placket' ? m(colors.top) : mats.top; // (the buttons go down the front, not down each arm)
+  // A part, with its black outline: a copy of it a little bigger, drawn inside out (an inverted
+  // hull, as parts.withOutline makes). The outline is `o` thick in world units whatever the size
+  // of the part: the hull grows by that about the middle of the part (`ext` gives the half-size
+  // of an open shell that is not centred; `stand`: up from its base, for a part standing on
+  // another; `push`: out along the normals, for a shape of its own that no scaled copy fits).
+  // These are only the pieces: `collapse` at the end bakes them together joint by joint.
+  const put = (geo, mat, parent, { p = [0, 0, 0], s = null, r = null, o = O_SMALL, ext = null, stand = false, push = false } = {}) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(p[0], p[1], p[2]);
+    if (s) mesh.scale.set(s[0], s[1], s[2]);
+    if (r) mesh.rotation.set(r[0], r[1], r[2]);
+    mesh.castShadow = true;
+    const morphs = !!geo.morphAttributes.position;
+    if (morphs) mesh.customDepthMaterial = DEPTH_MORPH;
+    if (o) {
+      const k = mesh.scale;
+      let hull;
+      if (push) {
+        hull = new THREE.Mesh(once(`${geo.userData.shared}|push|${o}|${k.x}|${k.y}|${k.z}`, () => {
+          const hg = new THREE.BufferGeometry();
+          const P = geo.attributes.position.clone();
+          const N = geo.attributes.normal;
+          for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i) + (N.getX(i) * o) / k.x, P.getY(i) + (N.getY(i) * o) / k.y, P.getZ(i) + (N.getZ(i) * o) / k.z);
+          hg.setAttribute('position', P);
+          hg.setIndex(geo.index);
+          if (geo.morphAttributes.position) { hg.morphAttributes.position = geo.morphAttributes.position; hg.morphTargetsRelative = geo.morphTargetsRelative; } // (it changes shape with the part; relative, so the same targets do)
+          return hg;
+        }), morphs ? HULL_MORPH : outlineMat);
+      } else {
+        let c = null;
+        let half = ext;
+        if (!half) {
+          if (!geo.boundingBox) geo.computeBoundingBox();
+          const b = geo.boundingBox;
+          half = [(b.max.x - b.min.x) / 2, (b.max.y - b.min.y) / 2, (b.max.z - b.min.z) / 2];
+          c = b.getCenter(new THREE.Vector3());
+        }
+        hull = new THREE.Mesh(geo, morphs ? HULL_MORPH : outlineMat);
+        hull.scale.set(1 + o / Math.max(0.01, half[0] * k.x), 1 + o / Math.max(0.01, half[1] * k.y), 1 + o / Math.max(0.01, half[2] * k.z));
+        if (c) hull.position.set(c.x * (1 - hull.scale.x), c.y * (1 - hull.scale.y), c.z * (1 - hull.scale.z)); // (grows about the middle of the part)
+        if (stand) { hull.scale.y = 1 + o / (2 * half[1] * k.y); hull.position.y = geo.boundingBox.min.y * (1 - hull.scale.y); } // (… or up from its base: the part stands on another)
+      }
+      hull.renderOrder = -1;
+      mesh.add(hull);
+    }
+    parent.add(mesh);
+    return mesh;
   };
+  // a joint: what hangs straight off it becomes one piece (collapse)
+  const pivot = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); g.userData.joint = true; parent.add(g); return g; };
+  // a part that stays a mesh of its own (it changes shape or is shown and hidden by itself)
+  const own = (o) => { if (still) return o; o.userData.keep = true; o.traverse((c) => { if (isHull(c.material)) markOutline(c); }); return o; };
   const group = new THREE.Group(); // placed in the world
-  const model = new THREE.Group(); // tipped over when lying down
-  group.add(model);
+  const model = pivot(group, 0, 0, 0); // tipped over when lying down
 
   // ---- lower body: skirt from the waist, legs from the hem ----
-  const waist = new THREE.Group();
-  waist.position.y = 1.5;
-  model.add(waist);
-  const skirt = look.pants
-    ? mesh(new THREE.CylinderGeometry(0.48, 0.52, 0.5, 14), mats.skirt, 0, -0.25, 0, waist)
-    : mesh(new THREE.CylinderGeometry(0.44, 0.8, 1.0, 14), mats.skirt, 0, -0.5, 0, waist);
-  const legs = new THREE.Group();
-  legs.position.y = -0.95;
-  waist.add(legs);
-  const legL = new THREE.Group();
-  const legR = new THREE.Group();
+  const waist = pivot(model, 0, 1.5, 0);
+  let skirt;
+  if (look.pants) {
+    // trousers: a round seat, hidden under the hem of the top when standing, and a leg from each
+    // hip (it was a flared block that read as a short skirt)
+    // (its size is in the shape itself: the callers set this mesh's scale)
+    skirt = own(put(printUV(once('seat', () => new THREE.SphereGeometry(1, 16, 12).scale(0.44, 0.23, 0.31).translate(0, -0.12, 0)), look.onepiece ? tPrint : null, 2.4), mats.skirt, waist));
+  } else {
+    // a skirt to below the knee, a little narrower front to back: close under the hem of the
+    // top (so the top hangs over it with a clean edge), then flaring to the same hem as ever.
+    // Sitting, it becomes a lap (a second shape the same mesh moves to: poseJoints): shorter,
+    // flat, as wide as the hips
+    const SLOPE = 0.44;
+    const geo = once(`skirt|${bPrint && TILE[bPrint.kind] ? bPrint.kind : ''}`, () => {
+      const pts = [[0, -1]];
+      for (const t of [1, 0.84, 0.67, 0.5, 0.35, 0.175, 0]) pts.push([t < 0.35 ? 0.36 + 0.105 * (t / 0.35) : 0.465 + 0.335 * ((t - 0.35) / 0.65), -t]);
+      pts.push([0, 0]);
+      const g = coneUV(lathe(pts, 16), bPrint, SLOPE).scale(1, 1, 0.9);
+      const base = g.attributes.position;
+      const lap = new Float32Array(base.count * 3);
+      const pw = (v) => Math.sign(v) * Math.abs(v) ** 0.72; // (a soft-cornered lap, not a box)
+      for (let i = 0; i < base.count; i++) {
+        const t = -base.getY(i);
+        const r = Math.hypot(base.getX(i), base.getZ(i) / 0.9);
+        const a = Math.atan2(base.getX(i), base.getZ(i) / 0.9);
+        const k = r < 1e-4 ? 0 : 1;
+        lap[i * 3] = k * (0.51 + 0.06 * t) * pw(Math.sin(a));
+        lap[i * 3 + 1] = -0.8 * t;
+        lap[i * 3 + 2] = k * (0.19 + 0.04 * t) * pw(Math.cos(a));
+      }
+      g.morphAttributes.position = [new THREE.BufferAttribute(lap, 3)];
+      return alike(g);
+    });
+    // (a dress is the top's cloth all the way down: the skirt, which changes shape, gets a copy
+    // of that material to itself, see MARKS; a still model's skirt is baked into the body)
+    skirt = own(put(geo, tinted(look.onepiece && !still ? mats.skirt.clone() : mats.skirt), waist, { o: O_BIG }));
+  }
+  const legs = pivot(waist, 0, -0.95, 0);
+  const legL = pivot(legs, 0, 0, 0);
+  const legR = pivot(legs, 0, 0, 0);
+  const knees = [];
+  const thighs = [];
+  const kind = look.shoeKind || 'sneaker';
+  // the sole: pale under a dark shoe, a shade of rubber under a light one
+  const shoeCol = new THREE.Color(colors.shoe);
+  const soleCol = kind === 'loafer' ? new THREE.Color(colors.shoeAccent) : kind === 'boot' ? shoeCol.clone().multiplyScalar(0.72)
+    : kind === 'slipper' ? shoeCol.clone() : shoeCol.getHSL({}).l < 0.3 ? new THREE.Color('#dedad0') : shoeCol.clone().lerp(new THREE.Color('#b3a48c'), 0.45);
+  const soleMat = toon(`#${soleCol.getHexString()}`);
+  // a shoe is one shape cut in two: the sole (a slab, round at heel and toe) and the upper
+  // standing on it (a dome with the same footprint, a little inside the edge of the sole)
+  const soleGeo = once('sole', () => {
+    const foot = new THREE.Shape();
+    foot.absarc(0, 0.15, 0.15, 0, Math.PI);
+    foot.absarc(0, -0.15, 0.15, Math.PI, Math.PI * 2);
+    return new THREE.ExtrudeGeometry(foot, { depth: 0.064, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 1, curveSegments: 4 }).rotateX(-Math.PI / 2).translate(0, -0.032, 0); // (0.08 thick with its bevels, lying flat)
+  });
+  const upperGeo = once('upper', () => clampY(new THREE.CapsuleGeometry(0.15, 0.3, 3, 10).rotateX(Math.PI / 2), 0, 1));
+  const K = look.pants && !look.shorts ? 1.14 : 1.08; // (a bigger shoe under a trouser leg, so it shows in front of the cuff)
+  const GROUND = -0.55;
   for (const [lg, sx] of [[legL, -0.2], [legR, 0.2]]) {
+    const sd = Math.sign(sx);
     lg.position.x = sx;
-    legs.add(lg);
+    const knee = pivot(lg, look.pants ? sd * 0.025 : 0, 0, 0); // (trousers: a little apart, so there is a gap between the legs)
+    knee.rotation.x = KNEE_REST;
+    knees.push(knee);
+    const thigh = pivot(waist, sx + (look.pants ? sd * 0.025 : 0), HIP_Y, 0);
+    thigh.userData.swing = !!look.pants;
+    thighs.push(thigh);
+    const legPrint = look.onepiece ? tPrint : null;
     if (look.shorts) {
-      mesh(new THREE.CylinderGeometry(0.21, 0.2, 0.42, 10), mats.skirt, 0, 0.56, 0, lg, 0.025);
-      mesh(new THREE.CylinderGeometry(0.12, 0.11, 0.7, 8), mats.skin, 0, 0.02, 0, lg, 0.02);
-    } else if (look.pants) mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.95, 10), mats.skirt, 0, 0.3, 0, lg, 0.025);
-    else mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.36, 8), mats.sock, 0, -0.18, 0, lg, 0.02);
-    const kind = look.shoeKind || 'sneaker';
-    const shoe = mesh(new THREE.CapsuleGeometry(0.15, 0.3, 4, 8), mats.shoe, 0, kind === 'slipper' ? -0.48 : -0.42, 0.08, lg, 0.025);
-    shoe.rotation.x = Math.PI / 2;
-    shoe.scale.set(1.05, 1, kind === 'slipper' ? 0.35 : 0.75);
-    if (kind === 'boot') mesh(new THREE.CylinderGeometry(0.17, 0.16, 0.45, 10), mats.shoe, 0, -0.18, 0, lg, 0.025);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(kind === 'slipper' ? 0.3 : 0.33, 0.06, 0.2), mats.shoeAccent);
-    stripe.position.set(0, kind === 'slipper' ? -0.42 : -0.4, kind === 'slipper' ? 0.12 : 0.02);
-    lg.add(stripe);
+      // (James 2026-12-05 建模: to a hand above the knee. They ended just under the new longer
+      // hem of the top, so only a rim of them showed and it read as a long tee and no bottoms)
+      put(printUV(limb(0.215, 0.21, 0.47, 10, 0.3), legPrint, 1.3), mats.skirt, thigh);
+      put(limb(0.135, 0.12, THIGH, 8), mats.skin, thigh);
+      put(limb(0.12, 0.1, 0.32, 8), mats.skin, knee);
+      if (kind !== 'slipper') put(gTube(0.115, 0.11, 0.14, 8), mats.sock, knee, { p: [0, -0.32, 0], o: 0.016 });
+    } else if (look.pants) {
+      put(printUV(limb(0.198, 0.18, THIGH, 10), legPrint, 1.2), mats.skirt, thigh);
+      put(printUV(limb(0.18, 0.165, 0.3, 10, 0.45), legPrint, 1.1), mats.skirt, knee);
+    } else {
+      // under the skirt: her legs (the thighs only show when she sits and the skirt rides up to
+      // the knee), white socks to the shin
+      put(limb(0.125, 0.11, THIGH, 8), mats.skin, thigh);
+      thigh.visible = false;
+      put(limb(0.11, 0.098, 0.3, 8), mats.skin, knee);
+      if (kind !== 'slipper') put(gTube(0.118, 0.112, 0.3, 8), mats.sock, knee, { p: [0, -0.25, 0], o: 0.016 });
+    }
+    const Z = 0.09 * K;
+    const soleTop = GROUND + (kind === 'slipper' ? 0.1 : 0.08);
+    put(soleGeo, soleMat, knee, { p: [0, (GROUND + soleTop) / 2, Z], s: [1.12 * K, (soleTop - GROUND) / 0.08, 1.05 * K] }); // (wide enough to stand the upper's outline on)
+    if (kind === 'slipper') {
+      put(upperGeo, look.pants && !look.shorts ? mats.shoe : look.pants ? mats.skin : mats.sock, knee, { p: [0, soleTop - 0.01, Z + 0.01], s: [0.82 * K, 0.6, 0.9 * K], o: 0.018, stand: true });
+      const strap = new THREE.Mesh(gBox(0.29 * K, 0.07, 0.14), mats.shoeAccent);
+      strap.position.set(0, soleTop + 0.035, Z + 0.1);
+      knee.add(strap);
+    } else {
+      put(upperGeo, mats.shoe, knee, { p: [0, soleTop - 0.01, Z], s: [1.04 * K, kind === 'loafer' ? 0.85 : 1.05, K], o: 0.018, stand: true });
+      if (kind === 'boot') put(gTube(0.168, 0.16, 0.4, 10), mats.shoe, knee, { p: [0, -0.2, 0] });
+      const stripe = new THREE.Mesh(gBox(0.312 * K, 0.05, 0.2), mats.shoeAccent);
+      stripe.position.set(0, soleTop + 0.035, Z - 0.06 * K);
+      knee.add(stripe);
+    }
   }
 
-  // ---- sweatshirt, arms ----
-  const torso = mesh(new THREE.CapsuleGeometry(0.5, 0.35, 6, 14), mats.top, 0, 1.85, 0, model);
-  torso.scale.set(1.08, 1, 0.78);
-  const patch = new THREE.Mesh(new THREE.CircleGeometry(0.07, 10), m('#f4f2ec'));
-  patch.position.set(0.18, 1.98, 0.4);
-  model.add(patch);
+  // ---- the top, neck, arms ----
+  // (round shoulders closing in to the neck; the bottom of it is the `hem`, a piece of its own:
+  // a long loose tee, the ribbed band of a sweatshirt, or the waist of a dress. It covers the top
+  // of the skirt or the seat of the trousers, and tucks up out of the way when sitting)
+  const TZ = 0.78;
+  // (James 2026-12-05 建模: a short-sleeved top was a box. It now slopes from the neck out to the
+  // shoulder and narrows a little from the chest to the hem, which hangs straight; a sweatshirt
+  // or a shirt keeps its square shoulders and straight sides)
+  const soft = !!look.shortSleeves;
+  const torsoGeo = once(`torso|${soft}`, () => lathe(soft
+    ? [[0, -0.6], [0.39, -0.6], [0.448, -0.57], [0.455, -0.45], [0.468, -0.22], [0.49, 0], [0.498, 0.13], [0.49, 0.27], [0.46, 0.37], [0.4, 0.445], [0.325, 0.492], [0.25, 0.517], [0.18, 0.53], [0, 0.535]]
+    : [[0, -0.6], [0.43, -0.6], [0.495, -0.57], [0.5, -0.46], [0.5, 0], [0.495, 0.22], [0.485, 0.36], [0.45, 0.45], [0.37, 0.505], [0.26, 0.527], [0.18, 0.533], [0, 0.535]], 16, 14));
+  put(placed ? heightUV(torsoGeo, 0, 1.4) : printUV(torsoGeo, tPrint, 2.9), mats.top, model, { p: [0, 1.85, 0], s: [1.08, 1, TZ], o: O_BIG });
+  const HEM_Y = 1.4;
+  const tee = look.onepiece || look.shortSleeves; // (a plain straight hem; otherwise the ribbed band of a sweatshirt)
+  // (over trousers a tee hangs long and covers the seat; over shorts the top stops where it does
+  // over a skirt, so a good third of the thigh is shorts)
+  const hemLen = HEM_Y - (look.shorts && !look.onepiece ? 1.15 : look.pants ? (tee ? 1.07 : 1.14) : look.onepiece ? 1.27 : 1.15);
+  const rb = soft ? 0.463 : tee ? 0.507 : 0.515;
+  const hemPts = soft
+    ? [[0, -hemLen], [rb - 0.075, -hemLen], [rb - 0.018, -hemLen + 0.024], [rb - 0.006, -hemLen + 0.08], [rb, -0.06], [rb - 0.03, 0]]
+    : tee
+      ? [[0, -hemLen], [rb - 0.07, -hemLen], [rb - 0.012, -hemLen + 0.022], [rb, -hemLen + 0.07], [rb, -0.06], [rb - 0.03, 0]]
+      : [[0, -hemLen], [rb - 0.06, -hemLen], [rb - 0.01, -hemLen + 0.02], [rb, -hemLen + 0.06], [rb, -hemLen + 0.15], [rb - 0.012, -hemLen + 0.19], [0.5, -hemLen + 0.21], [0.48, 0]];
+  const hemGeo = once(`hem|${soft}|${tee}|${hemLen}`, () => lathe(hemPts, 16));
+  const hem = pivot(model, 0, HEM_Y, 0);
+  put(placed ? heightUV(hemGeo, HEM_Y - 1.85, 1.4) : printUV(hemGeo, tPrint, 2.9), mats.top, hem, { s: [1.08, 1, look.onepiece || look.pants ? TZ + 0.012 : 0.86], o: O_BIG }); // (deeper over a skirt, to cover the top of it)
+  if (!tPrint) {
+    const patch = new THREE.Mesh(gDisc(0.07, 10), m('#f4f2ec'));
+    patch.position.set(0.18, 1.98, 0.372);
+    patch.rotation.y = 0.28;
+    model.add(patch);
+  }
+  put(gTube(0.17, 0.185, 0.3, 10), mats.skin, model, { p: [0, 2.46, -0.01] });
+  const collar = new THREE.Mesh(gRing(0.2, 0.042, 5, 12), mats.top); // (flush on the top: no outline of its own)
+  collar.position.set(0, 2.385, -0.01);
+  collar.rotation.x = Math.PI / 2;
+  model.add(collar);
+  const elbows = [];
+  // (a band across the chest goes on across the sleeves at the same height: the arm hangs from
+  // 2.2, the body's own middle is at 1.85. James 2026-12-05 建模: it stepped at each armpit)
+  const band = !!tPrint && tPrint.kind === 'band';
+  const sleeveUV = (geo, down) => (band ? heightUV(geo, 2.2 - 1.85 - down, 1.4) : printUV(geo, tPrint, 1.0));
   const arms = [-1, 1].map((sd) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(sd * 0.56, 2.2, 0);
-    model.add(pivot);
+    const arm = pivot(model, sd * 0.56, 2.2, 0);
+    const elbow = pivot(arm, 0, -0.4, 0);
+    elbow.rotation.x = -ELBOW_REST;
+    elbows.push(elbow);
     if (look.shortSleeves) {
-      mesh(new THREE.CapsuleGeometry(0.19, 0.2, 4, 10), mats.top, 0, -0.18, 0, pivot);
-      mesh(new THREE.CapsuleGeometry(0.12, 0.38, 4, 8), mats.skin, 0, -0.52, 0.01, pivot, 0.02);
-      if (look.tattoo && sd < 0) for (let k = 0; k < 4; k++) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.02), mats.dark); t.position.set(-0.02, -0.4 - k * 0.09, 0.12); pivot.add(t); }
-      if (look.bracelet && sd > 0) { const br = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.035, 6, 14), mats.dark); br.rotation.x = Math.PI / 2; br.position.y = -0.68; pivot.add(br); }
+      // a short sleeve, loose round the arm: it sits a little low on the joint, so the line from
+      // the neck runs down into a round shoulder (it stood up from it as a puff)
+      put(limb(0.118, 0.112, 0.34, 8), mats.skin, arm, { p: [0, -0.06, 0] }); // (it starts inside the sleeve: its round top came through the lowered one)
+      put(sleeveUV(limb(0.14, 0.15, 0.2, 10, 0.3), 0.035), sleeveMat, arm, { p: [0, -0.035, 0] });
+      put(limb(0.112, 0.1, 0.26, 8), mats.skin, elbow);
+      if (look.tattoo && sd < 0) for (let k = 0; k < 4; k++) { const t = new THREE.Mesh(gBox(0.05, 0.06, 0.02), mats.dark); t.position.set(-0.02, -0.02 - k * 0.075, 0.103 - k * 0.003); elbow.add(t); }
+      if (look.bracelet && sd > 0) { const br = new THREE.Mesh(gRing(0.113, 0.032, 6, 14), mats.dark); br.rotation.x = Math.PI / 2; br.position.y = -0.25; elbow.add(br); }
     } else {
-      const sleeve = mesh(new THREE.CapsuleGeometry(0.16, 0.5, 4, 10), mats.top, 0, -0.36, 0, pivot);
-      sleeve.rotation.z = sd * 0.04;
+      put(sleeveUV(limb(0.165, 0.155, 0.4, 10), 0), sleeveMat, arm);
+      put(sleeveUV(limb(0.155, 0.145, 0.2, 10), 0.4), sleeveMat, elbow);
     }
-    mesh(new THREE.SphereGeometry(0.15, 12, 10), mats.skin, 0, -0.78, 0.02, pivot, 0.025);
-    return pivot;
+    put(gBall(0.14, 10, 7), mats.skin, elbow, { p: [0, -0.38, 0.01] });
+    return arm;
   });
 
   // ---- head ----
-  const head = new THREE.Group();
-  head.position.y = 2.95;
-  model.add(head);
-  const skull = mesh(new THREE.SphereGeometry(0.82, 28, 20), mats.skin, 0, 0, 0, head, 0.035);
-  skull.scale.set(1.08, 0.98, 1);
+  const head = pivot(model, 0, HEAD_Y, 0);
+  head.scale.setScalar(HEAD_S);
+  put(gBall(0.82, 20, 12), mats.skin, head, { s: SKULL, o: O_BIG }); // (24 by 16 before: 560 triangles more with its outline, for an edge 0.003 rounder)
+  // hair that hangs (her long hair): it stays hanging when the head tips (poseJoints, `hang`)
+  const hair = [];
+  const shell = (R, keys, p, s, rows = 9) => put(once(`shell|${R}|${rows}|${keys}`, () => { const line = hairline(keys); return shellGeo(R, line.yaws, line.lower, rows); }), mats.hair, head, { p, s, o: O_BIG, ext: [R, R, R] });
+  const fringe = (R, p, s, locks) => { for (const [a0, a1, bottom, slant, cw, ch] of locks) put(once(`fringe|${R}|${a0}|${a1}|${bottom}|${slant}|${cw}|${ch}`, () => fringeGeo(R + (a0 + a1 > 0 ? 0.014 : 0.008) + Math.abs(a0 + a1) * 0.004, a0, a1, 0.6, bottom, slant, cw, ch)), mats.hair, head, { p, s, o: 0 }); };
   if (look.shortHair) {
-    // short, thick and messy: a cap of hair with tufts sticking up and a few strands over the brow
-    const cap = mesh(new THREE.SphereGeometry(0.88, 28, 16, 0, Math.PI * 2, 0, 1.15), mats.hair, 0, 0.06, -0.02, head, 0.035);
-    cap.scale.set(1.1, 1.05, 1.03);
-    const backHair = mesh(new THREE.SphereGeometry(0.88, 24, 12, Math.PI - 0.9, Math.PI + 1.8, 0.9, 0.9), mats.hair, 0, 0.02, -0.03, head, 0.03);
-    backHair.scale.set(1.08, 1, 1);
-    for (const [x, y, z, r, rx, rz] of (look.hat ? [] : [[0, 0.85, 0.15, 0.32, 0.3, 0], [-0.35, 0.78, 0.05, 0.28, 0.2, 0.4], [0.38, 0.8, 0.0, 0.3, 0.1, -0.35], [0.05, 0.75, -0.4, 0.3, -0.4, 0.1], [-0.2, 0.62, 0.55, 0.22, 0.9, 0.2], [0.25, 0.6, 0.55, 0.2, 0.9, -0.3]])) {
-      const tuft = mesh(new THREE.ConeGeometry(r, 0.55, 6), mats.hair, x, y, z, head, 0.025);
-      tuft.rotation.set(rx, 0, rz);
+    // short and thick: one cap of hair with its own hairline (high over the brow, down in front
+    // of the ear in a round sideburn, up over the ear, down again to the nape), a soft fringe of
+    // three locks swept across, and a few small tufts standing up on top. Small ears show.
+    const P0 = [0, 0.05, -0.01];
+    const S0 = [1.085, 1.04, 1.03];
+    // (look.bald: a shop mannequin has no hair. In its pale colour the dark inside of the cap
+    // showed round the far side of the head. James 2026-12-05 建模)
+    if (!look.bald) {
+      shell(0.88, [[0, 0.45], [0.84, 0.45], [1.0, -0.08], [1.33, -0.11], [1.46, 0.01], [1.68, 0.01], [1.92, -0.33], [Math.PI, -0.37]], P0, S0);
+      fringe(0.88, P0, S0, [[-1.05, -0.3, 0.37, 0.05, 0.42, 0.09], [-0.3, 0.42, 0.335, -0.03, 0.42, 0.09], [0.42, 1.05, 0.385, -0.06, 0.42, 0.09]]);
     }
-    for (const sd of [-1, 1]) mesh(new THREE.SphereGeometry(0.2, 8, 6), mats.hair, sd * 0.82, 0.12, 0.05, head, 0.02).scale.set(0.6, 1.2, 1);
+    for (const sd of [-1, 1]) put(gBall(1, 8, 6), mats.skin, head, { p: [sd * 0.895, -0.13, -0.03], s: [0.07, 0.118, 0.09], o: O_BIG });
+    for (const [x, y, z, r, rx, rz] of (look.hat || look.bald ? [] : [[0, 0.85, 0.15, 0.27, 0.3, 0], [-0.35, 0.79, 0.05, 0.24, 0.2, 0.4], [0.38, 0.8, 0.0, 0.25, 0.1, -0.35], [0.05, 0.77, -0.38, 0.25, -0.4, 0.1]])) {
+      put(once(`tuft|${r}`, () => new THREE.ConeGeometry(r, 0.5, 8)), mats.hair, head, { p: [x, y, z], r: [rx, 0, rz] });
+    }
   } else {
-    // hair: crown + full fringe, the back falling below the shoulders, two locks in front
-    const crown = mesh(new THREE.SphereGeometry(0.87, 28, 16, 0, Math.PI * 2, 0, 1.22), mats.hair, 0, 0.02, 0.01, head, 0.035);
-    crown.scale.set(1.08, 0.99, 1.01);
-    const back = mesh(new THREE.SphereGeometry(0.9, 24, 16, Math.PI - 0.45, Math.PI + 0.9, 0, 2.15), mats.hair, 0, 0, -0.02, head, 0.035);
-    back.scale.set(1.08, 1, 1);
-    const fall = mesh(new THREE.CapsuleGeometry(0.62, 1.0, 6, 12), mats.hair, 0, -0.95, -0.42, head, 0.03);
-    fall.scale.set(1.15, 1, 0.38);
-    for (const sd of [-1, 1]) {
-      const lock = mesh(new THREE.CapsuleGeometry(0.17, 0.9, 4, 8), mats.hair, sd * 0.78, -0.62, 0.12, head, 0.025);
-      lock.rotation.z = -sd * 0.08;
-    }
+    // long hair, all one head of it (James 2026-12-05 建模): the cap over the top with its
+    // hairline (a straight fringe line over the brow, then straight down in front of the ear to
+    // a bob at the jaw: the ears are under it), a full fringe of four wide locks, a round lock
+    // down each cheek to the shoulder, and from under the back of the bob the rest of it falling
+    // in one piece down the back to the hips (longHairGeo)
+    const P0 = CAP.at;
+    const S0 = CAP.s;
+    shell(CAP.R, [[0, 0.47], [0.9, 0.47], [1.08, -0.5], [1.6, -0.5], [2.1, -0.58], [Math.PI, -0.58]], P0, S0); // (low at the back: the head tips forward out of the hanging hair, and stays covered)
+    fringe(CAP.R, P0, S0, [[-1.17, -0.58, 0.3, 0.02, 0.26, 0.06], [-0.58, -0.04, 0.275, -0.012, 0.26, 0.06], [-0.04, 0.55, 0.3, 0.012, 0.26, 0.06], [0.55, 1.17, 0.283, -0.02, 0.26, 0.06]]);
+    hair.push(own(put(once('longHair', hangingHair), tinted(m(colors.hair)), head, { o: O_BIG, push: true }))); // (its outline bends with it: `put`)
   }
-  // face: dot eyes with a shine, rosy cheeks, a small smile
+  // ---- face: dot eyes with a shine (smiling shut, half shut, or shut in sleep: setFace), brows,
+  // a dot of a nose, rosy cheeks, a mouth that can smile, turn down, open or round into an "o" ----
+  // Each shape of an eye or of the mouth is a little joint of its own, one shown at a time;
+  // `updateFace` eases from one face to the next.
+  const white = m('#ffffff'); // (the shine: with the dot in one mesh)
+  const lidGeo = once('lid', () => new THREE.TorusGeometry(0.22, 0.021, 4, 8, 0.92).rotateZ(Math.PI / 2 - 0.46).translate(0, -0.22, 0));
+  const arcGeo = gRing(0.095, 0.025, 5, 10, Math.PI);
   const eyes = [-1, 1].map((sd) => {
-    const e = new THREE.Group();
-    e.position.set(sd * 0.27, -0.04, 0.775);
+    const e = pivot(head, sd * 0.27, -0.04, 0.775); // (its y scale is the blink: the caller's)
     e.rotation.y = sd * 0.33;
-    head.add(e);
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), mats.eye);
-    dot.scale.set(0.085, 0.125, 0.04);
-    const shine = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
-    shine.position.set(0.03, 0.05, 0.035);
-    e.add(dot, shine);
+    const v = pivot(e, 0, 0, 0); // (squashed shut for a moment when the eye changes shape)
+    const shape = (...parts) => { const g = pivot(v, 0, 0, 0); g.add(...parts); g.visible = false; return g; };
+    const dot = new THREE.Mesh(gBall(1, 12, 8), mats.eye);
+    dot.scale.set(0.09, 0.132, 0.03); // (as big on the body as before the head got smaller)
+    const shine = new THREE.Mesh(gBall(1, 6, 4), white);
+    shine.scale.set(0.032, 0.032, 0.012);
+    shine.position.set(0.032, 0.053, 0.03);
+    const ball = shape(dot, shine); // (its scale is the size of the open eye)
+    e.userData = { joint: true, v, dot: ball, arc: null, half: null, shut: null };
+    if (still) return e;
+    // smiling shut: an arch
+    const arch = new THREE.Mesh(arcGeo, mats.eye);
+    arch.position.set(0, -0.06, 0.012);
+    arch.scale.set(1, 0.9, 0.6);
+    // half shut: the lower half of the eye under a lid that droops at the outer end
+    const moon = new THREE.Mesh(once('moon', () => new THREE.SphereGeometry(1, 12, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)), mats.eye);
+    moon.scale.set(0.09, 0.1, 0.03);
+    moon.position.y = -0.03;
+    const lid = new THREE.Mesh(lidGeo, mats.eye);
+    lid.position.set(0, -0.022, 0.012);
+    lid.rotation.z = -sd * 0.3;
+    lid.scale.z = 0.6;
+    const glint = new THREE.Mesh(gBall(1, 8, 6), white);
+    glint.scale.set(0.022, 0.018, 0.01);
+    glint.position.set(0.03, -0.06, 0.028);
+    // asleep: the lid closed, a soft curve the other way up
+    const closed = new THREE.Mesh(arcGeo, mats.eye);
+    closed.position.set(0, 0.012, 0.012);
+    closed.rotation.z = Math.PI;
+    closed.scale.set(1.04, 0.5, 0.6);
+    Object.assign(e.userData, { arc: shape(arch), half: shape(moon, lid, glint), shut: shape(closed) });
     return e;
   });
-  for (const sd of [-1, 1]) {
-    const cheek = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), mats.blush);
-    cheek.scale.set(0.12, 0.065, 0.03);
-    cheek.position.set(sd * 0.46, -0.2, 0.66);
-    cheek.rotation.y = sd * 0.6;
-    head.add(cheek);
+  // Brows and cheeks: one mesh for the four of them. What moves is in three morph targets (the
+  // brows up the forehead, their inner ends lifted, the cheeks bigger): BROW_REF, CHEEK_REF.
+  // (On a still model they are four plain parts of the head like any other.)
+  const browGeo = gRing(0.2, look.shortHair ? 0.022 : 0.017, 5, 8, 0.72);
+  const cheekGeo = gBall(1, 8, 5);
+  const at = new THREE.Object3D();
+  const browAt = (sd, up, tilt) => {
+    const x = sd * 0.275;
+    const y = 0.2 + up;
+    at.position.set(x, y, Math.sqrt(Math.max(0.01, 0.82 * 0.82 - (x / SKULL[0]) ** 2 - (y / SKULL[1]) ** 2)) + 0.008); // (on the forehead, wherever it has moved to)
+    at.rotation.set(-Math.asin(Math.min(0.9, y / 0.82)), sd * 0.33, -sd * tilt);
+    at.scale.set(1, 1, 0.6);
+    at.updateMatrix();
+    return at.matrix.clone().multiply(BROW_SET); // (the arc of the brow: turned level, hung from its middle)
+  };
+  const cheekAt = (sd, k) => {
+    at.position.set(sd * 0.46, -0.2, 0.66);
+    at.rotation.set(0, sd * 0.6, 0);
+    at.scale.set(0.12 * k, 0.065 * k, 0.03);
+    at.updateMatrix();
+    return at.matrix.clone();
+  };
+  let marks = null;
+  if (still) {
+    for (const sd of [-1, 1]) {
+      for (const [geo, mat, where] of [[browGeo, mats.hair, browAt(sd, 0, 0)], [cheekGeo, mats.blush, cheekAt(sd, 1)]]) { const o = new THREE.Mesh(geo, mat); o.matrixAutoUpdate = false; o.matrix.copy(where); head.add(o); }
+    }
+  } else {
+    marks = new THREE.Mesh(once(`marks|${browGeo.userData.shared}|${colors.hair}|${colors.blush}`, () => {
+      const parts = [];
+      const moved = [[], [], []];
+      const still0 = (mm) => ({ geo: mm.geo, m: mm.m });
+      for (const sd of [-1, 1]) {
+        const brow = { geo: browGeo, m: browAt(sd, 0, 0), c: new THREE.Color(colors.hair) };
+        const cheek = { geo: cheekGeo, m: cheekAt(sd, 1), c: new THREE.Color(colors.blush) };
+        parts.push(brow, cheek);
+        moved[0].push({ geo: browGeo, m: browAt(sd, BROW_REF[0], 0) }, still0(cheek));
+        moved[1].push({ geo: browGeo, m: browAt(sd, 0, BROW_REF[1]) }, still0(cheek));
+        moved[2].push(still0(brow), { geo: cheekGeo, m: cheekAt(sd, 1 + CHEEK_REF) });
+      }
+      const g = fuse(parts, { normal: true, color: true });
+      const from = g.attributes.position.array;
+      g.morphTargetsRelative = true;
+      g.morphAttributes.position = moved.map((list) => { const d = fuse(list).attributes.position.array; for (let i = 0; i < d.length; i++) d[i] -= from[i]; return new THREE.BufferAttribute(d, 3); });
+      return g;
+    }), MARKS);
+    marks.userData.keep = true;
+    head.add(marks);
   }
+  // (the nose: a flat dot a shade warmer than the skin, no outline, so it never reads as a spot)
+  const noseCol = new THREE.Color(colors.skin).lerp(new THREE.Color(colors.blush), 0.38).multiplyScalar(0.97);
+  const nose = new THREE.Mesh(gBall(1, 8, 4), toon(`#${noseCol.getHexString()}`));
+  nose.scale.set(0.034, 0.024, 0.012);
+  nose.position.set(0, -0.145, 0.808);
+  nose.rotation.x = 0.17;
+  head.add(nose);
   if (look.glasses) {
-    // clear frames, a little grey
+    // clear frames, a little grey; the arms go round the head to the ears
     const frameMat = new THREE.MeshLambertMaterial({ color: '#c9ced2', transparent: true, opacity: 0.85 });
     for (const sd of [-1, 1]) {
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.03, 6, 18), frameMat);
+      const rim = new THREE.Mesh(gRing(0.19, 0.03, 5, 16), frameMat);
       rim.scale.set(1.15, 0.9, 1);
       rim.position.set(sd * 0.28, -0.03, 0.8);
       rim.rotation.y = sd * 0.3;
       head.add(rim);
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.55), frameMat);
-      arm.position.set(sd * 0.74, 0, 0.5);
-      head.add(arm);
+      head.add(templeArm(sd, 0.28 + 0.19 * 1.15 * Math.cos(0.3), 0.8 - 0.19 * 1.15 * Math.sin(0.3), -0.01, 0.03, frameMat));
     }
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.03), frameMat);
+    const bridge = new THREE.Mesh(gBox(0.16, 0.03, 0.03), frameMat);
     bridge.position.set(0, 0.02, 0.84);
     head.add(bridge);
   }
   if (look.face) head.add(personFace(look.face)); // 面部裝飾 (James 2026-12-05)
   if (look.hat) head.add(personHat(look.hat));
-  const mouth = new THREE.Mesh(new THREE.TorusGeometry(look.grin ? 0.11 : 0.06, 0.016, 4, 10, Math.PI), mats.mouth);
-  mouth.rotation.z = Math.PI;
-  mouth.position.set(0, -0.27, 0.79);
-  head.add(mouth);
+  // the mouth: one shape shown at a time (it lies back along the curve of the chin, flat on it)
+  const mouth = pivot(head, 0, -0.27, 0.772);
+  mouth.rotation.x = 0.33;
+  mouth.scale.set(1.06, 1.06, 0.6);
+  const lips = pivot(mouth, 0, 0, 0); // (it shrinks away for a moment when the mouth changes shape)
+  const mw = look.grin ? 0.11 : 0.06;
+  const smile = pivot(lips, 0, 0, 0.014); // (turned over, the same curve is a frown)
+  const curve = new THREE.Mesh(gRing(mw, 0.016, 4, 10, Math.PI), mats.mouth);
+  curve.rotation.z = Math.PI;
+  smile.add(curve);
+  const face = { eyes, marks, lips, smile, open: null, oh: null, drool: null, mw, s: null };
+  let phone = null;
+  let blanket = null;
+  if (!still) {
+    const open = pivot(lips, 0, 0.035, 0.02); // laughing: a half round, the tongue in it
+    const gape = new THREE.Mesh(gDisc(mw + 0.035, 14, Math.PI, Math.PI), mats.mouth);
+    const tongue = new THREE.Mesh(gDisc(0.05, 10), new THREE.MeshBasicMaterial({ color: '#e98f8a' }));
+    tongue.scale.set(1, 0.55, 1);
+    tongue.position.set(0, -(mw + 0.035) * 0.68, 0.004);
+    open.add(gape, tongue);
+    // (hungry: the same happy mouth, a drop at its corner)
+    const drool = pivot(open, mw + 0.012, -0.03, 0.008); // (it grows from the corner of the mouth)
+    const drop = new THREE.Mesh(once('drop', dropGeo), new THREE.MeshBasicMaterial({ color: '#9fd3ee' }));
+    drop.scale.set(0.05, 0.1, 0.02);
+    drop.rotation.z = Math.PI;
+    drop.position.y = -0.045;
+    drool.add(drop);
+    const oh = pivot(lips, 0, -0.01, 0.02);
+    oh.add(new THREE.Mesh(gDisc(0.05, 12), mats.mouth));
+    Object.assign(face, { open, oh, drool });
 
-  // phone, held in both hands (James 2026-12-04: the screen faced the ceiling). It hangs off the
-  // model, not an arm: animateProps puts it just past the two hands every frame and turns its
-  // screen (the +z face) to the eyes, whatever the pose.
-  const phone = new THREE.Group();
-  const ph = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.52, 0.045), mats.dark);
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.45), new THREE.MeshBasicMaterial({ color: '#bfe3ff' }));
-  screen.position.z = 0.026;
-  phone.add(ph, screen);
-  model.add(phone);
-  phone.visible = false;
+    // phone, held in both hands (James 2026-12-04: the screen faced the ceiling). It hangs off the
+    // model, not an arm: animateProps puts it just past the two hands every frame and turns its
+    // screen (the +z face) to the eyes, whatever the pose.
+    phone = new THREE.Group();
+    phone.userData.keep = true;
+    const ph = new THREE.Mesh(gBox(0.3, 0.52, 0.045), mats.dark);
+    const screen = new THREE.Mesh(once('screen', () => new THREE.PlaneGeometry(0.25, 0.45)), new THREE.MeshBasicMaterial({ color: '#bfe3ff' }));
+    screen.position.z = 0.026;
+    phone.add(ph, screen);
+    model.add(phone);
+    phone.visible = false;
 
-  // Bedclothes (James 2026-12-04: she wasn't really under them). Built standing up; they tip over
-  // with her when she lies down.
-  //  - in the 雙人床 she lies on the sheet under the bed's own duvet (James: 人進去那條被子不行
-  //    嗎?): all that is drawn here is the `mound`, the rise in that duvet over her from shoulders
-  //    to feet, in the duvet's colour and with no outline so it reads as the same cloth, and the
-  //    folded sheet going up over her chest.
-  //  - on the floor (no bed) she has a quilt of her own: `quilt` and `fold`.
-  const blanket = new THREE.Group();
-  const quilt = mesh(new RoundedBoxGeometry(2.3, 2.75, 1.45, 3, 0.45), m(colors.duvet), 0, 0.82, 0.27, blanket, 0.03);
-  const fold = mesh(new RoundedBoxGeometry(2.36, 0.42, 1.25, 3, 0.18), m('#f6f4ee'), 0, 2.08, 0.15, blanket, 0);
-  const mound = mesh(new THREE.SphereGeometry(1, 20, 14), m('#9cc3de'), 0, 1.0, -0.1, blanket, 0);
-  mound.scale.set(1.2, 1.65, 0.9);
-  const collar = mesh(new THREE.TorusGeometry(1, 0.13, 6, 16, Math.PI), m('#f6f4ee'), 0, 2.08, -0.1, blanket, 0);
-  collar.rotation.x = Math.PI / 2;
-  collar.scale.set(0.92, 0.62, 1.4);
-  blanket.userData = { quilt, fold, mound, collar };
-  model.add(blanket);
-  blanket.visible = false;
+    // Bedclothes (James 2026-12-04: she wasn't really under them). Built standing up; they tip over
+    // with her when she lies down.
+    //  - in the 雙人床 she lies on the sheet under the bed's own duvet (James: 人進去那條被子不行
+    //    嗎?): all that is drawn here is the `mound`, the rise in that duvet over her from shoulders
+    //    to feet, in the duvet's colour and with no outline so it reads as the same cloth, and the
+    //    folded sheet going up over her chest.
+    //  - on the floor (no bed) she has a quilt of her own: `quilt` and `fold`.
+    blanket = new THREE.Group();
+    const mesh = (geo, mat, x, y, z, parent, outline = 0.03) => own(put(geo, mat, parent, { p: [x, y, z], o: outline, ext: [1, 1, 1] }));
+    const quilt = mesh(once('quilt', () => new RoundedBoxGeometry(2.3, 2.75, 1.45, 3, 0.45)), m(colors.duvet), 0, 0.82, 0.27, blanket, 0.03); // (the outline as parts.withOutline has it)
+    const fold = mesh(once('fold', () => new RoundedBoxGeometry(2.36, 0.42, 1.25, 3, 0.18)), m('#f6f4ee'), 0, 2.08, 0.15, blanket, 0);
+    const mound = mesh(gBall(1, 16, 10), m('#9cc3de'), 0, 1.0, -0.1, blanket, 0);
+    mound.scale.set(1.2, 1.65, 0.9);
+    const collarB = mesh(gRing(1, 0.13, 6, 16, Math.PI), m('#f6f4ee'), 0, 2.08, -0.1, blanket, 0);
+    collarB.rotation.x = Math.PI / 2;
+    collarB.scale.set(0.92, 0.62, 1.4);
+    blanket.userData = { quilt, fold, mound, collar: collarB, keep: true };
+    model.add(blanket);
+    blanket.visible = false;
+  }
 
-  return { group, model, waist, skirt, legs, legL, legR, torso, arms, head, eyes, mouth, phone, blanket };
+  // one mesh for each rigid piece; `torso` is the body's (shop.js frames a thumbnail on it)
+  const made = collapse(group, still).get(model);
+  const torso = made.other.get(mats.top) || made.plain;
+  const L = { group, model, waist, skirt, legs, legL, legR, torso, arms, head, eyes, mouth, phone, blanket, elbows, knees, thighs, hem, hair, face, mood: 'neutral' };
+  setFace(L, 'neutral', true);
+  return L;
+}
+const RIG_KEYS = ['model', 'waist', 'skirt', 'legs', 'legL', 'legR', 'torso', 'arms', 'head', 'eyes', 'mouth', 'phone', 'blanket', 'elbows', 'knees', 'thighs', 'hem', 'hair', 'face'];
+
+// ---- the face (2026-12-05) ----
+// brow: [how far up, how far the inner end is lifted (worried) or dropped (cross)]; eye: the
+// eye's size [across, up], 'arc' for eyes smiling shut, 'half' for half shut under a drooping
+// lid, 'shut' for asleep; mouth: 'smile', 'frown', 'open', or the size of an "o" (small and flat,
+// it is a mouth closed on a thought); drool: a drop at the corner of the mouth.
+// The blink is separate (the caller squashes L.eyes[i].scale.y) and goes on working.
+// A model built with `look.still` has only the neutral face in it.
+// Which face goes with what somebody is doing is each person's own small table (FACE_FOR in
+// createLala, and in gao.js): to add an expression, add a line here and name it there.
+const FACES = {
+  neutral: { brow: [0, 0], eye: [1, 1], mouth: 'smile', cheek: 1 },
+  happy: { brow: [0.03, -0.06], eye: 'arc', mouth: 'open', cheek: 1.25 },
+  content: { brow: [0.015, -0.03], eye: 'arc', mouth: 'smile', cheek: 1.2 }, // (petting the cat, a good meal)
+  sleepy: { brow: [-0.015, 0.24], eye: 'half', mouth: [0.62, 0.5], cheek: 1 },
+  asleep: { brow: [-0.02, 0.1], eye: 'shut', mouth: [0.42, 0.36], cheek: 1 },
+  surprised: { brow: [0.04, 0.06], eye: [1.16, 1.2], mouth: [1.15, 1.5], cheek: 1 },
+  hungry: { brow: [0.02, 0.32], eye: [1.04, 1.06], mouth: 'open', drool: true, cheek: 1.15 },
+  grumpy: { brow: [-0.03, -0.3], eye: [1, 0.84], mouth: 'frown', cheek: 0.85 }, // (kept waiting for a meal, nagging)
+  focus: { brow: [-0.03, -0.22], eye: [0.96, 0.88], mouth: [1.25, 0.34], cheek: 1 }, // (at the desk, at the stove: brows set, the mouth a straight line as wide as her smile. It was a dot, and read as a blank stare)
+};
+const BROW_REF = [0.04, 0.32]; // what the two brow morph targets stand for, and the cheeks' one
+const CHEEK_REF = 0.25;
+const BROW_SET = new THREE.Matrix4().makeTranslation(0, -0.2, 0).multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2 - 0.36));
+const eyeOf = (f) => (Array.isArray(f.eye) ? 'dot' : f.eye);
+const mouthOf = (f) => (Array.isArray(f.mouth) ? 'oh' : f.mouth);
+// The face to wear from now on. It gets there by itself (James: every change of state has its
+// transition, nothing pops): `updateFace`, which animateProps calls every frame, eases the brows,
+// the cheeks and the size of the eyes across in about a quarter of a second, and where the shape
+// itself changes (a dot to an arch, a smile to an "o") the old shape closes, as in a blink, and the
+// new one opens. `now`: no easing (a model that is not animated: a mannequin, a thumbnail).
+export function setFace(L, mood = 'neutral', now = false) {
+  L.mood = FACES[mood] && L.face?.marks ? mood : 'neutral';
+  if (L.face && (now || !L.face.s)) { L.face.s = null; updateFace(L, 0); }
+}
+export function updateFace(L, dt) {
+  const F = L.face;
+  if (!F) return;
+  const f = FACES[L.mood] || FACES.neutral;
+  const dot = Array.isArray(f.eye) ? f.eye : null;
+  const round = Array.isArray(f.mouth) ? f.mouth : null;
+  let s = F.s;
+  if (!s) s = F.s = { up: f.brow[0], tilt: f.brow[1], cheek: f.cheek, eye: eyeOf(f), eyeK: 1, ew: dot ? dot[0] : 1, eh: dot ? dot[1] : 1, mouth: mouthOf(f), mouthK: 1, ow: round ? round[0] : 1, oh: round ? round[1] : 1, drool: f.drool ? 1 : 0 };
+  const k = 1 - Math.exp(-dt * 11);
+  s.up += (f.brow[0] - s.up) * k;
+  s.tilt += (f.brow[1] - s.tilt) * k;
+  s.cheek += (f.cheek - s.cheek) * k;
+  s.drool += ((f.drool ? 1 : 0) - s.drool) * k;
+  if (s.eye !== eyeOf(f)) {
+    s.eyeK -= dt / 0.11;
+    if (s.eyeK <= 0) { s.eyeK = 0; s.eye = eyeOf(f); if (dot) { s.ew = dot[0]; s.eh = dot[1]; } }
+  } else {
+    s.eyeK = Math.min(1, s.eyeK + dt / 0.15);
+    if (dot) { s.ew += (dot[0] - s.ew) * k; s.eh += (dot[1] - s.eh) * k; }
+  }
+  if (s.mouth !== mouthOf(f)) {
+    s.mouthK -= dt / 0.1;
+    if (s.mouthK <= 0) { s.mouthK = 0; s.mouth = mouthOf(f); if (round) { s.ow = round[0]; s.oh = round[1]; } }
+  } else {
+    s.mouthK = Math.min(1, s.mouthK + dt / 0.14);
+    if (round) { s.ow += (round[0] - s.ow) * k; s.oh += (round[1] - s.oh) * k; }
+  }
+  const lidded = s.eye === 'arc' || s.eye === 'shut'; // (shut already: a blink does nothing to it)
+  for (const e of F.eyes) {
+    const u = e.userData;
+    u.dot.visible = s.eye === 'dot';
+    u.dot.scale.set(s.ew, s.eh, 1);
+    u.v.scale.y = Math.max(0.1, smooth(s.eyeK)) / (lidded ? Math.max(0.05, e.scale.y) : 1);
+    if (!u.arc) continue; // (a still model: the one face it was built with)
+    u.arc.visible = s.eye === 'arc';
+    u.half.visible = s.eye === 'half';
+    u.shut.visible = s.eye === 'shut';
+  }
+  const curve = s.mouth === 'smile' || s.mouth === 'frown';
+  F.smile.visible = curve;
+  if (curve) { F.smile.rotation.z = s.mouth === 'frown' ? Math.PI : 0; F.smile.position.y = s.mouth === 'frown' ? -F.mw * 0.75 : 0; }
+  if (!F.marks) return;
+  const mi = F.marks.morphTargetInfluences;
+  mi[0] = s.up / BROW_REF[0];
+  mi[1] = s.tilt / BROW_REF[1];
+  mi[2] = (s.cheek - 1) / CHEEK_REF;
+  F.open.visible = s.mouth === 'open';
+  F.oh.visible = s.mouth === 'oh';
+  F.oh.scale.set(s.ow, s.oh, 1);
+  F.lips.scale.setScalar(Math.max(0.12, smooth(s.mouthK)));
+  F.drool.visible = s.drool > 0.04;
+  F.drool.scale.setScalar(Math.max(0.04, s.drool));
+}
+
+// ---- the joints that follow (2026-12-05): elbows, knees, thighs, hanging hair, lap and hem ----
+// Nothing in the pose tables knows about these, so they are worked out from what the old joints
+// are doing, after the caller has set those:
+//  - elbows: a little bent at rest, more as the arm comes forward (the forward swing of a walk,
+//    typing, holding the phone in her lap), nearly straight again held out level or overhead
+//    (the phone over her chest lying down stays where it was, clear of her face);
+//  - walking (legL / legR swing about the knee line): in trousers the thigh swings from the hip
+//    and the knee line goes with it, the shin hanging from that; the leg behind bends at the knee;
+//  - her long hair hangs straight down when the head tips, and the cheek locks draw up when she
+//    lies down (morph targets: see `hang`, `hangingHair`);
+//  - sitting: the skirt becomes a flat lap no wider than the hips, short enough to show the
+//    knees; the hem of the top tucks up clear of the lap.
+export function poseJoints(L) {
+  for (let i = 0; i < 2; i++) {
+    const up = Math.min(Math.PI / 2, Math.max(0, -L.arms[i].rotation.x));
+    L.elbows[i].rotation.x = -(ELBOW_REST + 0.45 * Math.sin(up * 2));
+  }
+  const sitK = Math.min(1, Math.abs(L.waist.rotation.x) / 1.35);
+  const lr = L.legs.rotation.x;
+  const c = Math.cos(lr);
+  const s = Math.sin(lr);
+  for (let i = 0; i < 2; i++) {
+    const leg = i ? L.legR : L.legL;
+    const a = leg.rotation.x; // (+: the foot goes back)
+    const thigh = L.thighs[i];
+    if (thigh.userData.swing) {
+      const th = a * 0.8;
+      thigh.rotation.x = th;
+      const dy = THIGH * (1 - Math.cos(th));
+      const dz = -THIGH * Math.sin(th);
+      leg.position.y = dy * c + dz * s; // (the knee, in the frame of `legs`)
+      leg.position.z = -dy * s + dz * c;
+      L.knees[i].rotation.x = th + KNEE_REST + (a > 0 ? 1.1 * a : -0.25 * a) - a;
+    } else {
+      L.knees[i].rotation.x = KNEE_REST + Math.max(0, a) * 0.6;
+      thigh.visible = sitK > 0.03; // (her legs under the skirt: only seen when it rides up)
+    }
+  }
+  for (const h of L.hair) {
+    const k = L.head.rotation.x / HAIR_TIP;
+    const lie = Math.min(1, Math.max(0, -L.model.rotation.x / (Math.PI / 2)));
+    for (const o of [h, ...h.children]) if (o.morphTargetInfluences) { o.morphTargetInfluences[0] = k; o.morphTargetInfluences[1] = lie; }
+  }
+  L.skirt.scale.set(1, 1, 1);
+  if (L.skirt.morphTargetInfluences) {
+    const k = smooth(sitK);
+    L.skirt.morphTargetInfluences[0] = k;
+    for (const o of L.skirt.children) if (o.morphTargetInfluences) o.morphTargetInfluences[0] = k;
+  }
+  L.hem.scale.set(1 - 0.05 * sitK, 1 - 0.82 * sitK, 1 - 0.05 * sitK); // (up inside the top)
 }
 
 // ---- things that used to pop in and out (James 2026-12-04: 動作要有銜接動畫) ----
@@ -221,9 +1112,20 @@ const QUILT_FOOT = 0.82 - QUILT_LEN / 2;
 export function animateProps(L, cur, target, dt, { quilt = null, wide = 1, bed = false } = {}) {
   const ease = (rate) => 1 - Math.exp(-dt * rate);
   cur.phoneK = (cur.phoneK || 0) + ((target.phone ? 1 : 0) - (cur.phoneK || 0)) * ease(target.phone ? 5 : 9);
+  poseJoints(L);
+  updateFace(L, dt); // (after the caller's blink)
+  if (L.popT > 0) popOn(L, dt, Math.max(cur.lie, Math.min(1, Math.abs(L.waist.rotation.x) / 1.35)));
   L.phone.visible = cur.phoneK > 0.04;
   if (L.phone.visible) {
-    for (const [arm, v] of [[L.arms[0], _h0], [L.arms[1], _h1]]) { arm.updateMatrix(); v.set(0, -1.1, 0.03).applyMatrix4(arm.matrix); }
+    // (just past each hand: down the forearm from the elbow, then out through the shoulder)
+    for (let i = 0; i < 2; i++) {
+      const arm = L.arms[i];
+      const v = i ? _h1 : _h0;
+      arm.updateMatrix();
+      L.elbows[i].updateMatrix();
+      v.set(0, -0.68, 0.03).applyMatrix4(L.elbows[i].matrix);
+      v.applyMatrix4(arm.matrix);
+    }
     L.phone.position.copy(_h0).add(_h1).multiplyScalar(0.5);
     L.phone.scale.setScalar(Math.max(0.05, cur.phoneK));
     L.head.updateWorldMatrix(true, false);
@@ -257,7 +1159,6 @@ export function animateProps(L, cur, target, dt, { quilt = null, wide = 1, bed =
 // sitting on the edge of the bed on the way in and out, and sitting up in it with the legs out
 export const SIT_EDGE = { y: 0, lie: 0, skirt: -1.35, legs: 1.35, armL: [-0.25, 0.2], armR: [-0.25, -0.2], head: [0.1, 0], eyes: 1 };
 export const SIT_BED = { y: 0, lie: 0, skirt: -1.35, legs: 0, armL: [-0.3, 0.3], armR: [-0.3, -0.3], head: [0.08, 0], eyes: 1 };
-const smooth = (k) => k * k * (3 - 2 * k);
 const turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 // Into bed without sliding (James 2026-12-04: 不要一瞬間完成; 2026-12-05: 用走的，不要用飛的,
 // and no crawling on hands and knees either: 像喪屍跪著上床). The bed is wide, so there are two ways:
@@ -377,18 +1278,67 @@ export function bedMove(pos, floor, floorH, seat, face, k, out = false, top = se
   return { pose, heading, step };
 }
 
-// change someone's clothes: rebuild the model inside the same group, keep the rig references fresh
-export function restyle(L, look) {
+// change someone's clothes: rebuild the model inside the same group, keep the rig references fresh.
+// `pop`: the new model lands with a little squash and springs back (James: every change has its
+// transition; the swap itself is a single frame). animateProps plays it, on top of whatever pose
+// is in progress.
+const POP = 0.34;
+export function restyle(L, look, pop = false) {
   const n = buildPerson(look);
   const phoneOn = L.phone.visible;
   const blanketOn = L.blanket.visible;
   L.group.remove(L.model);
-  L.model.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+  scrap(L.model);
   n.group.remove(n.model);
   L.group.add(n.model);
-  for (const k of ['model', 'waist', 'skirt', 'legs', 'legL', 'legR', 'torso', 'arms', 'head', 'eyes', 'mouth', 'phone', 'blanket']) L[k] = n[k];
+  n.face.s = L.face.s; // (the same expression on the new face, wherever it had got to)
+  for (const k of RIG_KEYS) L[k] = n[k];
   L.phone.visible = phoneOn;
   L.blanket.visible = blanketOn;
+  L.popT = pop ? POP : 0;
+  updateFace(L, 0);
+}
+// dress(wear) for 拉拉 and for 高市長 (gao.js): `base` is their own look, `react` their face for a
+// moment. Nothing changed: nothing is rebuilt (main.applyWear dresses everybody at every click,
+// and at load, when most saves have nothing on). A piece that was not on before gets a smile, and
+// the new model a little bounce (`restyle`); not the first time, which is only the save being
+// put back on, and not for taking one off.
+export function dresser(L, base, react) {
+  let worn = '{}'; // what is on, as last heard (they are built in their own clothes)
+  let first = true;
+  return (wear) => {
+    const now = JSON.stringify(wear || {});
+    const loading = first;
+    first = false;
+    if (now === worn) return;
+    restyle(L, dressLook(base, wear), !loading);
+    if (!loading && putOnNew(JSON.parse(worn), wear || {})) react('happy', 2.5);
+    worn = now;
+  };
+}
+// A model that is done with: its geometry goes (not the shapes from `once`, which are everybody's).
+// (Outline hulls are only marked, parts.markOutline: no list holds them.) The materials are left to
+// be collected: disposing of them made the renderer throw away the shader program of the last
+// skirt or head of long hair and compile it again for the new model, on every change of clothes
+// (James 2026-12-05 建模).
+function scrap(model) {
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    if (!o.geometry.userData.shared) o.geometry.dispose();
+  });
+}
+// the squash and spring of new clothes going on: about the feet standing, about the hips when
+// they are on a seat or in bed, so nothing lifts off what it rests on (and smaller there)
+function popOn(L, dt, held) {
+  const k = 1 - L.popT / POP; // (0 on the frame the new model is first seen)
+  L.popT = Math.max(0, L.popT - dt);
+  const e = L.popT ? Math.cos(k * Math.PI * 1.5) * (1 - k) : 0; // squashed, a smaller stretch, at rest
+  const a = 0.11 * (1 - 0.55 * held) * e;
+  const sy = 1 - a;
+  L.model.scale.set(1 + a * 0.6, sy, 1 + a * 0.6);
+  const d = 1.5 * held * (1 - sy);
+  L.model.position.y += d * Math.cos(L.model.rotation.x);
+  L.model.position.z = d * Math.sin(L.model.rotation.x);
 }
 
 // ------------------------------------------------------------------ her furniture
@@ -518,6 +1468,25 @@ const LINES = {
   wash: ['洗碗好冰……', '下次換市長洗。', '小咪不要跳上來，會濕掉。'],
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+// Kept waiting for a meal: the hungry face comes and goes (James 2026-12-05 建模: it sat on the
+// face for as long as the meal was wanted, at the stove, at the desk, in bed). It shows for a few
+// seconds every so often, and whenever `show` says so (the complaint in a bubble, a reminder on the
+// phone); in between the face is whatever goes with what they are doing. `on(dt, wanting)`: is it
+// showing now? Shared by 拉拉 and 高市長.
+export function hungerPangs() {
+  let left = 0; // seconds it still shows
+  let next = 4; // … until it comes back by itself
+  return {
+    show: (secs = 3.2) => { left = Math.max(left, secs); },
+    on(dt, wanting) {
+      if (!wanting) { left = 0; next = 4; return false; }
+      if (left > 0) { left -= dt; if (left <= 0) next = 11 + Math.random() * 8; return true; }
+      next -= dt;
+      if (next <= 0) left = 3.2;
+      return left > 0;
+    },
+  };
+}
 // a line from the pool that is not the one said last time (James 2026-12-05 「連續抱怨幾次 文本種類
 // 可以再多一點」)
 const lastSaid = {};
@@ -540,11 +1509,14 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   const solid = { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 3.8, z: 0 }, enabled: true, person: true };
 
   // ---- poses (all angles in radians) ----
+  const BEAN_LEGS = 0.7;
   const P = {
     stand: { y: 0, lie: 0, skirt: 0, legs: 0, armL: [0, 0.1], armR: [0, -0.1], head: [0, 0], eyes: 1, phone: false, blanket: false },
-    sitTv: { y: 0, lie: 0, skirt: -1.35, legs: 1.35, armL: [-0.55, 0.45], armR: [-0.55, -0.45], head: [0.05, 0], eyes: 1 },
+    // (on the beanbag, TV and phone: her legs out in front of her over the bag, as 高市長's are on
+    // the sofa. James 2026-12-05 建模: they hung straight down inside it, shins and shoes out of sight)
+    sitTv: { y: 0, lie: 0, skirt: -1.35, legs: BEAN_LEGS, armL: [-0.55, 0.45], armR: [-0.55, -0.45], head: [0.05, 0], eyes: 1 },
     sitPc: { y: 0, lie: 0, skirt: -1.35, legs: 1.35, armL: [-1.15, 0.18], armR: [-1.15, -0.18], head: [0.12, 0], eyes: 1 },
-    phoneSit: { y: 0, lie: 0, skirt: -1.35, legs: 1.35, armL: [-1.2, 0.36], armR: [-1.2, -0.36], head: [0.38, 0], eyes: 1, phone: true },
+    phoneSit: { y: 0, lie: 0, skirt: -1.35, legs: BEAN_LEGS, armL: [-1.2, 0.36], armR: [-1.2, -0.36], head: [0.38, 0], eyes: 1, phone: true },
     lie: { y: 0, lie: 1, skirt: 0, legs: 0, armL: [0, 0.15], armR: [0, -0.15], head: [0, 0], eyes: 0, blanket: true },
     // on her back under the duvet to the chest, both arms out holding the phone up over her
     // collarbone, chin tucked to look at it (the pillow props her head)
@@ -561,6 +1533,30 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   P.chore = { ...P.stand, armL: [-1.1, 0.35], armR: [-1.3, -0.3], head: [0.35, 0] };
   const cur = JSON.parse(JSON.stringify(P.stand));
   let target = P.stand;
+
+  // ---- her face (James 2026-12-05 建模: setFace was there and nothing used it) ----
+  // What she is doing -> the face that goes with it (the faces themselves: FACES, by setFace).
+  // `faceNow` puts over that, first match wins: asleep, a reaction that lasts a moment (`react`:
+  // fed, a present, new clothes, 好感度 going up or down, a laugh at the TV), with the cat, kept
+  // waiting for a meal (in bursts: `hungerPangs`), and the small hours.
+  const FACE_FOR = { pet: 'content', eat: 'happy', pc: 'focus', cook: 'focus', tv: 'neutral', phone: 'neutral', wash: 'neutral', collect: 'neutral', wander: 'neutral' };
+  const SAY_FACE = { tv: 'happy', phone: 'happy', wander: 'happy' }; // (her face as she says her line to the cat)
+  let reaction = null;
+  let reactT = 0;
+  const pangs = hungerPangs();
+  function react(mood, secs = 2.5) { if (!(state?.kind === 'do' && state.act === 'sleep')) { reaction = mood; reactT = secs; } }
+  function faceNow(dt) {
+    if (reaction && (reactT -= dt) <= 0) reaction = null;
+    if (target.eyes === 0) return 'asleep';
+    if (reaction) return reaction;
+    if (FACE_FOR[state.kind]) return FACE_FOR[state.kind];
+    const st = S();
+    if (pangs.on(dt, !!st.want && !st.delivery && !trip)) return st.asked >= 2 ? 'grumpy' : 'hungry';
+    const act = state.kind === 'do' ? state.act : state.act || state.then?.act;
+    const h = clock.hour;
+    if (h >= 23 || h < 6 || act === 'sleep' || (state.kind === 'getup' && state.bed)) return 'sleepy'; // (up late, off to bed, just out of it)
+    return (state.kind === 'do' && FACE_FOR[act]) || 'neutral';
+  }
 
   function blockedGrid() {
     const b = new Uint8Array(NX * NZ);
@@ -652,7 +1648,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     let s = null;
     let fallback = null;
     for (const at of bedEntries(spot.seat[0])) {
-      const t = place(bed, { ...spot, at }, pose);
+      const t = place(bed, { ...spot, at, seat: [spot.seat[0], spot.seat[1], spot.seat[2] + BED_DOWN] }, pose);
       fallback = fallback || t;
       if (!freeCell(grid, t.at[0], t.at[1])) continue;
       s = s || t;
@@ -826,6 +1822,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     const f = LALA_FOOD[st.want];
     const meal = st.meal || '飯';
     phone.receive('lala', pick([`小咪～${meal}時間到了😋 可以幫我買${f.name}嗎？巷口那家有賣！`, `小咪小咪，${meal}想吃${f.name}……拜託🙏`, `肚子餓了，${meal}可以吃${f.name}嗎？`]), quick());
+    pangs.show(4);
   }
   // replies on the phone: when the cat isn't home, it can have the food delivered
   function quick() {
@@ -925,6 +1922,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
         ['我已經餓到沒力氣打字了……', '剛剛把冰箱開了三次，裡面還是只有醬油', `夢到${fd}了，醒來更餓🥲`, '再不吃東西，我要變成扁扁的拉拉了', '好啦，我不催了……（其實還是很餓）', '餓到覺得你的罐罐聞起來有點香……'],
       ];
       phone.receive('lala', pickNew(`nag${st.asked}`, NAG[Math.min(3, st.asked) - 1]), quick());
+      pangs.show(4);
     } else if (st.want && !st.delivery && !st.called && now - st.lastAsk > 120 && st.asked >= 3) {
       st.called = true;
       phone.ring('lala', ['小咪……我快餓扁了……', `${LALA_FOOD[st.want].name}……拜託……`, isHome() ? '你最好了。' : '你在外面的話，幫我叫外送好不好？'], () => { if (!isHome()) phone.open(); });
@@ -1140,6 +2138,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     onGive?.(f.name);
     eat(key, f);
     bubbles.show(speaker, wanted ? pick([`${f.name}！謝謝小咪！`, '你最好了！最愛你了！', '開動～好好吃😋']) : pick([`哇，${f.name}，也好！`, '雖然不是我說的那個，但是好吃！']), headY() + 1.6, 3);
+    react(wanted ? 'happy' : 'surprised', wanted ? 3 : 1.6);
     needs.love(wanted ? 3 : 2);
     needs.bump('fun', 10);
     if (f.home) { needs.love(2); bubbles.show(speaker, pick([`小咪煮的${f.name}！比外面賣的還好吃🥹`, '你什麼時候學會煮飯的？好厲害！', '自己種的菜煮的，吃起來特別甜。']), headY() + 1.6, 3.5); }
@@ -1208,7 +2207,13 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
       state.t += dt;
       if (state.t < 0.05) door?.open();
       if (state.t > 0.45) state = { kind: 'gone' };
-    } else if (trip || !present) { L.group.visible = false; solid.enabled = false; if (!trip) behave(dt); return; }
+    } else if (trip || !present) {
+      // (not there to be seen: a smile or the bounce of new clothes put on her meanwhile does not
+      // wait for her to come back. James 2026-12-05 建模)
+      L.group.visible = false; solid.enabled = false; reaction = null; L.popT = 0;
+      if (!trip) behave(dt);
+      return;
+    }
     L.group.visible = true;
     // ---- behaviour ----
     if (state.kind === 'walk') {
@@ -1307,8 +2312,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     const sitK = Math.min(1, Math.abs(cur.skirt) / 1.35);
     L.model.position.y -= sitK * 1.3;
     L.waist.rotation.x = cur.skirt;
-    L.skirt.scale.set(1, 1 - sitK * 0.25, 1 - sitK * 0.3);
-    L.legs.rotation.x = cur.legs;
+    L.legs.rotation.x = cur.legs; // (the skirt becoming a lap, the hem tucking up: poseJoints)
     L.legL.rotation.x = sw * 0.45;
     L.legR.rotation.x = -sw * 0.45;
     const typing = state.kind === 'do' && state.act === 'pc';
@@ -1319,6 +2323,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     L.head.rotation.y = cur.head[1];
     const blink = cur.eyes > 0.5 && (t % 4.2) < 0.12 ? 0.1 : 1;
     for (const e of L.eyes) e.scale.y = Math.max(0.12, cur.eyes * blink);
+    setFace(L, faceNow(dt)); // (animateProps eases it across)
     // the phone coming out, the blanket pulled up (in the big bed it's the bed's own blue duvet;
     // the cat curled up beside her goes under it too: it spreads over to that side)
     animateProps(L, cur, target, dt, { quilt: state.spot?.quilt || C.duvet, wide: player.restKind() === 'cuddle' ? 1.75 : 1, bed: !!state.spot?.top || !!state.top });
@@ -1338,6 +2343,8 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
       lineCool = 25 + Math.random() * 20;
       const pool = doing === 'sleep' ? LINES.sleepy : S().want ? [`好餓……${LALA_FOOD[S().want].name}……`, `小咪，我的${S().meal || '飯'}呢～`, '肚子咕嚕咕嚕叫……', '小咪，有吃的嗎？', `想吃${LALA_FOOD[S().want].name}想到流口水了。`, '餓到沒力氣追劇了……', '（摸肚子）扁扁的。'] : LINES[doing];
       bubbles.show(speaker, S().want && doing !== 'sleep' ? pickNew('hungryBubble', pool) : pick(pool), headY() + 1.6, 3);
+      if (S().want) pangs.show(3.2); // (the complaint, and the face that goes with it)
+      else if (SAY_FACE[doing]) react(SAY_FACE[doing], 2.6);
     }
     // solid while on her feet
     const up = state.kind === 'walk' || state.kind === 'pet' || state.kind === 'eat' || state.kind === 'door' || (state.kind === 'do' && state.act === 'wander');
@@ -1382,6 +2389,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     S().sleepUntil = clock.total + 90 + Math.random() * 420;
     save.update({ lala: S() });
     bubbles.show(speaker, pick(['好～那我去睡了。', '嗯……真的有點睏了。', '小咪說要睡就睡。晚安！']), headY() + 1.6, 3);
+    react('sleepy', 4);
     go('sleep');
   }
   function eatWith(key) {
@@ -1441,6 +2449,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
       state = { kind: 'do', act: 'wander', t: 0, dur: 6, spot: { pose: 'stand' } };
       target = P.stand;
       if (isHome()) bubbles.show(speaker, back || pick(['我們回來了！小咪～想不想我？', '到家了！有帶禮物喔🎁', '呼，還是家裡最好。']), headY() + 1.6, 3);
+      react('happy', 3);
     }
   }
   function screenOffAll() { for (const id of ['tvStand', 'lalaDesk']) for (const p of home.placedOf(id)) if (p.group.userData.screen) screenOff(p.group.userData.screen); }
@@ -1488,7 +2497,10 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     setOnMeal: (f) => { onMeal = f; },
     setOnGive: (f) => { const was = onGive; onGive = was ? (n) => { was(n); f(n); } : f; }, // several listeners (wishes, 孝親費)
     get mealState() { return S(); },
-    dress: (wear) => restyle(L, dressLook({}, wear)),
+    dress: dresser(L, {}, react),
+    // a face for a moment: 'happy', 'surprised' … (the names in FACES). main.js calls it when her
+    // 好感度 goes up (happy) or down (grumpy)
+    react,
     setTrip, setTripReply: (f) => { tripReply = f; }, setPresent,
     get away() { return !!trip; },
     get activity() { return state.kind === 'do' ? state.act : state.kind; },

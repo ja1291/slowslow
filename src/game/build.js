@@ -22,6 +22,9 @@ export const GRID = { x0: -14, z0: -10, cell: 2, nx: 14, nz: 10 };
 const { x0: X0, z0: Z0, nx: NX, nz: NZ } = GRID;
 const CELL = GRID.cell;
 const WALL_H = 5;
+// the top of a doorway. It was 3.9; the family grew a neck and stand about 4.3 tall now, so their
+// heads went through the lintel (James 2026-12-05 建模)
+const DOOR_H = 4.5;
 const T = 0.5;
 // the way in from the lift: nothing gets built there
 export const ENTRY = [-3.2, 3.2, -10, -6.4];
@@ -414,7 +417,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     // two leaves, each hinged on its own post
     const leafW = gap / 2 - 0.02;
     const y0 = SILL_H + 0.03;
-    const h = 3.75 - y0 - 0.03;
+    const h = DOOR_H - 0.15 - y0 - 0.03;
     const pivots = [];
     for (const sd of [-1, 1]) {
       const pivot = new THREE.Group();
@@ -442,7 +445,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
       pivots.push({ pivot, sd });
     }
     // fades with the walls when it stands between the camera and the cat
-    occluders.push({ min: new THREE.Vector3(H + Math.min(e.x0, e.x1) - T / 2, 0, Math.min(e.z0, e.z1) - T / 2), max: new THREE.Vector3(H + Math.max(e.x0, e.x1) + T / 2, 3.9, Math.max(e.z0, e.z1) + T / 2), occluder: true, mesh: g, enabled: false });
+    occluders.push({ min: new THREE.Vector3(H + Math.min(e.x0, e.x1) - T / 2, 0, Math.min(e.z0, e.z1) - T / 2), max: new THREE.Vector3(H + Math.max(e.x0, e.x1) + T / 2, DOOR_H, Math.max(e.z0, e.z1) + T / 2), occluder: true, mesh: g, enabled: false });
     leafDoors.push({ x: cx, z: cz, pivots, k: 0, ghost });
   }
   // the threshold under someone's feet at (world x, z): a smooth lift over it, 0 elsewhere
@@ -525,12 +528,12 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
           solids.push(solidOf(r, 0, WALL_H));
           occluders.push({ min: solids.at(-1).min, max: solids.at(-1).max, occluder: true, mesh: m, enabled: false });
         }
-        const lintel = box(along[0], WALL_H - 3.9, along[1], cx, 3.9, cz, draft?.walls.has(k) ? draftMat : wallMat);
-        solids.push(solidOf(edgeRect(k), 3.9, WALL_H));
+        const lintel = box(along[0], WALL_H - DOOR_H, along[1], cx, DOOR_H, cz, draft?.walls.has(k) ? draftMat : wallMat);
+        solids.push(solidOf(edgeRect(k), DOOR_H, WALL_H));
         occluders.push({ min: solids.at(-1).min, max: solids.at(-1).max, occluder: true, mesh: lintel, enabled: false });
         // wooden frame round the opening
         const fr = e.t === 'v' ? [T + 0.1, 0.15, 1.7] : [1.7, 0.15, T + 0.1];
-        box(fr[0], fr[1], fr[2], cx, 3.75, cz, frameMat);
+        box(fr[0], fr[1], fr[2], cx, DOOR_H - 0.15, cz, frameMat);
         // the 正身's own doorway (大房間 ↔ 客廳) stays an open doorway (James 2026-12-04: 拆掉)
         if (!fixed.has(k)) chineseDoor(k, e, cx, cz, draft?.walls.has(k));
         continue;

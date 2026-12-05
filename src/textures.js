@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { PALETTE as P } from './palette.js';
 
-// Silver classic tabby, matched to James's photos:
-// light silver base with bold charcoal markings (bullseye on the flanks, three
-// lines down the spine, necklaces across the chest, bracelets on the legs, ringed tail),
+// Silver tabby, matched to James's photos:
+// light silver base with bold charcoal markings (three lines down the spine, rib stripes down
+// the flanks, bars across the haunches, necklaces across the chest, bracelets on the legs,
+// ringed tail with a dark tip),
 // face lighter and warmer with a bold "M" on the forehead and lines running back from the eyes.
 //
 // SphereGeometry UV layout (three.js default):
@@ -15,8 +16,10 @@ function makeCanvas(w, h, fill) {
   c.width = w;
   c.height = h;
   const g = c.getContext('2d');
-  g.fillStyle = fill;
-  g.fillRect(0, 0, w, h);
+  if (fill) {
+    g.fillStyle = fill;
+    g.fillRect(0, 0, w, h);
+  }
   g.lineCap = 'round';
   g.lineJoin = 'round';
   return { c, g };
@@ -30,11 +33,6 @@ function toTexture(c) {
   t.wrapS = THREE.RepeatWrapping;
   t.generateMipmaps = false;
   return t;
-}
-
-// draw something three times so it wraps across the u = 0 / u = 1 seam
-function wrap(W, fn) {
-  [-W, 0, W].forEach((dx) => fn(dx));
 }
 
 function soft(g, blur = 5) {
@@ -104,92 +102,189 @@ export function headTexture() {
   return toTexture(c);
 }
 
-function bullseye(g, cx, cy) {
-  g.fillStyle = P.stripe;
-  g.beginPath();
-  g.ellipse(cx, cy, 30, 24, 0, 0, Math.PI * 2);
-  g.fill();
-  g.lineWidth = 20;
-  g.beginPath();
-  g.ellipse(cx, cy, 64, 50, 0, 0, Math.PI * 2);
-  g.stroke();
-  // outer swirl across the top of the haunch
-  g.lineWidth = 18;
-  g.beginPath();
-  g.ellipse(cx, cy + 6, 100, 82, 0, Math.PI * 1.05, Math.PI * 1.95);
-  g.stroke();
-}
-
-export function haunchTexture() {
-  const W = 512, H = 256;
-  const { c, g } = makeCanvas(W, H, P.body);
-  g.strokeStyle = P.stripe;
-  soft(g, 6);
-  wrap(W, (dx) => bullseye(g, dx, H * 0.5));
-  bullseye(g, W * 0.5, H * 0.5);
-  // three lines down the spine
-  const B = W * 0.75;
-  stroke(g, [[B, 0], [B, H * 0.4], [B, H * 0.62]], 16);
-  stroke(g, [[B - 36, H * 0.04], [B - 38, H * 0.25], [B - 34, H * 0.45]], 9);
-  stroke(g, [[B + 36, H * 0.04], [B + 38, H * 0.25], [B + 34, H * 0.45]], 9);
-  hard(g);
-  // lighter underside
-  g.fillStyle = P.light;
-  g.fillRect(0, H * 0.84, W, H * 0.16);
-  return toTexture(c);
-}
-
-export function torsoTexture() {
-  const W = 512, H = 256;
-  const { c, g } = makeCanvas(W, H, P.body);
-  const F = W * 0.25;
-  const B = W * 0.75;
-  // pale throat and chest
-  g.fillStyle = P.light;
-  g.beginPath();
-  g.ellipse(F, H * 0.5, 74, H * 0.55, 0, 0, Math.PI * 2);
-  g.fill();
-  g.strokeStyle = P.stripe;
-  soft(g, 6);
-  // necklaces across the chest
-  stroke(g, [[F - 70, H * 0.42], [F, H * 0.52], [F + 70, H * 0.42]], 10);
-  stroke(g, [[F - 60, H * 0.62], [F, H * 0.7], [F + 60, H * 0.62]], 7);
-  // spine lines and shoulder "butterfly" blotches
-  stroke(g, [[B, 0], [B, H]], 16);
-  stroke(g, [[B - 36, 0], [B - 38, H * 0.8]], 9);
-  stroke(g, [[B + 36, 0], [B + 38, H * 0.8]], 9);
-  g.fillStyle = P.stripe;
-  [B - 80, B + 80].forEach((x) => {
-    g.beginPath();
-    g.ellipse(x, H * 0.32, 22, 34, 0, 0, Math.PI * 2);
-    g.fill();
+// A tapered brush stroke (pointed ends, widest in the middle), the way a tabby stripe is drawn
+// by hand. `blunt` keeps that share of the width at the start (a stripe hanging off the spine).
+// `map` turns the finished outline's points into canvas points (a stroke laid out in some other
+// space, e.g. the rump as seen from behind, keeps its true width there).
+function taper(g, pts, width, blunt = 0, map = null) {
+  const curve = [];
+  const N = 22;
+  const n = pts.length;
+  const at = (i) => pts[Math.min(Math.max(i, 0), n - 1)];
+  for (let k = 0; k <= N; k++) {
+    const f = (k / N) * (n - 1);
+    const i = Math.min(Math.floor(f), n - 2);
+    const t = f - i;
+    const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    const cr = (a, b, c, d) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+    curve.push([cr(p0[0], p1[0], p2[0], p3[0]), cr(p0[1], p1[1], p2[1], p3[1])]);
+  }
+  const L = [];
+  const R = [];
+  curve.forEach(([x, y], k) => {
+    const a = curve[Math.max(k - 1, 0)];
+    const b = curve[Math.min(k + 1, N)];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const s = k / N;
+    const w = 0.5 * width * Math.max(Math.pow(Math.sin(Math.PI * s), 0.55), s < 0.5 ? blunt : 0);
+    L.push([x - (dy / len) * w, y + (dx / len) * w]);
+    R.push([x + (dy / len) * w, y - (dx / len) * w]);
   });
-  // one wide band curving down each side
-  wrap(W, (dx) => stroke(g, [[dx + 4, H * 0.12], [dx - 6, H * 0.45], [dx + 8, H * 0.85]], 26));
-  stroke(g, [[W * 0.5 - 4, H * 0.12], [W * 0.5 + 6, H * 0.45], [W * 0.5 - 8, H * 0.85]], 26);
-  hard(g);
-  return toTexture(c);
+  const out = L.concat(R.reverse());
+  g.beginPath();
+  out.forEach(([x, y], k) => {
+    const q = map ? map(x, y) : [x, y];
+    if (k) g.lineTo(q[0], q[1]);
+    else g.moveTo(q[0], q[1]);
+  });
+  g.closePath();
+  g.fill();
 }
 
-export function legTexture() {
-  // CapsuleGeometry: v runs bottom -> top, so canvas rows map to height
-  const W = 64, H = 64;
-  const { c, g } = makeCanvas(W, H, P.light);
-  g.fillStyle = P.stripeSoft;
-  [0.36, 0.56].forEach((y) => g.fillRect(0, H * y, W, 4));
-  return toTexture(c);
+// Limb textures. The limbs are lathe shapes (limbs.js): u runs around the limb (0 = front,
+// 0.25 = +x side, 0.5 = back, 0.75 = -x side), v from the paw end (canvas bottom) up.
+
+// bracelets: thick across the front of the leg, thinning round the back to the share `back`
+// of that thickness
+function bracelet(g, W, y, h, color, back = 0.12) {
+  g.fillStyle = color;
+  g.beginPath();
+  for (let x = 0; x <= W; x += 2) {
+    const k = 0.5 + 0.5 * Math.cos((x / W) * Math.PI * 2);
+    g.lineTo(x, y - h * (back + (1 - back) * k) - 3 * k);
+  }
+  for (let x = W; x >= 0; x -= 2) {
+    const k = 0.5 + 0.5 * Math.cos((x / W) * Math.PI * 2);
+    g.lineTo(x, y + h * (back + (1 - back) * k) - 3 * k);
+  }
+  g.closePath();
+  g.fill();
+}
+
+// (the leg painters below draw into the leg sheet, see legAtlas: `g` is already moved to the
+// part's own cell, W x H, and clipped to it)
+
+// the front legs: pale, with soft bracelets
+function paintLeg(g, W, H) {
+  g.fillStyle = P.light;
+  g.fillRect(0, 0, W, H);
+  [0.3, 0.5, 0.7].forEach((y, i) => bracelet(g, W, H * y, i === 1 ? 5 : 4.2, P.stripeSoft));
+}
+
+// a hind leg below the knee: the body's silver paling toward the paw (`top` and `bottom` say how
+// pale each end is, 0 = body silver .. 1 = paw), with bracelets that go all the way round, so
+// the leg is striped from behind as well. `rings` are their heights (0 = top).
+function paintHindLeg(g, W, H, top, bottom, rings) {
+  g.fillStyle = P.body;
+  g.fillRect(0, 0, W, H);
+  const pale = g.createLinearGradient(0, 0, 0, H);
+  pale.addColorStop(0, `rgba(207,208,209,${top})`);
+  pale.addColorStop(1, `rgba(207,208,209,${bottom})`);
+  g.fillStyle = pale;
+  g.fillRect(0, 0, W, H);
+  g.globalAlpha = 0.85;
+  rings.forEach((y) => bracelet(g, W, H * y, 6.5, P.stripe, 0.6));
+  g.globalAlpha = 1;
+}
+
+// the haunch (James 2026-12-05 建模; the trial model's swirl on the haunch was one of its rough
+// spots: mackerel stripes, no bullseye). Its stripes are laid out on the
+// thigh as it is seen from the side (z forward, y up the leg), a little bowed and leaning with
+// the leg, and pressed straight through onto its surface: from the side they run down the haunch
+// the way the rib stripes run down the flank, from above they carry on across it like those
+// ribs. Each one stops short of the leg's front and back edges (carried on round an edge it
+// would close into a ring there: the bullseye again, seen from behind); short bars cross those
+// edges instead, which is what shows from behind and from in front.
+// `len`, `rTop`, `rBot`, `mid` are the limb's own shape (limbs.js limbGeo). The sheet's left
+// half is one side of the leg and its right half the mirror image, so it serves both legs.
+function paintThigh(g, W, H, len, rTop, rBot, mid) {
+  g.fillStyle = P.body;
+  g.fillRect(0, 0, W, H);
+  const y0 = -len / 2 - rBot;
+  const h = len + rBot + rTop;
+  const ym = -len / 2 + len * mid[0];
+  const radius = (y) => {
+    if (y < -len / 2) return rBot * Math.sqrt(Math.max(0, 1 - ((-len / 2 - y) / rBot) ** 2));
+    if (y > len / 2) return rTop * Math.sqrt(Math.max(0, 1 - ((y - len / 2) / rTop) ** 2));
+    return y < ym ? rBot + (mid[1] - rBot) * (y + len / 2) / (ym + len / 2) : mid[1] + (rTop - mid[1]) * (y - ym) / (len / 2 - ym);
+  };
+  // side view (z, y) -> sheet
+  const onto = (flip) => (z, y) => {
+    const u = Math.acos(Math.min(Math.max(z / Math.max(radius(y), 1e-4), -1), 1)) / (Math.PI * 2);
+    return [W * (flip ? 1 - u : u), H * (1 - (y - y0) / h)];
+  };
+  const LEAN = 0.38; // how far the stripes lean from the leg's own length (the knee end forward)
+  const sin = Math.sin(LEAN);
+  const cos = Math.cos(LEAN);
+  // a point `along` a stripe that sits `across` from the leg's middle (bowed: hollow side forward)
+  const point = (along, across) => {
+    const a = across - 0.9 * (along - 0.06) ** 2;
+    return [along * sin + a * cos, along * cos - a * sin];
+  };
+  g.fillStyle = P.stripe;
+  soft(g, 2);
+  // back to front: how far across, width, where it ends toward the knee and toward the hip
+  [[-0.255, 0.046, -0.02, 1], [-0.143, 0.058, -0.17, 1], [-0.031, 0.06, -0.1, 1], [0.081, 0.054, -0.2, 0.2], [0.193, 0.042, -0.09, 0.12]].forEach(([across, w, lo, hi]) => {
+    // the stretch of it that lies on the leg, clear of the edges (but right up to the edge
+    // round the top of the haunch, where the two sides' halves join into one stripe over it)
+    let a0 = null;
+    let a1 = null;
+    for (let a = lo; a <= hi; a += 0.01) {
+      const [z, y] = point(a, across);
+      if (Math.abs(z) < radius(y) * (y > len / 2 ? 1 : 0.9)) {
+        if (a0 === null) a0 = a;
+        a1 = a;
+      } else if (a0 !== null) break;
+    }
+    if (a0 === null || a1 - a0 < 0.05) return;
+    const top = point(a1, across)[1] > len / 2 ? 0.7 : 0; // (not pointed where it goes over the top)
+    const pts = [0, 0.2, 0.4, 0.6, 0.8, 1].map((k) => point(a1 + (a0 - a1) * k, across));
+    taper(g, pts, w, top, onto(false));
+    taper(g, pts, w, top, onto(true));
+  });
+  // short bars across the back edge (u = 0.5) and the front edge (u = 0, wrapping)
+  [0.7, 0.52, 0.34].forEach((v) => taper(g, [[W * 0.5 - 15, H * (1 - v) - 4], [W * 0.5, H * (1 - v) + 3], [W * 0.5 + 15, H * (1 - v) - 4]], 11));
+  [0, W].forEach((x) => [0.62, 0.44, 0.27].forEach((v) => taper(g, [[x - 11, H * (1 - v) - 3], [x, H * (1 - v) + 3], [x + 11, H * (1 - v) - 3]], 10)));
+  hard(g);
+}
+
+// All four legs on one sheet (James 2026-12-05 建模: the legs are drawn as one mesh, so they
+// share one texture): the haunch, the front leg, the shank, the hind foot and the plain paw.
+// `cells` says where each one is; rig.js squeezes that part's 0..1 UVs into its cell, half a
+// texel in from the edge so that nothing bleeds in from the neighbour.
+export function legAtlas(thigh) {
+  const W = 384, H = 256;
+  const { c, g } = makeCanvas(W, H, null);
+  const cells = {};
+  const put = (name, x, y, w, h, paint) => {
+    g.save();
+    g.beginPath();
+    g.rect(x, y, w, h);
+    g.clip();
+    g.translate(x, y);
+    paint(g, w, h);
+    g.restore();
+    // [u at 0, u span, v at 0, v span]
+    cells[name] = [(x + 0.5) / W, (w - 1) / W, 1 - (y + h - 0.5) / H, (h - 1) / H];
+  };
+  put('thigh', 0, 0, 256, 256, (q, w, h) => paintThigh(q, w, h, ...thigh));
+  put('leg', 256, 0, 64, 128, paintLeg);
+  put('shank', 320, 0, 64, 128, (q, w, h) => paintHindLeg(q, w, h, 0, 0.4, [0.3, 0.66]));
+  put('meta', 256, 128, 64, 128, (q, w, h) => paintHindLeg(q, w, h, 0.4, 0.8, [0.5]));
+  put('paw', 320, 128, 64, 128, (q, w, h) => { q.fillStyle = P.light; q.fillRect(0, 0, w, h); });
+  return { texture: toTexture(c), cells };
 }
 
 export function tailTexture() {
-  // TubeGeometry: u runs along the tail (x), v around it (y)
+  // the tail tube (body.js): u runs along the tail (x), v around it (y)
   const W = 256, H = 16;
   const { c, g } = makeCanvas(W, H, P.body);
   g.fillStyle = P.stripe;
-  const rings = 6;
-  for (let i = 1; i <= rings; i++) {
-    g.fillRect((W * i) / (rings + 1.5), 0, 18, H);
-  }
-  g.fillRect(W * 0.88, 0, W * 0.12, H);
+  // rings, a little wider toward the tip, then the dark tip itself
+  [0.14, 0.27, 0.4, 0.53, 0.66, 0.78].forEach((u, i) => g.fillRect(W * u, 0, 13 + i * 1.6, H));
+  g.fillRect(W * 0.89, 0, W * 0.11, H);
   return toTexture(c);
 }
 
@@ -204,52 +299,117 @@ export function toonGradient() {
 }
 
 // One continuous coat for the body tube (see body.js).
-//   x: along the spine, 0 = rump, W = chest front
+//   x: along the body's surface from the tail root to the chest front. Stripes are placed by
+//      spine position (0 = rump, 1 = chest front) and `U` (body.js bodyU) turns that into x.
 //   y: around the body, 0 = top of the back, H/4 = right flank, H/2 = belly, 3H/4 = left flank
-export function bodyTexture() {
-  const W = 512, H = 256;
-  const { c, g } = makeCanvas(W, H, P.body);
-  const top = 0;
-  const right = H * 0.25;
-  const belly = H * 0.5;
-  const left = H * 0.75;
-  // pale belly and chest underside
-  g.fillStyle = P.light;
-  g.fillRect(0, belly - H * 0.13, W, H * 0.26);
-  g.fillRect(W * 0.72, belly - H * 0.2, W * 0.28, H * 0.4);
+// The canvas is taller than wide because the body is about twice as far round as it is long:
+// a stripe drawn here keeps its proportions on the cat instead of being pulled into a swirl.
+// Markings (mackerel-style, continuing the lines on the back of the head): a bold line down
+// the spine with a thin one either side, rib stripes hanging off them down each flank and
+// curling over the haunch, arcs and bars round the rump, a pale belly and chest, two necklaces.
+export function bodyTexture(U = (s) => s) {
+  // (about 200 texels to a unit of cat each way, as fine as the old three-ball body's sheets
+  // were round it, in 1.2 MB: a 512 x 1024 sheet looked no better on the cat and took 2 MB)
+  const W = 384, H = 768;
+  const { c, g } = makeCanvas(W, H, null);
+  const PX = W / 512; // blur radii below are in 512ths of the sheet's width
+  const X = (s) => U(s) * W;
+  // how wide a stripe of spine-length w comes out on the canvas, mid body
+  const K = (U(0.6) - U(0.4)) / 0.2;
+  // both flanks at once: a = 0 on the spine .. 0.5 on the belly line
+  const both = (fn) => {
+    fn((u, a) => [X(u), a * H]);
+    fn((u, a) => [X(u), (1 - a) * H]);
+  };
+
+  // the ground colours only change round the body, so they are painted on a strip one texel
+  // wide and pulled out along the sheet (gradient fills of the whole sheet were the slow part):
+  // a slightly deeper silver saddle along the back, a pale belly fading up into the flanks
+  {
+    const strip = makeCanvas(1, H, P.body);
+    [0, H].forEach((y0) => {
+      const sad = strip.g.createLinearGradient(0, y0 - H * 0.16, 0, y0 + H * 0.16);
+      sad.addColorStop(0, 'rgba(66,68,75,0)');
+      sad.addColorStop(0.5, 'rgba(66,68,75,0.2)');
+      sad.addColorStop(1, 'rgba(66,68,75,0)');
+      strip.g.fillStyle = sad;
+      strip.g.fillRect(0, y0 - H * 0.16, 1, H * 0.32);
+    });
+    const bel = strip.g.createLinearGradient(0, H * 0.33, 0, H * 0.67);
+    bel.addColorStop(0, 'rgba(207,208,209,0)');
+    bel.addColorStop(0.22, P.light);
+    bel.addColorStop(0.78, P.light);
+    bel.addColorStop(1, 'rgba(207,208,209,0)');
+    strip.g.fillStyle = bel;
+    strip.g.fillRect(0, H * 0.33, 1, H * 0.34);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(strip.c, 0, 0, 1, H, 0, 0, W, H);
+    g.imageSmoothingEnabled = true;
+  }
+  // a pale chest front
+  // (a soft-edged pale oval: a gradient, as a blurred shape this size is slow to draw)
+  g.save();
+  g.translate(W, H * 0.5);
+  g.scale((W - X(0.75)) / (H * 0.25), 1);
+  const chest = g.createRadialGradient(0, 0, H * 0.21, 0, 0, H * 0.28);
+  chest.addColorStop(0, P.light);
+  chest.addColorStop(1, 'rgba(207,208,209,0)');
+  g.fillStyle = chest;
+  g.fillRect(-H * 0.3, -H * 0.3, H * 0.3, H * 0.6);
+  g.restore();
+
   g.strokeStyle = P.stripe;
   g.fillStyle = P.stripe;
-  soft(g, 6);
-  // three lines down the spine (wrap across y = 0 / H)
-  [top, H].forEach((y0) => {
-    stroke(g, [[W * 0.04, y0], [W * 0.5, y0], [W * 0.92, y0]], 16);
-    stroke(g, [[W * 0.06, y0 - 15], [W * 0.5, y0 - 16], [W * 0.86, y0 - 14]], 9);
-    stroke(g, [[W * 0.06, y0 + 15], [W * 0.5, y0 + 16], [W * 0.86, y0 + 14]], 9);
+  soft(g, 3 * PX);
+  // the spine: one bold line (it straddles y = 0 / H) and a thin line either side
+  [0, H].forEach((y0) => stroke(g, [[X(0.03), y0], [X(0.5), y0], [X(0.9), y0]], H * 0.03));
+  both((p) => {
+    taper(g, [p(0.1, 0.05), p(0.3, 0.047), p(0.52, 0.045)], H * 0.016);
+    taper(g, [p(0.56, 0.045), p(0.72, 0.046), p(0.88, 0.04)], H * 0.015);
   });
-  // bullseye on each flank over the hips
-  [right, left].forEach((cy) => {
-    const cx = W * 0.24;
-    g.beginPath();
-    g.ellipse(cx, cy, 26, 18, 0, 0, Math.PI * 2);
-    g.fill();
-    g.lineWidth = 15;
-    g.beginPath();
-    g.ellipse(cx, cy, 58, 38, 0, 0, Math.PI * 2);
-    g.stroke();
-    g.lineWidth = 13;
-    g.beginPath();
-    g.ellipse(cx + 6, cy, 92, 56, 0, -Math.PI * 0.55, Math.PI * 0.55);
-    g.stroke();
+  // rib stripes: each hangs off the spine lines, bows a little and ends in a point short of
+  // the belly; long and short ones alternate and no two are quite alike
+  both((p) => {
+    const rib = (u, a1, lean, w, bow = 0, a0 = 0.078) => {
+      const at = (k, du) => p(u + lean * k + du, a0 + (a1 - a0) * k);
+      taper(g, [at(0, 0), at(0.3, bow), at(0.68, bow * 0.8), at(1, 0)], W * w * K, 0.55);
+    };
+    // over the haunch: curling forward round the hip
+    rib(0.08, 0.23, 0.02, 0.04, 0.008, 0.09);
+    rib(0.165, 0.31, 0.04, 0.052, 0.012);
+    rib(0.265, 0.35, 0.06, 0.058, 0.014);
+    // the ribs
+    rib(0.37, 0.25, 0.0, 0.042, 0.008);
+    rib(0.455, 0.35, -0.035, 0.058, 0.01);
+    rib(0.55, 0.27, -0.03, 0.044, -0.006);
+    rib(0.635, 0.34, -0.05, 0.055, -0.008);
+    // the shoulder
+    rib(0.735, 0.26, -0.045, 0.046, -0.01);
+    rib(0.825, 0.2, -0.04, 0.04, -0.008);
+    // short dashes low on the flank between two ribs, like the broken bars on a real coat
+    taper(g, [p(0.375, 0.29), p(0.368, 0.325), p(0.355, 0.355)], W * 0.034 * K);
+    taper(g, [p(0.545, 0.305), p(0.532, 0.335), p(0.515, 0.36)], W * 0.032 * K);
+    taper(g, [p(0.705, 0.3), p(0.69, 0.325), p(0.675, 0.345)], W * 0.028 * K);
   });
-  // two bands sweeping down and back from the spine toward the hips (no blotches that read as eyes)
-  [right, left].forEach((cy) => {
-    const s = cy === right ? 1 : -1;
-    stroke(g, [[W * 0.66, cy - s * 60], [W * 0.6, cy - s * 20], [W * 0.5, cy + s * 18]], 12);
-    stroke(g, [[W * 0.8, cy - s * 58], [W * 0.75, cy - s * 24], [W * 0.68, cy + s * 8]], 10);
+  // the rump, laid out as it is seen from behind (x to the cat's right, y up, the tail root in
+  // the middle, 1 = the body's full radius) and mapped back onto the tube's rounded end: the
+  // rib stripes carry on round it as arcs either side of the tail, so the view the player has
+  // most of the time is striped as well (James 2026-12-05 建模: it was a blank disc with a blot
+  // each side of the tail)
+  [1, -1].forEach((sx) => {
+    const rear = (x, y) => {
+      const rho = Math.min(Math.hypot(x, y), 0.999);
+      const a = Math.atan2(x * sx, y) / (Math.PI * 2);
+      return [X((1 - Math.pow(1 - Math.pow(rho, 2.4), 1 / 2.4)) / 2), H * (a < 0 ? a + 1 : a)];
+    };
+    const arc = (rho, a0, a1) => [0, 0.33, 0.67, 1].map((k) => [rho * Math.sin(a0 + (a1 - a0) * k), rho * Math.cos(a0 + (a1 - a0) * k)]);
+    taper(g, arc(0.4, 0.75, 2.2), 0.12, 0, rear);
+    taper(g, arc(0.62, 1.55, 2.5), 0.13, 0, rear);
   });
   // necklaces across the chest front
-  stroke(g, [[W * 0.86, right + 10], [W * 0.9, belly], [W * 0.86, left - 10]], 9);
-  stroke(g, [[W * 0.94, right + 18], [W * 0.97, belly], [W * 0.94, left - 18]], 7);
+  const neck = (s0, s1, a0, w) => taper(g, [[X(s0), H * a0], [X(s0 + (s1 - s0) * 0.8), H * (0.5 - (0.5 - a0) * 0.45)], [X(s1), H * 0.5], [X(s0 + (s1 - s0) * 0.8), H * (0.5 + (0.5 - a0) * 0.45)], [X(s0), H * (1 - a0)]], W * w * K);
+  neck(0.845, 0.9, 0.27, 0.028);
+  neck(0.925, 0.96, 0.3, 0.022);
   hard(g);
   return toTexture(c);
 }
