@@ -332,6 +332,48 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     setTimeout(finish, 90_000); // walking there got stuck: the dishes still get done
   }
 
+  // 自己收碗 (James 2026-12-05 「拉拉跟高市長偶爾還是要自己收一下碗盤 大概4成機率會自己收」): after a meal,
+  // 4 in 10 times they take their own bowl and plate (2) from where they ate to the sink and wash them
+  // (walking over and standing at the sink, the same chore animations as when asked)
+  function selfClear(who, at) {
+    if (Math.random() >= 0.4) return;
+    setTimeout(() => {
+      const p = people[who];
+      if (washing || p.asleep || p.away || p.choring || hungry(who)) return;
+      const x = at ? at.x - H : null;
+      const t = at ? T().find((q) => tableRoom(q) === active() && Math.hypot(q.x - x, q.z - at.z) < 2.5) : null;
+      if (!t && !S().n) return;
+      washing = who;
+      let over = false;
+      const finish = () => {
+        if (over) return;
+        over = true;
+        washing = null;
+        const s = S();
+        s.n = Math.max(0, s.n - 2);
+        if (!total()) s.day = 0;
+        save.update({ dishes: s });
+        refresh();
+        onComfort?.();
+        if (isHome()) thoughts.say(`${nameOf[who]}吃完自己把碗盤收去洗了。`);
+      };
+      const wash = () => {
+        if (over) return;
+        if (!canWash()) { over = true; washing = null; return; } // carried to the sink corner, no sink to wash in
+        if (!p.chore('wash', finish)) setTimeout(finish, 12_000);
+      };
+      const take = () => {
+        if (over) return;
+        const s = S();
+        if (t && T().includes(t)) { const n = Math.min(2, t.n); t.n -= n; if (t.n <= 0) takeTable(t); s.n += n; save.update({ dishes: s }); refresh(); play('dishes'); }
+        wash();
+      };
+      bubbles.show(p.item, who === 'lala' ? pick(['我自己收～', '吃飽了，碗我拿去洗。']) : pick(['自己的碗自己洗。', '市長以身作則。']), 5.2, 3);
+      if (t) { if (!p.chore('collect', take, { x: H + t.x, z: t.z })) take(); else setTimeout(take, 15_000); } else wash();
+      setTimeout(finish, 60_000);
+    }, 20_000); // once they've finished eating
+  }
+
   // ---- they cook for themselves ----
   let cooking = null;
   function tryCook() {
@@ -396,5 +438,5 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
   }, 3000);
   refresh();
 
-  return { find, add, clear, penalty, askOption, get n() { return S().n; }, get total() { return total(); }, get table() { return T(); }, canWash, kitchenReady, tryCook, catWash, ask, refresh };
+  return { find, selfClear, add, clear, penalty, askOption, get n() { return S().n; }, get total() { return total(); }, get table() { return T(); }, canWash, kitchenReady, tryCook, catWash, ask, refresh };
 }

@@ -2710,8 +2710,8 @@ homeLevelRef = createHomeLevel({ save, clock, home, realty, needs, affinity, tho
 needs.setSleepMult(() => homeLevelRef.sleepMult());
 $('btn-homelv').onclick = () => { closeMenu(); homeLevelRef.open(); };
 kitchenRef = createKitchenLife({ scene, save, clock, home, lala, gao, affinity, needs, thoughts, bubbles, player, game, interactables: world.interactables, isHome: () => world.isFlat(player.pos) && atFamilyHome(), familyHouse: () => atFamilyHome(), onComfort: () => home.recheck(), hungry: (w) => !!hungerRef?.busyHungry(w), realty, homeLevel: homeLevelRef });
-lala.setOnMeal((f, at) => { kitchenRef.add(2, at); hungerRef?.fed('lala', f); }); // the dishes stay where they ate
-gao.setOnMeal((f, at) => { kitchenRef.add(2, at); hungerRef?.fed('gao', f); });
+lala.setOnMeal((f, at) => { kitchenRef.add(2, at); hungerRef?.fed('lala', f); kitchenRef.selfClear('lala', at); }); // the dishes stay where they ate
+gao.setOnMeal((f, at) => { kitchenRef.add(2, at); hungerRef?.fed('gao', f); kitchenRef.selfClear('gao', at); });
 wishesRef = createWishes({ save, clock, affinity, thoughts, bubbles, phone, home, lala, gao, trips, isHome: () => world.isFlat(player.pos), familyHouse: () => atFamilyHome(), hungry: (w) => !!hungerRef?.busyHungry(w), more: () => (homeLevelRef?.level() || 0) >= 5 });
 bathingRef = createBathing({ save, clock, affinity, thoughts, bubbles, phone, lala, gao, find: (id) => kitchenRef.find(id), isHome: () => world.isFlat(player.pos), familyHouse: () => atFamilyHome() });
 hungerRef = createHunger({ save, clock, needs, player, thoughts, game, phone, affinity, lala, gao, isHome: () => world.isFlat(player.pos) && atFamilyHome() });
