@@ -76,7 +76,11 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
         const b = sg.road;
         if (b === a || !stops.has(b)) continue;
         const [qx, qz] = closestOnSeg(p[0], p[1], sg.ax, sg.az, sg.bx, sg.bz);
-        if (Math.hypot(qx - p[0], qz - p[1]) > b.half + 2.5) continue;
+        // (James 2026-12-06「為何有些城市建設點無法自動尋路」: a divided road is two one-way lines laid side
+        // by side; a street meeting it often ends on the far carriageway, a few metres past the near
+        // one, so the near one never had a way on: 新店 could be left but not reached. One-way
+        // streets reach a little further, across the median.)
+        if (Math.hypot(qx - p[0], qz - p[1]) > b.half + 2.5 + (a.oneway || b.oneway ? 8 : 0)) continue;
         const s = b.cum[sg.i] + Math.hypot(qx - sg.ax, qz - sg.az);
         stops.get(b).push({ s, at: p });
       }

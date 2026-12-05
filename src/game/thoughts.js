@@ -9,7 +9,34 @@ export function createThoughts(el) {
   let life = 0;
   let visible = false;
 
+  // James 2026-12-06「選擇失敗或無法建造時是由小咪說話 但介面擋住對話導致玩家不知道 改為直接顯示文字框在最上層
+  // 淡入淡出效果」: while a panel (menu, 城市建設, a shop…) is open, the line also shows in a box at the
+  // very top of the screen, over everything, fading in and out
+  let toastEl = null;
+  let toastT = 0;
+  function toast(line) {
+    if (!toastEl) {
+      toastEl = document.createElement('div');
+      toastEl.className = 'top-toast';
+      toastEl.setAttribute('role', 'status');
+      Object.assign(toastEl.style, {
+        position: 'fixed', left: '50%', top: 'calc(env(safe-area-inset-top, 0px) + 14px)', transform: 'translate(-50%, -8px)',
+        zIndex: '2147483000', maxWidth: 'min(88vw, 520px)', padding: '10px 16px', borderRadius: '14px',
+        background: 'rgba(255, 250, 240, 0.97)', color: '#4a3a2c', boxShadow: '0 6px 24px rgba(0,0,0,0.22)',
+        font: '600 15px/1.45 "Noto Sans TC", "PingFang TC", sans-serif', textAlign: 'center',
+        opacity: '0', transition: 'opacity 0.35s ease, transform 0.35s ease', pointerEvents: 'none',
+      });
+      document.body.appendChild(toastEl);
+    }
+    toastEl.textContent = `🐱 ${line}`;
+    requestAnimationFrame(() => { toastEl.style.opacity = '1'; toastEl.style.transform = 'translate(-50%, 0)'; });
+    clearTimeout(toastT);
+    toastT = setTimeout(() => { toastEl.style.opacity = '0'; toastEl.style.transform = 'translate(-50%, -8px)'; }, (2.2 + line.length * 0.12) * 1000);
+  }
+  const panelOpen = () => !!document.querySelector('.panel.show, .sheet.show, .modal.show');
+
   function say(line) {
+    if (panelOpen()) toast(line);
     full = line;
     shown = 0;
     typeT = 0;

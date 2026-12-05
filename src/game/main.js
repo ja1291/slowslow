@@ -1450,8 +1450,22 @@ $('bag-close').onclick = () => bagPanel.classList.remove('show');
 // rows are an accordion, a second tap folds the open one back
 const menuEl = $('menu');
 const menuScrim = $('menu-scrim');
-const menuBoxes = ['work-pick', 'side-pick', 'luck-pick', 'aff-pick', 'stock-pick', 'park-pick', 'install-help'].map($);
+const menuBoxes = ['work-pick', 'side-pick', 'bento-pick', 'luck-pick', 'aff-pick', 'stock-pick', 'park-pick', 'install-help'].map($);
 const menuFold = accordion(menuBoxes);
+// James 2026-12-06「選單內的內容展開後 如果點擊其他選項 比如說從城市建設換到幸運抽獎 則要自動收合前一個內容再展開下一個
+// 內容」: a tap on any tile first puts away whatever the last one opened: another row's box folds (the
+// accordion, now with 便當小舖 in it too), and a window it opened (城市建設, 信箱, 圖鑑…) closes
+menuEl.querySelector('.tiles').addEventListener('click', (e) => {
+  const tile = e.target.closest('.tile');
+  if (!tile) return;
+  const own = tile.nextElementSibling;
+  for (const b of menuBoxes) if (b !== own && b.classList.contains('show') && !b._folding) menuFold(b, false);
+  for (const p of document.querySelectorAll('.panel.show')) {
+    if (p === menuEl) continue;
+    if (p.id === 'civic' && civicRef) civicRef.close(); // (its own close also ends a 在現場看看 preview)
+    else p.classList.remove('show');
+  }
+}, true);
 const closeMenu = () => popOut(menuEl);
 $('btn-menu').onclick = () => { if (menuEl.classList.contains('show')) closeMenu(); else popIn(menuEl); };
 // every other place that hides the menu just drops .show: the scrim follows, open rows reset
