@@ -47,7 +47,7 @@ import { createBuild, MAT_KEYS, FLOOR_TYPES } from './build.js';
 import { HOME } from './world.js';
 import { MODELS, modelOf, carKit, scooterKit, buildDisplay } from './vehicles.js';
 import { createPhone } from './phone.js';
-import { createClock } from './clock.js';
+import { createClock, dateOf, FESTIVALS } from './clock.js';
 import { createMall } from './mall.js';
 import { createClassroom } from './classroom.js';
 import { createFarm } from './farm.js';
@@ -630,6 +630,19 @@ function needsHud() {
   if (lala) setRing('r-lala', lala.hunger);
   if ($('status').classList.contains('show')) statusPanel();
 }
+// the exact date, at the top of the status panel (James 2026-12-05): a game day is one 旬 (10 days
+// of the calendar), so the day of the month moves on every 2.4 game hours
+function dateBlock() {
+  const d = clock.date;
+  const dom = d.part * 10 + 1 + Math.min(9, Math.floor(clock.dayMin / 144));
+  const wk = '一二三四五六日'[(clock.day - 1) % 7];
+  const f = d.fest ? FESTIVALS[d.fest] : null;
+  // the next festival, in game days
+  let next = null;
+  for (let k = 1; k <= 36 && !next; k++) { const x = dateOf(clock.day + k).fest; if (x) next = [x, k]; }
+  const nx = next ? `下一個節日：${FESTIVALS[next[0]].icon} ${FESTIVALS[next[0]].name}，${next[1] === 1 ? "就是明天" : `${next[1]} 天後`}` : '';
+  return `<div class="meta date"><b>第 ${d.year} 年 ${d.month} 月 ${dom} 日（${d.month}月${d.partName}）・星期${wk}</b><br>${clock.seasonName()}天・${String(clock.hour).padStart(2, '0')}:${String(clock.minute).padStart(2, '0')}・遊戲第 ${clock.day} 天${f ? `<br>今天是 ${f.icon} ${f.name}` : ''}${nx ? `<br>${nx}` : ''}</div>`;
+}
 function statusPanel() {
   const N = needs.state;
   const tips = [];
@@ -638,7 +651,7 @@ function statusPanel() {
   if (N.fun < 50) tips.push('無聊：玩毛線球、貓抓板、爬貓跳台、看魚缸，或出門逛逛。');
   if (N.clean < 60 || N.poops) tips.push(`要清理：${home.has('litter') ? '貓砂盆' : '地上的便便（買個貓砂盆比較方便）'}。`);
   const next = needs.nextLevel();
-  $('status-body').innerHTML = NEED_KEYS.map((k) => `<div class="row"><span>${NEED_NAMES[k]}</span><b><em style="width:${N[k].toFixed(0)}%;background:${N[k] < 25 ? '#e5675b' : N[k] < 50 ? '#e8c46a' : '#7fb07a'}"></em></b><small>${N[k].toFixed(0)}</small></div>`).join('')
+  $('status-body').innerHTML = dateBlock() + NEED_KEYS.map((k) => `<div class="row"><span>${NEED_NAMES[k]}</span><b><em style="width:${N[k].toFixed(0)}%;background:${N[k] < 25 ? '#e5675b' : N[k] < 50 ? '#e8c46a' : '#7fb07a'}"></em></b><small>${N[k].toFixed(0)}</small></div>`).join('')
     + `<div class="meta">親密度 ${N.love}${next ? ` / ${next}` : ''}・${needs.title()}<br>來家裡第 ${needs.ageDays() + 1} 天</div>`
     + (lala ? `<div class="row"><span>拉拉</span><b><em style="width:${lala.hunger.toFixed(0)}%;background:${ringCol(lala.hunger)}"></em></b><small>${lala.hunger.toFixed(0)}</small></div>`
       + `<div class="tips">${save.data.lala?.want ? `拉拉肚子餓，想吃${LALA_FOOD[save.data.lala.want].name}（巷口居家雜貨有賣）。` : lala.hunger < 50 ? '拉拉快餓了。' : '拉拉吃飽了。'}・${{ sleep: '在睡覺', tv: '在看電視', pc: '在用電腦', phone: '在滑手機', wander: '在家裡晃', walk: '走來走去', settle: '坐下來', getup: '起身' }[lala.activity] || ''}</div>` : '')

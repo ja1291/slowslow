@@ -356,6 +356,7 @@ body.editing .hud, body.editing .top, body.editing .minimap, body.editing .deco-
 .status .row b em { display: block; height: 100%; background: #7fb07a; }
 .status .row small { width: 34px; text-align: right; opacity: 0.7; }
 .status .meta { font-size: 13px; line-height: 1.7; margin-top: 8px; }
+.status .meta.date { margin: 0 0 10px; padding: 8px 10px; background: #fff3dc; border-radius: 10px; }
 .status .tips { font-size: 12px; opacity: 0.8; margin-top: 6px; line-height: 1.6; }
 
 /* looking at one piece in a store */
