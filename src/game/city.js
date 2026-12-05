@@ -28,7 +28,10 @@ export const DISTRICT_AREAS = DISTRICT_MAP.areas || {};
 // 大同、中山 (James 2026-12-05「準備製作這兩區」): everything they bring (streets, parks, landmarks)
 // is left out of every step that places what was there before, and only added afterwards, so no
 // existing lot, house or ordinary building moves; see NEWD below in createCity
-export const NEWD = new Set(['datong', 'zhongshan']);
+export const NEWD = new Set(['datong', 'zhongshan', 'beitou', 'beitouWay', 'wanhua', 'yonghe', 'yongheWay', 'xinyi', 'xinyiWay']);
+// 北投、萬華、永和、信義 (James 2026-12-05「D好了」) are a second generation (`gen` 2, `g: 2` in
+// districts.json): left out of everything placed for 大同/中山 (gen 1) too, so those don't move either
+const genOf = (o) => (o.g === 2 || o.d === 'new2' ? 2 : NEWD.has(o.d) || o.d === 'new' ? 1 : 0);
 export const GEO = 0.4;
 const LANE = 5.2;
 const SIDEWALK = 3.2;
@@ -220,22 +223,25 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     const total = r.ow ? Math.max(1, Math.min(3, r.l)) : Math.max(2, Math.min(6, r.l || ROAD[r.k].lanes));
     roads.push({
       id: r.id, name: r.n, kind: r.k, oneway: !!r.ow, bridge: !!r.b, elevated,
-      lanes: total, half: (total * LANE) / 2, pts: r.p.map(g), ends: r.e, extra: !!r.x, district: r.d || null, newd: NEWD.has(r.d),
+      lanes: total, half: (total * LANE) / 2, pts: r.p.map(g), ends: r.e, extra: !!r.x, district: r.d || null, newd: NEWD.has(r.d), gen: genOf(r),
     });
   }
   // One width per street: OSM tags lanes per piece, so a street would bulge and pinch every block.
   {
+    // (北投/萬華/永和/信義's pieces of a street don't vote on the older pieces' width, so those stay as
+    // they were; theirs follow everyone's)
     const votes = new Map();
     for (const r of roads) {
       if (!r.name) continue;
-      const k = `${r.name}|${r.kind}|${r.oneway}`;
-      if (!votes.has(k)) votes.set(k, new Map());
-      const m = votes.get(k);
-      m.set(r.lanes, (m.get(r.lanes) || 0) + r.pts.length);
+      for (const k of r.gen === 2 ? [`${r.name}|${r.kind}|${r.oneway}|2`] : [`${r.name}|${r.kind}|${r.oneway}`, `${r.name}|${r.kind}|${r.oneway}|2`]) {
+        if (!votes.has(k)) votes.set(k, new Map());
+        const m = votes.get(k);
+        m.set(r.lanes, (m.get(r.lanes) || 0) + r.pts.length);
+      }
     }
     for (const r of roads) {
       if (!r.name) continue;
-      const m = votes.get(`${r.name}|${r.kind}|${r.oneway}`);
+      const m = votes.get(`${r.name}|${r.kind}|${r.oneway}${r.gen === 2 ? '|2' : ''}`);
       r.lanes = [...m.entries()].sort((x, y) => y[1] - x[1])[0][0];
       r.half = (r.lanes * LANE) / 2;
     }
@@ -267,7 +273,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       let best = null;
       let bd = reach;
       for (const o of grid.query(x - 1, z - 1, x + 1, z + 1, tmpG)) {
-        if (o.r === r || o.r.newd !== r.newd || o.ux * ux + o.uz * uz > -0.8) continue;
+        if (o.r === r || (o.r.gen || 0) !== (r.gen || 0) || o.ux * ux + o.uz * uz > -0.8) continue;
         const [qx, qz] = closestOnSeg(x, z, o.ax, o.az, o.bx, o.bz);
         const dx = qx - x;
         const dz = qz - z;
@@ -282,7 +288,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       return best;
     }
     const moved = new Map(); // original vertex -> where it went
-    const vkey = (x, z, nd = false) => (nd ? 'n' : '') + Math.round(x * 2) + ',' + Math.round(z * 2);
+    const vkey = (x, z, nd = 0) => (nd ? 'n'.repeat(nd) : '') + Math.round(x * 2) + ',' + Math.round(z * 2);
     const plans = [];
     for (const r of roads) {
       if (!r.oneway || r.elevated) continue;
@@ -342,7 +348,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
         return [x - ((b[1] - a[1]) / L) * shift, z + ((b[0] - a[0]) / L) * shift];
       });
       for (const i of orig) {
-        const k = vkey(dense[i][0], dense[i][1], r.newd);
+        const k = vkey(dense[i][0], dense[i][1], r.gen);
         if (!moved.has(k)) moved.set(k, []);
         moved.get(k).push(out[i]);
       }
@@ -387,8 +393,8 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       if (r.elevated) continue;
       const a = r.split ? r.orig0 : r.pts[0];
       const b = r.split ? r.orig1 : r.pts[r.pts.length - 1];
-      const ta = target.get(vkey(a[0], a[1], r.newd));
-      const tb = target.get(vkey(b[0], b[1], r.newd));
+      const ta = target.get(vkey(a[0], a[1], r.gen));
+      const tb = target.get(vkey(b[0], b[1], r.gen));
       if (ta) attach(r, 0, ta);
       if (tb) attach(r, 1, tb);
     }
@@ -409,7 +415,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     }
     const touches = (r, [x, z]) => {
       for (const s of g2.query(x, z, x, z, tmp)) {
-        if (s.r === r || (s.r.newd && !r.newd)) continue;
+        if (s.r === r || (s.r.gen || 0) > (r.gen || 0)) continue;
         const [qx, qz] = closestOnSeg(x, z, s.ax, s.az, s.bx, s.bz);
         if (Math.hypot(qx - x, qz - z) <= s.r.half + 1) return true;
       }
@@ -531,7 +537,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   }
   const tmpW = [];
   const inWater = (x, z) => waterGrid.query(x, z, x, z, tmpW).some((w) => w.test(x, z));
-  const parks = MAP.parks.map((p) => ({ name: p.n, poly: p.p.map(g), extra: !!p.x, newd: NEWD.has(p.d) }));
+  const parks = MAP.parks.map((p) => ({ name: p.n, poly: p.p.map(g), extra: !!p.x, newd: NEWD.has(p.d), gen: genOf(p) }));
   for (const p of parks) p.test = polyTester(p.poly);
   for (const p of parks) {
     const xs = p.poly.map((q) => q[0]);
@@ -539,7 +545,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     parkGrid.add(p, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs));
   }
   const tmpP = [];
-  const inPark = (x, z, base = false, oldOnly = false) => parkGrid.query(x, z, x, z, tmpP).some((p) => !(base && p.extra) && !(oldOnly && p.newd) && p.test(x, z));
+  const inPark = (x, z, base = false, oldOnly = false, maxGen = 1) => parkGrid.query(x, z, x, z, tmpP).some((p) => !(base && p.extra) && !(oldOnly && p.newd) && !(p.gen > maxGen) && p.test(x, z));
 
   // ---- ground ----
   let bx0 = Infinity; let bx1 = -Infinity; let bz0 = Infinity; let bz1 = -Infinity;
@@ -813,7 +819,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     if (isArea) {
       const col = /大學|國小|國中|學/.test(lm.n) ? '#d8cfb8' : /運動場|球場/.test(lm.n) ? '#c96a52' : '#a9c585';
       root.add(flatPoly(poly, 0.006, new THREE.MeshLambertMaterial({ color: col })));
-      lmSolids.push({ name: lm.n, poly, area: true, newd: lm.d === 'new' });
+      lmSolids.push({ name: lm.n, poly, area: true, newd: lm.d === 'new' || lm.d === 'new2', gen: genOf(lm) });
       label(lm.n, cx, 14, cz, Math.min(40, Math.max(18, lm.n.length * 4)));
       continue;
     }
@@ -833,7 +839,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       root.add(roof);
     }
     const s = addSolid(poly, 0, h, { mesh, occluder: true, landmark: lm.n });
-    lmSolids.push({ name: lm.n, poly, solid: s, newd: lm.d === 'new' });
+    lmSolids.push({ name: lm.n, poly, solid: s, newd: lm.d === 'new' || lm.d === 'new2', gen: genOf(lm) });
     label(lm.n, cx, h + 8, cz, Math.min(40, Math.max(16, lm.n.length * 4)));
     // a sign at street level on the south face, readable from the camera
     void top;
@@ -961,13 +967,14 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   }));
   // extra: may use the later districts' streets too (everything placed before them doesn't, so it
   // stays where it was)
-  function lotClear(cx, cz, ux, uz, nx, nz, w, d, own) {
+  function lotClear(cx, cz, ux, uz, nx, nz, w, d, own, maxGen = 1) {
+    const only = maxGen >= 2 ? null : (r) => !(r.gen >= 2);
     for (let a = -w / 2 + 0.5; a <= w / 2 - 0.4; a += 1.5) {
       for (let q = -d / 2 + 0.5; q <= d / 2 - 0.4; q += 1.5) {
         const x = cx + ux * a + nx * q;
         const z = cz + uz * a + nz * q;
-        if (inWater(x, z) || inPark(x, z)) return false;
-        const h = roadAt(x, z, 0);
+        if (inWater(x, z) || inPark(x, z, false, false, maxGen)) return false;
+        const h = roadAt(x, z, 0, only);
         if (h && h.road !== own) return false;
       }
     }
@@ -982,7 +989,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   let lotCall = 0;
   function findLot(tx, tz, w, d, opts = {}) {
     const i = lotCall++;
-    const sig = `${opts.purpose || ''}|${tx.toFixed(2)}|${tz.toFixed(2)}|${w}|${d}|${opts.search || 260}|${opts.clearOf || 0}|${!!opts.late}|${!!opts.extra}`;
+    const sig = `${opts.purpose || ''}|${tx.toFixed(2)}|${tz.toFixed(2)}|${w}|${d}|${opts.search || 260}|${opts.clearOf || 0}|${!!opts.late}|${!!opts.extra}${opts.gen2 ? '|g2' : ''}`;
     const hit = cacheOk && cache.lots[i];
     if (hit && hit.sig === sig) {
       rec.lots[i] = hit;
@@ -994,12 +1001,15 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     rec.lots[i] = { sig, best };
     return best;
   }
-  function findLotNow(tx, tz, w, d, { search = 260, purpose = '', clearOf = 0, late = false, extra = false } = {}) {
+  function findLotNow(tx, tz, w, d, { search = 260, purpose = '', clearOf = 0, late = false, extra = false, gen2 = false } = {}) {
+    // gen2: a lot of 北投/萬華/永和/信義, the only lots that see their streets, parks and landmarks
+    const maxGen = gen2 ? 2 : 1;
+    const only = gen2 ? null : (q) => !(q.gen >= 2);
     let best = null;
     let bd = Infinity;
     const far = search + 200;
     for (const r of roads) {
-      if (r.elevated || r.bridge || r.kind === 'footway' || (r.extra && !extra)) continue;
+      if (r.elevated || r.bridge || r.kind === 'footway' || (r.extra && !extra) || r.gen > maxGen) continue;
       const bx = r.box;
       if (tx < bx[0] - far || tx > bx[1] + far || tz < bx[2] - far || tz > bx[3] + far) continue;
       for (let i = 0; i < r.pts.length - 1; i++) {
@@ -1021,21 +1031,21 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
             const cx = x + nx * off;
             const cz = z + nz * off;
             const rad = Math.hypot(w, d) / 2;
-            if (inWater(cx, cz) || inPark(cx, cz, !extra) || inCampus(cx, cz, rad + 4)) continue;
-            const hit = roadAt(cx, cz, rad * 0.9);
+            if (inWater(cx, cz) || inPark(cx, cz, !extra, false, maxGen) || inCampus(cx, cz, rad + 4)) continue;
+            const hit = roadAt(cx, cz, rad * 0.9, only);
             if (hit && hit.road !== r) continue;
-            if (roadAt(cx + nx * d * 0.4, cz + nz * d * 0.4, w / 2)) continue;
+            if (roadAt(cx + nx * d * 0.4, cz + nz * d * 0.4, w / 2, only)) continue;
             if (Math.hypot(cx - homeKeep.x, cz - homeKeep.z) < homeKeep.r + rad || Math.hypot(cx - shopKeep.x, cz - shopKeep.z) < shopKeep.r + rad) continue;
             if (rowKeeps.some((k) => Math.hypot(cx - k.x, cz - k.z) < k.r + rad)) continue;
             if (lots.some((l) => Math.hypot(cx - l.x, cz - l.z) < l.r + rad + 4)) continue;
             if (clearOf && nearElevated(cx, cz, clearOf)) continue;
-            if (lmSolids.some((l) => (extra || !l.newd) && cx > l.b[0] - rad && cx < l.b[1] + rad && cz > l.b[2] - rad && cz < l.b[3] + rad && pointInPoly(cx, cz, l.poly))) continue;
+            if (lmSolids.some((l) => !(l.gen > maxGen) && (extra || !l.newd) && cx > l.b[0] - rad && cx < l.b[1] + rad && cz > l.b[2] - rad && cz < l.b[3] + rad && pointInPoly(cx, cz, l.poly))) continue;
             const dd = Math.hypot(x - tx, z - tz);
             if (dd >= bd) continue;
             // (James 2026-12-05, "其他地方會有同樣狀況嗎": the checks above only look at the lot's centre, so a
             // lot could still hang over the river, a park or another road, e.g. a 加油站 half in the water, a
             // house with a park's trees through it, empty land on a bridge. Now the whole rectangle has to be clear)
-            if (!lotClear(cx, cz, ux, uz, nx, nz, w, d, r)) continue;
+            if (!lotClear(cx, cz, ux, uz, nx, nz, w, d, r, maxGen)) continue;
             if (dd < bd) { bd = dd; best = { x: cx, z: cz, ux, uz, nx, nz, w, d, r: rad, road: r.name, roadHalf: r.half, kerb: [x + nx * (r.half + 1), z + nz * (r.half + 1)], purpose, ...(late ? { late } : {}) }; }
           }
         }
@@ -1256,6 +1266,79 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     }
   }
 
+  // 北投、萬華、永和、信義 (James 2026-12-05「D好了」): the same template, after everything else and
+  // `gen2` (only these lots see their streets, so nothing older moves). Centres from the real map.
+  const NEW_DISTRICTS2 = [
+    ['yonghe', [1856, 840], [
+      ['civicFuhe', [2100, 850], 20, 16], // 福和河濱公園, the opener, by the 新店溪
+      ['civicPark4', [1772, 1026], 20, 16],
+      ['civicLehua', [1606, 867], 18, 12],
+      ['civicLamp9', [1750, 800], 10, 8],
+      ['civicShop9', [1850, 760], 14, 12],
+      ['yongheStall', [1889, 654], 12, 9],
+      ['spotGardenYonghe', [1700, 950], 16, 14],
+      ['spotRoofYonghe', [1820, 900], 16, 14],
+      ['spotRiverYonghe', [2000, 700], 16, 14],
+      ['house18', [1700, 750], 26, 22],
+      ['house19', [1950, 950], 26, 22],
+    ], 'civicPark4'],
+    ['wanhua', [1211, -398], [
+      ['civicBopiliao', [1280, -287], 20, 14], // 剝皮寮老街, the opener
+      ['civicLongshan', [1207, -329], 20, 16],
+      ['civicXimen', [1485, -535], 18, 12],
+      ['civicLamp10', [1300, -450], 10, 8],
+      ['civicShop10', [1250, -500], 14, 12],
+      ['wanhuaStall', [1110, -342], 12, 9],
+      ['spotGardenWanhua', [1180, -250], 16, 14],
+      ['spotRoofWanhua', [1400, -450], 16, 14],
+      ['spotRiverWanhua', [960, -354], 16, 14],
+      ['house20', [1350, -350], 26, 22],
+      ['house21', [1150, -480], 26, 22],
+    ], 'civicBopiliao'],
+    ['beitou', [1493, -4687], [
+      ['civicHotspring', [1666, -4761], 20, 16], // 北投溫泉親水公園, the opener, by 地熱谷
+      ['civicBathhouse', [1493, -4721], 20, 14],
+      ['civicBeitouPark', [1453, -4708], 20, 16],
+      ['civicLamp11', [1400, -4650], 10, 8],
+      ['civicShop11', [1350, -4700], 14, 12],
+      ['beitouStall', [1332, -4726], 12, 9],
+      ['spotGardenBeitou', [1560, -4800], 16, 14],
+      ['spotRoofBeitou', [1380, -4620], 16, 14],
+      ['spotValleyBeitou', [1700, -4800], 16, 14],
+      ['house22', [1550, -4650], 26, 22],
+      ['house23', [1420, -4800], 26, 22],
+    ], 'civicBathhouse'],
+    ['xinyi', [3834, -177], [
+      ['civicSkywalk', [3781, -300], 18, 10], // 信義空中步道, the opener (3 phases)
+      ['civicElephant', [4055, 110], 18, 12],
+      ['civicVillage44', [3700, -57], 20, 14],
+      ['civicPlaza', [3834, -367], 20, 16],
+      ['civicLamp12', [3750, -150], 10, 8],
+      ['civicShop12', [3880, -250], 14, 12],
+      ['xinyiStall', [3813, -177], 12, 9],
+      ['spotGardenXinyi', [3950, 0], 16, 14],
+      ['spotRoofXinyi', [3700, -250], 16, 14],
+      ['spotHillXinyi', [4100, 50], 16, 14],
+      ['house24', [3650, -150], 26, 22],
+      ['house25', [3900, -100], 26, 22],
+    ], 'civicVillage44'],
+  ];
+  for (const [area, [cx, cz], table, near] of NEW_DISTRICTS2) {
+    const o = { search: 360, late: true, extra: true, gen2: true };
+    for (const [purpose, at, w, d] of table) findLot(at[0], at[1], w, d, { ...o, purpose });
+    const n = lots.find((l) => l.purpose === near);
+    findLot((n?.x ?? cx) + 40, (n?.z ?? cz) + 30, 20, 16, { ...o, search: 320, purpose: `civicShelter${area[0].toUpperCase()}${area.slice(1)}` });
+    for (let i = 0; i < 8; i++) {
+      const a = 0.4 + (i * Math.PI * 2) / 8;
+      const dd = 150 + (i % 3) * 80;
+      findLot(cx + Math.cos(a) * dd, cz + Math.sin(a) * dd, 16, 14, { ...o, purpose: `spot_${area}_${i}` });
+    }
+    for (let i = 0; i < 2; i++) {
+      const a = 1.1 + i * Math.PI;
+      findLot(cx + Math.cos(a) * 260, cz + Math.sin(a) * 260, 30, 24, { ...o, search: 420, purpose: `gas_${area}_${i}` });
+    }
+  }
+
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);
   let bldgs = [];
@@ -1275,19 +1358,20 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   // old: as it was before 大同/中山 (their streets, parks and landmarks don't count), so the
   // random numbers drawn and every building placed come out the same
   const oldRoad = (r) => !r.newd;
-  function freeSpot(cx, cz, rad, old = false) {
-    if (inWater(cx, cz) || inPark(cx, cz, false, old)) return false;
+  // old: before 大同/中山; level: which generation of new districts counts (1 大同/中山, 2 北投…)
+  function freeSpot(cx, cz, rad, old = false, level = 1) {
+    if (inWater(cx, cz) || inPark(cx, cz, false, old, level)) return false;
     if (inCampus(cx, cz, rad + 6)) return false;
     if (Math.hypot(cx - homeKeep.x, cz - homeKeep.z) < homeKeep.r + rad) return false;
     if (Math.hypot(cx - shopKeep.x, cz - shopKeep.z) < shopKeep.r + rad) return false;
     for (const k of rowKeeps) if (Math.hypot(cx - k.x, cz - k.z) < k.r + rad) return false;
     for (const k of lots) if (!k.late && Math.hypot(cx - k.x, cz - k.z) < k.r + rad + 2) return false;
     for (const l of lmSolids) {
-      if (old && l.newd) continue;
+      if ((old && l.newd) || l.gen > level) continue;
       if (cx < l.b[0] - rad || cx > l.b[1] + rad || cz < l.b[2] - rad || cz > l.b[3] + rad) continue;
       if (pointInPoly(cx, cz, l.poly)) return false;
     }
-    if (roadAt(cx, cz, SIDEWALK + rad * 0.95, old ? oldRoad : null)) return false;
+    if (roadAt(cx, cz, SIDEWALK + rad * 0.95, old ? oldRoad : (q) => !(q.gen > level))) return false;
     for (const b of placed.query(cx - rad - 20, cz - rad - 20, cx + rad + 20, cz + rad + 20, tmpB)) {
       if (!b.dead && Math.hypot(b.x - cx, b.z - cz) < b.r + rad) return false;
     }
@@ -1367,15 +1451,15 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   // random numbers
   if (!fromCache) {
     const hitNew = (b) => {
-      if (roadAt(b.x, b.z, SIDEWALK + b.r * 0.95, (r) => r.newd)) return true;
-      if (parkGrid.query(b.x, b.z, b.x, b.z, tmpP).some((p) => p.newd && p.test(b.x, b.z))) return true;
-      return lmSolids.some((l) => l.newd && b.x > l.b[0] - b.r && b.x < l.b[1] + b.r && b.z > l.b[2] - b.r && b.z < l.b[3] + b.r && pointInPoly(b.x, b.z, l.poly));
+      if (roadAt(b.x, b.z, SIDEWALK + b.r * 0.95, (r) => r.gen === 1)) return true;
+      if (parkGrid.query(b.x, b.z, b.x, b.z, tmpP).some((p) => p.gen === 1 && p.test(b.x, b.z))) return true;
+      return lmSolids.some((l) => l.gen === 1 && b.x > l.b[0] - b.r && b.x < l.b[1] + b.r && b.z > l.b[2] - b.r && b.z < l.b[3] + b.r && pointInPoly(b.x, b.z, l.poly));
     };
     for (const b of bldgs) if (hitNew(b)) b.dead = 1;
     for (const b of onLate) if (hitNew(b)) b.dead = 1;
     const r2 = mulberry(2026);
     for (const r of roads) {
-      if (!r.newd || r.elevated || r.bridge) continue;
+      if (r.gen !== 1 || r.elevated || r.bridge) continue;
       const tall = r.kind === 'primary' || r.kind === 'trunk' || r.kind === 'secondary';
       for (let i = 0; i < r.pts.length - 1; i++) {
         const [ax, az] = r.pts[i];
@@ -1408,7 +1492,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     // and the blocks between their streets, like the core
     {
       let a = Infinity; let b = -Infinity; let c = Infinity; let d = -Infinity;
-      for (const r of roads) if (r.newd) for (const [x, z] of r.pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); }
+      for (const r of roads) if (r.gen === 1) for (const [x, z] of r.pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); }
       const tmpS = [];
       const STEP = 26;
       for (let x = a; x < b; x += STEP) {
@@ -1425,6 +1509,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
           let bd = 90;
           let mine = false;
           for (const sg of segGrid.query(cx - 90, cz - 90, cx + 90, cz + 90, tmpS)) {
+            if (sg.road.gen > 1) continue;
             const [qx, qz] = closestOnSeg(cx, cz, sg.ax, sg.az, sg.bx, sg.bz);
             const dd = Math.hypot(qx - cx, qz - cz);
             if (dd < bd) { bd = dd; ang = Math.atan2(sg.bx - sg.ax, sg.bz - sg.az); mine = !!sg.road.newd; }
@@ -1434,6 +1519,80 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
           const bb = { x: cx, z: cz, w, d: dd0, h, ang, r: rad * 0.8, nd: 1 };
           placed.add(bb, cx - bb.r, cz - bb.r, cx + bb.r, cz + bb.r);
           if (!onLateLot(cx, cz, bb.r)) bldgs.push(bb);
+        }
+      }
+    }
+  }
+  // 北投、萬華、永和、信義 (James 2026-12-05「D好了」): the same again for the second generation, with
+  // its own random numbers, after 大同/中山's, so nothing of theirs (or older) moves
+  if (!fromCache) {
+    const hit2 = (b) => {
+      if (roadAt(b.x, b.z, SIDEWALK + b.r * 0.95, (r) => r.gen === 2)) return true;
+      if (parkGrid.query(b.x, b.z, b.x, b.z, tmpP).some((p) => p.gen === 2 && p.test(b.x, b.z))) return true;
+      return lmSolids.some((l) => l.gen === 2 && b.x > l.b[0] - b.r && b.x < l.b[1] + b.r && b.z > l.b[2] - b.r && b.z < l.b[3] + b.r && pointInPoly(b.x, b.z, l.poly));
+    };
+    for (const b of bldgs) if (hit2(b)) b.dead = 1;
+    for (const b of onLate) if (hit2(b)) b.dead = 1;
+    const r4 = mulberry(2027);
+    const add2 = (cx, cz, w, d, h, ang, rad) => {
+      const b = { x: cx, z: cz, w, d, h, ang, r: rad, nd: 1 };
+      placed.add(b, cx - b.r, cz - b.r, cx + b.r, cz + b.r);
+      if (!onLateLot(cx, cz, b.r)) bldgs.push(b);
+    };
+    for (const r of roads) {
+      if (r.gen !== 2 || r.elevated || r.bridge) continue;
+      const tall = r.kind === 'primary' || r.kind === 'trunk' || r.kind === 'secondary';
+      const tower = r.district === 'xinyi' ? 1.6 : 1; // 信義: the tall ones
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const [ax, az] = r.pts[i];
+        const [bx, bz] = r.pts[i + 1];
+        const L = Math.hypot(bx - ax, bz - az);
+        if (L < 6) continue;
+        const ux = (bx - ax) / L;
+        const uz = (bz - az) / L;
+        const ang = Math.atan2(ux, uz);
+        for (const side of [-1, 1]) {
+          let t = 4 + r4() * 6;
+          while (t < L - 4) {
+            const w = 9 + r4() * 12;
+            const d = 9 + r4() * 12;
+            const off = r.half + SIDEWALK + 0.6 + d / 2;
+            const cx = ax + ux * (t + w / 2) - uz * side * off;
+            const cz = az + uz * (t + w / 2) + ux * side * off;
+            const rad = Math.hypot(w, d) / 2;
+            const hh = r4();
+            if (t + w < L && freeSpot(cx, cz, rad * 0.8, false, 2)) add2(cx, cz, w, d, (tall ? 16 + hh * 34 : 10 + hh * 20) * tower, ang, rad * 0.8);
+            t += w + 0.8 + r4() * 3;
+          }
+        }
+      }
+    }
+    // the blocks between their streets: one district at a time (they are far apart)
+    const tmpS = [];
+    for (const key of ['beitou', 'wanhua', 'yonghe', 'xinyi']) {
+      let a = Infinity; let b = -Infinity; let c = Infinity; let d = -Infinity;
+      for (const r of roads) if (r.gen === 2 && r.district === key) for (const [x, z] of r.pts) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); }
+      const STEP = 26;
+      for (let x = a; x < b; x += STEP) {
+        for (let z = c; z < d; z += STEP) {
+          const cx = x + (r4() - 0.5) * 12;
+          const cz = z + (r4() - 0.5) * 12;
+          const w = 10 + r4() * 12;
+          const dd0 = 10 + r4() * 12;
+          const hr = r4();
+          const hh = r4();
+          const rad = Math.hypot(w, dd0) / 2;
+          let ang = 0;
+          let bd = 90;
+          let mine = false;
+          for (const sg of segGrid.query(cx - 90, cz - 90, cx + 90, cz + 90, tmpS)) {
+            const [qx, qz] = closestOnSeg(cx, cz, sg.ax, sg.az, sg.bx, sg.bz);
+            const dd = Math.hypot(qx - cx, qz - cz);
+            if (dd < bd) { bd = dd; ang = Math.atan2(sg.bx - sg.ax, sg.bz - sg.az); mine = sg.road.gen === 2; }
+          }
+          if (!mine || !freeSpot(cx, cz, rad * 0.8, false, 2)) continue;
+          const tall = key === 'xinyi' ? (hr < 0.25 ? 70 + hh * 80 : 18 + hh * 30) : key === 'beitou' ? 8 + hh * 16 : hr < 0.08 ? 45 + hh * 40 : 12 + hh * 24;
+          add2(cx, cz, w, dd0, tall, ang, rad * 0.8);
         }
       }
     }
