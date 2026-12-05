@@ -1,4 +1,5 @@
 import { play } from './sfx.js';
+import { activeBuffs, buffLeft } from './buffs.js';
 
 // 節慶活動 (James 2026-12-05): "新增一顆主畫面的小按鈕(禮物ICON)節慶活動，是節慶的時候我們做時效型
 // 活動用的". A 🎁 button at the top of the main screen opens a board of the events running now.
@@ -15,15 +16,34 @@ import { play } from './sfx.js';
 //       "gifts": [ { "kind": "fish", "n": 100 } ]       // optional reward, same kinds as mail
 //   } ] }
 //
-// save.data.events = { seen: [ids], claimed: [ids] }. The red dot shows while a running event is
+// More fields (聖誕老人亂送禮, James 2026-12-05):
+//   "festFrom": 0, "festTo": 1     // only on these days of the festival's decoration window
+//                                  // (0 = first decorated day; the festival day is 2 for xmas)
+//   "perYear": true                // claimable again next game year (key `${id}@${year}`)
+//   "choices": [ { "label": "給我錢!!", "sub": "…", "line": "…", "gifts": [...] } ]
+//                                  // pick ONE; picking claims the event
+// Gifts may also be { "kind": "buff", "key": "outdoorSpeed" | "familyHunger", "days": 5 }
+// (buffs.js). Buffs still running are listed under the events with a countdown (James: 「前面的
+// BUFF尚未消退前 會顯示在節慶活動介面的下方 並顯示倒計時」).
+//
+// save.data.events = { seen: [ids], claimed: [keys], picked: { key: choice index } }. The red dot shows while a running event is
 // unseen or still has its reward in it.
 
-export function createEventsBoard({ save, clock, decoFor, give, giftName, dom }) {
+export function createEventsBoard({ save, clock, decoFor, festIndex, give, giftName, say, dom }) {
   let events = [];
   const S = () => save.data.events || (save.data.events = { seen: [], claimed: [] });
   const today = () => new Date().toISOString().slice(0, 10);
-  const running = () => events.filter((e) => e.id && (!e.since || e.since <= today()) && (!e.until || e.until >= today()) && (!e.fest || decoFor(clock.day) === e.fest || clock.festival === e.fest));
-  const waiting = () => running().filter((e) => !S().seen.includes(e.id) || (e.gifts?.length && !S().claimed.includes(e.id))).length;
+  const inWindow = (e) => {
+    if (!e.fest) return true;
+    if (e.festFrom == null && e.festTo == null) return decoFor(clock.day) === e.fest || clock.festival === e.fest;
+    const i = festIndex(clock.day, e.fest);
+    return i != null && i >= (e.festFrom ?? 0) && i <= (e.festTo ?? 99);
+  };
+  const running = () => events.filter((e) => e.id && (!e.since || e.since <= today()) && (!e.until || e.until >= today()) && inWindow(e));
+  const keyOf = (e) => (e.perYear ? `${e.id}@${clock.date.year}` : e.id);
+  const claimed = (e) => S().claimed.includes(keyOf(e));
+  const hasReward = (e) => e.gifts?.length || e.choices?.length;
+  const waiting = () => running().filter((e) => !S().seen.includes(keyOf(e)) || (hasReward(e) && !claimed(e))).length;
   function badge() {
     const n = waiting();
     dom.badge.textContent = n ? String(n) : '';
@@ -41,32 +61,63 @@ export function createEventsBoard({ save, clock, decoFor, give, giftName, dom })
     } catch { /* offline: keep what we had */ }
   }
   const range = (e) => (e.since || e.until ? `${(e.since || '').slice(5).replace('-', '/')}${e.until ? ` ～ ${e.until.slice(5).replace('-', '/')}` : ' 起'}` : '');
+  // buffs still running, under the list, counting down in game time
+  function drawBuffs() {
+    if (!dom.buffs) return;
+    const on = activeBuffs();
+    dom.buffs.innerHTML = on.length ? `<b>✨ 加成中</b>${on.map((b) => {
+      const m = Math.ceil(buffLeft(b.key));
+      const d = Math.floor(m / 1440);
+      const hm = m % 1440;
+      const t = `${d ? `${d} 天 ` : ''}${String(Math.floor(hm / 60)).padStart(2, '0')}:${String(hm % 60).padStart(2, '0')}`;
+      return `<div class="ev-buff"><span>${b.icon} ${b.name}：${b.text}</span><time>剩 ${t}</time></div>`;
+    }).join('')}` : '';
+  }
   function render() {
+    drawBuffs();
     const list = running();
     if (!list.length) {
       dom.list.innerHTML = '<li class="empty ev-empty"><span class="ev-big">🎁</span>現在沒有進行中的節慶活動。<br>節日快到的時候再來看看！</li>';
       return;
     }
     dom.list.innerHTML = list.map((e) => {
-      const claimed = S().claimed.includes(e.id);
-      const gifts = e.gifts?.length ? `<div class="gifts">🎁 ${e.gifts.map(giftName).join('、')}</div><button class="chip ${claimed ? '' : 'buy'}" data-claim="${e.id}" ${claimed ? 'disabled' : ''}>${claimed ? '已領取' : '領取'}</button>` : '';
-      return `<li class="ev-card"><div class="ev-ic">${e.icon || '🎉'}</div><div class="ev-main"><b>${e.title || ''}</b>${range(e) ? `<small>${range(e)}</small>` : ''}<p>${e.body || ''}</p>${gifts}</div></li>`;
+      const done = claimed(e);
+      let reward = '';
+      if (e.choices?.length) {
+        const p = S().picked?.[keyOf(e)];
+        reward = done
+          ? `<div class="ev-done">🎅 你許的願：<b>${e.choices[p]?.label || '已許願'}</b>（今年已經許過了）</div>`
+          : `<div class="ev-wishes">${e.choices.map((c, i) => `<button class="chip buy" data-wish="${e.id}" data-i="${i}">${c.label}${c.sub ? `<small>${c.sub}</small>` : ''}</button>`).join('')}</div>`;
+      } else if (e.gifts?.length) {
+        reward = `<div class="gifts">🎁 ${e.gifts.map(giftName).join('、')}</div><button class="chip ${done ? '' : 'buy'}" data-claim="${e.id}" ${done ? 'disabled' : ''}>${done ? '已領取' : '領取'}</button>`;
+      }
+      return `<li class="ev-card"><div class="ev-ic">${e.icon || '🎉'}</div><div class="ev-main"><b>${e.title || ''}</b>${range(e) ? `<small>${range(e)}</small>` : ''}<p>${e.body || ''}</p>${reward}</div></li>`;
     }).join('');
+    const finish = (e, gifts, pick) => {
+      if (!e || claimed(e)) return;
+      for (const g of gifts || []) give(g);
+      S().claimed.push(keyOf(e));
+      if (pick != null) (S().picked || (S().picked = {}))[keyOf(e)] = pick;
+      save.update({ events: S() });
+      save.flush?.();
+      play('mail');
+      badge();
+      render();
+    };
     dom.list.querySelectorAll('[data-claim]').forEach((b) => {
+      b.onclick = () => { const e = events.find((x) => x.id === b.dataset.claim); finish(e, e?.gifts); };
+    });
+    dom.list.querySelectorAll('[data-wish]').forEach((b) => {
       b.onclick = () => {
-        const e = events.find((x) => x.id === b.dataset.claim);
-        if (!e || S().claimed.includes(e.id)) return;
-        for (const g of e.gifts || []) give(g);
-        S().claimed.push(e.id);
-        save.update({ events: S() });
-        save.flush?.();
-        play('mail');
-        badge();
-        render();
+        const e = events.find((x) => x.id === b.dataset.wish);
+        const c = e?.choices?.[+b.dataset.i];
+        if (!c) return;
+        finish(e, c.gifts, +b.dataset.i);
+        if (c.line) say?.(c.line);
       };
     });
     // opening the board counts as having seen what's on it
-    for (const e of list) if (!S().seen.includes(e.id)) S().seen.push(e.id);
+    for (const e of list) if (!S().seen.includes(keyOf(e))) S().seen.push(keyOf(e));
     save.update({ events: S() });
     badge();
   }
@@ -75,6 +126,7 @@ export function createEventsBoard({ save, clock, decoFor, give, giftName, dom })
   dom.close.onclick = () => dom.panel.classList.remove('show');
   fetchEvents();
   setInterval(fetchEvents, 5 * 60 * 1000);
+  setInterval(() => { if (dom.panel.classList.contains('show')) drawBuffs(); }, 1000); // the countdown
   setInterval(badge, 30 * 1000); // a festival window can open while playing
   document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchEvents(); });
   return { show, refresh: fetchEvents, running, get events() { return events; } };

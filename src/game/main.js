@@ -1,3 +1,4 @@
+import { initBuffs, grantBuff } from './buffs.js';
 import * as THREE from 'three';
 import { createCat } from '../cat.js';
 import { createWorld } from './world.js';
@@ -60,7 +61,7 @@ import { createFarm } from './farm.js';
 import { createCourtyard } from './courtyard.js';
 import { createShelter } from './shelter.js';
 import { createFestivals } from './festivals.js';
-import { createFestCity, decoFor } from './festcity.js';
+import { createFestCity, decoFor, festIndex } from './festcity.js';
 import { createEventsBoard } from './events-board.js';
 import { createOffice } from './office.js';
 import { inCampus } from './campus.js';
@@ -469,6 +470,7 @@ home.recheck();
 const needs = createNeeds({ save, player, cat, home, world, scene, game, isHome: () => world.isFlat(player.pos) && atFamilyHome() });
 // 拉拉, the cat's human, at home
 const clock = createClock({ save });
+initBuffs(save, clock); // 限時加成 (James 2026-12-05), buffs.js
 const clockEl = $('clock');
 const phone = createPhone({ save, clock, dom: { btn: $('btn-phone'), panel: $('phone'), banner: $('phone-banner'), call: $('phone-call') } });
 lala = createLala(scene, { door: doors.flat, city, home, bubbles, needs, player, game, save, phone, clock, isHome: () => world.isFlat(player.pos) && atFamilyHome(), atWork: () => atWorkNow(), walls: () => build.blockRects(), gift: (c) => { build.give(c); hud(); }, bedWhere: () => ({ stored: (save.data.storage?.bigBed || 0) > 0, room: realtyRef?.roomsWith(realtyRef.family, 'bigBed')[0] || null }) });
@@ -864,6 +866,7 @@ function giveGift(g) {
   else if (g.kind === 'fish') save.addFish(g.n);
   else if (g.kind === 'item') save.addItem(g.key, g.n || 1);
   else if (g.kind === 'furniture') { save.data.storage[g.key] = (save.data.storage[g.key] || 0) + (g.n || 1); save.update({ storage: save.data.storage }); }
+  else if (g.kind === 'buff') grantBuff(g.key, g.days || 1); // 聖誕老人亂送禮 (James 2026-12-05)
   else if (g.kind === 'clothes') { const w = save.data.wardrobe || (save.data.wardrobe = { owned: [], wear: { lala: {}, gao: {}, cat: {} } }); w.owned = w.owned || []; if (!w.owned.includes(g.key)) w.owned.push(g.key); save.update({ wardrobe: w }); }
   hud();
 }
@@ -875,9 +878,10 @@ const mail = createMail({
 });
 // 節慶活動 (James 2026-12-05): the 🎁 button on the main screen, see events-board.js
 const eventsBoard = createEventsBoard({
-  save, clock, decoFor, giftName,
+  save, clock, decoFor, festIndex, giftName,
   give: (g) => { giveGift(g); thoughts.say('收到活動獎勵了！'); },
-  dom: { button: $('btn-events'), badge: $('events-badge'), panel: $('events'), list: $('events-list'), close: $('events-close') },
+  say: (t) => setTimeout(() => thoughts.say(t), 1200),
+  dom: { button: $('btn-events'), badge: $('events-badge'), panel: $('events'), list: $('events-list'), close: $('events-close'), buffs: $('events-buffs') },
 });
 $('btn-mail').onclick = () => { $('menu').classList.remove('show'); mail.show(); };
 // ---- 學生的感謝信 (James 2026-12-04): see alumni.js ----

@@ -1,3 +1,4 @@
+import { BUFFS } from './buffs.js';
 import { play } from './sfx.js';
 import { MATERIALS, CATALOG } from './furniture.js';
 import { CLOTHES, CAT_WEAR } from './wardrobe.js';
@@ -16,6 +17,7 @@ function GIFT_NAME(g) {
   if (g.kind === 'item') return `${g.key} ×${g.n || 1}`;
   if (g.kind === 'furniture') return `${CATALOG[g.key]?.name || g.key} ×${g.n || 1}`;
   if (g.kind === 'clothes') return `${(CLOTHES[g.key] || CAT_WEAR[g.key])?.name || g.key}`;
+  if (g.kind === 'buff') return `${BUFFS[g.key]?.text || g.key}（${g.days} 個遊戲日）`;
   return g.key;
 }
 

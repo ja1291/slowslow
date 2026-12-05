@@ -1,4 +1,20 @@
 {
-  "note": "節慶活動 (events-board.js): id 不重複; since/until 為真實日期(含); fest 可填 xmas/cny/duanwu/moon 只在該節日佈置期間出現; gifts 同 mail.json",
-  "events": []
+  "note": "節慶活動 (events-board.js): id 不重複; since/until 為真實日期(含); fest 可填 xmas/cny/duanwu/moon 只在該節日佈置期間出現; festFrom/festTo = 佈置期間的第幾天(0 起); perYear = 每遊戲年可再領; choices = 多選一; gifts 同 mail.json，另有 {kind:buff,key:outdoorSpeed|familyHunger,days}",
+  "events": [
+    {
+      "id": "xmas-santa",
+      "title": "聖誕老人亂送禮",
+      "icon": "🎅",
+      "fest": "xmas",
+      "festFrom": 0,
+      "festTo": 1,
+      "perYear": true,
+      "body": "聖誕老公公提早來到板橋了！趁<b>11月下旬～12月上旬</b>跟他許一個願望吧。<br>每年只能許<b>一個</b>，想清楚再選喔～",
+      "choices": [
+        { "label": "💰 給我錢!!", "sub": "獲得 520 條小魚乾", "line": "聖誕老公公：「呵呵呵，520，我愛你～」", "gifts": [ { "kind": "fish", "n": 520 } ] },
+        { "label": "🏃 身體健康!!", "sub": "室外移動速度 ×2，持續 5 個遊戲日", "line": "腳步突然變得好輕盈！", "gifts": [ { "kind": "buff", "key": "outdoorSpeed", "days": 5 } ] },
+        { "label": "🤫 家人別吵!!", "sub": "家人肚子餓的速度減半，持續 5 個遊戲日", "line": "家裡好像突然安靜了一點……", "gifts": [ { "kind": "buff", "key": "familyHunger", "days": 5 } ] }
+      ]
+    }
+  ]
 }

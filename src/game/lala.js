@@ -1,3 +1,4 @@
+import { buffOn } from './buffs.js';
 import * as THREE from 'three';
 import { printTexture, personHat, personFace, dressLook } from './wardrobe.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -860,7 +861,9 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     const gm = Math.max(0, now - lastMin); // game minutes since last frame
     lastMin = now;
     const asleep = state.kind === 'do' && state.act === 'sleep';
-    st.hunger = Math.max(3, st.hunger - (gm / 60) * (asleep ? 2 : 8));
+    // 家人別吵!! (James 2026-12-05, buffs.js): she gets hungry half as fast, so half the meals
+    const calm = buffOn('familyHunger');
+    st.hunger = Math.max(3, st.hunger - (gm / 60) * (asleep ? 2 : 8) * (calm ? 0.5 : 1));
     hungerTick -= dt;
     if (hungerTick > 0) return;
     hungerTick = 2;
@@ -883,6 +886,8 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     for (const [at, name] of [...MEALS, ...st.meals.extra].sort((a, b) => a[0] - b[0])) {
       if (dm >= at && dm < at + 240 && !st.meals.done.includes(name) && !st.want) {
         st.meal = name;
+        // 家人別吵!!: only 晚餐; lunch and the snacks pass quietly
+        if (calm && name !== '晚餐') { st.meals.done.push(name); break; }
         // still full from the cat's cooking (James 2026-12-04): the next 午餐／晚餐 is skipped, and
         // so is any 下午茶／消夜 before it
         if (st.fullFrom) {

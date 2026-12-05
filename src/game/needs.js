@@ -1,3 +1,4 @@
+import { buffOn } from './buffs.js';
 import { play } from './sfx.js';
 import * as THREE from 'three';
 import { FOOD } from './furniture.js';
@@ -154,7 +155,8 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
     // what it does to her
     // 很餓 (James 2026-12-05): no running and a little slower under 10
     player.limits.noRun = N.food < 10;
-    player.limits.speed = (N.energy < 12 ? 0.75 : 1) * (N.food < 10 ? 0.85 : 1);
+    player.limits.speed = (N.energy < 12 ? 0.75 : 1) * (N.food < 10 ? 0.85 : 1)
+      * (buffOn('outdoorSpeed') && outside ? 2 : 1); // 身體健康!! (James 2026-12-05, buffs.js)
     nagT -= dt;
     if (nagT <= 0) {
       nagT = 45 + Math.random() * 30;

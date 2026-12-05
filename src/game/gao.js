@@ -1,3 +1,4 @@
+import { buffOn } from './buffs.js';
 import * as THREE from 'three';
 import { HOME } from './world.js';
 import { CATALOG, LALA_FOOD, rotPoint, BED_LIE, BED_TOP } from './furniture.js';
@@ -289,6 +290,8 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     if (!g.meals || g.meals.day !== clock.day) g.meals = { day: clock.day, done: [] };
     for (const [at, name, weekday] of MEALS) {
       if (!weekday && isWorkday(clock.day)) continue;
+      // 家人別吵!! (James 2026-12-05, buffs.js): half the meals, so no weekend lunch request
+      if (name !== '晚餐' && buffOn('familyHunger')) continue;
       if (m >= at && m < at + 180 && !g.meals.done.includes(name) && !g.want && state.kind !== 'away') {
         const keys = Object.keys(LALA_FOOD).filter((k) => LALA_FOOD[k].fill >= 35 && !LALA_FOOD[k].home && !LALA_FOOD[k].festival);
         g.want = keys[Math.floor(Math.random() * keys.length)];
@@ -307,7 +310,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     }
     const gm = Math.max(0, clock.total - (g.lastMin ?? clock.total));
     g.lastMin = clock.total;
-    g.hunger = Math.max(5, (g.hunger ?? 80) - (gm / 60) * (state.kind === 'do' && state.act === 'sleep' ? 2 : 6));
+    g.hunger = Math.max(5, (g.hunger ?? 80) - (gm / 60) * (state.kind === 'do' && state.act === 'sleep' ? 2 : 6) * (buffOn('familyHunger') ? 0.5 : 1));
     save.update({ gao: g });
   }
   const foodInBag = () => {

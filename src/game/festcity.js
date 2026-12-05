@@ -36,6 +36,13 @@ export function decoFor(day) {
   return null;
 }
 
+// which day of a festival's decoration window `day` is: 0 = the first decorated day, BEFORE[kind] =
+// the festival day itself; null outside the window (聖誕老人亂送禮 runs on 0..1, James 2026-12-05)
+export function festIndex(day, kind) {
+  if (decoFor(day) !== kind) return null;
+  for (let d = day; d <= day + LEAD; d++) if (dateOf(d).fest === kind) return BEFORE[kind] - (d - day);
+  return null;
+}
 export function createFestCity(scene, { city, clock }) {
   // ---- where things go (worked out once) ----
   let spots = null;

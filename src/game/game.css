@@ -963,3 +963,14 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .events-board .ev-main { flex: 1; display: flex; flex-direction: column; gap: 4px; }
 .events-board .ev-main small { color: #9a7a4a; }
 .events-board .ev-main p { margin: 2px 0; font-size: 13px; line-height: 1.6; }
+
+/* 聖誕老人亂送禮 (James 2026-12-05): wish buttons, and buffs still running under the list */
+.events-board .ev-wishes { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.events-board .ev-wishes .chip { text-align: left; padding: 8px 12px; white-space: normal; max-width: 100%; box-sizing: border-box; }
+.events-board .ev-wishes .chip small { display: block; font-weight: 400; opacity: 0.75; font-size: 11px; }
+.events-board .ev-done { color: #9a7a4a; font-size: 13px; }
+.events-board .ev-buffs:empty { display: none; }
+.events-board .ev-buffs { margin: 4px 0 8px; padding: 10px 12px; border-radius: 14px; background: #eef6ff; border: 1px solid #c9dcf3; font-size: 13px; }
+.events-board .ev-buffs b { display: block; margin-bottom: 4px; }
+.events-board .ev-buff { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+.events-board .ev-buff time { font-variant-numeric: tabular-nums; font-weight: 700; color: #3c6aa6; white-space: nowrap; }
