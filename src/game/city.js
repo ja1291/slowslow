@@ -13,14 +13,19 @@ import { buildCampus, inCampus } from './campus.js';
 
 // the later districts' streets (tools/fetch-districts.mjs, James 2026-12-05 中期規劃書) on top of
 // map.json; a way already in map.json is left as it is
+// 永和起始線 (James 2026-12-05「永和應該要有自己的一條發展線」): 中和/新店/中正/大安 come in as a third
+// generation (g: 3). GEN3 stays false until city.js places them, so their map data can land first
+// without touching anything
+const GEN3 = false;
+const g3 = (o) => GEN3 || !(o.g === 3 || o.d === 'new3');
 const MAP = (() => {
   const ids = new Set(BASE_MAP.roads.map((r) => r.id));
   const names = new Set(BASE_MAP.landmarks.map((l) => l.n));
   return {
     ...BASE_MAP,
-    roads: [...BASE_MAP.roads, ...(DISTRICT_MAP.roads || []).filter((r) => !ids.has(r.id)).map((r) => ({ ...r, x: 1 }))],
-    parks: [...BASE_MAP.parks, ...(DISTRICT_MAP.parks || []).filter((p) => !BASE_MAP.parks.some((q) => q.n && q.n === p.n)).map((p) => ({ ...p, x: 1 }))],
-    landmarks: [...BASE_MAP.landmarks, ...(DISTRICT_MAP.landmarks || []).filter((l) => !names.has(l.n))],
+    roads: [...BASE_MAP.roads, ...(DISTRICT_MAP.roads || []).filter((r) => !ids.has(r.id) && g3(r)).map((r) => ({ ...r, x: 1 }))],
+    parks: [...BASE_MAP.parks, ...(DISTRICT_MAP.parks || []).filter((p) => g3(p) && !BASE_MAP.parks.some((q) => q.n && q.n === p.n)).map((p) => ({ ...p, x: 1 }))],
+    landmarks: [...BASE_MAP.landmarks, ...(DISTRICT_MAP.landmarks || []).filter((l) => !names.has(l.n) && g3(l))],
     water: [...BASE_MAP.water, ...(DISTRICT_MAP.water || [])], // the 淡水河 mouth (淡水, sixth stage)
   };
 })();

@@ -32,20 +32,30 @@ const AREAS = {
   yongheWay: '25.000,121.485,25.030,121.512', // from 板橋/中和 and over the 新店溪 bridges to 萬華
   xinyi: '25.025,121.555,25.045,121.575', // 台北101、市政府、四四南村、象山
   xinyiWay: '25.028,121.510,25.050,121.558', // 忠孝、信義、仁愛 from 萬華/中正 to 信義
+  // 永和起始線 (James 2026-12-05「永和應該要有自己的一條發展線，然後再往中山大同那邊靠拢」): 中和 → 新店 →
+  // 中正 → 大安, the third generation (g: 3)
+  zhonghe: '24.978,121.482,25.000,121.515', // 中和: 烘爐地、南山福德宮、華新街、中和區公所
+  xindian: '24.950,121.525,24.972,121.548', // 新店: 碧潭、碧潭吊橋、新店站、新店老街
+  xindianWay: '24.968,121.505,25.004,121.545', // 秀朗橋、北新路、中正路 from 永和/中和 down to 新店
+  zhongzheng: '25.008,121.510,25.042,121.531', // 中正: 公館水岸、中正紀念堂、南門市場、牯嶺街
+  daan: '25.018,121.531,25.044,121.553', // 大安: 大安森林公園、師大、永康街、台大
 };
 // corridors: only the big roads (so the space between districts isn't filled with every lane)
 const CORRIDOR = {
   beitouWay: 'motorway|trunk|primary|secondary|motorway_link|trunk_link|primary_link',
   yongheWay: 'trunk|primary|secondary|trunk_link|primary_link',
   xinyiWay: 'trunk|primary|trunk_link|primary_link',
+  xindianWay: 'trunk|primary|secondary|trunk_link|primary_link',
 };
 // which generation a district's map data belongs to (city.js keeps each generation from moving the older ones)
 const GEN2 = new Set(['beitou', 'beitouWay', 'wanhua', 'yonghe', 'yongheWay', 'xinyi', 'xinyiWay']);
+const GEN3 = new Set(['zhonghe', 'xindian', 'xindianWay', 'zhongzheng', 'daan']);
+const genTag = (k) => (GEN3.has(k) ? { g: 3 } : GEN2.has(k) ? { g: 2 } : {});
 // ADD=datong,zhongshan fetches only those and adds them to the districts.json already there, leaving
 // every older district exactly as it was (a fresh fetch of those could move the game's lots)
 const ADD = (process.env.ADD || '').split(',').filter(Boolean);
 // the water of a district that map.json doesn't have (the 淡水河 mouth), cut to the area's box
-const WATER = { tamsui: true, tamsuiWay: true, datong: true, wanhua: true, yonghe: true };
+const WATER = { tamsui: true, tamsuiWay: true, datong: true, wanhua: true, yonghe: true, xindian: true, xindianWay: true, zhongzheng: true };
 
 const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
@@ -143,6 +153,11 @@ const STREETS = {
   wanhua: ['廣州街', '西園路一段', '康定路', '和平西路三段', '華西街', '西昌街', '貴陽街二段', '環河南路二段', '成都路', '漢中街', '峨眉街', '昆明街', '西寧南路', '長沙街二段', '三水街'],
   yonghe: ['永和路一段', '永和路二段', '中正路', '竹林路', '保生路', '永平路', '中山路一段', '福和路', '秀朗路一段', '文化路', '得和路', '民權路', '仁愛路', '成功路一段'],
   xinyi: ['信義路五段', '松仁路', '松智路', '松壽路', '松高路', '松德路', '忠孝東路五段', '基隆路一段', '莊敬路', '永吉路', '市府路', '吳興街', '松勤街'],
+  zhonghe: ['中和路', '中山路二段', '中山路三段', '景平路', '員山路', '連城路', '興南路一段', '興南路二段', '華新街', '景新街', '安樂路', '中正路', '自強路', '宜安路'],
+  xindian: ['北新路一段', '北新路二段', '中正路', '新店路', '碧潭路', '中興路一段', '中興路二段', '中華路', '光明街', '三民路', '文化路'],
+  xindianWay: [],
+  zhongzheng: ['羅斯福路三段', '羅斯福路四段', '汀州路三段', '思源街', '牯嶺街', '南昌路一段', '南昌路二段', '寧波西街', '杭州南路一段', '金山南路一段', '愛國東路', '同安街', '廈門街', '水源路'],
+  daan: ['新生南路一段', '新生南路二段', '新生南路三段', '永康街', '金華街', '麗水街', '師大路', '龍泉街', '泰順街', '溫州街', '和平東路一段', '信義路二段', '信義路三段', '潮州街', '青田街'],
   zhongshan: ['中山北路一段', '中山北路二段', '中山北路三段', '林森北路', '民族東路', '玉門街', '酒泉街', '農安街', '雙城街', '長安西路', '南京東路一段', '新生北路二段', '錦州街'],
 };
 // keep the part of a closed ring inside a box (Sutherland–Hodgman)
@@ -189,16 +204,16 @@ async function main() {
       out.roads.push({
         id: w2.id, n: t.name || '', k: kind, l: lanes, ow: t.oneway === 'yes' ? 1 : 0,
         b: t.bridge && t.bridge !== 'no' ? 1 : 0, lv: Number(t.layer) || 0,
-        p: line(w2.geometry, 4), e: [w2.nodes[0], w2.nodes[w2.nodes.length - 1]], d: key, ...(GEN2.has(key) ? { g: 2 } : {}),
+        p: line(w2.geometry, 4), e: [w2.nodes[0], w2.nodes[w2.nodes.length - 1]], d: key, ...genTag(key),
       });
     }
     await sleep(4000);
     const parkEls = await overpass(`parks ${key}`, `[out:json][timeout:240];(way["leisure"="park"](${box});relation["leisure"="park"](${box}););out geom;`);
-    for (const el of parkEls) for (const r of rings(el, 8)) if (area(r) > 15000 && !out.parks.slice(0, oldParks).some((q) => q.n && q.n === el.tags?.name)) out.parks.push({ n: el.tags?.name || '', p: r, ...(old ? { d: key } : {}), ...(GEN2.has(key) ? { g: 2 } : {}) });
+    for (const el of parkEls) for (const r of rings(el, 8)) if (area(r) > 15000 && !out.parks.slice(0, oldParks).some((q) => q.n && q.n === el.tags?.name)) out.parks.push({ n: el.tags?.name || '', p: r, ...(old ? { d: key } : {}), ...genTag(key) });
     await sleep(4000);
     if (WATER[key]) {
       const wEls = await overpass(`water ${key}`, `[out:json][timeout:300];(way["natural"="water"](${box});relation["natural"="water"](${box});way["waterway"="riverbank"](${box});relation["waterway"="riverbank"](${box}););out geom;`);
-      for (const el of wEls) for (const r of rings(el, 8)) { const c = clipRing(r, out.areas[key][0], out.areas[key][1]); if (c.length > 2 && area(c) > 20000) { if (old) (out.water2 = out.water2 || []).push({ d: key, p: c, ...(GEN2.has(key) ? { g: 2 } : {}) }); else out.water.push(c); } }
+      for (const el of wEls) for (const r of rings(el, 8)) { const c = clipRing(r, out.areas[key][0], out.areas[key][1]); if (c.length > 2 && area(c) > 20000) { if (old) (out.water2 = out.water2 || []).push({ d: key, p: c, ...genTag(key) }); else out.water.push(c); } }
       await sleep(4000);
     }
   }
@@ -206,6 +221,10 @@ async function main() {
     beitou: ['北投溫泉博物館', '地熱谷', '新北投站', '新北投車站', '臺北市立圖書館北投分館', '北投公園', '北投文物館', '梅庭', '普濟寺', '凱達格蘭文化館'],
     wanhua: ['艋舺龍山寺', '龍山寺', '剝皮寮歷史街區', '剝皮寮', '西門紅樓', '華西街觀光夜市', '艋舺青山宮', '萬華車站', '龍山寺站', '西門站', '艋舺公園'],
     yonghe: ['世界豆漿大王', '永和豆漿大王', '樂華夜市', '永和四號公園', '永和國民運動中心', '頂溪站', '永安市場站', '永和區公所', '福和橋', '中正橋'],
+    zhonghe: ['烘爐地南山福德宮', '南山福德宮', '烘爐地', '華新街', '中和區公所', '興南夜市', '南勢角站', '景安站', '中和四號公園', '圓通寺'],
+    xindian: ['碧潭', '碧潭吊橋', '新店站', '新店老街', '碧潭風景區', '新店區公所', '新店渡', '和美山', '新店溪'],
+    zhongzheng: ['國立中正紀念堂', '中正紀念堂', '自來水園區', '臺北自來水園區', '公館站', '寶藏巖', '南門市場', '牯嶺街小劇場', '紀州庵文學森林', '台電大樓站'],
+    daan: ['大安森林公園', '永康街', '師大夜市', '國立臺灣大學', '國立臺灣師範大學', '大安森林公園站', '東門站', '青田七六', '台大醫院', '溫州公園'],
     xinyi: ['台北101', '臺北101', '四四南村', '信義公民會館', '臺北市政府', '象山', '新光三越信義新天地', '國父紀念館', '市政府站', '台北101/世貿站'] };
   if (old) {
     const have = new Set(out.landmarks.map((l) => l.n));
@@ -224,7 +243,7 @@ async function main() {
         else { const rs = rings(el, 4).sort((a, b) => area(b) - area(a)); if (rs.length) poly = rs[0]; }
         if (!poly && !at) continue;
         have.add(t.name);
-        out.landmarks.push({ n: t.name, k: kind, h: Number(t.height) || Number(t['building:levels']) * 3.3 || 0, p: poly, at, d: GEN2.has(k) ? 'new2' : 'new', ...(GEN2.has(k) ? { a: k } : {}) });
+        out.landmarks.push({ n: t.name, k: kind, h: Number(t.height) || Number(t['building:levels']) * 3.3 || 0, p: poly, at, d: GEN3.has(k) ? 'new3' : GEN2.has(k) ? 'new2' : 'new', ...(GEN2.has(k) || GEN3.has(k) ? { a: k } : {}) });
       }
       await sleep(4000);
     }
