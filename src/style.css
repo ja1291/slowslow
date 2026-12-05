@@ -90,3 +90,8 @@ button.toggle.on {
 }
 .slider span { min-width: 48px; }
 .slider input { flex: 1; accent-color: var(--ink); }
+
+/* 城市建設: folded rows (James 2026-12-06「可以利用展開收合」) */
+.shop-item.fold-row > div { cursor: pointer; }
+.shop-item.fold-row .fold-caret { display: inline-block; width: 1em; color: #b08a5a; }
+.shop-item.fold-row.open { background: rgba(255, 236, 200, 0.45); }

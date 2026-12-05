@@ -4,6 +4,7 @@ import { DAILY_USE, eventOn } from './visitors.js';
 import { play as sfx } from './sfx.js';
 import { lifeStart } from './save.js';
 import { snap, img } from './thumbs.js';
+import { confirmBox } from './ui.js';
 import { makeStray } from './explore.js';
 import { FISH } from './fishing.js';
 import { CROPS, SHOPS, MATERIALS, LALA_FOOD, seedName } from './furniture.js';
@@ -3234,6 +3235,39 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     }
     li.appendChild(box);
     list.appendChild(li);
+    return li;
+  }
+  // James 2026-12-06「城市建設的UI優化 一下 可以利用展開收合 目前常常誤觸切換風格 但誤觸就只能募資」: the
+  // versions of a lot and the street styles are folded rows. Folded, a row shows its name, picture
+  // and price; a tap on it opens it (and folds the one open before) to show what it is and its
+  // buttons, so nothing is picked by a stray tap on a list being scrolled
+  let openKey = null;
+  function foldRow(key, title, summary, desc, buttons, pic = null) {
+    const on = openKey === key;
+    const li = row(`<span class="fold-caret">${on ? '▾' : '▸'}</span> ${title}`, on ? desc : summary, on ? buttons : [], pic);
+    li.classList.add('fold-row');
+    if (on) li.classList.add('open');
+    li.querySelector('div').onclick = () => { openKey = on ? null : key; render(); };
+    if (pic !== null) li.querySelector('img')?.addEventListener('click', () => { openKey = on ? null : key; render(); });
+    return li;
+  }
+  // a pick that costs something or can't be taken back asks first
+  async function sure(title, text, fn, ok = '確定', cancel = '先不要') {
+    if (await confirmBox({ title, text, ok, cancel })) fn();
+  }
+  // taking a pick back (James 2026-12-06): what was donated to it comes back in full; a built
+  // place stays as it is
+  function unpick(id) {
+    const r = recOf(id);
+    if (r.due != null || r.queued || phaseOf(id) > 0 || !r.opt || r.opt === r.built) return;
+    const back = r.paid || 0;
+    if (back) save.addFish(back);
+    r.paid = 0;
+    if (r.built) r.opt = r.built; else delete r.opt;
+    persist();
+    show(id);
+    say(back ? `取消了，捐的 ${back} 條退回來了。` : '取消了。');
+    render();
   }
   function status(id) {
     const r = R(id);
@@ -3279,9 +3313,10 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       row(st ? `現在：${STREET_STYLES[st].name}` : '還沒選風格', s.next ? `🚧 第 ${dayOfDue(s.next.due)} 天早上 7 點換成「${STREET_STYLES[s.next.key].name}」` : st ? `換風格要 ${styleCost(district)} 條（已完成建設總價的 20%），工期 ${STYLE_DAYS} 天，${wait > 0 ? `還要 ${wait} 天才能再換` : '30 天能換一次'}。` : '第一次選免費。整區的鋪面、路燈和顏色都會照這個風格。', []);
       for (const [k, S] of Object.entries(STREET_STYLES)) {
         const using = st === k;
-        row(`${using ? '✅ ' : ''}${S.name}`, S.desc, using ? [] : [
+        if (using) { row(`✅ ${S.name}`, S.desc, [], stylePic(k)); continue; }
+        foldRow(`style:${district}:${k}`, S.name, st ? `換成這個 ${styleCost(district)} 條・點開看看` : '第一次選免費・點開看看', S.desc, [
           ['在現場看看', () => (builtIn(district).length ? tryStyle(district, k) : tell('這一區還沒有蓋好的地方，風格要等蓋好一塊地才看得出來。可以先看縮圖。')), false],
-          [st ? `換成這個（${styleCost(district)} 條）` : '就用這個', () => setStyle(district, k), true, !!s.next],
+          [st ? `換成這個（${styleCost(district)} 條）` : '就用這個', () => sure(st ? `把${DISTRICTS[district].name}換成「${S.name}」？` : `${DISTRICTS[district].name}用「${S.name}」？`, st ? `要花 ${styleCost(district)} 條，工期 ${STYLE_DAYS} 天，換了之後 30 天內不能再換。` : `整區的鋪面、路燈和顏色都會照這個風格。第一次免費，之後要換要花錢，30 天才能換一次。`, () => setStyle(district, k), st ? '換' : '就用這個'), true, !!s.next],
         ], stylePic(k));
       }
       if (!builtIn(district).length) row('', '「在現場看看」要等這一區有蓋好的地方才看得出來。', []);
@@ -3302,6 +3337,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
           ['捐 10', () => donate(id, 10), false],
           ['捐 50', () => donate(id, 50), false],
           [`補足 ${need}`, () => donate(id, need), true],
+          ...(phaseOf(id) > 0 ? [] : [[s === 'rebuildFund' ? '取消改建' : '取消', () => sure(s === 'rebuildFund' ? `不改成「${optName(id, r.opt)}」了？` : `不蓋「${optName(id, r.opt)}」了？`, r.paid ? `已經捐的 ${r.paid} 條會全部退回來。` : '還沒捐錢，取消就好。', () => unpick(id), '確定取消'), false]]),
         ]);
       }
       const nx = nextLevel(id);
@@ -3314,15 +3350,32 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
         ]);
       }
       const locked = s === 'busy' || s === 'queued';
+      // a built place: its other versions sit under one folded heading, so the list is mostly the
+      // place itself and a change has to be looked for
+      const changing = !!r.built && r.opt && r.opt !== r.built;
+      if (r.built && !locked && !changing) {
+        const on = openKey === `chg:${id}` || String(openKey).startsWith(`opt:${id}:`);
+        const li = row(`<span class="fold-caret">${on ? '▾' : '▸'}</span> 🔧 換成別的樣子`, `改建是半價（${Math.ceil(Math.ceil(lot.fish / 2) * disc(id))} 條）。${on ? '' : '點開看看。'}`, []);
+        li.classList.add('fold-row');
+        li.querySelector('div').onclick = () => { openKey = on ? null : `chg:${id}`; render(); };
+        if (!on) return;
+      }
       for (const [k, o] of Object.entries(lot.opts)) {
         const isBuilt = r.built === k;
         const isPick = r.opt === k && !isBuilt;
         const label = isBuilt ? '✅ 現在的樣子' : isPick ? '⭐ 正在募資' : '';
         const price = r.built ? `改成這個 ${Math.ceil(Math.ceil(lot.fish / 2) * disc(id))} 條（半價）` : lot.phases ? `分 ${lot.phases.length} 期，共 ${fishOf(id)} 條` : `售價 ${fishOf(id)} 條`;
         const taken = lot.shop && !isBuilt && !isPick ? shopTaken(k, id) : null;
-        row(`${o.name}${label ? `　${label}` : ''}`, `${o.desc}<br>${taken ? `已經開在「${taken.name}」了` : `${price}・工期 ${lot.phases && !r.built ? lot.phases.map((q) => spanText(q.fish, q.days)).join('＋') : spanText(r.built ? Math.ceil(lot.fish / 2) : lot.fish, lot.days)}`}`, isBuilt || locked || taken || (phaseOf(id) > 0 && r.opt !== k) ? [] : [
+        const days = lot.phases && !r.built ? lot.phases.map((q) => spanText(q.fish, q.days)).join('＋') : spanText(r.built ? Math.ceil(lot.fish / 2) : lot.fish, lot.days);
+        const fixed = isBuilt || locked || taken || (phaseOf(id) > 0 && r.opt !== k);
+        if (fixed || isPick) {
+          row(`${o.name}${label ? `　${label}` : ''}`, `${o.desc}<br>${taken ? `已經開在「${taken.name}」了` : `${price}・工期 ${days}`}`, fixed ? [] : [['在現場看看', () => tryOpt(id, k), false]], optPic(id, k));
+          continue;
+        }
+        const pick = () => { choose(id, k); list.scrollTop = 0; openKey = null; if (!styleOf(lot.district) && R(id)?.opt === k) tell(`選好${o.name}了。捐款前要先選這一區的街道風格，按上面的「去選」。`); else render(); };
+        foldRow(`opt:${id}:${k}`, o.name, `${price}・點開看看`, `${o.desc}<br>${price}・工期 ${days}`, [
           ['在現場看看', () => tryOpt(id, k), false],
-          ...(isPick ? [] : [['選這個', () => { choose(id, k); list.scrollTop = 0; if (!styleOf(lot.district) && R(id)?.opt === k) tell(`選好${o.name}了。捐款前要先選這一區的街道風格，按上面的「去選」。`); else render(); }, true]]),
+          [r.built ? '改成這個' : r.opt ? '改選這個' : '選這個', () => (r.built ? sure(`把${lot.name}改成「${o.name}」？`, `改建要 ${Math.ceil(Math.ceil(lot.fish / 2) * disc(id))} 條（半價），捐滿就開工；捐滿之前都可以取消，捐的錢會退回來。`, pick, '改建') : pick()), true],
         ], optPic(id, k));
       }
       if (r.opt && r.opt !== r.built && !locked) row('', '捐滿之前都可以換成別的樣子，已經捐的錢會留著。', []);
@@ -3396,7 +3449,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     }
     if (foot) foot.textContent = `共享世界：每一區只屬於一個人，誰先在那一區捐款就是誰的。`;
   }
-  function open(id = null) { endTry(); view = id; notice = ''; if (id && LOT[id]) district = LOT[id].district; panel.classList.add('show'); render(); }
+  function open(id = null) { endTry(); view = id; notice = ''; openKey = null; if (id && LOT[id]) district = LOT[id].district; panel.classList.add('show'); render(); }
   function close() { panel.classList.remove('show'); }
 
   // ---- every second: finish work, start the next, lamps at night ----
