@@ -3812,7 +3812,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       finishAll: () => { for (const id of Object.keys(sites)) { const r = R(id); if (r?.due != null) { r.due = clock.total; } } tick = 0; update(0); },
       tryOpt, tryStyle, choose, donate, setStyle, show,
       reset: () => { save.data.civic = {}; persist(); for (const id of Object.keys(sites)) show(id); },
-      fixtures: () => fixtures,
+      fixtures: () => fixtures, useLabel, use,
       tasks: () => tasks,
     },
   };
