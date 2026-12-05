@@ -8,6 +8,65 @@ service cloud.firestore {
       allow create, update: if request.auth != null && request.auth.uid == uid
         && request.resource.data.json.size() < 900000;
     }
+    // 共享世界 (James 2026-12-05, src/game/shared.js): up to 2 players in one city. Only members
+    // read a world; a member writes only their own player record and gifts; a district (claims/{d})
+    // is created once by whoever pays into it first and never changes hands.
+    function signedIn() { return request.auth != null; }
+    function isMember(wid) {
+      return signedIn() && request.auth.uid in get(/databases/$(database)/documents/worlds/$(wid)).data.members;
+    }
+    match /worlds/{wid} {
+      allow get: if signedIn() && request.auth.uid in resource.data.members;
+      allow list, delete: if false;
+      allow create: if signedIn() && request.resource.data.owner == request.auth.uid
+        && request.resource.data.members == [request.auth.uid]
+        && request.resource.data.code is string && request.resource.data.code.size() == 6
+        && request.resource.data.keys().hasOnly(['owner', 'members', 'names', 'code', 'created']);
+      allow update: if signedIn() && request.resource.data.owner == resource.data.owner
+        && request.resource.data.code == resource.data.code
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'names'])
+        && request.resource.data.names.size() <= 4
+        && (
+          // a member changes the names only
+          (request.auth.uid in resource.data.members && request.resource.data.members == resource.data.members)
+          // joining with the invite code: add yourself, while there's room
+          || (!(request.auth.uid in resource.data.members) && resource.data.members.size() < 2
+              && request.resource.data.members == resource.data.members.concat([request.auth.uid]))
+        );
+      match /claims/{d} {
+        allow read: if isMember(wid);
+        allow create: if isMember(wid) && request.resource.data.uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'at']);
+        allow update, delete: if false;
+      }
+      match /players/{uid} {
+        allow read: if isMember(wid);
+        allow create, update: if isMember(wid) && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['name', 'lots', 'styles', 'seen', 'day'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 12
+          && request.resource.data.lots.size() <= 200;
+        allow delete: if false;
+      }
+      match /gifts/{id} {
+        allow read: if signedIn() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
+        allow create: if isMember(wid) && request.resource.data.from == request.auth.uid
+          && request.resource.data.keys().hasOnly(['from', 'to', 'fromName', 'key', 'n', 'note', 'at'])
+          && request.resource.data.to in get(/databases/$(database)/documents/worlds/$(wid)).data.members
+          && request.resource.data.to != request.auth.uid
+          && request.resource.data.n is int && request.resource.data.n >= 1 && request.resource.data.n <= 20
+          && request.resource.data.key is string && request.resource.data.key.size() <= 40
+          && request.resource.data.note is string && request.resource.data.note.size() <= 60;
+        allow delete: if signedIn() && resource.data.to == request.auth.uid;
+        allow update: if false;
+      }
+    }
+    // invite codes: anyone signed in can look one up by its code (not list them)
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow list, update, delete: if false;
+      allow create: if signedIn() && request.resource.data.owner == request.auth.uid
+        && request.resource.data.keys().hasOnly(['wid', 'owner']);
+    }
     // 回報問題: anyone playing can send one (signed in or not); nobody can read them back from the
     // game, only in the Firebase console
     match /reports/{id} {

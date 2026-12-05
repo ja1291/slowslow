@@ -1581,7 +1581,7 @@ function styleSample(key) {
   return g;
 }
 
-export function createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity = null, phone = null, mail = null, explore = null, fishing = null, realty = null, go = null, gold = null, bank = null, panel, onChange = () => {} }) {
+export function createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity = null, phone = null, mail = null, explore = null, fishing = null, realty = null, go = null, gold = null, bank = null, shared = null, panel, onChange = () => {} }) {
   const root = new THREE.Group();
   scene.add(root);
   const CV = () => {
@@ -1593,11 +1593,31 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     c.after = c.after || {};
     return c;
   };
-  const persist = () => { save.update({ civic: CV() }); onChange(); };
+  const persist = () => { save.update({ civic: CV() }); onChange(); shared?.publishSoon(); };
   const R = (id) => CV().lots[id] || null;
   const recOf = (id) => CV().lots[id] || (CV().lots[id] = { opt: null, paid: 0, due: null, built: null, queued: false });
-  const styleOf = (district) => CV().style[district]?.key || null;
+  // 共享世界 (shared.js, James 2026-12-05): a district that belongs to the other player shows what
+  // they built, read from the shared world record and never written into this save. R stays this
+  // player's own record (money, rebates, building work); V is what stands on the lot (drawing,
+  // opening districts, using a place). 貓貓金鋪 and 阿咪銀行 (bonus lots) stay each player's own.
+  const personal = (id) => !!(LOT[id]?.bonus || LOT[id]?.free);
+  const foreignD = (d) => !!shared?.foreign(d);
+  const foreignLot = (id) => !personal(id) && foreignD(LOT[id]?.district);
+  const ownerName = (d) => (shared?.owner(d) ? shared.nameOfUid(shared.owner(d)) : '');
+  let fview = {};
+  const V = (id) => {
+    if (!foreignLot(id)) return R(id);
+    if (id in fview) return fview[id];
+    const p = shared.lot(id);
+    return (fview[id] = p && (p.b || p.busy) ? { opt: p.busy || p.b, built: p.b || null, level: p.lv || (p.b ? 1 : 0), paid: 0, due: null, queued: false, foreign: true, busy: !!p.busy } : null);
+  };
+  // the district a player who joined someone's world starts in: open at once, at half price
+  const starterD = (d) => !!shared?.starter && shared.starter === d && shared.mine(d);
+  const disc = (id) => (starterD(LOT[id]?.district) ? 0.5 : 1);
+  const fishOf = (id) => Math.ceil(LOT[id].fish * disc(id));
+  const styleOf = (district) => (foreignD(district) ? shared.style(district) || 'brick' : CV().style[district]?.key || null);
   const stateOf = (id) => {
+    if (foreignLot(id)) { const v = V(id); return !v ? 'empty' : v.busy ? 'busy' : v.built ? 'built' : 'empty'; }
     const r = R(id);
     if (!r) return 'empty';
     if (r.due != null) return 'busy';
@@ -1608,7 +1628,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   // a lot built in phases (淡水's 河濱步道橋: James 2026-12-05 中期規劃書, three phases, the version
   // picked at the first and kept): r.phase = phases done so far
   const phaseOf = (id) => (LOT[id].phases && !R(id)?.built ? R(id)?.phase || 0 : null);
-  const priceOf = (id) => (R(id)?.built ? Math.ceil(LOT[id].fish / 2) : phaseOf(id) != null ? LOT[id].phases[phaseOf(id)].fish : LOT[id].fish); // a change costs half
+  const priceOf = (id) => Math.ceil((R(id)?.built ? Math.ceil(LOT[id].fish / 2) : phaseOf(id) != null ? LOT[id].phases[phaseOf(id)].fish : LOT[id].fish) * disc(id)); // a change costs half
   const daysOf = (id) => (phaseOf(id) != null ? LOT[id].phases[phaseOf(id)].days : LOT[id].days);
   const phaseText = (id) => (phaseOf(id) != null ? `第 ${phaseOf(id) + 1}/${LOT[id].phases.length} 期・` : '');
   const dayOfDue = (due) => Math.floor(due / 1440) + 1;
@@ -1629,7 +1649,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   const optName = (id, opt) => LOT[id].opts[opt]?.name || '';
   // two builds at a time in a district (James 2026-12-05, A); the third waits
   const busyIn = (district) => { const b = LOTS.filter((l) => l.district === district && stateOf(l.id) === 'busy'); return b.length >= 2 ? b[0] : null; };
-  const builtIn = (district) => LOTS.filter((l) => l.district === district && R(l.id)?.built);
+  const builtIn = (district) => LOTS.filter((l) => l.district === district && V(l.id)?.built); // anybody's builds in the world count
   const say = (t) => thoughts.say(t);
 
   // ---- the lots on the map ----
@@ -1657,30 +1677,50 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   const HEART_NAME = { gao: '高市長', lala: '拉拉' };
   const fetchTask = (fxId) => Object.keys(TASKS).find((k) => TASKS[k].fixture === fxId);
   function needParts(district) {
-    const n = DISTRICTS[district]?.need;
+    let n = DISTRICTS[district]?.need;
     if (!n) return [];
+    if (starterD(district)) n = n.lot ? { lot: n.lot } : {}; // a joining player's own first district: only its opener
     const out = [];
     if (n.built) { const k = builtIn(n.built[0]).length; out.push({ key: 'built', text: `${DISTRICTS[n.built[0]].name}蓋好 ${Math.min(k, n.built[1])}/${n.built[1]} 項`, ok: k >= n.built[1] }); }
     if (n.built2) { const k = builtIn(n.built2[0]).length; out.push({ key: 'built2', text: `${DISTRICTS[n.built2[0]].name}蓋好 ${Math.min(k, n.built2[1])}/${n.built2[1]} 項`, ok: k >= n.built2[1] }); }
     if (n.hearts) { const h = affinity?.heartsOf?.(n.hearts[0]) ?? 0; out.push({ key: 'hearts', text: `${HEART_NAME[n.hearts[0]]} ♥${Math.min(h, n.hearts[1])}/${n.hearts[1]}`, ok: h >= n.hearts[1] }); }
     // D (James 2026-12-05): the slow conditions each have a quicker way round
     const stitched = save.data.stitch?.done || [];
-    if (n.recycled) { const k = save.data.pickedLife ?? lifeStart(save.data); const all = LOTS.filter((l) => l.district === 'home'); const allHome = all.every((l) => R(l.id)?.built); out.push({ key: 'recycled', text: `生涯撿過的街上小東西 ${Math.min(k, n.recycled)}/${n.recycled} 件（或本里 ${all.length} 項全部蓋好）`, ok: k >= n.recycled || allHome }); }
+    if (n.recycled) { const k = save.data.pickedLife ?? lifeStart(save.data); const all = LOTS.filter((l) => l.district === 'home'); const allHome = all.every((l) => V(l.id)?.built); out.push({ key: 'recycled', text: `生涯撿過的街上小東西 ${Math.min(k, n.recycled)}/${n.recycled} 件（或本里 ${all.length} 項全部蓋好）`, ok: k >= n.recycled || allHome }); }
     if (n.workdays) { const k = save.data.job?.days || 0; const alt = n.workAlt || 3; out.push({ key: 'workdays', text: `上班 ${Math.min(k, n.workdays)}/${n.workdays} 天（或完成 ${alt} 項縫合計畫 ${Math.min(alt, stitched.length)}/${alt}）`, ok: k >= n.workdays || stitched.length >= alt }); }
     if (n.stitch) out.push({ key: 'stitch', text: `完成縫合計畫「${{ bus: '公車路網' }[n.stitch] || n.stitch}」`, ok: stitched.includes(n.stitch) });
     if (n.fishkinds) { const names = new Set(FISH.map((f) => f.name)); const k = Object.keys(save.data.fishing?.caught || {}).filter((nm) => names.has(nm)).length; out.push({ key: 'fishkinds', text: `釣過 ${Math.min(k, n.fishkinds)}/${n.fishkinds} 種魚（或完成自行車道三重→蘆洲段）`, ok: k >= n.fishkinds || stitched.includes('bike2') }); }
     if (n.letters) { const k = save.data.alumni?.n || 0; out.push({ key: 'letters', text: `學生的感謝信 ${Math.min(k, n.letters)}/${n.letters} 封`, ok: k >= n.letters }); }
     if (n.task) out.push({ key: 'task', text: TASKS[n.task].text, ok: !!CV().tasks[n.task], task: n.task });
-    if (n.lot) out.push({ key: 'lot', text: `捐建「${LOT[n.lot].name}」`, ok: !!R(n.lot)?.built });
+    if (n.lot) out.push({ key: 'lot', text: `捐建「${LOT[n.lot].name}」`, ok: !!V(n.lot)?.built });
+    // 共享世界 (James 2026-12-05「可以」): a district asked for belongs to the other player and they
+    // haven't built enough there. Once everything else for this district is done, after 7 game days
+    // (this player's own clock) 3 more builds of this player's own, anywhere, stand in for it.
+    for (const q of out) {
+      if ((q.key !== 'built' && q.key !== 'built2') || q.ok) continue;
+      const need = n[q.key][0];
+      if (!foreignD(need)) continue;
+      const rest = out.every((o) => o === q || o.key === 'lot' || o.ok || ((o.key === 'built' || o.key === 'built2') && foreignD(n[o.key][0])));
+      const wk = `${district}:${q.key}`;
+      const W = CV().wait || (CV().wait = {});
+      if (W[wk]?.alt) { q.ok = true; continue; }
+      if (!rest) { if (W[wk]) delete W[wk]; continue; }
+      const own = LOTS.filter((l) => !personal(l.id) && R(l.id)?.built).length;
+      if (!W[wk]) { W[wk] = { day: clock.day, base: own }; save.update({ civic: CV() }); }
+      const left = W[wk].day + 7 - clock.day;
+      const k = own - W[wk].base;
+      if (left > 0) q.text += `（${ownerName(need)}的區；${left} 天後可以改成自己多蓋 3 項）`;
+      else { q.text += `，或自己再蓋 ${Math.min(k, 3)}/3 項（哪一區都可以）`; if (k >= 3) { q.ok = true; W[wk].alt = true; } }
+    }
     return out;
   }
-  const districtOpen = (district) => needParts(district).every((q) => q.ok);
+  const districtOpen = (district) => foreignD(district) || needParts(district).every((q) => q.ok); // the other player's district is always open to walk round
   // a lot can be worked on once its district is open; the opener lot once everything else is done
-  const restBuilt = (lot) => LOTS.every((l) => l.district !== lot.district || l.id === lot.id || l.last || l.bonus || !!R(l.id)?.built);
+  const restBuilt = (lot) => LOTS.every((l) => l.district !== lot.district || l.id === lot.id || l.last || l.bonus || !!V(l.id)?.built);
   const lotOpen = (lot) => (districtOpen(lot.district) && (!lot.last || restBuilt(lot))) || (!!lot.opener && needParts(lot.district).every((q) => q.ok || q.key === 'lot'));
   const lotWhy = (lot) => (districtOpen(lot.district) ? `先把${DISTRICTS[lot.district].name}其他的建設都蓋好` : needLeft(lot.district));
   // the task can be done once everything else is
-  const taskReady = (district) => { const ps = needParts(district); return ps.some((q) => q.key === 'task' && !q.ok) && ps.every((q) => q.key === 'task' || q.ok); };
+  const taskReady = (district) => { if (foreignD(district)) return false; const ps = needParts(district); return ps.some((q) => q.key === 'task' && !q.ok) && ps.every((q) => q.key === 'task' || q.ok); };
   // the later districts' secret places, strays and houses wait for the district too
   if (explore?.gate) explore.gate.open = districtOpen;
   if (realty?.gate) { realty.gate.open = districtOpen; realty.gate.name = (d) => DISTRICTS[d]?.name || ''; realty.redraw?.(); }
@@ -1703,7 +1743,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       get label() {
         const s = stateOf(lot.id);
         if (!lotOpen(lot)) return `建設預定地：${lot.name}（還沒開放）`;
-        return s === 'busy' ? `${lot.name}：施工中` : s === 'built' ? `${optName(lot.id, R(lot.id).built)}：建設告示牌` : `建設預定地：${lot.name}`;
+        return s === 'busy' ? `${lot.name}：施工中` : s === 'built' ? `${optName(lot.id, V(lot.id).built)}：建設告示牌` : `建設預定地：${lot.name}`;
       },
       run: () => open(lot.id),
     });
@@ -1711,7 +1751,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     const up = W(0, 0.5);
     world.interactables.push({
       name: `civicUse_${lot.id}`, x: up.x, z: up.z, y: 0, r: Math.max(lot.w, lot.d) * 0.42,
-      enabled: () => !!R(lot.id)?.built && stateOf(lot.id) !== 'busy' && !!useLabel(lot.id),
+      enabled: () => !!V(lot.id)?.built && stateOf(lot.id) !== 'busy' && !!useLabel(lot.id),
       get label() { return useLabel(lot.id); },
       run: () => use(lot.id),
     });
@@ -1768,14 +1808,18 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   }
   function signLines(id) {
     const lot = LOT[id];
-    const r = R(id);
+    const r = V(id);
     const s = stateOf(id);
+    // the other player's work stops while they're away (their clock stops too)
+    if (r?.foreign && s === 'busy') return ['施工中', optName(id, r.opt), shared.online() ? `${ownerName(lot.district)}的工程` : '屋主休息中，暫停施工'];
+    if (r?.foreign && s === 'built') return [optName(id, r.built), `捐贈：${ownerName(lot.district)}`, lot.effect.split('，')[0].slice(0, 14)];
     if (s === 'busy') return ['施工中', `${optName(id, r.opt)}`, `${whenDone(r.due)} 完工`];
     if (s === 'queued') return ['等待開工', optName(id, r.opt), '等這一區的工程做完'];
     if (s === 'funding' || s === 'rebuildFund') return [phaseOf(id) ? `第 ${phaseOf(id) + 1} 期募資中` : '募資中', optName(id, r.opt), `${r.paid} / ${priceOf(id)} 條`];
     if (s === 'built') return [optName(id, r.built), `捐贈：林慢慢`, lot.effect.split('，')[0].slice(0, 14)];
     if (!lotOpen(lot)) return ['還沒開放', lot.name, (lot.last && districtOpen(lot.district) ? '其他建設蓋完才開放' : needParts(lot.district).find((q) => !q.ok)?.text || '').slice(0, 14)];
-    return ['建設預定地', lot.name, `售價 ${lot.fish} 條・可選 ${Object.keys(lot.opts).length} 種`];
+    if (foreignD(lot.district)) return ['建設預定地', lot.name, `${ownerName(lot.district)}的區`.slice(0, 14)];
+    return ['建設預定地', lot.name, `售價 ${fishOf(id)} 條・可選 ${Object.keys(lot.opts).length} 種`];
   }
   // draw a lot as it stands (or as `over` says, for a try-out)
   function show(id, over = null) {
@@ -1783,7 +1827,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (!site) return;
     clearShown(site);
     const lot = site.lot;
-    const r = R(id);
+    const r = V(id);
     const s = stateOf(id);
     const g = new THREE.Group();
     const styleKey = over?.style || styleOf(lot.district) || 'brick';
@@ -2056,7 +2100,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
         if (stateOf(lot.id) === 'busy' && !r.upgrading) continue; // (a 動物之家 being enlarged keeps paying for the levels it has: James 2026-12-05 「信件裡沒有動物之家」)
         const n = span(r);
         if (!n) continue;
-        const spent = lot.fish + (lot.levels || []).slice(0, levelOf(lot.id) - 1).reduce((a, q) => a + q.fish, 0);
+        const spent = fishOf(lot.id) + (lot.levels || []).slice(0, levelOf(lot.id) - 1).reduce((a, q) => a + q.fish, 0);
         const plus = rateBonus(lot.id); // (縫合計畫: places on the bus network, stitch.js)
         let give = spent * (rate + plus) * n;
         let extra = '';
@@ -2114,7 +2158,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       const rate = lots.every((l) => l.bonus || R(l.id)?.built) ? 0.06 : 0.03;
       let sub = 0;
       for (const lot of done) {
-        const spent = lot.fish + (lot.levels || []).slice(0, levelOf(lot.id) - 1).reduce((a, q) => a + q.fish, 0);
+        const spent = fishOf(lot.id) + (lot.levels || []).slice(0, levelOf(lot.id) - 1).reduce((a, q) => a + q.fish, 0);
         sub += spent * rate * 5;
         if (lot.shop) { const S = SHOP_DAY[R(lot.id).built] || SHOP_DAY.civicBakery; sub += Math.round(S.base * S.ticket * SHOP_SHARE) * 5; }
       }
@@ -2141,6 +2185,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   // ---- money ----
   function donate(id, n) {
     const lot = LOT[id];
+    if (claimFirst(lot, () => donate(id, n))) return;
     const r = recOf(id);
     // (James 2026-12-05: 「補足」按了沒反應. Buttons are never greyed out now; whatever stops a
     // donation is said at the top of the panel, where it can be seen)
@@ -2176,9 +2221,10 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   // being set up, and a built lot with levels asks for its level then (James 2026-12-05: a const here
   // threw on load for saves with a built 動物之家 / 街貓中心, the frame then failed by the 三合院 gate and
   // the cat could not move)
-  function levelOf(id) { return R(id)?.built ? R(id).level || 1 : 0; }
+  function levelOf(id) { return V(id)?.built ? V(id).level || 1 : 0; }
   function nextLevel(id) { return LOT[id].levels && levelOf(id) && levelOf(id) <= LOT[id].levels.length ? LOT[id].levels[levelOf(id) - 1] : null; }
   function upgrade(id, n) {
+    if (foreignLot(id)) return;
     const r = recOf(id);
     const nx = nextLevel(id);
     if (!nx || stateOf(id) !== 'built') return;
@@ -2252,6 +2298,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
 
   // ---- street styles ----
   function setStyle(district, key) {
+    if (foreignD(district)) return;
     const s = CV().style[district] || (CV().style[district] = {});
     if (!s.key) {
       s.key = key;
@@ -2280,7 +2327,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   const usedToday = (id) => D().done.includes(id);
   const markUsed = (id) => { D().done.push(id); persist(); };
   function useLabel(id) {
-    const r = R(id);
+    const r = V(id);
     if (!r?.built) return '';
     if ((LOT[id].kind || id) === 'lamp' || LOT[id].kind === 'shelter') return '';
     if (id === 'bus') return '坐在公車亭休息';
@@ -2328,7 +2375,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   }
   const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
   function use(id) {
-    const r = R(id);
+    const r = V(id);
     if (!r?.built) return;
     const site = sites[id];
     if (id === 'bus') {
@@ -2766,13 +2813,13 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (s === 'funding') return `${phaseText(id)}募資中：${optName(id, r.opt)} ${barHtml(r.paid, priceOf(id))}${r.paid} / ${priceOf(id)} 條`;
     if (s === 'rebuildFund') return `改建募資中：${optName(id, r.opt)} ${barHtml(r.paid, priceOf(id))}${r.paid} / ${priceOf(id)} 條`;
     if (s === 'built') return `✅ ${optName(id, r.built)}${LOT[id].levels ? `・Lv${levelOf(id)}「${SHELTER_LEVELS[levelOf(id) - 1]}」` : ''}・${LOT[id].effect}`;
-    if (LOT[id].last && !lotOpen(LOT[id])) return `🔒 ${lotWhy(LOT[id])}才開放・售價 ${LOT[id].fish} 條・${LOT[id].effect}`;
-    if (LOT[id].phases) return `分 ${LOT[id].phases.length} 期：${LOT[id].phases.map((q) => `${q.fish} 條／${spanText(q.fish, q.days)}`).join('、')}・${LOT[id].effect}`;
-    return `售價 ${LOT[id].fish} 條・工期 ${spanText(LOT[id].fish, LOT[id].days)}・${LOT[id].effect}`;
+    if (LOT[id].last && !lotOpen(LOT[id])) return `🔒 ${lotWhy(LOT[id])}才開放・售價 ${fishOf(id)} 條・${LOT[id].effect}`;
+    if (LOT[id].phases) return `分 ${LOT[id].phases.length} 期：${LOT[id].phases.map((q) => `${Math.ceil(q.fish * disc(id))} 條／${spanText(q.fish, q.days)}`).join('、')}・${LOT[id].effect}`;
+    return `售價 ${fishOf(id)} 條・工期 ${spanText(LOT[id].fish, LOT[id].days)}・${LOT[id].effect}`;
   }
   function render() {
     if (!panel.classList.contains('show')) return;
-    const tabs = Object.keys(DISTRICTS).map((k) => [`d:${k}`, `${districtOpen(k) ? '' : '🔒'}${DISTRICTS[k].name} ${builtIn(k).length}/${LOTS.filter((l) => l.district === k).length}`, k === district && view !== 'style' && !String(view).startsWith('x:')]);
+    const tabs = Object.keys(DISTRICTS).map((k) => [`d:${k}`, `${foreignD(k) ? '👥' : districtOpen(k) ? '' : '🔒'}${DISTRICTS[k].name} ${builtIn(k).length}/${LOTS.filter((l) => l.district === k).length}`, k === district && view !== 'style' && !String(view).startsWith('x:')]);
     tabs.push(['style', `${DISTRICTS[district].name}風格`, view === 'style']);
     for (const t of extTabs) { const lb = t.label(); if (lb) tabs.push([`x:${t.key}`, lb, view === `x:${t.key}`]); }
     tabsEl.innerHTML = tabs.map(([k, n, on]) => `<button class="chip tab${on ? ' on' : ''}" data-k="${k}">${n}</button>`).join('');
@@ -2787,6 +2834,12 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       if (foot) foot.textContent = ext.foot || '';
       return;
     }
+    if (foreignD(district) && !(view && LOT[view] && personal(view))) {
+      if (view === 'style') { row(`${DISTRICTS[district].name}的街道風格由${ownerName(district)}決定`, `現在是「${STREET_STYLES[styleOf(district)]?.name || '紅磚老街'}」。`, [['返回', () => { view = null; render(); }, false]]); return; }
+      renderForeign();
+      return;
+    }
+    if (shared?.active && starterD(district)) row(`🌱 ${DISTRICTS[district].name}是你在共享世界的第一區`, '一開始就開放，建設都是半價。', []);
     if (!districtOpen(district)) row(`🔒 ${DISTRICTS[district].full}還沒開放`, `開放條件：${needParts(district).map((q) => `${q.ok ? '✅' : '⬜'} ${q.text}`).join('<br>')}<br>現在可以先看看每塊地有哪些樣子。`, []);
     const st = styleOf(district);
     if (view === 'style') {
@@ -2834,7 +2887,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
         const isBuilt = r.built === k;
         const isPick = r.opt === k && !isBuilt;
         const label = isBuilt ? '✅ 現在的樣子' : isPick ? '⭐ 正在募資' : '';
-        const price = r.built ? `改成這個 ${Math.ceil(lot.fish / 2)} 條（半價）` : lot.phases ? `分 ${lot.phases.length} 期，共 ${lot.fish} 條` : `售價 ${lot.fish} 條`;
+        const price = r.built ? `改成這個 ${Math.ceil(Math.ceil(lot.fish / 2) * disc(id))} 條（半價）` : lot.phases ? `分 ${lot.phases.length} 期，共 ${fishOf(id)} 條` : `售價 ${fishOf(id)} 條`;
         const taken = lot.shop && !isBuilt && !isPick ? shopTaken(k, id) : null;
         row(`${o.name}${label ? `　${label}` : ''}`, `${o.desc}<br>${taken ? `已經開在「${taken.name}」了` : `${price}・工期 ${lot.phases && !r.built ? lot.phases.map((q) => spanText(q.fish, q.days)).join('＋') : spanText(r.built ? Math.ceil(lot.fish / 2) : lot.fish, lot.days)}`}`, isBuilt || locked || taken || (phaseOf(id) > 0 && r.opt !== k) ? [] : [
           ['在現場看看', () => tryOpt(id, k), false],
@@ -2849,6 +2902,68 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       row(lot.name, status(lot.id) + (afterOf(lot.id) ? `<br>${afterText(lot.id)}` : ''), [...goBtn(lot.id), ...(stateOf(lot.id) === 'busy' ? [[`🔨 趕工 ${rushCost(lot.id)} 條`, () => rush(lot.id), false]] : []), ['看看', () => { view = lot.id; render(); }, true]], r?.built ? optPic(lot.id, r.built) : r?.opt ? optPic(lot.id, r.opt) : optPic(lot.id, Object.keys(lot.opts)[0]));
     }
     if (foot) foot.textContent = '每塊地可以挑想要的樣子，捐滿就開工；同一區可以同時蓋兩塊，300 條以下當天晚上就好，也可以付錢趕工。完工會發 10% 紅包。';
+  }
+  // ---- 共享世界 (shared.js) ----
+  // what this player has standing (or being built) in the given districts, for the world record
+  function mineFor(ds) {
+    const lots = {};
+    const styles = {};
+    for (const d of ds) {
+      if (CV().style[d]?.key) styles[d] = CV().style[d].key;
+      for (const l of LOTS) {
+        if (l.district !== d || personal(l.id)) continue;
+        const r = R(l.id);
+        if (!r || (!r.built && r.due == null)) continue;
+        lots[l.id] = { b: r.built || null, lv: r.built && l.levels ? r.level || 1 : 0, busy: r.due != null ? r.opt || r.built : null };
+      }
+    }
+    return { lots, styles };
+  }
+  // the districts this save has already put money into (the world's maker owns them from the start)
+  function myDistricts() {
+    return [...new Set(LOTS.filter((l) => !personal(l.id) && R(l.id) && (R(l.id).built || R(l.id).paid > 0 || R(l.id).due != null || R(l.id).queued || R(l.id).phase)).map((l) => l.district))];
+  }
+  // a save joining somebody's world must not have built in the city yet (its districts would clash)
+  const canJoin = () => (myDistricts().length ? '這個存檔已經在城市捐過建設了。加入朋友的世界要用新的存檔（新的 Google 帳號從頭開始）。' : '');
+  // the other player's builds changed: redraw the lots whose look changed
+  const shownAs = {};
+  function refreshShared() {
+    fview = {};
+    for (const id of Object.keys(sites)) {
+      const v = V(id);
+      const k = `${foreignLot(id)}|${v?.built || ''}|${v?.level || 0}|${v?.busy || ''}|${styleOf(LOT[id].district) || ''}|${shared?.online?.() || ''}`;
+      if (shownAs[id] === k) continue;
+      const first = !(id in shownAs);
+      shownAs[id] = k;
+      if (!first) show(id);
+    }
+    render();
+  }
+  // the first payment into a district nobody has yet makes it this player's (shared.js claim)
+  function claimFirst(lot, again) {
+    if (!shared?.active || personal(lot.id) || shared.mine(lot.district)) return false;
+    const name = DISTRICTS[lot.district].name;
+    if (foreignD(lot.district)) { tell(`${name}是${ownerName(lot.district)}的區，可以逛、可以用，但不能蓋。`); return true; }
+    tell(`正在登記${name}……`);
+    shared.claim(lot.district).then((ok) => {
+      if (ok) { notice = ''; say(`${name}登記成我的區了！以後只有我能在這裡蓋。`); again(); return; }
+      if (foreignD(lot.district)) tell(`${name}剛剛被${ownerName(lot.district)}登記走了，可以逛、可以用，但不能蓋。`);
+      else tell(`沒辦法登記${name}：要登入 Google 並連上網路，才能開始蓋共享世界裡的新區。`);
+    });
+    return true;
+  }
+  // a district of the other player's in the panel: what stands there, nothing to pay for
+  function renderForeign() {
+    const who = ownerName(district);
+    row(`👥 ${DISTRICTS[district].full}是${who}的區`, `${who}蓋好的地方都可以去逛、去用；這一區只有${who}能蓋。${shared.online() ? `${who}現在在線上。` : `${who}不在線上時，工程會暫停（屋主休息中）。`}`, []);
+    for (const lot of LOTS.filter((l) => l.district === district)) {
+      if (personal(lot.id)) continue;
+      const v = V(lot.id);
+      const s = stateOf(lot.id);
+      const desc = s === 'busy' ? `🚧 ${who}正在蓋：${optName(lot.id, v.opt)}${shared.online() ? '' : '（屋主休息中，暫停施工）'}` : s === 'built' ? `✅ ${optName(lot.id, v.built)}${lot.levels ? `・Lv${levelOf(lot.id)}` : ''}・捐贈：${who}・${lot.effect}` : '還是空地';
+      row(lot.name, desc, goBtn(lot.id), v?.built ? optPic(lot.id, v.built) : v?.opt ? optPic(lot.id, v.opt) : optPic(lot.id, Object.keys(lot.opts)[0]));
+    }
+    if (foot) foot.textContent = `共享世界：每一區只屬於一個人，誰先在那一區捐款就是誰的。`;
   }
   function open(id = null) { endTry(); view = id; notice = ''; if (id && LOT[id]) district = LOT[id].district; panel.classList.add('show'); render(); }
   function close() { panel.classList.remove('show'); }
@@ -2885,7 +3000,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     for (const district of Object.keys(DISTRICTS)) {
       const isOpen = districtOpen(district);
       if (isOpen !== opened[district]) {
-        if (opened[district] === false) { say(DISTRICTS[district].opened || `「${DISTRICTS[district].name}」的建設預定地開放了！選單「城市建設」看看。`); }
+        if (opened[district] === false && !foreignD(district)) { say(DISTRICTS[district].opened || `「${DISTRICTS[district].name}」的建設預定地開放了！選單「城市建設」看看。`); }
         opened[district] = isOpen;
         for (const l of LOTS) if (l.district === district) show(l.id);
         for (const f of fixtures) showFixture(f);
@@ -2916,7 +3031,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       lamp.light.intensity = night ? 22 : 0;
       for (const m of lamp.glow || []) m.material.emissive.set(night ? '#b08a40' : '#000000');
       const nightId = clock.hour < 6 ? clock.day - 1 : clock.day;
-      if (night && litNight[lot.id] !== nightId && R(lot.id)?.built && stateOf(lot.id) !== 'busy' && Math.hypot(player.pos.x - sites[lot.id].x, player.pos.z - sites[lot.id].z) < 14) {
+      if (night && litNight[lot.id] !== nightId && V(lot.id)?.built && stateOf(lot.id) !== 'busy' && Math.hypot(player.pos.x - sites[lot.id].x, player.pos.z - sites[lot.id].z) < 14) {
         litNight[lot.id] = nightId;
         needs?.bump('fun', 5);
         say('巷口的燈好亮，晚上走回家也不怕。');
@@ -2930,10 +3045,12 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   return {
     update, open, close, render, endTry, busStopNear, sites, lots: LOTS,
     get trial() { return trial; },
-    built: (id) => R(id)?.built || null,
-    builtCount: (district = null) => LOTS.filter((l) => (!district || l.district === district) && R(l.id)?.built).length,
+    built: (id) => V(id)?.built || null,
+    builtCount: (district = null) => LOTS.filter((l) => (!district || l.district === district) && V(l.id)?.built).length,
+    // 共享世界
+    foreign: foreignD, ownerName, mine: mineFor, refreshShared, canJoin, myDistricts,
     places: () => [
-      ...Object.values(sites).map((s) => ({ name: R(s.lot.id)?.built ? optName(s.lot.id, R(s.lot.id).built) : `建設預定地：${s.lot.name}`, x: s.x, z: s.z, kind: R(s.lot.id)?.built ? 'park' : 'work', major: false })),
+      ...Object.values(sites).map((s) => ({ name: V(s.lot.id)?.built ? optName(s.lot.id, V(s.lot.id).built) : `建設預定地：${s.lot.name}`, x: s.x, z: s.z, kind: V(s.lot.id)?.built ? 'park' : 'work', major: false })),
       ...Object.keys(CV().after).filter((id) => afterOf(id) && sites[id]).map((id) => ({ name: afterOf(id).kind === 'talk' ? '完工任務：聽大家怎麼說' : '完工任務：拍完工照', x: sites[id].x, z: sites[id].z, kind: 'work', major: true })),
       ...fixtures.filter((f) => districtOpen(f.fx.district)).map((f) => ({ name: f.fx.name, x: f.x, z: f.z, kind: 'food', major: false })),
       ...tasks.filter((t) => taskReady(t.district)).map((t) => { const p = new THREE.Vector3().setFromMatrixPosition(t.g.matrixWorld); return { name: TASKS[t.key].mark || TASKS[t.key].name, x: p.x, z: p.z, kind: 'work', major: true }; }),

@@ -22,6 +22,7 @@ export function createCloud({ save, onStatus = () => {} }) {
   // write the save before the sign-in answers, and that write must not make an old save look new.
   const loadedAt = save.data.savedAt || 0;
   let busy = false;
+  const userListeners = []; // 共享世界 (shared.js) follows the sign-in too
   let status = CLOUD ? '未登入' : '雲端存檔尚未設定';
   const set = (s) => { status = s; onStatus(); };
   // a write that hasn't been confirmed in time is still queued on this device and will go up later
@@ -42,6 +43,7 @@ export function createCloud({ save, onStatus = () => {} }) {
     A.getRedirectResult(auth).catch(() => {});
     A.onAuthStateChanged(auth, (u) => {
       user = u;
+      for (const f of userListeners) { try { f(u); } catch (e) { console.error(e); } }
       if (u) { set('已登入，同步中……'); syncOnLogin(); } else set('未登入');
     });
   }
@@ -207,6 +209,8 @@ export function createCloud({ save, onStatus = () => {} }) {
   return {
     login, logout, upload: () => upload(true), replaceSave, pushSnap, cloudSnaps, report,
     get user() { return user; },
+    get api() { return user ? api : null; },
+    onUser(f) { userListeners.push(f); if (api) f(user); },
     get email() { return user?.email || ''; },
     get status() { return status; },
     enabled: !!CLOUD,

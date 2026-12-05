@@ -1066,3 +1066,5 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .events-board .pack.open { background: #fff3c4; color: #b8231c; border-color: #f2c230; box-shadow: none; animation: pack-pop 0.4s ease-out; }
 .events-board .pack.shown { opacity: 0.45; box-shadow: none; }
 @keyframes pack-pop { 0% { transform: scale(0.7) rotate(-8deg); } 70% { transform: scale(1.1) rotate(3deg); } 100% { transform: scale(1); } }
+/* 共享世界 (James 2026-12-05): name / invite code boxes */
+.world-in { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; font-size: 16px; padding: 7px 9px; border-radius: 10px; border: 1px solid rgba(43, 45, 51, 0.25); user-select: text; -webkit-user-select: text; }

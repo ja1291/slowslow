@@ -509,6 +509,9 @@ export function createShelter(scene, { civic, world, city = null, save, clock, n
 
   // ---- inside: a little menu ----
   function openPlace(d) {
+    // 共享世界 (James 2026-12-05): another player's 動物之家 can be looked at, only its owner looks after it
+    const lot = civic.lots.find((l) => l.id === lotId(d));
+    if (lot && civic.foreign?.(lot.district)) { say(`這是${civic.ownerName(lot.district)}的動物之家，大家都被照顧得好好的。照顧和認養只有${civic.ownerName(lot.district)}能做。`); return; }
     const s = S();
     const lv = level(d);
     const star = STARS[d];
