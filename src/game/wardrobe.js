@@ -79,12 +79,12 @@ export const CAT_WEAR = {
   catStraw: { name: '小草帽', slot: 'hat', price: 26, color: '#e6c77f', desc: '耳朵從帽沿兩邊鑽出來。' },
   catFlowers: { name: '花圈', slot: 'hat', price: 40, color: '#f3a6b8', desc: '在公園撿的花編的（其實是買的）。' },
   catCrown: { name: '小皇冠', slot: 'hat', price: 260, color: '#e6b422', desc: '純金（騙你的）。存很久才買得起。' },
-  catRound: { name: '圓框眼鏡', slot: 'face', eyewear: 'round', price: 45, color: '#3a3a3a', desc: '看起來很會讀書。' },
-  catShades: { name: '墨鏡', slot: 'face', eyewear: 'shades', price: 55, color: '#1c1c1e', desc: '酷貓。騎車限定。' },
+  catRound: { name: '小圓框眼鏡', slot: 'face', eyewear: 'round', price: 45, color: '#3a3a3a', desc: '看起來很會讀書。' },
+  catShades: { name: '小墨鏡', slot: 'face', eyewear: 'shades', price: 55, color: '#1c1c1e', desc: '酷貓。騎車限定。' },
   // (James 2026-12-05) more for the face, from 慢慢眼鏡行
   catSquare: { name: '小黑框眼鏡', slot: 'face', eyewear: 'square', price: 40, color: '#232428', desc: '戴上去像在審公文。' },
-  catCatEye: { name: '貓眼眼鏡', slot: 'face', eyewear: 'catEye', price: 50, color: '#9a2f45', desc: '貓戴貓眼眼鏡，天經地義。' },
-  catHeart: { name: '愛心墨鏡', slot: 'face', eyewear: 'heart', price: 60, color: '#e85a8a', desc: '粉紅色愛心鏡片，跟拉拉一人一副。' },
+  catCatEye: { name: '小貓眼眼鏡', slot: 'face', eyewear: 'catEye', price: 50, color: '#9a2f45', desc: '貓戴貓眼眼鏡，天經地義。' },
+  catHeart: { name: '小愛心墨鏡', slot: 'face', eyewear: 'heart', price: 60, color: '#e85a8a', desc: '粉紅色愛心鏡片，跟拉拉一人一副。' },
   // 學士帽 (James 2026-12-04): not sold anywhere; one was mailed to every save. `gift` keeps it out
   // of the shops.
   catGradCap: { name: '學士帽', slot: 'hat', price: 0, gift: true, color: '#23262f', desc: '營運團隊寄來的畢業禮物。戴上它，今天也是很會讀書的一天。' },
@@ -188,7 +188,7 @@ export function printTexture(base, p) {
 // ---- eyewear (James 2026-12-05 面部裝飾): one set of shapes for people and for the cat. P says
 // where that head's eyes are, how big a lens is and how thick the frame. In head space, facing +z.
 const FACE_P = {
-  person: { ex: 0.28, ey: -0.03, ez: 0.86, r: 0.19, yaw: 0.3, t: 0.03, arm: [0.9, 0.3] },
+  person: { ex: 0.28, ey: -0.03, ez: 0.86, r: 0.19, yaw: 0.3, t: 0.03, arm: [0.84, 0.3] }, // (the arm ends inside the short hair: further out it came back through it as a loose dash)
   cat: { ex: 0.2, ey: 0, ez: 0.48, r: 0.13, yaw: 0.3, t: 0.02, arm: null },
 };
 let heartGeo = null;
@@ -206,7 +206,7 @@ export function eyewear(kind, color, who = 'person') {
   const { r, t } = P;
   const g = new THREE.Group();
   const frame = toon(color);
-  const dark = new THREE.MeshBasicMaterial({ color: '#1c1c1e' });
+  const dark = new THREE.MeshBasicMaterial({ color: '#1c1c1e', side: THREE.DoubleSide }); // (seen from behind too)
   const tinted = kind === 'shades' || kind === 'heart';
   for (const sd of [-1, 1]) {
     const eye = new THREE.Group();
@@ -233,9 +233,9 @@ export function eyewear(kind, color, who = 'person') {
       put(new THREE.CircleGeometry(r * 1.12, 18), 0, 0, 0, dark).scale.y = 0.84;
       put(new THREE.TorusGeometry(r * 1.12, t * 0.8, 6, 20), 0, 0, 0).scale.y = 0.84;
     } else if (kind === 'heart') {
-      const rim = put(heart(), 0, -r * 0.05, -0.004, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.55) }));
+      const rim = put(heart(), 0, -r * 0.05, -0.004, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.55), side: THREE.DoubleSide }));
       rim.scale.setScalar(r * 1.22);
-      const lens = put(heart(), 0, -r * 0.05, 0, new THREE.MeshBasicMaterial({ color }));
+      const lens = put(heart(), 0, -r * 0.05, 0, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
       lens.scale.setScalar(r * 1.02);
     }
     // the arm, from the outer edge back into the hair (people only: the cat's sit on its nose)

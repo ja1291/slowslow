@@ -78,7 +78,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     const vk = SHOPS[current].vehicles;
     const farmShopFoot = (k) => (SHOPS[k].farm ? '種子和肥料放進背包；公園每天也撿得到幾包。菜圃在三合院右邊。' : '');
     const foot = document.getElementById('shop-foot');
-    if (foot) foot.textContent = (SHOPS[current].realty ? '房子和地都在地圖上標「售」。買了以後可以請家人搬過去，也可以在選單設定停車的家。' : '') || (SHOPS[current].stall ? '家人肚子餓時會傳訊息點餐，買回家走到他們旁邊就能一起吃。' : '') || (SHOPS[current].clothes ? (SHOPS[current].clothes === 'cat' ? '在選單的「換衣服」幫小咪戴上。' : '回家走到拉拉或高市長旁邊，選「換衣服」幫他們換上。') : '') || farmShopFoot(current) || (vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' || SHOPS[current].mats ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。');
+    if (foot) foot.textContent = (SHOPS[current].realty ? '房子和地都在地圖上標「售」。買了以後可以請家人搬過去，也可以在選單設定停車的家。' : '') || (SHOPS[current].stall ? '家人肚子餓時會傳訊息點餐，買回家走到他們旁邊就能一起吃。' : '') || (SHOPS[current].clothes ? (SHOPS[current].clothes === 'cat' ? '在選單的「換衣服」幫小咪戴上。' : SHOPS[current].clothes === 'glasses' ? '家人的：回家走到拉拉或高市長旁邊選「換衣服」。小咪的：選單的「換衣服」。' : '回家走到拉拉或高市長旁邊，選「換衣服」幫他們換上。') : '') || farmShopFoot(current) || (vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' || SHOPS[current].mats ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。');
     if (vk && garage) {
       head(vk === 'car' ? '汽車（買了直接停在門口，舊的收進車庫，隨時可以換回來）' : '機車（買了直接停在門口，舊的收進車庫，隨時可以換回來）');
       const base = MODELS[vk][0];
@@ -371,7 +371,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
       const c = CLOTHES[key] || CAT_WEAR[key];
       const have = wardrobe().owned.includes(key);
       name = c.name; desc = c.desc; price = c.price;
-      note = CAT_WEAR[key] ? `小咪・${SLOT_NAMES[c.slot]}` : `${c.style ? `${STYLE_NAMES[c.style]}・` : ''}${c.onepiece ? '連身（衣服＋褲裙）' : SLOT_NAMES[c.slot]}${c.fit === 'f' ? '・拉拉穿' : ''}`;
+      note = CAT_WEAR[key] ? `小咪・${SLOT_NAMES[c.slot]}` : `${c.style ? `${STYLE_NAMES[c.style]}・` : '拉拉、高市長・'}${c.onepiece ? '連身（衣服＋褲裙）' : SLOT_NAMES[c.slot]}${c.fit === 'f' ? '・拉拉穿' : ''}`;
       label = have ? '已擁有' : `買（售價 ${price} 條）`;
       can = !have;
       pic = thumbOf(CAT_WEAR[key] ? 'catWear' : 'clothes', key);

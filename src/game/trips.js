@@ -77,8 +77,8 @@ export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHo
     const lk = dressLook({}, w.lala || {});
     const gk = dressLook({ pants: true, colors: { top: '#d8d4cd', skirt: '#232428' } }, w.gao || {});
     return [
-      { hair: 'long', top: lk.colors.top || '#30483a', bottom: lk.colors.skirt || '#25252a', skirt: !lk.pants, hat: lk.hat?.color || null },
-      { hair: 'short', top: gk.colors.top, bottom: gk.colors.skirt, skirt: false, glasses: true, hat: gk.hat?.color || null },
+      { hair: 'long', top: lk.colors.top || '#30483a', bottom: lk.colors.skirt || '#25252a', skirt: !lk.pants, hat: lk.hat?.color || null, face: lk.face },
+      { hair: 'short', top: gk.colors.top, bottom: gk.colors.skirt, skirt: false, glasses: !gk.face, hat: gk.hat?.color || null, face: gk.face },
     ];
   }
   function photo(from, key, caption, variant = 0) {
@@ -398,6 +398,12 @@ function person(g, x, foot, f, s) {
   circle(g, x - u * 0.28, hy + u * 0.05, u * 0.09, '#1d1b1b');
   circle(g, x + u * 0.28, hy + u * 0.05, u * 0.09, '#1d1b1b');
   if (f.glasses) { g.strokeStyle = '#9aa0a6'; g.lineWidth = 1.5; g.beginPath(); g.arc(x - u * 0.28, hy + u * 0.05, u * 0.2, 0, Math.PI * 2); g.moveTo(x + u * 0.48, hy + u * 0.05); g.arc(x + u * 0.28, hy + u * 0.05, u * 0.2, 0, Math.PI * 2); g.stroke(); }
+  // what they bought at 慢慢眼鏡行 (James 2026-12-05): tinted lenses filled, frames drawn
+  if (f.face) {
+    const tinted = f.face.kind === 'shades' || f.face.kind === 'heart';
+    for (const sd of [-1, 1]) { g.beginPath(); g.arc(x + sd * u * 0.28, hy + u * 0.05, u * 0.2, 0, Math.PI * 2); if (tinted) { g.fillStyle = f.face.color; g.fill(); } else { g.strokeStyle = f.face.color; g.lineWidth = 2; g.stroke(); } }
+    rect(g, x - u * 0.1, hy + (tinted ? -u * 0.06 : u * 0.03), u * 0.2, u * 0.05, f.face.color);
+  }
   circle(g, x - u * 0.45, hy + u * 0.28, u * 0.11, 'rgba(240,150,140,0.7)');
   circle(g, x + u * 0.45, hy + u * 0.28, u * 0.11, 'rgba(240,150,140,0.7)');
   g.strokeStyle = '#7a3b33'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, hy + u * 0.3, u * 0.14, 0.1, Math.PI - 0.1); g.stroke();

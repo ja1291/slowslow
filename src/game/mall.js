@@ -244,7 +244,7 @@ export function createMall(scene, { world, bubbles, game, floor: level = '1F' })
         place(g, 1.5, 1.5, 'clothes', id, it.name, `${it.name} ${it.price}條`);
       }
     };
-    if (c.clothes === 'cat') catStands(() => true);
+    if (c.clothes === 'cat') catStands((w) => w.slot !== 'face'); // (her eyewear stands are at 慢慢眼鏡行; the till here still sells them)
     else if (c.clothes) {
       // mannequins wearing one piece each
       const items = Object.entries(CLOTHES).filter(([, it]) => (it.shop || it.style) === c.clothes);
