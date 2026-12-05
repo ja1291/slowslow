@@ -230,7 +230,11 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
   function render() {
     const b = B();
     const stars = b.stars ? '★'.repeat(b.stars) : '還沒有';
-    let html = `<div class="bk-tabs"><button class="chip${tab === 'loan' ? ' on' : ''}" data-tab="loan">貸款</button><button class="chip${tab === 'money' ? ' on' : ''}" data-tab="money">資金狀態</button></div>`;
+    // 每日扣款 (James 2026-12-05: 「銀行也要顯示 每日扣款是多少」): the total, then each loan
+    const dues = KINDS.filter(loan).map((k) => ({ k, per: Math.min(loan(k).per, Math.ceil(loan(k).owed)) }));
+    const daily = dues.reduce((t, x) => t + x.per, 0);
+    const dailyBox = daily ? `<div class="bk-daily"><span>每日扣款（早上 7 點）</span><b>${daily} 條</b><small>${dues.map((x) => `${KIND[x.k]} ${x.per}`).join('＋')}</small></div>` : '';
+    let html = `${dailyBox}<div class="bk-tabs"><button class="chip${tab === 'loan' ? ' on' : ''}" data-tab="loan">貸款</button><button class="chip${tab === 'money' ? ' on' : ''}" data-tab="money">資金狀態</button></div>`;
     if (tab === 'money') {
       body.innerHTML = html + money();
       body.querySelectorAll('[data-tab]').forEach((x) => { x.onclick = () => { tab = x.dataset.tab; render(); }; });
