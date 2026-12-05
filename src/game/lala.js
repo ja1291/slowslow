@@ -1406,7 +1406,8 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     if (on && !trip) go(choose(), true);
   }
   function behave() { /* her routine still ticks via hungerUpdate; nothing to animate */ }
-  function setTrip(t) {
+  // back: what she says coming in (a trip's own lines when not given; 便當攤 has its own)
+  function setTrip(t, back = null) {
     if (t && !trip) {
       trip = t;
       screenOffAll();
@@ -1427,7 +1428,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
       heading = 0;
       state = { kind: 'do', act: 'wander', t: 0, dur: 6, spot: { pose: 'stand' } };
       target = P.stand;
-      if (isHome()) bubbles.show(speaker, pick(['我們回來了！小咪～想不想我？', '到家了！有帶禮物喔🎁', '呼，還是家裡最好。']), headY() + 1.6, 3);
+      if (isHome()) bubbles.show(speaker, back || pick(['我們回來了！小咪～想不想我？', '到家了！有帶禮物喔🎁', '呼，還是家裡最好。']), headY() + 1.6, 3);
     }
   }
   function screenOffAll() { for (const id of ['tvStand', 'lalaDesk']) for (const p of home.placedOf(id)) if (p.group.userData.screen) screenOff(p.group.userData.screen); }

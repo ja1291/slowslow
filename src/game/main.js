@@ -78,6 +78,7 @@ import { expand, accordion, popIn, popOut, confirmBox } from './ui.js';
 import { createGains } from './gains.js';
 import { createSideJobs } from './sidejob.js';
 import { createBento } from './bento.js';
+import { createBentoStall } from './bento-stall.js';
 import { createLuck } from './luck.js';
 import { createCinema, createGachaCounter } from './mallplus.js';
 import { createBathShop } from './bathshop.js';
@@ -586,7 +587,9 @@ $('dress-close').onclick = () => $('dress').classList.remove('show');
 phone.setPhotoRenderer(drawPhoto);
 const trips = createTrips({ save, clock, phone, lala, gao, home, bubbles, isHome: () => world.isFlat(player.pos) && atFamilyHome(), game, booked: () => save.data.bento?.book || 0 });
 let bentoRef = null; // 便當小舖 (bento.js), made further down
-lala.setTripReply(trips.reply);
+let bentoStall = null; // its stall in front of the 三合院 (bento-stall.js)
+// 便當攤 (James 2026-12-05): out at the stall she still answers, from there
+lala.setTripReply((who, kind) => (bentoRef?.atStall ? { text: pick2(['在門口顧便當攤～', '客人好多！晚點聊', '剛賣掉一份！你要不要也來吃一個？', '在攤子這邊，抬頭就看到我了😆']), delay: 1500 + Math.random() * 2000 } : trips.reply(who, kind)));
 gao.setTripReply(trips.reply);
 lala.item.run = () => openFamily(lala);
 gao.item.run = () => openFamily(gao);
@@ -2358,6 +2361,7 @@ function frame(now) {
   catState.yieldTo = autopilot.active && ride ? { x: ride.object.position.x, z: ride.object.position.z, heading: ride.heading } : summon ? { x: summon.v.object.position.x, z: summon.v.object.position.z, heading: summon.v.heading } : null;
   traffic.update(dt, catState);
   people.update(dt, catState);
+  bentoStall?.update(dt); // 便當攤 (bento-stall.js)
   events.update(dt, { driving: player.isDriving(), focus, camera });
   if (!indoors) pickups.update(dt, catState);
   // a street friend out on a walk rides along: pillion on the scooter, the passenger seat in a car
@@ -2658,6 +2662,8 @@ hungerRef = createHunger({ save, clock, needs, player, thoughts, game, phone, af
 // ---- 便當小舖 (James 2026-12-05): 拉拉 sells the dishes cooked at home, see bento.js ----
 const bento = createBento({ trips, save, clock, lala, bubbles, phone, mail, affinity, thoughts, sfx, isHome: () => world.isFlat(player.pos) && atFamilyHome(), boss: () => (career.rank >= 5 ? '王假玲顧問' : '老豬任主任'), onChange: () => hud() });
 bentoRef = bento;
+bentoStall = createBentoStall(scene, { world, player, bubbles, save });
+bento.setStall(bentoStall);
 $('btn-bento').onclick = () => {
   const box = $('bento-pick');
   const on = !box.classList.contains('show') || box._folding;
@@ -2701,7 +2707,7 @@ shelterRef = createShelter(scene, { civic: civicRef, world, city, save, clock, n
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { bento, eventsBoard, get shelter() { return shelterRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');

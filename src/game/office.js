@@ -183,6 +183,16 @@ function buildVillager(s, look) {
   return { group: g, model, body, head, legs, arms, props, eyes };
 }
 
+// a colleague's figure for outside the office (便當攤 customers, James 2026-12-05): the same look
+// as at their desk (the pigs' colours come from the save once the office has handed them out)
+export function staffFigure(id, save) {
+  const st = STAFF.find((x) => x.id === id);
+  if (!st) return null;
+  const pig = PIG_COLOURS.find((c) => c.name === save?.data?.office?.pigs?.find((p) => p.id === id)?.colour) || PIG_COLOURS[STAFF.indexOf(st) % PIG_COLOURS.length];
+  const look = st.look || (st.species === 'pig' ? pig : { fur: st.white ? '#f7f4ee' : '#d9863f' });
+  return buildVillager(st, look);
+}
+
 export function createOffice(scene, { save, bubbles, game, player, clock, needs, career = null, onPromote = null }) {
   const root = new THREE.Group();
   scene.add(root);
