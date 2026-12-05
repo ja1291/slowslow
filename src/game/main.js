@@ -15,6 +15,7 @@ import { createCloud } from './cloud.js';
 import { createReporter, snapshot } from './report.js';
 import { createCooking } from './cooking.js';
 import { createKitchenLife } from './kitchenlife.js';
+import { createWishes } from './wishes.js';
 import { createAlbum } from './album.js';
 import { iconByName } from './icons.js';
 import { createAlumni } from './alumni.js';
@@ -146,6 +147,7 @@ let realtyRef = null;
 let officeRef = null;
 let walkPilotRef = null;
 const mallRefs = [];
+let wishesRef = null; // 拉拉、高市長的心願 (James 2026-12-05, wishes.js)
 let kitchenRef = null; // 在家開伙、飯後碗盤 (James 2026-12-05, kitchenlife.js)
 let atFamilyHome = () => true; // real estate: is the interior showing the house the family lives in?
 const env = {
@@ -459,6 +461,7 @@ function openFamily(who) {
   }
   // 好感度 (James 2026-12-04): chat, gifts and the ♥5 treat from the same little menu
   if (!who.asleep && !who.away) opts.push(...affinity.familyOptions(who === lala ? 'lala' : 'gao', openAffinity));
+  if (wishesRef && !who.asleep && !who.away) opts.unshift(...wishesRef.options(who === lala ? 'lala' : 'gao'));
   if (kitchenRef) opts.push(...kitchenRef.askOption(who === lala ? 'lala' : 'gao')); // 請他們洗碗 (James 2026-12-05)
   if (!opts.length) return;
   familyWho = who;
@@ -2373,6 +2376,7 @@ game.special = (k) => (k === 'cinema' ? cinema.open() : gachaCounter.open());
 kitchenRef = createKitchenLife({ scene, save, clock, home, lala, gao, affinity, needs, thoughts, bubbles, player, game, interactables: world.interactables, isHome: () => world.isFlat(player.pos) && atFamilyHome(), familyHouse: () => atFamilyHome(), onComfort: () => home.recheck() });
 lala.setOnMeal(() => kitchenRef.add(2));
 gao.setOnMeal(() => kitchenRef.add(2));
+wishesRef = createWishes({ save, clock, affinity, thoughts, bubbles, phone, home, lala, gao, trips, isHome: () => world.isFlat(player.pos), familyHouse: () => atFamilyHome() });
 // ---- 貓咪股市 (James 2026-12-05): see stocks.js ----
 const stocks = createStocks({ save, clock, thoughts, onChange: () => hud() });
 $('btn-stock').onclick = () => {
@@ -2387,4 +2391,4 @@ shop.setLandlord(landlord);
 moneyRef = { stocks, landlord };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { explore, stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { explore, stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };

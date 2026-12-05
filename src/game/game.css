@@ -839,6 +839,7 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .aff-bar { height: 6px; border-radius: 3px; background: rgba(43,45,51,0.1); overflow: hidden; }
 .aff-bar i { display: block; height: 100%; background: linear-gradient(90deg, #f39bb0, #e0533a); border-radius: 3px; }
 .aff-next { font-size: 11px; opacity: 0.75; line-height: 1.45; }
+.aff-wish { display: block; margin-top: 6px; font-size: 12px; line-height: 1.45; color: #8a5d0a; background: #fff3cf; border-radius: 10px; padding: 5px 9px; }
 .aff-btns, .aff-gift { display: flex; flex-wrap: wrap; gap: 6px; }
 .aff-btns .chip { padding: 6px 10px; font-size: 12px; }
 .aff-gift small { width: 100%; font-size: 11px; opacity: 0.7; }

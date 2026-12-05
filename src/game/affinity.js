@@ -103,14 +103,15 @@ export function createAffinity({ save, clock, needs, thoughts, mail, give }) {
   function persist() { save.update({ affinity: A() }); save.flush(); if (box?.classList.contains('show')) render(box); }
 
   // returns the points actually added (the daily cap may cut it)
-  function add(who, n, why = '') {
+  // free: outside the daily cap (a wish come true, James 2026-12-05)
+  function add(who, n, why = '', free = false) {
     const s = P(who);
-    const room = Math.max(0, DAILY - s.today);
+    const room = free ? n : Math.max(0, DAILY - s.today);
     const got = Math.min(n, room);
     if (!got) { if (why) thoughts.say(`${PEOPLE[who].name}今天已經很開心了，明天再說。`); return 0; }
     const before = heartsOf(s.p);
     s.p += got;
-    s.today += got;
+    if (!free) s.today += got;
     const after = heartsOf(s.p);
     for (let lv = before + 1; lv <= after; lv++) levelUp(who, lv);
     persist();
@@ -185,6 +186,7 @@ export function createAffinity({ save, clock, needs, thoughts, mail, give }) {
       card.innerHTML = `<div class="aff-top"><span class="aff-ic">${per.icon}</span><b>${per.name}</b><span class="aff-hearts">${'♥'.repeat(h)}<i>${'♡'.repeat(10 - h)}</i></span></div>
         <div class="aff-bar"><i style="width:${h < 10 ? Math.round(((s.p - lo) / (hi - lo)) * 100) : 100}%"></i></div>
         <small class="aff-next">${h < 10 ? `下一顆心 ${s.p}/${hi}・禮物：${next}${h + 1 === 5 ? `・解鎖「${per.perk5.label}」` : h + 1 === 10 ? `・解鎖每天的小福利` : ''}` : `♥ 滿了！${per.perk10.desc}`}・今天 +${s.today}/${DAILY}</small>
+        ${wishText(who) ? `<small class="aff-wish">🌟 ${wishText(who)}</small>` : ''}
         <div class="aff-btns"></div><div class="aff-gift"></div>`;
       const btns = card.querySelector('.aff-btns');
       const b = (label, on, fn) => { const x = document.createElement('button'); x.className = 'chip'; x.textContent = label; x.disabled = !on; x.onclick = fn; btns.appendChild(x); };
@@ -217,5 +219,6 @@ export function createAffinity({ save, clock, needs, thoughts, mail, give }) {
     return o;
   }
 
-  return { render, add, familyOptions, heartsOf: (who) => heartsOf(A()[who].p), get state() { return A(); } };
+  let wishText = () => ''; // 心願 (James 2026-12-05, wishes.js)
+  return { setWishText: (f) => { wishText = f; }, render, add, familyOptions, heartsOf: (who) => heartsOf(A()[who].p), get state() { return A(); } };
 }
