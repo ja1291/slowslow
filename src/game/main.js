@@ -16,6 +16,7 @@ import { createReporter, snapshot } from './report.js';
 import { createCooking } from './cooking.js';
 import { createKitchenLife } from './kitchenlife.js';
 import { createWishes } from './wishes.js';
+import { openGuide } from './guide.js';
 import { createHunger } from './hunger.js';
 import { createAlbum } from './album.js';
 import { iconByName } from './icons.js';
@@ -2450,6 +2451,8 @@ $('btn-aff').onclick = () => {
 const cinema = createCinema({ save, clock, needs, thoughts, affinity });
 const gachaCounter = createGachaCounter({ save, clock, thoughts });
 game.special = (k) => (k === 'cinema' ? cinema.open() : gachaCounter.open());
+// ---- 遊戲說明 (James 2026-12-05): see guide.js ----
+$('btn-guide').onclick = () => { closeMenu(); openGuide(); };
 // ---- 在家開伙、飯後碗盤 (James 2026-12-05): see kitchenlife.js ----
 kitchenRef = createKitchenLife({ scene, save, clock, home, lala, gao, affinity, needs, thoughts, bubbles, player, game, interactables: world.interactables, isHome: () => world.isFlat(player.pos) && atFamilyHome(), familyHouse: () => atFamilyHome(), onComfort: () => home.recheck(), hungry: (w) => !!hungerRef?.busyHungry(w) });
 lala.setOnMeal((f, at) => { kitchenRef.add(2, at); hungerRef?.fed('lala', f); }); // the dishes stay where they ate

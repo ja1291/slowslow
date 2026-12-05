@@ -886,3 +886,12 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .civic-bar { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.12); overflow: hidden; vertical-align: middle; margin: 0 6px; }
 .civic-bar i { display: block; height: 100%; background: #e2a23a; border-radius: 3px; }
 #civic .shop-item .btns { flex-direction: column; align-items: stretch; gap: 6px; }
+/* 遊戲說明 (James 2026-12-05) */
+.guide-card { width: min(380px, 92vw); gap: 8px; }
+.guide-lead { margin: 0; font-size: 12px; opacity: 0.7; }
+.guide-sec { background: #fff; border-radius: 14px; box-shadow: 0 1px 0 rgba(43, 45, 51, 0.06); }
+.guide-sec summary { list-style: none; cursor: pointer; padding: 10px 12px; font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.guide-sec summary::-webkit-details-marker { display: none; }
+.guide-sec summary::after { content: '›'; margin-left: auto; opacity: 0.45; transition: transform 0.25s cubic-bezier(0.32, 0.72, 0, 1); }
+.guide-sec[open] summary::after { transform: rotate(90deg); }
+.guide-sec ul { margin: 0; padding: 0 14px 12px 30px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.55; }
