@@ -20,7 +20,9 @@ const SCRATCH_PER_DAY = 2; // James 2026-12-04: two a day
 // James 2026-12-05: win more often still — about 74%, average ≈ 5.33 per 5 spent
 // James 2026-12-05 (later) 「刮刮樂中獎率再提升一倍」: 74% can't double, so every card wins and every prize
 // above 🐟3 is twice as likely; average ≈ 9.2 per 5 spent (no longer break even, his call)
-const PRIZES = [[0.004, '👑', 300], [0.012, '💎', 80], [0.03, '🎁', 30], [0.06, '🔔', 15], [0.12, '⭐', 10], [0.20, '🍀', 7], [0.46, '🍬', 5], [1, '🐟', 3]];
+// James 2026-12-05 (again) 「再提升2倍…長期期望值最少要是一倍的投資 (花5元賺10元)」: every prize from 🍀7 up twice as
+// likely again, the rest 🍬5 (🐟3 no longer drawn, kept for the cells); average ≈ 13.9 per 5 spent
+const PRIZES = [[0.008, '👑', 300], [0.024, '💎', 80], [0.06, '🎁', 30], [0.12, '🔔', 15], [0.24, '⭐', 10], [0.40, '🍀', 7], [1, '🍬', 5], [0, '🐟', 3]];
 const SYMBOLS = PRIZES.map((p) => p[1]);
 const LOTTO_COST = 5;
 const LOTTO_PER_WEEK = 3;
