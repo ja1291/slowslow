@@ -17,7 +17,17 @@ import { CATALOG, DISHES } from './furniture.js';
 //           packet); ♥7 市長感謝狀 for the wall; ♥10 three 木板 every morning
 // Level-ups also say so on screen. The menu tile 💕 好感度 shows the hearts and what's next.
 
-export const HEARTS = [8, 20, 36, 56, 80, 108, 140, 176, 216, 260]; // points for heart 1…10
+// points for heart 1…10. Widened (James 2026-12-05): ♥10 at 2000, the gaps growing heart by heart.
+export const HEARTS = [40, 110, 210, 340, 500, 700, 940, 1220, 1580, 2000];
+const OLD_HEARTS = [8, 20, 36, 56, 80, 108, 140, 176, 216, 260];
+// a save from before: the same hearts, the same way along to the next one (no gifts sent again)
+function widen(p) {
+  const h = OLD_HEARTS.filter((x) => p >= x).length;
+  if (h >= 10) return HEARTS[9] + (p - OLD_HEARTS[9]);
+  const lo0 = h ? OLD_HEARTS[h - 1] : 0;
+  const lo = h ? HEARTS[h - 1] : 0;
+  return Math.round(lo + ((p - lo0) / (OLD_HEARTS[h] - lo0)) * (HEARTS[h] - lo));
+}
 const DAILY = 20;
 
 const M = (c) => toon(c);
@@ -91,7 +101,9 @@ const describeGift = (g) => (g.kind === 'mat' ? `${{ wood: '木板', brick: '磚
 export function createAffinity({ save, clock, needs, thoughts, mail, give }) {
   const A = () => {
     if (!save.data.affinity) save.update({ affinity: { lala: { p: 0, day: 0, today: 0, gift: 0, chat: 0, perk: 0 }, gao: { p: 0, day: 0, today: 0, gift: 0, chat: 0, perk: 0 }, love: needs.state.love || 0, perkDay: 0 } });
-    return save.data.affinity;
+    const a = save.data.affinity;
+    if (!a.v2) { for (const k of ['lala', 'gao']) if (a[k]) a[k].p = widen(a[k].p || 0); a.v2 = true; save.update({ affinity: a }); }
+    return a;
   };
   let box = null;
   let giftFor = null;
