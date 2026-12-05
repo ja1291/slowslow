@@ -158,6 +158,13 @@ const EAT = {
   almondTea(g) { const y = bowl(g, '#f4ecd8'); put(g, G.box(0.9, 0.12, 0.12), '#d8a050', [0.2, y + 0.12, 0.35], null, [0, 0.4, 0]); },
   scallionPancake(g) { const y = plate(g); put(g, G.cyl(0.5, 0.5, 0.08, 16), '#e0b060', [0, y + 0.04, 0]); put(g, G.cyl(0.3, 0.3, 0.03, 14), '#f6d24a', [0, y + 0.1, 0]); sprinkle(g, '#5a9a3a', 6, 0.35, y + 0.1, 0.04, 4); },
   saltyChicken(g) { put(g, G.box(0.6, 0.7, 0.4), '#f4ecd8', [0, 0.35, 0]); for (let k = 0; k < 5; k++) put(g, G.ball(0.12, 8), '#c9803a', [(k - 2) * 0.12, 0.75, 0]); },
+  // 永和線的支線 (James 2026-12-05)
+  stinkyTofu(g) { const y = plate(g); for (const [x, z] of [[-0.2, -0.15], [0.2, -0.15], [0, 0.2]]) put(g, G.box(0.32, 0.26, 0.32), '#c9883a', [x, y + 0.13, z]); sprinkle(g, '#e8e0a0', 8, 0.35, y + 0.28, 0.05, 5); },
+  winterMelonTea(g) { cup(g, '#a8703a', { straw: '#3a8a5a' }); },
+  riceNoodleSoup(g) { const y = bowl(g, '#e8dcc0'); put(g, G.box(0.5, 0.03, 0.2), '#f4f2ec', [0, y + 0.05, 0]); put(g, G.box(0.18, 0.12, 0.18), '#c9883a', [0.2, y + 0.08, 0.15]); sprinkle(g, '#5a9a3a', 5, 0.3, y + 0.08, 0.04, 6); },
+  tieguanyin(g) { put(g, G.cyl(0.22, 0.18, 0.36, 14), '#e8e2d4', [0, 0.18, 0]); put(g, G.cyl(0.2, 0.2, 0.04, 14), '#a8703a', [0, 0.34, 0]); },
+  grilledTofu(g) { const y = plate(g); for (const x of [-0.22, 0.22]) { put(g, G.box(0.36, 0.28, 0.36), '#d8a050', [x, y + 0.14, 0]); put(g, G.box(0.37, 0.03, 0.37), '#7a3a20', [x, y + 0.29, 0]); } sprinkle(g, '#6a8a3a', 6, 0.3, y + 0.32, 0.04, 7); },
+  bambooRice(g) { const y = plate(g); put(g, G.cyl(0.22, 0.22, 0.9, 12), '#7aa850', [0, y + 0.22, 0], null, [0, 0, Math.PI / 2]); put(g, G.cyl(0.18, 0.18, 0.02, 12), '#c9883a', [0.46, y + 0.22, 0], null, [0, 0, Math.PI / 2]); },
   mangoIce(g) { const y = bowl(g, '#f4f2ec'); for (let k = 0; k < 6; k++) put(g, G.box(0.18, 0.18, 0.18), '#f6a82a', [Math.cos(k) * 0.2, y + 0.15 + (k % 2) * 0.12, Math.sin(k) * 0.2]); },
   ironEgg(g) { const y = plate(g); for (let k = 0; k < 6; k++) put(g, G.ball(0.13, 8), '#3a2a20', [Math.cos(k * 1.05) * 0.3, y + 0.1, Math.sin(k * 1.05) * 0.3], [1, 1.2, 1]); },
   migao(g) { const y = plate(g); put(g, G.cyl(0.42, 0.48, 0.38, 16), '#c99a5a', [0, y + 0.19, 0]); put(g, G.box(0.4, 0.06, 0.3), '#7a3f1f', [0, y + 0.41, 0]); sprinkle(g, '#e0b070', 6, 0.25, y + 0.45, 0.05, 3); },

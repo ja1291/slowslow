@@ -41,6 +41,10 @@ export const STARS = {
   xindian: { id: 'lvdou', kind: 'frog', name: '綠豆', desc: '和美山的台北樹蛙，綠綠的，下雨天會在水盆邊唱歌。', came: '和美山步道的水溝裡有一隻卡住的小樹蛙，被志工送來醫療站了。' },
   zhongzheng: { id: 'xiaowu', kind: 'barbet', name: '小五', desc: '植物園飛來的五色鳥，頭上有紅黃藍綠，叫聲像敲木魚。', came: '自由廣場的大樹下有一隻撞到玻璃的五色鳥，被送來醫療站了。' },
   daan: { id: 'mama', kind: 'bittern', name: '麻麻', desc: '大安森林公園的黑冠麻鷺，常常站著一動也不動，假裝自己是一根樹枝。', came: '大安森林公園的園丁發現一隻被風箏線纏住的黑冠麻鷺，送來醫療站了。' },
+  // 永和線的支線 (James 2026-12-05): 景美、木柵、深坑
+  jingmei: { id: 'cuicui', kind: 'kingfisher', name: '翠翠', desc: '景美溪的小翠鳥，背上藍得發亮，會停在水盆邊一直盯著水裡。', came: '景美溪河堤的釣客發現一隻撞到橋墩、暈頭轉向的小翠鳥，送來醫療站了。' },
+  muzha: { id: 'gugu', kind: 'owl', name: '咕咕', desc: '政大樹上掉下來的領角鴞寶寶，眼睛圓圓大大的，白天都在打瞌睡。', came: '政大的學生在樹下撿到一隻從巢裡掉下來的領角鴞寶寶，送來醫療站了。' },
+  shenkeng: { id: 'baibi', kind: 'civet', name: '白鼻', desc: '深坑山上的白鼻心，鼻子上一條白線，最愛偷吃水果。', came: '深坑的果農在網子裡發現一隻被纏住的白鼻心，送來醫療站了。' },
   tamsui: { id: 'xiaobai', kind: 'gull', name: '小白', desc: '翅膀受過傷的小海鷗，好了也不想飛走。', came: '漁人碼頭的漁夫抱來一隻翅膀受傷的小海鷗。' },
 };
 export const STAR_LIST = Object.entries(STARS).map(([d, s]) => ({ ...s, district: d }));
@@ -120,6 +124,15 @@ export const PEN_ITEMS = {
   reedBank: { name: '蘆葦水岸', shop: 'daan', fish: 140, star: 'mama', use: 'front', desc: '淺淺的水岸種一叢蘆葦，麻麻會站在旁邊假裝是樹枝。' },
   musicShell: { name: '迷你音樂台', shop: 'daan', fish: 60, desc: '森林公園音樂台的小模型，白白的圓屋頂。' },
   mangoCrate: { name: '芒果木箱', shop: 'daan', fish: 30, desc: '永康街冰店的芒果木箱，躲進去剛剛好。' },
+  kingfisherPost: { name: '翠鳥釣竿架', shop: 'jingmei', fish: 140, star: 'cuicui', use: 'top', desc: '水盆邊的一根竹竿，翠翠每天停在上面盯著水看。' },
+  nightLantern: { name: '夜市小燈籠', shop: 'jingmei', fish: 40, desc: '景美夜市的紅燈籠，晚上亮起來暖暖的。' },
+  egretStatue: { name: '白鷺鷥木雕', shop: 'jingmei', fish: 35, desc: '景美溪邊的木雕白鷺鷥，大家都以為是真的。' },
+  owlBox: { name: '貓頭鷹巢箱', shop: 'muzha', fish: 140, star: 'gugu', use: 'top', desc: '掛在木柱上的巢箱，咕咕白天就窩在裡面睡覺。' },
+  pandaSlide: { name: '貓熊溜滑梯', shop: 'muzha', fish: 60, desc: '動物園前廣場貓熊的小版本，從肚子溜下來。' },
+  teaCrate: { name: '茶葉木箱', shop: 'muzha', fish: 30, desc: '鐵觀音茶行的老木箱，聞起來香香的。' },
+  fruitBasket: { name: '水果竹籃', shop: 'shenkeng', fish: 140, star: 'baibi', use: 'front', desc: '一大籃香蕉和木瓜，白鼻每天都蹲在旁邊挑最甜的。' },
+  tofuStall: { name: '迷你豆腐攤', shop: 'shenkeng', fish: 50, desc: '深坑老街豆腐攤的小模型，大家經過都會聞一聞。' },
+  bambooFence: { name: '竹籬笆', shop: 'shenkeng', fish: 35, desc: '竹林步道的竹子編成的矮籬笆，可以鑽來鑽去。' },
 };
 // the spots, in the compound's frame: Lv1 has the four corners, Lv2 four more (the path in from the
 // gate, front middle, is kept clear)
@@ -359,6 +372,50 @@ export function penItemModel(id) {
       part(new THREE.CylinderGeometry(0.18, 0.2, 1.1, 8), '#7a5a3e', 0, 0.55, 0);
       part(new THREE.TorusGeometry(0.22, 0.05, 6, 12), '#c9a46a', 0, 0.7, 0).rotation.x = Math.PI / 2;
       break;
+    case 'kingfisherPost':
+      part(new THREE.CylinderGeometry(0.9, 0.85, 0.25, 16), '#8a8478', 0, 0.12, 0);
+      part(new THREE.CylinderGeometry(0.82, 0.82, 0.03, 16), '#5a9ab8', 0, 0.25, 0);
+      part(new THREE.CylinderGeometry(0.04, 0.05, 1.6, 6), '#c9b070', 0.7, 0.8, 0).rotation.z = -0.35;
+      break;
+    case 'nightLantern':
+      part(new THREE.CylinderGeometry(0.04, 0.04, 1.4, 6), '#5a3a28', 0, 0.7, 0);
+      part(new THREE.SphereGeometry(0.3, 10, 8), '#e0402a', 0, 1.5, 0, [1, 1.3, 1]);
+      break;
+    case 'egretStatue':
+      part(new THREE.SphereGeometry(0.25, 8, 6), '#e8e2d4', 0, 0.8, 0, [0.8, 0.8, 1.3]);
+      part(new THREE.CylinderGeometry(0.05, 0.06, 0.5, 6), '#e8e2d4', 0, 1.15, 0.2);
+      part(new THREE.SphereGeometry(0.1, 8, 6), '#e8e2d4', 0, 1.42, 0.25);
+      part(new THREE.CylinderGeometry(0.02, 0.02, 0.6, 5), '#a0764a', 0, 0.3, 0);
+      break;
+    case 'owlBox':
+      part(new THREE.CylinderGeometry(0.08, 0.1, 2, 6), '#7a5a3e', 0, 1, 0);
+      part(new THREE.BoxGeometry(0.6, 0.7, 0.5), '#a0764a', 0, 2.1, 0);
+      part(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 10), '#2a1a10', 0, 2.15, 0.26).rotation.x = Math.PI / 2;
+      part(new THREE.BoxGeometry(0.75, 0.06, 0.65), '#5a3a28', 0, 2.48, 0);
+      break;
+    case 'pandaSlide':
+      part(new THREE.SphereGeometry(0.6, 12, 9), '#f4f4f2', 0, 0.6, 0);
+      part(new THREE.SphereGeometry(0.4, 12, 9), '#f4f4f2', 0, 1.3, 0.1);
+      for (const s2 of [-1, 1]) part(new THREE.SphereGeometry(0.13, 8, 6), '#2a2a2a', s2 * 0.3, 1.62, 0.05);
+      part(new THREE.BoxGeometry(0.4, 0.05, 1.2), '#f2cf4a', 0.7, 0.5, 0.4).rotation.x = 0.5;
+      break;
+    case 'teaCrate':
+      part(new THREE.BoxGeometry(0.9, 0.6, 0.6), '#a0764a', 0, 0.3, 0);
+      part(new THREE.BoxGeometry(0.5, 0.25, 0.02), '#5a3a28', 0, 0.35, 0.31);
+      break;
+    case 'fruitBasket':
+      part(new THREE.CylinderGeometry(0.55, 0.4, 0.4, 12), '#c9a46a', 0, 0.2, 0);
+      for (let k = 0; k < 5; k++) part(new THREE.SphereGeometry(0.14, 8, 6), ['#f2cf4a', '#e8903a', '#f2cf4a', '#e05a3a', '#8ac850'][k], Math.cos(k * 1.3) * 0.25, 0.45, Math.sin(k * 1.3) * 0.25, [k % 2 ? 1 : 1.8, 1, 1]);
+      break;
+    case 'tofuStall':
+      part(new THREE.BoxGeometry(1, 0.6, 0.5), '#a0764a', 0, 0.3, 0);
+      part(new THREE.BoxGeometry(0.8, 0.04, 0.3), '#2a2a2a', 0, 0.62, 0);
+      for (let k = 0; k < 4; k++) part(new THREE.BoxGeometry(0.12, 0.05, 0.12), '#e8c890', -0.25 + k * 0.17, 0.67, 0);
+      break;
+    case 'bambooFence':
+      for (let k = 0; k < 8; k++) part(new THREE.CylinderGeometry(0.04, 0.04, 0.7, 6), '#7aa850', -0.7 + k * 0.2, 0.35, 0);
+      part(new THREE.BoxGeometry(1.6, 0.04, 0.05), '#6a9a40', 0, 0.5, 0.04);
+      break;
     case 'barbetNest':
       part(new THREE.CylinderGeometry(0.3, 0.38, 2.2, 9), '#7a6048', 0, 1.1, 0);
       part(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 10), '#2a1a10', 0, 1.6, 0.31).rotation.x = Math.PI / 2;
@@ -457,6 +514,32 @@ export function starModel(star, scale = 1) {
       part(new THREE.SphereGeometry(0.2, 10, 8), '#e8e0a0', 0, 0.2, 0.08, [1, 0.6, 1]);
       for (const s of [-1, 1]) { part(new THREE.SphereGeometry(0.08, 8, 6), '#5ab040', s * 0.13, 0.43, 0.18); part(new THREE.SphereGeometry(0.045, 6, 5), '#1a1a1a', s * 0.15, 0.46, 0.23); }
       for (const [x, z] of [[-0.25, 0.2], [0.25, 0.2], [-0.3, -0.15], [0.3, -0.15]]) legs.push(part(new THREE.SphereGeometry(0.08, 6, 5), '#4a9a34', x, 0.06, z, [1.3, 0.5, 1]));
+    } else if (star.kind === 'kingfisher') {
+      // 翠翠: a common kingfisher, bright blue back, orange belly, a long beak
+      part(new THREE.SphereGeometry(0.2, 10, 8), '#2f8ac8', 0, 0.42, 0, [0.85, 0.9, 1.2]);
+      part(new THREE.SphereGeometry(0.16, 10, 8), '#e8803a', 0, 0.38, 0.06, [0.8, 0.7, 1]);
+      part(new THREE.SphereGeometry(0.15, 10, 8), '#2f8ac8', 0, 0.62, 0.16);
+      part(new THREE.ConeGeometry(0.04, 0.26, 6), '#2a2a2a', 0, 0.6, 0.38).rotation.x = Math.PI / 2;
+      for (const s of [-1, 1]) { part(new THREE.SphereGeometry(0.025, 6, 5), '#1a1a1a', s * 0.08, 0.65, 0.25); part(new THREE.SphereGeometry(0.04, 6, 5), '#f4f2ec', s * 0.1, 0.58, 0.18); }
+      part(new THREE.BoxGeometry(0.1, 0.03, 0.2), '#1f6aa8', 0, 0.36, -0.3).rotation.x = -0.3;
+      for (const s of [-1, 1]) legs.push(part(new THREE.CylinderGeometry(0.018, 0.018, 0.22, 5), '#e05a3a', s * 0.07, 0.11, 0.02));
+    } else if (star.kind === 'owl') {
+      // 咕咕: a collared scops owl chick, round, big orange eyes, ear tufts
+      part(new THREE.SphereGeometry(0.3, 12, 9), '#9a8468', 0, 0.42, 0, [1, 1.1, 0.9]);
+      part(new THREE.SphereGeometry(0.2, 10, 8), '#d9ccb6', 0, 0.38, 0.12, [1, 1.1, 0.6]);
+      part(new THREE.SphereGeometry(0.22, 12, 9), '#9a8468', 0, 0.76, 0.02);
+      for (const s of [-1, 1]) { part(new THREE.SphereGeometry(0.07, 8, 6), '#f2a030', s * 0.08, 0.8, 0.18); part(new THREE.SphereGeometry(0.035, 6, 5), '#1a1a1a', s * 0.08, 0.8, 0.24); part(new THREE.ConeGeometry(0.05, 0.14, 5), '#7a6448', s * 0.13, 0.98, 0).rotation.z = -s * 0.3; }
+      part(new THREE.ConeGeometry(0.03, 0.08, 5), '#5a4a3a', 0, 0.73, 0.22).rotation.x = Math.PI;
+      for (const s of [-1, 1]) legs.push(part(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 5), '#c9a46a', s * 0.1, 0.07, 0.02));
+    } else if (star.kind === 'civet') {
+      // 白鼻: a masked palm civet, grey-brown, a black face with a white stripe down the nose
+      part(new THREE.SphereGeometry(0.3, 10, 8), '#8a7a6a', 0, 0.38, 0, [0.8, 0.8, 1.5]);
+      part(new THREE.SphereGeometry(0.2, 10, 8), '#2f2b2c', 0, 0.48, 0.48, [0.9, 0.85, 1.1]);
+      part(new THREE.BoxGeometry(0.05, 0.03, 0.3), '#f4f2ec', 0, 0.62, 0.5);
+      part(new THREE.SphereGeometry(0.04, 6, 5), '#1a1a1a', 0, 0.45, 0.7);
+      for (const s of [-1, 1]) { part(new THREE.SphereGeometry(0.03, 6, 5), '#f2e0a0', s * 0.08, 0.53, 0.62); part(new THREE.ConeGeometry(0.06, 0.12, 5), '#2f2b2c', s * 0.1, 0.66, 0.42); }
+      const tl = part(new THREE.CylinderGeometry(0.05, 0.08, 0.8, 8), '#6a5a4a', 0, 0.42, -0.75); tl.rotation.x = -Math.PI / 2 + 0.3;
+      for (const [x, z] of [[-0.15, 0.25], [0.15, 0.25], [-0.15, -0.25], [0.15, -0.25]]) legs.push(part(new THREE.CylinderGeometry(0.05, 0.05, 0.24, 6), '#2f2b2c', x, 0.12, z));
     } else if (star.kind === 'barbet') {
       // 小五: a Taiwan barbet, green with a red, yellow and blue head
       part(new THREE.SphereGeometry(0.24, 10, 8), '#4fa83a', 0, 0.5, 0, [0.85, 0.9, 1.2]);
@@ -682,6 +765,9 @@ export function createShelter(scene, { civic, world, city = null, save, clock, n
       frog: `${star.name}跳到我的鼻子上，呱了一聲又跳回水盆。`,
       barbet: `${star.name}在樹洞口叩叩叩地叫，像在敲木魚。`,
       bittern: `${star.name}站著一動也不動……我跟牠比賽誰先動，我輸了。`,
+      kingfisher: `${star.name}咻一下衝進水盆，叼起一片葉子，又飛回竹竿上。`,
+      owl: `${star.name}張開一隻眼睛看我，咕了一聲，又閉起來睡覺了。`,
+      civet: `${star.name}從水果籃後面探出頭，鼻子上的白線一動一動的。`,
     };
     say(`${lines[star.kind] || `陪${star.name}玩了一下。`}${s.bond[star.id] >= BOND ? `（${star.name}把我當朋友了！${level(star.district) >= 3 ? '可以認養了。' : '動物之家擴建成認養廣場就能認養。'}）` : `（${s.bond[star.id]}/${BOND}）`}`);
   }
@@ -899,7 +985,7 @@ export function createShelter(scene, { civic, world, city = null, save, clock, n
         get x() { return pet.m.group.position.x; },
         get z() { return pet.m.group.position.z; },
         enabled: () => !!pets[id],
-        get label() { return `${star.name}（認養的${{ cat: '貓', dog: '狗', goose: '鵝', rabbit: '兔子', duck: '鴨子', gull: '海鷗', turtle: '烏龜', egret: '白鷺鷥', pig: '小豬', pigeon: '鴿子', magpie: '藍鵲', squirrel: '松鼠', pangolin: '穿山甲', frog: '樹蛙', barbet: '五色鳥', bittern: '黑冠麻鷺' }[star.kind]}）`; },
+        get label() { return `${star.name}（認養的${{ cat: '貓', dog: '狗', goose: '鵝', rabbit: '兔子', duck: '鴨子', gull: '海鷗', turtle: '烏龜', egret: '白鷺鷥', pig: '小豬', pigeon: '鴿子', magpie: '藍鵲', squirrel: '松鼠', pangolin: '穿山甲', frog: '樹蛙', barbet: '五色鳥', bittern: '黑冠麻鷺', kingfisher: '翠鳥', owl: '領角鴞', civet: '白鼻心' }[star.kind]}）`; },
         run: () => petMenu(id),
       });
     }

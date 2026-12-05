@@ -40,7 +40,7 @@ export const RANKS = [
   { name: '首席幕僚', pay: 70, at: 3 },
   { name: '副市長', pay: 100, at: 5 },
 ];
-const BIKE_ENDS = { banxin: 'river', sanchong: 'sanPark', luzhou: 'ferry', tamsui: 'wharf', datong: 'tpBridge', yonghe: 'fuhe', xindian: 'bitan', zhongzheng: 'gongguan', wanhua: 'longshan' };
+const BIKE_ENDS = { banxin: 'river', sanchong: 'sanPark', luzhou: 'ferry', tamsui: 'wharf', datong: 'tpBridge', yonghe: 'fuhe', xindian: 'bitan', zhongzheng: 'gongguan', wanhua: 'longshan', jingmei: 'jmRiver' };
 const LANE_OPTS = {
   red: { name: '紅色彩色瀝青', desc: '像河濱常見的紅色自行車道，遠遠就看得到。', color: '#c0584a' },
   green: { name: '綠色自行車道', desc: '綠色鋪面，旁邊畫白線，清清爽爽。', color: '#5a9a5a' },
@@ -350,6 +350,28 @@ export const MISSIONS = [
     opts: LANE_OPTS,
     done: '華中橋自行車道通了！從永和河濱一路騎到萬華，再去龍山寺走走。',
   },
+  // 永和線的支線 (James 2026-12-05「加永和線的新區」): like the others, only on this player's own record
+  {
+    id: 'jmBike', name: '景美溪自行車道（永和→景美）', reward: 750, days: 3, line: 'yonghe',
+    brief: '新店溪的河濱騎到景美溪口就斷了，要騎上羅斯福路才進得了景美。把這一段接起來，一路騎到景美橋下。',
+    need: (x) => (x.civic.ownOpen('jingmei') ? null : '景美要先開放（而且是你的區）'),
+    points: (x) => x.bikePoints('yonghe', 'jingmei'),
+    look: [
+      ['福和橋下的車道往上游騎就分岔了', '指標寫著「景美溪」，箭頭卻指向堤防', '堤防的樓梯沒有斜坡'],
+      ['兩條溪交會的地方好寬', '白鷺鷥站在沙洲上', '有人牽著腳踏車走過草地'],
+      ['景美橋下有一大片空地', '河堤上有人在慢跑', '夜市的味道從堤防外面飄進來'],
+    ],
+    people: [
+      { who: '騎車去景美夜市的姐姐', say: '從永和騎到景美夜市，一定要騎上羅斯福路。', ask: '哪一段最可怕？', ans: '景美橋那個路口，公車一直開過來。', quiz: ['姐姐說哪一段最可怕？', '景美橋那個路口', '永和豆漿店門口', '動物園門口'] },
+      { who: '賞鳥的阿伯', say: '景美溪口的沙洲有好多鷺鷥。', ask: '車道經過要注意什麼？', ans: '離沙洲遠一點，不要嚇到鳥，晚上燈也不要太亮。', quiz: ['阿伯說車道經過沙洲要怎樣？', '離遠一點，燈不要太亮', '蓋一座停車場', '把沙洲填平'] },
+      { who: '世新大學的學生', say: '我們想騎車去河濱拍片。', ask: '你們最需要什麼？', ans: '景美橋下放一個借車站，下課就可以騎。', quiz: ['學生希望景美橋下放什麼？', '一個借車站', '一間百貨公司', '一座游泳池'] },
+      { who: '河堤的慢跑教練', say: '跑步的人和騎車的人常常撞在一起。', ask: '要怎麼分？', ans: '畫兩條線，跑步的走靠河那邊。' },
+      { who: '夜市的攤販', say: '騎車的人多了，晚上就會來吃東西。', ask: '你攤子賣什麼？', ans: '臭豆腐啦，騎車騎累了吃一份剛好。' },
+      { who: '帶孫子的阿嬤', say: '我想帶孫子沿著河邊騎小車。', ask: '要注意什麼？', ans: '路要平平的，旁邊要有欄杆。' },
+    ],
+    opts: LANE_OPTS,
+    done: '新店溪接到景美溪的自行車道通了！兩端各有一個 YouBike 站，可以一路騎到景美橋下。',
+  },
 ];
 // questions that get nothing useful (小咪 has to pick the right one); each resident gets two
 const SMALLTALK = [
@@ -407,7 +429,7 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
   const appointed = () => S().since != null;
 
   // ---- places ----
-  const PREF = { banxin: ['center', 'river', 'shop2'], sanchong: ['sanPark', 'temple', 'shop3'], shilin: ['creek', 'garden2', 'shop4'], luzhou: ['ferry', 'heritage', 'shop5'], tamsui: ['wharf', 'bridge', 'shop6'], datong: ['dock', 'dihua', 'shop7'], zhongshan: ['expo', 'blvd', 'yuanshan'], yonghe: ['park4', 'lehua', 'fuhe', 'yhGarden'], zhonghe: ['huaxin', 'zhPark', 'hongludi'], xindian: ['bitan', 'xdOld', 'hemei'], zhongzheng: ['gongguan', 'memorial', 'guling'], daan: ['forest', 'yongkang', 'shida'], wanhua: ['longshan', 'bopiliao', 'ximen'] };
+  const PREF = { banxin: ['center', 'river', 'shop2'], sanchong: ['sanPark', 'temple', 'shop3'], shilin: ['creek', 'garden2', 'shop4'], luzhou: ['ferry', 'heritage', 'shop5'], tamsui: ['wharf', 'bridge', 'shop6'], datong: ['dock', 'dihua', 'shop7'], zhongshan: ['expo', 'blvd', 'yuanshan'], yonghe: ['park4', 'lehua', 'fuhe', 'yhGarden'], zhonghe: ['huaxin', 'zhPark', 'hongludi'], xindian: ['bitan', 'xdOld', 'hemei'], zhongzheng: ['gongguan', 'memorial', 'guling'], jingmei: ['jmRiver', 'jmNight', 'xianji'], muzha: ['zoo', 'nccu', 'mzMarket'], shenkeng: ['skOld', 'yonganju', 'skRiver'], daan: ['forest', 'yongkang', 'shida'], wanhua: ['longshan', 'bopiliao', 'ximen'] };
   const pickIn = (d) => (PREF[d] || []).find((id) => civic.sites[id]);
   const siteAt = (id) => civic.sites[id];
   const ptOf = (id, name = null) => { const s = siteAt(id); if (!s) return null; const p = s.W(0, s.lot.d / 2 + 1.5); return { x: p.x, z: p.z, name: name || (id === 'bus' ? '本里公車亭' : s.lot.name) }; };
@@ -521,13 +543,14 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
     '連拉拉都說：「你就答應他吧，不然他每天都來。」',
   ];
   const NO = ['好吧……那我明天再來問。', '沒關係，我很有耐心的。明天見。', '唉……市長的心碎了一點點。明天再問。', '我先去寫公文，明天再來拜託你。'];
+  // (永和線的支線, James 2026-12-05: or 木柵, for a 永和 player whose 新店 the other player took)
   // (永和起始線, James 2026-12-05: a player who started in 永和 is asked once 新店 is 80% built. Only
   // this player's own builds count, 「縫合計畫應該是做完前置的人才能接取」)
   const readyIn = (d) => {
     const all = LOTS.filter((l) => l.district === d && !l.bonus).length;
     return civic.ownOpen(d) && all > 0 && civic.ownCount(d) >= Math.ceil(all * 0.8);
   };
-  const sanchongReady = () => readyIn('sanchong') || readyIn('xindian');
+  const sanchongReady = () => readyIn('sanchong') || readyIn('xindian') || readyIn('muzha');
   let asking = false;
   function offer() {
     const s = S();
@@ -795,7 +818,7 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
     stations.length = 0;
     walkway = null;
     // bike lanes
-    for (const [id, a, b] of [['bike1', 'banxin', 'sanchong'], ['bike2', 'sanchong', 'luzhou'], ['bike3', 'luzhou', 'tamsui'], ['bike4', 'sanchong', 'datong'], ['xdBike', 'yonghe', 'xindian'], ['ggLink', 'xindian', 'zhongzheng'], ['hzBike', 'yonghe', 'wanhua']]) {
+    for (const [id, a, b] of [['bike1', 'banxin', 'sanchong'], ['bike2', 'sanchong', 'luzhou'], ['bike3', 'luzhou', 'tamsui'], ['bike4', 'sanchong', 'datong'], ['xdBike', 'yonghe', 'xindian'], ['ggLink', 'xindian', 'zhongzheng'], ['hzBike', 'yonghe', 'wanhua'], ['jmBike', 'yonghe', 'jingmei']]) {
       if (!done(id)) continue;
       const r = bikeRoute(a, b);
       if (!r) continue;
@@ -1064,7 +1087,7 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
         const o2 = M.zyBus.opts[S().picked.zyBus] || M.zyBus.opts.blue;
         const stop2 = (d) => (PREF[d] || []).find((id) => civic.sites[id] && civic.built(id));
         const yh = ['yhBus', ...['yhGarden', 'yhCats', 'park4', 'lehua', 'fuhe'].filter(live).slice(0, 3)];
-        const zy = ['yhBus', ...['zhonghe', 'xindian', 'zhongzheng', 'daan'].filter((d) => civic.districtOpen(d)).map(stop2).filter(Boolean)];
+        const zy = ['yhBus', ...['zhonghe', 'xindian', 'zhongzheng', 'daan', 'jingmei', 'muzha', 'shenkeng'].filter((d) => civic.districtOpen(d)).map(stop2).filter(Boolean)];
         if (yh.length >= 2) out.push({ name: '永和環線', color: o2.color, every: o2.every, ids: yh });
         if (zy.length >= 2) out.push({ name: '中永和線', color: o2.color, every: o2.every, ids: zy });
       }

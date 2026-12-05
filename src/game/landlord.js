@@ -48,7 +48,7 @@ export function createLandlord({ save, clock, realty, world, player, mail, thoug
   const TAIPEI = 1.2;
   const baseRentOf = (id) => Math.round(valueOf(id) * RENT.rate);
   // (and 三重／蘆洲 +10%: their real rents are high for their prices, 實價雷達 2026; James chose 「照表改」)
-  const RENT_AREA = { shilin: TAIPEI, sanchong: 1.1, luzhou: 1.1, datong: TAIPEI, zhongshan: TAIPEI, wanhua: TAIPEI, beitou: TAIPEI, xinyi: TAIPEI, zhongzheng: TAIPEI, daan: TAIPEI };
+  const RENT_AREA = { shilin: TAIPEI, sanchong: 1.1, luzhou: 1.1, datong: TAIPEI, zhongshan: TAIPEI, wanhua: TAIPEI, beitou: TAIPEI, xinyi: TAIPEI, zhongzheng: TAIPEI, daan: TAIPEI, jingmei: TAIPEI, muzha: TAIPEI };
   const rentOf = (id) => Math.round(valueOf(id) * RENT.rate * ((realty.oldRent?.(id) ? (prop(id)?.district === 'shilin' ? TAIPEI : 1) : RENT_AREA[prop(id)?.area || prop(id)?.district]) || 1));
   const repairOf = (id) => RENT.repair.map((r) => Math.max(1, Math.round(valueOf(id) * r))); // [least, most]
   const isLet = (id) => !!L()[id];

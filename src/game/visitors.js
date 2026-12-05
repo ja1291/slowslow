@@ -69,9 +69,19 @@ const ACTS = {
   forest: { hours: [[5, 23]], peak: [17, 20], n: 5, by: { amphi: ['watch', 'watch', 'sit'], pond: ['photo', 'stand', 'kid'], lawn: ['sit', 'sit', 'kid'] } },
   yongkang: { hours: [[10, 22]], peak: [13, 16], n: 4, by: { ice: ['sit', 'sit', 'chat'], dumpling: ['shopper', 'sit'], teahouse: ['sit', 'chat'] } },
   shida: { hours: [[16, 24]], peak: [19, 22], n: 5, acts: ['shopper', 'shopper', 'chat', 'sit'] },
+  // 永和線的支線 (James 2026-12-05): 景美、木柵、深坑
+  jmRiver: { hours: [[5, 22]], peak: [16, 19], n: 4, by: { egret: ['photo', 'stand', 'sit'], bike: ['stand', 'sit', 'chat'], fishing: ['sit', 'sit', 'stand'] } },
+  jmNight: { hours: [[16, 24]], peak: [19, 22], n: 5, by: { stalls: ['shopper', 'shopper', 'chat'], games: ['kid', 'kid', 'watch'], lantern: ['stroll', 'photo', 'stand'] } },
+  xianji: { hours: [[5, 19]], n: 3, by: { stairs: ['jog', 'jog'], rock: ['photo', 'stand', 'kid'], pavilion: ['sit', 'chat'] } },
+  zoo: { hours: [[9, 22]], peak: [10, 15], n: 5, by: { panda: ['kid', 'kid', 'photo'], gondola: ['stand', 'photo', 'chat'], picnic: ['sit', 'sit', 'kid'] } },
+  nccu: { hours: [[6, 22]], peak: [17, 19], n: 4, by: { run: ['jog', 'jog', 'jog'], dogs: ['stand', 'kid', 'photo'], read: ['sit', 'sit', 'chat'] } },
+  mzMarket: { hours: [[6, 14]], peak: [7, 10], n: 4, by: { tea: ['sit', 'chat'], snack: ['shopper', 'sit', 'chat'], flowers: ['shopper', 'stand'] } },
+  skOld: { hours: [[9, 20]], peak: [12, 16], n: 5, by: { tofu: ['shopper', 'shopper', 'sit'], brick: ['stroll', 'photo', 'stand'], tree: ['sit', 'sit', 'chat'] } },
+  yonganju: { hours: [[9, 17]], n: 3, by: { yard: ['kid', 'kid', 'stand'], tea: ['sit', 'chat'], museum: ['stand', 'photo'] } },
+  skRiver: { hours: [[7, 20]], n: 3, by: { steps: ['kid', 'kid', 'sit'], bamboo: ['stroll', 'stand'], bridge: ['photo', 'stand', 'stroll'] } },
 };
 // about how many people a day each kind of place sees (the 回饋金 letter says it)
-export const DAILY_USE = { lamp: 60, cats: 25, bus: 120, play: 70, garden: 20, garden2: 45, shop: 0, shelter: 40, river: 80, center: 110, sanPark: 140, temple: 90, creek: 60, ferry: 75, heritage: 85, bridge: 160, wharf: 150, gold: 55, bank: 70, tpBridge: 140, dock: 150, dihua: 110, expo: 170, blvd: 90, yuanshan: 100, artpark: 120, fuhe: 150, park4: 140, lehua: 180, bopiliao: 110, longshan: 170, ximen: 190, hotspring: 140, bathhouse: 100, beitouPark: 90, skywalk: 200, elephant: 150, village44: 120, plaza: 210, hongludi: 140, huaxin: 150, zhPark: 120, bitan: 180, xdOld: 100, hemei: 90, gongguan: 140, memorial: 200, guling: 90, forest: 220, yongkang: 160, shida: 190 };
+export const DAILY_USE = { lamp: 60, cats: 25, bus: 120, play: 70, garden: 20, garden2: 45, shop: 0, shelter: 40, river: 80, center: 110, sanPark: 140, temple: 90, creek: 60, ferry: 75, heritage: 85, bridge: 160, wharf: 150, gold: 55, bank: 70, tpBridge: 140, dock: 150, dihua: 110, expo: 170, blvd: 90, yuanshan: 100, artpark: 120, fuhe: 150, park4: 140, lehua: 180, bopiliao: 110, longshan: 170, ximen: 190, hotspring: 140, bathhouse: 100, beitouPark: 90, skywalk: 200, elephant: 150, village44: 120, plaza: 210, hongludi: 140, huaxin: 150, zhPark: 120, bitan: 180, xdOld: 100, hemei: 90, gongguan: 140, memorial: 200, guling: 90, forest: 220, yongkang: 160, shida: 190, jmRiver: 120, jmNight: 180, xianji: 70, zoo: 210, nccu: 110, mzMarket: 130, skOld: 170, yonganju: 90, skRiver: 80 };
 const LINES = {
   chat: ['今天天氣不錯喔。', '你孫子考上了喔？', '這裡蓋得真好。', '晚上要不要來跳舞？', '菜價又漲了……'],
   kid: ['再玩一次！', '換我換我！', '媽媽你看！', '哈哈哈！'],
@@ -131,7 +141,7 @@ const onDay = (days, day) => {
 };
 export function eventOn(kind, opt, day) { const e = EVENTS[kind]?.[opt]; return e && onDay(e.days, day) ? e : null; }
 export function eventAt(kind, opt, day, hour) { const e = eventOn(kind, opt, day); return e && hour >= e.from && hour < e.to ? e : null; }
-const STOP_PREF = ['center', 'sanPark', 'creek', 'ferry', 'heritage', 'wharf', 'bridge', 'river', 'temple', 'garden2', 'play', 'shop', 'shop2', 'shop3', 'shop4', 'shop5', 'shop6', 'dihua', 'dock', 'tpBridge', 'expo', 'blvd', 'yuanshan', 'artpark', 'shop7', 'shop8', 'fuhe', 'park4', 'lehua', 'bopiliao', 'longshan', 'ximen', 'hotspring', 'bathhouse', 'beitouPark', 'skywalk', 'elephant', 'village44', 'plaza', 'shop9', 'shop10', 'shop11', 'shop12', 'hongludi', 'huaxin', 'zhPark', 'bitan', 'xdOld', 'hemei', 'gongguan', 'memorial', 'guling', 'forest', 'yongkang', 'shida', 'shop13', 'shop14', 'shop15', 'shop16'];
+const STOP_PREF = ['center', 'sanPark', 'creek', 'ferry', 'heritage', 'wharf', 'bridge', 'river', 'temple', 'garden2', 'play', 'shop', 'shop2', 'shop3', 'shop4', 'shop5', 'shop6', 'dihua', 'dock', 'tpBridge', 'expo', 'blvd', 'yuanshan', 'artpark', 'shop7', 'shop8', 'fuhe', 'park4', 'lehua', 'bopiliao', 'longshan', 'ximen', 'hotspring', 'bathhouse', 'beitouPark', 'skywalk', 'elephant', 'village44', 'plaza', 'shop9', 'shop10', 'shop11', 'shop12', 'hongludi', 'huaxin', 'zhPark', 'bitan', 'xdOld', 'hemei', 'gongguan', 'memorial', 'guling', 'forest', 'yongkang', 'shida', 'shop13', 'shop14', 'shop15', 'shop16', 'jmRiver', 'jmNight', 'xianji', 'zoo', 'nccu', 'mzMarket', 'skOld', 'yonganju', 'skRiver', 'shop17', 'shop18', 'shop19'];
 const BUS_EVERY = 15; // game minutes between buses
 const BUS_SPEED = 16;
 const DWELL = 9; // seconds at a stop
@@ -399,7 +409,7 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
     if (!live('bus') || !civic.sites.bus) return [];
     const ids = ['bus'];
     for (const id of ['play', 'garden', 'cats', 'shop', 'lamp']) if (ids.length < 3 && civic.sites[id] && live(id)) ids.push(id);
-    for (const d of ['banxin', 'sanchong', 'shilin', 'luzhou', 'tamsui', 'datong', 'zhongshan', 'yonghe', 'wanhua', 'beitou', 'xinyi', 'zhonghe', 'xindian', 'zhongzheng', 'daan']) {
+    for (const d of ['banxin', 'sanchong', 'shilin', 'luzhou', 'tamsui', 'datong', 'zhongshan', 'yonghe', 'wanhua', 'beitou', 'xinyi', 'zhonghe', 'xindian', 'zhongzheng', 'daan', 'jingmei', 'muzha', 'shenkeng']) {
       if (!civic.districtOpen(d)) continue;
       const id = STOP_PREF.find((q) => q !== 'bus' && civic.sites[q]?.lot.district === d && live(q));
       if (id) ids.push(id);

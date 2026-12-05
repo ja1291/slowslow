@@ -17,11 +17,11 @@ import BASE_MAP from '../data/map.json';
 
 // James 2026-12-05「空地建設費改為200塊」(購屋後的建設): the crew's wage for the shell on bought land, 400 → 200
 export const BUILD_SHELL = { cost: 200, mats: { brick: 120, cement: 80, wood: 60, glass: 12 } };
-const HOUSE_NAMES = ['文化路透天', '民生路兩層樓', '中山路紅磚屋', '新海路小透天', '四維路邊間', '環河路河景屋', '三重重陽路透天', '三重三和路兩層樓', '士林文林路透天', '士林至善路山景屋', '蘆洲中正路透天', '蘆洲長安街老宅', '淡水河景房', '淡水老街透天', '大同迪化街洋樓', '大同延平北路透天', '中山北路老公寓', '中山雙城街透天', '永和竹林路透天', '永和中正路公寓', '萬華西園路老屋', '萬華廣州街透天', '北投溫泉路湯屋', '北投光明路透天', '信義松仁路景觀宅', '信義眷村改建屋', '中和景平路透天', '中和華新街公寓', '新店碧潭河景屋', '新店北新路透天', '中正牯嶺街老宅', '中正廈門街洋房', '大安溫州街日式宿舍', '大安永康街公寓'];
+const HOUSE_NAMES = ['文化路透天', '民生路兩層樓', '中山路紅磚屋', '新海路小透天', '四維路邊間', '環河路河景屋', '三重重陽路透天', '三重三和路兩層樓', '士林文林路透天', '士林至善路山景屋', '蘆洲中正路透天', '蘆洲長安街老宅', '淡水河景房', '淡水老街透天', '大同迪化街洋樓', '大同延平北路透天', '中山北路老公寓', '中山雙城街透天', '永和竹林路透天', '永和中正路公寓', '萬華西園路老屋', '萬華廣州街透天', '北投溫泉路湯屋', '北投光明路透天', '信義松仁路景觀宅', '信義眷村改建屋', '中和景平路透天', '中和華新街公寓', '新店碧潭河景屋', '新店北新路透天', '中正牯嶺街老宅', '中正廈門街洋房', '大安溫州街日式宿舍', '大安永康街公寓', '景美夜市旁公寓', '景美溪河景屋', '木柵貓纜山景屋', '木柵政大河堤透天', '深坑老街紅磚屋', '深坑山邊小三合院'];
 // 6, 7: 三重 (James 2026-12-05 中期規劃書: about a tenth cheaper than 板橋), for sale once 三重 opens
-const HOUSE_DISTRICT = { 6: 'sanchong', 7: 'sanchong', 8: 'shilin', 9: 'shilin', 10: 'luzhou', 11: 'luzhou', 12: 'tamsui', 13: 'tamsui', 14: 'datong', 15: 'datong', 16: 'zhongshan', 17: 'zhongshan', 18: 'yonghe', 19: 'yonghe', 20: 'wanhua', 21: 'wanhua', 22: 'beitou', 23: 'beitou', 24: 'xinyi', 25: 'xinyi', 26: 'zhonghe', 27: 'zhonghe', 28: 'xindian', 29: 'xindian', 30: 'zhongzheng', 31: 'zhongzheng', 32: 'daan', 33: 'daan' };
+const HOUSE_DISTRICT = { 6: 'sanchong', 7: 'sanchong', 8: 'shilin', 9: 'shilin', 10: 'luzhou', 11: 'luzhou', 12: 'tamsui', 13: 'tamsui', 14: 'datong', 15: 'datong', 16: 'zhongshan', 17: 'zhongshan', 18: 'yonghe', 19: 'yonghe', 20: 'wanhua', 21: 'wanhua', 22: 'beitou', 23: 'beitou', 24: 'xinyi', 25: 'xinyi', 26: 'zhonghe', 27: 'zhonghe', 28: 'xindian', 29: 'xindian', 30: 'zhongzheng', 31: 'zhongzheng', 32: 'daan', 33: 'daan' , 34: 'jingmei', 35: 'jingmei', 36: 'muzha', 37: 'muzha', 38: 'shenkeng', 39: 'shenkeng' };
 const LAND_NAMES = ['重陽路空地', '承德路空地', '中正路空地', '溪崑空地'];
-const HOUSE_COL = ['#e8d9c0', '#d9c4a8', '#c97a5a', '#e6e2d6', '#cfd8d2', '#e9d2c2', '#d8d0c2', '#c9b8a0', '#e2dccf', '#cfd6c8', '#e6d4bc', '#c98a6a', '#f2f0ea', '#d9b89a', '#e6d2b0', '#d8c8b4', '#e9e5dc', '#d4c0a8', '#e8dcc4', '#d6d0c4', '#c98a6a', '#e2d2b8', '#d8c8a8', '#e6e0d4', '#eceae4', '#d8ccb8', '#e2d6c2', '#d8cfc0', '#cfdcd8', '#e6d8c2', '#d4c4ac', '#e9e2d2', '#c9b89a', '#e0d8cc'];
+const HOUSE_COL = ['#e8d9c0', '#d9c4a8', '#c97a5a', '#e6e2d6', '#cfd8d2', '#e9d2c2', '#d8d0c2', '#c9b8a0', '#e2dccf', '#cfd6c8', '#e6d4bc', '#c98a6a', '#f2f0ea', '#d9b89a', '#e6d2b0', '#d8c8b4', '#e9e5dc', '#d4c0a8', '#e8dcc4', '#d6d0c4', '#c98a6a', '#e2d2b8', '#d8c8a8', '#e6e0d4', '#eceae4', '#d8ccb8', '#e2d6c2', '#d8cfc0', '#cfdcd8', '#e6d8c2', '#d4c4ac', '#e9e2d2', '#c9b89a', '#e0d8cc', '#e6d6c0', '#d2dcd4', '#dcd4c4', '#e8dcc8', '#c9805a', '#d8c8a8'];
 // How well fitted a house comes (James 2026-12-04: "內部的格局依照該房子的高級程度，有的需要自行擴建
 // 廚房、儲藏室、收藏間、客廳，有的是已經全部預設好，但是相對價格就會比較高"). The rooms a house
 // does not come with can be added later like the 三合院's wings (expand.js: about 1600 + 1500 + 1200 +
@@ -64,15 +64,16 @@ export const HOUSE_GRADES = {
     short: '頂級三房，大理石、按摩浴缸', text: '三房一廳，整層大理石牆和大理石地板，臥室人字拼、書房檜木；按摩浴缸、淋浴間、免治馬桶、廚房三件式全部裝好，買了直接住',
   },
 };
-const HOUSE_GRADE = ['basic', 'mid', 'mid', 'basic', 'full', 'full', 'basic', 'mid', 'mid', 'full', 'basic', 'mid', 'full', 'mid', 'mid', 'basic', 'full', 'mid', 'basic', 'mid', 'mid', 'basic', 'full', 'mid', 'full', 'mid', 'basic', 'mid', 'full', 'mid', 'mid', 'full', 'full', 'mid'];
+const HOUSE_GRADE = ['basic', 'mid', 'mid', 'basic', 'full', 'full', 'basic', 'mid', 'mid', 'full', 'basic', 'mid', 'full', 'mid', 'mid', 'basic', 'full', 'mid', 'basic', 'mid', 'mid', 'basic', 'full', 'mid', 'full', 'mid', 'basic', 'mid', 'full', 'mid', 'mid', 'full', 'full', 'mid', 'basic', 'mid', 'full', 'mid', 'mid', 'full'];
 // (James 2026-12-05 「其他地區的房租跟房價 幫我參考真實的市場相對價格」, chose 「照表改」: 淡水 is about half
 // of 板橋 by 實價登錄, so its two houses 9200/4600 → 5100/2550; the rest already matched)
 // 14–17 大同、中山 (James 2026-12-05): before the 台北市 factor below (大同 ×1.25, 中山 ×1.55 by 實價登錄)
 // 18–25 永和、萬華、北投、信義 (James 2026-12-05「D好了」): before the area factor (永和 ×0.95, 萬華 ×1.2,
 // 北投 ×1.3, 信義 ×2.0: 信義 the dearest, 永和 the cheapest way in)
+// 34–39 景美、木柵、深坑 (永和線的支線, James 2026-12-05; 景美 ×1.2, 木柵 ×1.25, 深坑 ×0.9)
 // 26–33 中和、新店、中正、大安 (永和起始線, James 2026-12-05): before the area factor (中和 ×0.9, 新店 ×1.0,
 // 中正 ×1.5, 大安 ×1.8)
-const HOUSE_PRICE = [3200, 4800, 5500, 2900, 7400, 8600, 2700, 4300, 5200, 7800, 2500, 3900, 5100, 2550, 4400, 3600, 6200, 4600, 2600, 3400, 3200, 4200, 6400, 4000, 7600, 4800, 2800, 3600, 4600, 3400, 3800, 5600, 6800, 4200];
+const HOUSE_PRICE = [3200, 4800, 5500, 2900, 7400, 8600, 2700, 4300, 5200, 7800, 2500, 3900, 5100, 2550, 4400, 3600, 6200, 4600, 2600, 3400, 3200, 4200, 6400, 4000, 7600, 4800, 2800, 3600, 4600, 3400, 3800, 5600, 6800, 4200, 3000, 3800, 4800, 3600, 3400, 5200];
 // the plots by where they really are (same day): 中港路 新莊 ×0.8, 過圳街 三重 (base 1650 ≈ ×0.85), 中正路 士林 ×1.45,
 // 溪崑 (by 樹林) ×0.7; `area` only prices them, it does not lock them behind a district
 const LAND_PRICE = [2000, 1650, 1750, 2000];
@@ -80,9 +81,9 @@ const LAND_AREA = ['xinzhuang', 'sanchong', 'shilin', 'shulin'];
 // 實價登錄 2025–26 relative to 板橋 (Ultra Advisor 成屋, 經濟日報 士林 82.6 萬/坪, 住展 預售)
 // the list prices before 2026-12-05's repricing: a house or plot bought before keeps that value
 const OLD_PRICE = { house12: 9200, house13: 4600, house8: 5200, house9: 7800, land0: 1500, land1: 1800, land2: 1300, land3: 2200 };
-export const AREA_PRICE = { shilin: 1.45, xinzhuang: 0.8, shulin: 0.7, datong: 1.25, zhongshan: 1.55, yonghe: 0.95, wanhua: 1.2, beitou: 1.3, xinyi: 2.0, zhonghe: 0.9, xindian: 1.0, zhongzheng: 1.5, daan: 1.8 };
+export const AREA_PRICE = { shilin: 1.45, xinzhuang: 0.8, shulin: 0.7, datong: 1.25, zhongshan: 1.55, yonghe: 0.95, wanhua: 1.2, beitou: 1.3, xinyi: 2.0, zhonghe: 0.9, xindian: 1.0, zhongzheng: 1.5, daan: 1.8, jingmei: 1.2, muzha: 1.25, shenkeng: 0.9 };
 // the districts in 台北市 (the rest are 新北市): a 台北 tag, and 新北 land always cheaper
-export const TAIPEI_AREAS = new Set(['shilin', 'datong', 'zhongshan', 'wanhua', 'beitou', 'xinyi', 'zhongzheng', 'daan']);
+export const TAIPEI_AREAS = new Set(['shilin', 'datong', 'zhongshan', 'wanhua', 'beitou', 'xinyi', 'zhongzheng', 'daan', 'jingmei', 'muzha']);
 // 電梯大樓 (James 2026-12-05: "目前可以買的房屋好像還沒有電梯大樓，再新增 4 到 5 個比較高級的大樓，
 // 然後價格可以到 12000 左右"): one flat high up in each of five towers (names made up). floors: how
 // tall the tower stands, at: the storey the flat is on.

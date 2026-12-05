@@ -139,7 +139,7 @@ function buildPages() {
   const strays = STRAYS.map((c) => ({ id: c.id, name: `街貓・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, pic: () => strayPic(c), hint: `常在${AREA(c.near)}一帶出沒。餵牠三天就會變成朋友。` }));
   const dogs = STRAY_DOGS.map((c) => ({ id: c.id, name: `街犬・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, pic: () => strayPic(c), hint: `常在${AREA(c.near)}一帶出沒。分牠三天吃的就會變成朋友。` }));
   // 魚種圖鑑 (James 2026-12-05 河堤釣魚): every species once it's been caught (fishing.js)
-  const WATER = { home: '浮洲大漢溪', xinzhuang: '新莊河濱', scu: '外雙溪', sanchong: '三重疏洪道', luzhou: '蘆洲老渡口', tamsui: '淡水河口', datong: '大稻埕碼頭', xindian: '新店碧潭' };
+  const WATER = { home: '浮洲大漢溪', xinzhuang: '新莊河濱', scu: '外雙溪', sanchong: '三重疏洪道', luzhou: '蘆洲老渡口', tamsui: '淡水河口', datong: '大稻埕碼頭', xindian: '新店碧潭', jingmei: '景美溪' };
   const fish = FISH.map((f) => ({
     id: f.id, name: f.name, fished: f.name, pic: () => iconOf('fish', f.id),
     desc: `${f.desc}（${f.where.map((w) => WATER[w]).join('、')}・${f.cm[0]}–${f.cm[1]} 公分）`,
@@ -275,7 +275,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     // 收集 (James 2026-12-05: 「再配上成就或圖鑑系統的解鎖」)
     ...SPOT_MILESTONES.map((n) => [`spot${n}`, `祕密景點 ${n} 個`, `找到 ${n} 個祕密景點`, Math.round(n * 4 + 10), () => [countSeen('spot'), n]]),
     ['spotAll', '城市的祕密', '每一個祕密景點都找到了', 500, () => [countSeen('spot'), total('spot')]],
-    ...Object.entries({ home: '本里', banxin: '板橋新莊', sanchong: '三重', shilin: '士林', luzhou: '蘆洲', tamsui: '淡水', datong: '大同', zhongshan: '中山', yonghe: '永和', wanhua: '萬華', beitou: '北投', xinyi: '信義', zhonghe: '中和', xindian: '新店', zhongzheng: '中正', daan: '大安' }).map(([area, name]) => [`spotArea_${area}`, `${name}的祕密`, `找到${name}每一個祕密景點`, 80, () => [seenOf('spot').filter((id) => AREA_SPOTS[area].includes(id)).length, AREA_SPOTS[area].length]]),
+    ...Object.entries({ home: '本里', banxin: '板橋新莊', sanchong: '三重', shilin: '士林', luzhou: '蘆洲', tamsui: '淡水', datong: '大同', zhongshan: '中山', yonghe: '永和', wanhua: '萬華', beitou: '北投', xinyi: '信義', zhonghe: '中和', xindian: '新店', zhongzheng: '中正', daan: '大安', jingmei: '景美', muzha: '木柵', shenkeng: '深坑' }).map(([area, name]) => [`spotArea_${area}`, `${name}的祕密`, `找到${name}每一個祕密景點`, 80, () => [seenOf('spot').filter((id) => AREA_SPOTS[area].includes(id)).length, AREA_SPOTS[area].length]]),
     ['spotGarden', '巷弄裡的花園', '找到每一個藏在巷子裡的小花園', 20, () => [kindSeen('garden'), spotsOf('garden').length]],
     ['spotRoof', '屋頂上的貓', '爬上每一個老屋頂', 25, () => [kindSeen('roof'), spotsOf('roof').length]],
     ['spotRiver', '河堤散步', '找到每一個河邊的祕密景點', 20, () => [kindSeen('river'), spotsOf('river').length]],
@@ -315,6 +315,10 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     ['civicXindian', '碧潭的吊橋', '新店 5 個建設預定地都蓋好了', 110, () => [civicIn('xindian'), 5], [mat('wood', 50), mat('cement', 30), mat('paint', 20)]],
     ['civicZhongzheng', '公館的河岸', '中正 5 個建設預定地都蓋好了', 130, () => [civicIn('zhongzheng'), 5], [mat('brick', 40), mat('glass', 30), mat('paint', 20)]],
     ['civicDaan', '森林公園的樹蔭', '大安 5 個建設預定地都蓋好了', 140, () => [civicIn('daan'), 5], [mat('wood', 50), mat('glass', 30), mat('paint', 20)]],
+    // 永和線的支線 (James 2026-12-05)
+    ['civicJingmei', '景美溪的白鷺鷥', '景美 5 個建設預定地都蓋好了', 110, () => [civicIn('jingmei'), 5], [mat('wood', 40), mat('cement', 30), mat('paint', 20)]],
+    ['civicMuzha', '貓纜上的夜景', '木柵 5 個建設預定地都蓋好了', 130, () => [civicIn('muzha'), 5], [mat('wood', 40), mat('glass', 30), mat('paint', 20)]],
+    ['civicShenkeng', '老街的豆腐香', '深坑 5 個建設預定地都蓋好了', 130, () => [civicIn('shenkeng'), 5], [mat('brick', 50), mat('wood', 30), mat('paint', 20)]],
     ['shelter1', '動物之家', '蓋好第一間動物之家', 30, () => [CIVIC_LOTS.filter((l) => l.kind === 'shelter' && save.data.civic?.lots?.[l.id]?.built).length, 1], [mat('wood', 20)]],
     ['shelterAll', '每一區都有家', '六區的動物之家都蓋好了', 200, () => [CIVIC_LOTS.filter((l) => l.kind === 'shelter' && save.data.civic?.lots?.[l.id]?.built).length, 6], [mat('wood', 50), mat('brick', 50), mat('glass', 20)]],
     ['rescue10', '小小獸醫', '在動物之家照顧 10 隻受傷生病的小動物', 80, () => [save.data.shelter?.rescued || 0, 10], [mat('wood', 20), mat('cement', 20)]],
