@@ -1288,6 +1288,40 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     });
   }
 
+  // 補發 (James 2026-12-05: "用信件補發 5 天份的城市回饋金給玩家"): once per save, from what that
+  // player has built right now, 5 days at today's rates (2%, 4% for a finished district; storefronts
+  // with an average day's 3% too). Saves with nothing built yet get nothing and aren't asked again.
+  function backpay() {
+    if (!mail) return;
+    const cv = CV();
+    if (cv.backpay5) return;
+    cv.backpay5 = true;
+    const rows = [];
+    let total = 0;
+    for (const d of Object.keys(DISTRICTS)) {
+      const lots = LOTS.filter((l) => l.district === d);
+      const done = lots.filter((l) => R(l.id)?.built);
+      if (!done.length) continue;
+      const rate = done.length >= lots.length ? 0.04 : 0.02;
+      let sub = 0;
+      for (const lot of done) {
+        const spent = lot.fish + (lot.levels || []).slice(0, levelOf(lot.id) - 1).reduce((a, q) => a + q.fish, 0);
+        sub += spent * rate * 5;
+        if (lot.shop) { const S = SHOP_DAY[R(lot.id).built] || SHOP_DAY.civicBakery; sub += Math.round(S.base * S.ticket * SHOP_SHARE) * 5; }
+      }
+      total += sub;
+      rows.push(`・${DISTRICTS[d].name}（${done.length} 項，每天 ${rate * 100}%）：${Math.round(sub)} 條`);
+    }
+    persist();
+    total = Math.round(total);
+    if (!total) return;
+    mail.post({
+      id: 'civicBackpay5', title: '城市建設回饋金補發（5 天份）', from: '高市長', date: `第 ${clock.day} 天`,
+      body: `林慢慢你好：\n\n城市建設開始有回饋金了！你之前捐的建設，補發 5 天份給你：\n\n${rows.join('\n')}\n\n合計 ${total} 條。之後每天早上都會寄回饋金的信。謝謝你讓城市變得更好！`,
+      gifts: [{ kind: 'fish', n: total }],
+    });
+  }
+
   // what shelter.js wants to hear about
   let onLevel = () => {};
 
@@ -1840,6 +1874,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     invite();
     showTasks();
     payShops();
+    backpay();
     for (const lot of LOTS) {
       if (!lot.opener) continue;
       const on = lotOpen(lot);
