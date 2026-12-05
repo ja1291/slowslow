@@ -1356,7 +1356,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       let sub = 0;
       for (const lot of done) {
         const r = R(lot.id);
-        if (stateOf(lot.id) === 'busy') continue;
+        if (stateOf(lot.id) === 'busy' && !r.upgrading) continue; // (a 動物之家 being enlarged keeps paying for the levels it has: James 2026-12-05 「信件裡沒有動物之家」)
         const n = span(r);
         if (!n) continue;
         const spent = lot.fish + (lot.levels || []).slice(0, levelOf(lot.id) - 1).reduce((a, q) => a + q.fish, 0);
