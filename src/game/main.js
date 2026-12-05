@@ -1174,9 +1174,18 @@ const homeSpots = () => {
   return out;
 };
 const homeish = (d) => !!d && (d.id === 'home' || homeSpots().some((h) => Math.hypot(h.x - d.x, h.z - d.z) < 80));
+// 自己持有的資產都能快速抵達 (James 2026-12-05: 「如果是自己持有的資產 都開放快速抵達」): houses, land and
+// flats bought at 慢慢房屋 (let ones too) and the city buildings the cat paid for (civic.js) count too
+const assetSpots = () => {
+  const out = realty.props.filter((p) => realty.owned(p.id) && p.door).map((p) => ({ x: p.door.x, z: p.door.z, name: p.name }));
+  for (const s of Object.values(civicRef?.sites || {})) if (civicRef.built(s.lot.id)) out.push({ x: s.x, z: s.z, name: s.lot.name });
+  return out;
+};
+const assetOf = (d) => (d ? assetSpots().find((a) => Math.hypot(a.x - d.x, a.z - d.z) < 40) || null : null);
+const ownedDest = (d) => homeish(d) || !!assetOf(d);
 const pathLeft = (pts) => (pts ? pts.reduce((a, p, i, arr) => a + (i ? Math.hypot(p.x - arr[i - 1].x, p.z - arr[i - 1].z) : 0), 0) : 0);
-const canSkipDrive = () => autopilot.active && ride === autopilot.vehicle && (homeish(autopilot.dest) ? autopilot.remaining() > 150 : ['scu', 'civic'].includes(autopilot.dest?.id) && autopilot.remaining() > 500);
-const canSkipWalk = () => walkPilot.active && !ride && homeish(walkPilot.dest) && pathLeft(walkPilot.path()) + Math.hypot(walkPilot.path()[0].x - player.pos.x, walkPilot.path()[0].z - player.pos.z) > 40;
+const canSkipDrive = () => autopilot.active && ride === autopilot.vehicle && (ownedDest(autopilot.dest) ? autopilot.remaining() > 150 : ['scu', 'civic'].includes(autopilot.dest?.id) && autopilot.remaining() > 500);
+const canSkipWalk = () => walkPilot.active && !ride && ownedDest(walkPilot.dest) && pathLeft(walkPilot.path()) + Math.hypot(walkPilot.path()[0].x - player.pos.x, walkPilot.path()[0].z - player.pos.z) > 40;
 const canSkip = () => canSkipDrive() || canSkipWalk();
 const skipMinutes = (dist, perMin) => Math.max(1, Math.min(20, Math.round(dist / perMin)));
 $('auto-skip').onclick = () => {
@@ -1222,7 +1231,7 @@ $('auto-skip').onclick = () => {
     clock.set(Math.floor(m / 1440) + 1, Math.floor((m % 1440) / 60), Math.floor(m % 60));
     autopilot.start(d, v);
     placeCamera(0, true);
-    const there = homeish(d) ? '快到家了' : d.id === 'civic' ? `快到${d.name}了` : '快到東吳了';
+    const there = homeish(d) ? '快到家了' : d.id === 'scu' ? '快到東吳了' : `快到${assetOf(d)?.name || d.name}了`;
     thoughts.say(v === moto ? `一路順風，${there}。` : `一路順暢，${there}。`);
   });
 };
@@ -2446,7 +2455,7 @@ function frame(now) {
   updateLights();
   autoBtn.classList.toggle('show', !!ride && !autopilot.active);
   autoStatus.classList.toggle('show', autopilot.active || walkPilot.active || !!explore.leadFollow?.active);
-  { const sk = $('auto-skip'); const on = canSkip(); sk.style.display = on ? '' : 'none'; const lb = on && !ride ? '快速到家' : '跳過車程'; if (sk.textContent !== lb) sk.textContent = lb; }
+  { const sk = $('auto-skip'); const on = canSkip(); sk.style.display = on ? '' : 'none'; const lb = on && !ride ? (homeish(walkPilot.dest) && !assetOf(walkPilot.dest) ? '快速到家' : '快速抵達') : '跳過車程'; if (sk.textContent !== lb) sk.textContent = lb; }
   if (autopilot.active) autoText.textContent = `${autopilot.vehicle === moto ? '🛵' : '🚗'} 往${autopilot.dest.name.replace(/（.*）/, '')}・${km(autopilot.remaining())} 公里`;
   else if (walkPilot.active) autoText.textContent = `🐾 走去${walkPilot.dest.name}`;
   else if (explore.leadFollow?.active) autoText.textContent = `🐾 跟著${explore.leadFollow.name}走`;
