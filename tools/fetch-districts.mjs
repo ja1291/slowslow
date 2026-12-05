@@ -23,12 +23,29 @@ const AREAS = {
   // 圓山, 花博公園, 美術館
   datong: '25.050,121.498,25.075,121.522',
   zhongshan: '25.048,121.515,25.078,121.545',
+  // 北投、萬華、永和、信義 (James 2026-12-05 picked set D「D好了」): each district's box, and the main
+  // roads that join it to the rest (`Way`: only the big roads, see CORRIDOR)
+  beitou: '25.125,121.495,25.145,121.520', // 新北投溫泉、地熱谷、北投公園
+  beitouWay: '25.100,121.490,25.128,121.525', // up from 士林 (承德路、中央北路、大度路)
+  wanhua: '25.028,121.490,25.050,121.512', // 龍山寺、剝皮寮、西門町、華西街
+  yonghe: '25.000,121.505,25.020,121.528', // 永和豆漿、樂華夜市、四號公園、福和橋
+  yongheWay: '25.000,121.485,25.030,121.512', // from 板橋/中和 and over the 新店溪 bridges to 萬華
+  xinyi: '25.025,121.555,25.045,121.575', // 台北101、市政府、四四南村、象山
+  xinyiWay: '25.028,121.510,25.050,121.558', // 忠孝、信義、仁愛 from 萬華/中正 to 信義
 };
+// corridors: only the big roads (so the space between districts isn't filled with every lane)
+const CORRIDOR = {
+  beitouWay: 'motorway|trunk|primary|secondary|motorway_link|trunk_link|primary_link',
+  yongheWay: 'trunk|primary|secondary|trunk_link|primary_link',
+  xinyiWay: 'trunk|primary|trunk_link|primary_link',
+};
+// which generation a district's map data belongs to (city.js keeps each generation from moving the older ones)
+const GEN2 = new Set(['beitou', 'beitouWay', 'wanhua', 'yonghe', 'yongheWay', 'xinyi', 'xinyiWay']);
 // ADD=datong,zhongshan fetches only those and adds them to the districts.json already there, leaving
 // every older district exactly as it was (a fresh fetch of those could move the game's lots)
 const ADD = (process.env.ADD || '').split(',').filter(Boolean);
 // the water of a district that map.json doesn't have (the 淡水河 mouth), cut to the area's box
-const WATER = { tamsui: true, tamsuiWay: true, datong: true };
+const WATER = { tamsui: true, tamsuiWay: true, datong: true, wanhua: true, yonghe: true };
 
 const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
@@ -122,6 +139,10 @@ const STREETS = {
   tamsui: ['中正路', '公明街', '重建街', '清水街', '真理街', '三民街', '中山路', '英專路', '學府路', '文化路', '觀海路', '沙崙路', '新民街', '水源街一段'],
   tamsuiWay: [],
   datong: ['迪化街一段', '迪化街二段', '民生西路', '民權西路', '南京西路', '延平北路二段', '延平北路三段', '歸綏街', '涼州街', '重慶北路二段', '環河北路一段', '貴德街', '西寧北路', '甘州街'],
+  beitou: ['中山路', '光明路', '溫泉路', '幽雅路', '新民路', '大業路', '中和街', '北投路二段', '公館路', '泉源路', '七星街', '新興路'],
+  wanhua: ['廣州街', '西園路一段', '康定路', '和平西路三段', '華西街', '西昌街', '貴陽街二段', '環河南路二段', '成都路', '漢中街', '峨眉街', '昆明街', '西寧南路', '長沙街二段', '三水街'],
+  yonghe: ['永和路一段', '永和路二段', '中正路', '竹林路', '保生路', '永平路', '中山路一段', '福和路', '秀朗路一段', '文化路', '得和路', '民權路', '仁愛路', '成功路一段'],
+  xinyi: ['信義路五段', '松仁路', '松智路', '松壽路', '松高路', '松德路', '忠孝東路五段', '基隆路一段', '莊敬路', '永吉路', '市府路', '吳興街', '松勤街'],
   zhongshan: ['中山北路一段', '中山北路二段', '中山北路三段', '林森北路', '民族東路', '玉門街', '酒泉街', '農安街', '雙城街', '長安西路', '南京東路一段', '新生北路二段', '錦州街'],
 };
 // keep the part of a closed ring inside a box (Sutherland–Hodgman)
@@ -156,7 +177,7 @@ async function main() {
     const [s, w, n, e] = box.split(',').map(Number);
     out.areas[key] = [proj(n, w), proj(s, e)]; // [min corner, max corner] in projected metres
     const els = await overpass(`roads ${key}`, `[out:json][timeout:240];(
-      way["highway"~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link)$"](${box});
+      way["highway"~"^(${CORRIDOR[key] || 'motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link'})$"](${box});
       ${(STREETS[key] || []).map((nm) => `way["highway"]["name"="${nm}"](${box});`).join('\n')}
     );out geom;`);
     for (const w2 of els) {
@@ -168,35 +189,44 @@ async function main() {
       out.roads.push({
         id: w2.id, n: t.name || '', k: kind, l: lanes, ow: t.oneway === 'yes' ? 1 : 0,
         b: t.bridge && t.bridge !== 'no' ? 1 : 0, lv: Number(t.layer) || 0,
-        p: line(w2.geometry, 4), e: [w2.nodes[0], w2.nodes[w2.nodes.length - 1]], d: key,
+        p: line(w2.geometry, 4), e: [w2.nodes[0], w2.nodes[w2.nodes.length - 1]], d: key, ...(GEN2.has(key) ? { g: 2 } : {}),
       });
     }
     await sleep(4000);
     const parkEls = await overpass(`parks ${key}`, `[out:json][timeout:240];(way["leisure"="park"](${box});relation["leisure"="park"](${box}););out geom;`);
-    for (const el of parkEls) for (const r of rings(el, 8)) if (area(r) > 15000 && !out.parks.slice(0, oldParks).some((q) => q.n && q.n === el.tags?.name)) out.parks.push({ n: el.tags?.name || '', p: r, ...(old ? { d: key } : {}) });
+    for (const el of parkEls) for (const r of rings(el, 8)) if (area(r) > 15000 && !out.parks.slice(0, oldParks).some((q) => q.n && q.n === el.tags?.name)) out.parks.push({ n: el.tags?.name || '', p: r, ...(old ? { d: key } : {}), ...(GEN2.has(key) ? { g: 2 } : {}) });
     await sleep(4000);
     if (WATER[key]) {
       const wEls = await overpass(`water ${key}`, `[out:json][timeout:300];(way["natural"="water"](${box});relation["natural"="water"](${box});way["waterway"="riverbank"](${box});relation["waterway"="riverbank"](${box}););out geom;`);
-      for (const el of wEls) for (const r of rings(el, 8)) { const c = clipRing(r, out.areas[key][0], out.areas[key][1]); if (c.length > 2 && area(c) > 20000) { if (old) (out.water2 = out.water2 || []).push({ d: key, p: c }); else out.water.push(c); } }
+      for (const el of wEls) for (const r of rings(el, 8)) { const c = clipRing(r, out.areas[key][0], out.areas[key][1]); if (c.length > 2 && area(c) > 20000) { if (old) (out.water2 = out.water2 || []).push({ d: key, p: c, ...(GEN2.has(key) ? { g: 2 } : {}) }); else out.water.push(c); } }
       await sleep(4000);
     }
   }
-  const NEW_NAMES = { datong: ['臺北霞海城隍廟', '台北霞海城隍廟', '霞海城隍廟', '永樂市場', '大稻埕碼頭', '台北橋', '臺北橋', '大稻埕慈聖宮', '慈聖宮', '迪化街'], zhongshan: ['圓山大飯店', '臺北市立美術館', '台北市立美術館', '花博公園', '臺北典藏植物園', '圓山公園', '中山站', '圓山站', '林安泰古厝', '晶華酒店'] };
+  const NEW_NAMES = { datong: ['臺北霞海城隍廟', '台北霞海城隍廟', '霞海城隍廟', '永樂市場', '大稻埕碼頭', '台北橋', '臺北橋', '大稻埕慈聖宮', '慈聖宮', '迪化街'], zhongshan: ['圓山大飯店', '臺北市立美術館', '台北市立美術館', '花博公園', '臺北典藏植物園', '圓山公園', '中山站', '圓山站', '林安泰古厝', '晶華酒店'],
+    beitou: ['北投溫泉博物館', '地熱谷', '新北投站', '新北投車站', '臺北市立圖書館北投分館', '北投公園', '北投文物館', '梅庭', '普濟寺', '凱達格蘭文化館'],
+    wanhua: ['艋舺龍山寺', '龍山寺', '剝皮寮歷史街區', '剝皮寮', '西門紅樓', '華西街觀光夜市', '艋舺青山宮', '萬華車站', '龍山寺站', '西門站', '艋舺公園'],
+    yonghe: ['世界豆漿大王', '永和豆漿大王', '樂華夜市', '永和四號公園', '永和國民運動中心', '頂溪站', '永安市場站', '永和區公所', '福和橋', '中正橋'],
+    xinyi: ['台北101', '臺北101', '四四南村', '信義公民會館', '臺北市政府', '象山', '新光三越信義新天地', '國父紀念館', '市政府站', '台北101/世貿站'] };
   if (old) {
     const have = new Set(out.landmarks.map((l) => l.n));
-    const names = ADD.flatMap((k) => NEW_NAMES[k] || []);
-    const lmEls = await overpass('landmarks new', `[out:json][timeout:240];(${names.map((n) => `nwr["name"="${n}"](25.04,121.49,25.09,121.55);`).join('')});out geom;`);
-    for (const el of lmEls) {
-      const t = el.tags || {};
-      if (have.has(t.name)) continue;
-      const kind = t.shop || t.amenity || t.leisure || t.building || t.tourism || t.historic || t.landuse || '';
-      let poly = null;
-      let at = null;
-      if (el.type === 'node') at = proj(el.lat, el.lon);
-      else { const rs = rings(el, 4).sort((a, b) => area(b) - area(a)); if (rs.length) poly = rs[0]; }
-      if (!poly && !at) continue;
-      have.add(t.name);
-      out.landmarks.push({ n: t.name, k: kind, h: Number(t.height) || Number(t['building:levels']) * 3.3 || 0, p: poly, at, d: 'new' });
+    for (const k of ADD) {
+      const names = NEW_NAMES[k] || [];
+      if (!names.length) continue;
+      const box = k === 'datong' || k === 'zhongshan' ? '25.04,121.49,25.09,121.55' : AREAS[k];
+      const lmEls = await overpass(`landmarks ${k}`, `[out:json][timeout:240];(${names.map((n) => `nwr["name"="${n}"](${box});`).join('')});out geom;`);
+      for (const el of lmEls) {
+        const t = el.tags || {};
+        if (have.has(t.name)) continue;
+        const kind = t.shop || t.amenity || t.leisure || t.building || t.tourism || t.historic || t.landuse || '';
+        let poly = null;
+        let at = null;
+        if (el.type === 'node') at = proj(el.lat, el.lon);
+        else { const rs = rings(el, 4).sort((a, b) => area(b) - area(a)); if (rs.length) poly = rs[0]; }
+        if (!poly && !at) continue;
+        have.add(t.name);
+        out.landmarks.push({ n: t.name, k: kind, h: Number(t.height) || Number(t['building:levels']) * 3.3 || 0, p: poly, at, d: GEN2.has(k) ? 'new2' : 'new', ...(GEN2.has(k) ? { a: k } : {}) });
+      }
+      await sleep(4000);
     }
     writeFileSync('src/data/districts.json', JSON.stringify(out));
     console.log(`added: roads ${out.roads.length}, parks ${out.parks.length}, landmarks ${out.landmarks.length}, water2 ${(out.water2 || []).length}`);
