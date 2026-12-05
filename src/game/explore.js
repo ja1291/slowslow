@@ -88,7 +88,7 @@ const LOST = [
 ];
 
 // ---- a street cat: small and simple (no rig), a bit smaller than 小咪 ----
-function makeStray(def) {
+export function makeStray(def) {
   const g = new THREE.Group();
   const coat = toon(def.coat);
   const belly = toon(def.belly);

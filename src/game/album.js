@@ -7,7 +7,11 @@ import { iconOf } from './icons.js';
 import { img } from './thumbs.js';
 import { thumbOf } from './shop.js';
 import { CLOTHES, CAT_WEAR, SLOT_NAMES, STYLE_NAMES } from './wardrobe.js';
-import { SPOTS, STRAYS, STRAY_DOGS } from './explore.js';
+import { SPOTS, STRAYS, STRAY_DOGS, makeStray } from './explore.js';
+import * as THREE from 'three';
+import { toon } from '../parts.js';
+import { snap } from './thumbs.js';
+import { swatchOf } from './icons.js';
 import { FISH } from './fishing.js';
 
 // 圖鑑與成就 (James 2026-12-04): a record of everything the cat has had in its paws, and the
@@ -19,6 +23,80 @@ import { FISH } from './fishing.js';
 //                     claimed: [ids], count: { sessions: n }, last: { sessions: n, day: d } }
 
 const shopNames = (sold) => (sold || []).map((s) => SHOPS[s]?.name).filter(Boolean).join('、');
+
+// ---- pictures for the 圖鑑 pages that had none (James 2026-12-05: 需要用圖片示意的再加) ----
+// street cats and dogs: their own model from explore.js
+const strayPic = (c) => snap('stray:' + c.id, () => makeStray(c).group, { angle: 0.75, tilt: 0.3, pad: 1.1 });
+// things picked up off the pavement: a small model of each
+function findModel(name, color) {
+  const g = new THREE.Group();
+  const m = toon(color);
+  const add = (geo, mat = m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); g.add(o); return o; };
+  if (name === '紙箱') {
+    add(new THREE.BoxGeometry(1.4, 1, 1.2), m, 0, 0.5, 0);
+    for (const s of [-1, 1]) add(new THREE.BoxGeometry(1.4, 0.04, 0.5), toon('#b88a5c'), 0, 1.12, 0.42 * s).rotation.x = 0.6 * s;
+    add(new THREE.BoxGeometry(0.2, 0.02, 1.22), toon('#d9c08a'), 0, 1.01, 0);
+  } else if (name === '樹枝') {
+    add(new THREE.CylinderGeometry(0.07, 0.1, 1.8, 6)).rotation.x = Math.PI / 2;
+    const t = add(new THREE.CylinderGeometry(0.04, 0.06, 0.7, 5), m, 0.22, 0, 0.2); t.rotation.z = -1.0; t.rotation.x = 0.5;
+    add(new THREE.SphereGeometry(0.16, 6, 4), toon('#7fae5a'), 0.48, 0.12, 0.38).scale.set(1, 0.4, 1.6);
+  } else if (name === '瓶蓋') {
+    add(new THREE.CylinderGeometry(0.3, 0.3, 0.22, 18), m, 0, 0.11, 0);
+    add(new THREE.CylinderGeometry(0.22, 0.22, 0.02, 16), toon('#f0e6d8'), 0, 0.23, 0);
+  } else if (name === '落葉') {
+    const l = add(new THREE.SphereGeometry(0.5, 10, 6), m, 0, 0.05, 0); l.scale.set(0.6, 0.08, 1);
+    add(new THREE.BoxGeometry(0.03, 0.03, 1.2), toon('#a8742a'), 0, 0.1, 0.1);
+  } else if (name === '毛線球') {
+    add(new THREE.SphereGeometry(0.4, 14, 10), m, 0, 0.4, 0);
+    for (let k = 0; k < 3; k++) { const r = add(new THREE.TorusGeometry(0.4, 0.03, 4, 20), toon('#a8609a'), 0, 0.4, 0); r.rotation.set(k * 1.0, k * 0.7, 0); }
+    add(new THREE.CylinderGeometry(0.025, 0.025, 0.8, 4), toon('#c27ab0'), 0.5, 0.05, 0.2).rotation.z = Math.PI / 2;
+  } else if (name === '彈珠') {
+    add(new THREE.SphereGeometry(0.3, 16, 12), new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.8 }), 0, 0.3, 0);
+    add(new THREE.SphereGeometry(0.12, 8, 6), toon('#f2c94c'), 0.05, 0.3, 0.05).scale.set(1, 0.4, 1.4);
+  } else {
+    const r = add(new THREE.DodecahedronGeometry(0.32, 0), m, 0, 0.2, 0); r.scale.set(1.2, 0.65, 1);
+  }
+  return g;
+}
+const findPic = (f) => snap('find:' + f.name, () => findModel(f.name, f.color), { tilt: 0.6 });
+// secret places: a little picture card of the place (a lane garden, a roof, a riverbank)
+function spotPic(s) {
+  return swatchOf('spot:' + s.id, (g, n) => {
+    const r = (a) => a * n;
+    let seed = [...s.id].reduce((a, c) => a + c.charCodeAt(0), 0);
+    const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    const sunset = s.id === 'riverHome';
+    const sky = g.createLinearGradient(0, 0, 0, r(0.6));
+    sky.addColorStop(0, sunset ? '#f4a36a' : '#9fd0ee');
+    sky.addColorStop(1, sunset ? '#fbe0a8' : '#e6f3fa');
+    g.fillStyle = sky; g.fillRect(0, 0, n, n);
+    if (s.kind === 'garden') {
+      g.fillStyle = '#d9cbb4'; g.fillRect(0, 0, r(0.16), r(0.7)); g.fillRect(r(0.84), 0, r(0.16), r(0.7)); // the walls either side
+      g.fillStyle = '#c4b49a'; for (let y = 0.08; y < 0.7; y += 0.14) { g.fillRect(r(0.03), r(y), r(0.08), r(0.07)); g.fillRect(r(0.88), r(y), r(0.08), r(0.07)); }
+      g.fillStyle = '#5f8f4e'; g.beginPath(); g.arc(r(0.5), r(0.42), r(0.2), 0, 7); g.fill(); // a tree
+      g.fillStyle = '#7a5a3e'; g.fillRect(r(0.47), r(0.5), r(0.06), r(0.2));
+      g.fillStyle = '#8fc070'; g.fillRect(0, r(0.68), n, r(0.32));
+      g.fillStyle = '#9a6a42'; g.fillRect(r(0.3), r(0.72), r(0.4), r(0.05)); g.fillRect(r(0.33), r(0.77), r(0.03), r(0.08)); g.fillRect(r(0.64), r(0.77), r(0.03), r(0.08)); // bench
+      const fl = { marigold: '#f2a33a', rose: '#e0607a', sunflower: '#f5cf3a' }[s.seed] || '#f08aa8';
+      for (let k = 0; k < 14; k++) { g.fillStyle = k % 3 ? fl : '#ffffff'; g.beginPath(); g.arc(r(0.05 + rnd() * 0.9), r(0.86 + rnd() * 0.12), r(0.025), 0, 7); g.fill(); }
+    } else if (s.kind === 'roof') {
+      for (let k = 0; k < 6; k++) { const h = 0.2 + rnd() * 0.25; g.fillStyle = ['#b9c2cc', '#a9b3bd', '#c8cfd6'][k % 3]; g.fillRect(r(k * 0.17), r(0.62 - h), r(0.15), r(h + 0.1)); g.fillStyle = '#f6e7a8'; g.fillRect(r(k * 0.17 + 0.04), r(0.66 - h), r(0.03), r(0.03)); }
+      g.fillStyle = '#7f9aa8'; g.beginPath(); g.moveTo(0, r(0.62)); g.lineTo(n, r(0.55)); g.lineTo(n, n); g.lineTo(0, n); g.fill(); // tin roof
+      g.strokeStyle = '#6a8594'; g.lineWidth = r(0.015); for (let x = -0.4; x < 1.2; x += 0.1) { g.beginPath(); g.moveTo(r(x + 0.3), r(0.6)); g.lineTo(r(x), n); g.stroke(); }
+      g.fillStyle = '#e8e4dc'; g.fillRect(r(0.66), r(0.66), r(0.22), r(0.14)); g.fillStyle = '#b8b2a6'; g.beginPath(); g.arc(r(0.77), r(0.73), r(0.05), 0, 7); g.fill(); // an air-con unit
+      if (s.id === 'roofStation') { g.fillStyle = '#e2e2e2'; g.fillRect(r(0.05), r(0.44), r(0.5), r(0.06)); g.fillStyle = '#3f86d8'; g.fillRect(r(0.05), r(0.47), r(0.5), r(0.015)); }
+    } else {
+      if (sunset) { g.fillStyle = '#f7c36a'; g.beginPath(); g.arc(r(0.68), r(0.46), r(0.1), 0, 7); g.fill(); }
+      g.fillStyle = s.id === 'riverSCU' ? '#5f8f4e' : '#8aa89a'; g.beginPath(); g.moveTo(0, r(0.5)); g.quadraticCurveTo(r(0.3), r(0.32), r(0.6), r(0.48)); g.quadraticCurveTo(r(0.8), r(0.4), n, r(0.5)); g.lineTo(n, r(0.56)); g.lineTo(0, r(0.56)); g.fill(); // hills
+      g.fillStyle = sunset ? '#e0a070' : '#6fa8c8'; g.fillRect(0, r(0.55), n, r(0.25)); // the river
+      g.fillStyle = 'rgba(255,255,255,0.55)'; for (let k = 0; k < 6; k++) g.fillRect(r(rnd() * 0.85), r(0.58 + rnd() * 0.18), r(0.12), r(0.012));
+      g.fillStyle = '#9cbf6a'; g.fillRect(0, r(0.78), n, r(0.22));
+      if (s.id === 'riverHome') { g.fillStyle = '#a7784a'; g.fillRect(r(0.12), r(0.74), r(0.42), r(0.07)); for (const x of [0.15, 0.5]) g.fillRect(r(x), r(0.8), r(0.03), r(0.1)); }
+      if (s.id === 'riverXinzhuang') { g.strokeStyle = '#c9b27a'; g.lineWidth = r(0.015); for (let k = 0; k < 22; k++) { const x = r(rnd()); g.beginPath(); g.moveTo(x, n); g.lineTo(x + r(0.03), r(0.6 + rnd() * 0.15)); g.stroke(); } }
+      if (s.id === 'riverSCU') { g.fillStyle = '#b5aea2'; g.beginPath(); g.ellipse(r(0.5), r(0.8), r(0.28), r(0.12), 0, 0, 7); g.fill(); g.fillStyle = '#cfc8bc'; g.beginPath(); g.ellipse(r(0.46), r(0.76), r(0.2), r(0.06), 0, 0, 7); g.fill(); }
+    }
+  });
+}
 
 // ---- what can be collected ----
 function buildPages() {
@@ -37,7 +115,7 @@ function buildPages() {
     ...Object.entries(LALA_FOOD).filter(([, f]) => !f.home || f.festival).map(([k, f]) => ({ id: k, name: f.name, bag: f.name, pic: () => iconOf('food', k), hint: f.festival ? `${f.festival}限定。` : `${shopNames(f.sold) || '店裡'}有賣。`, desc: f.desc })),
     ...Object.entries(FOOD).map(([k, f]) => ({ id: `cat:${k}`, name: f.name, bag: f.name, pic: () => iconOf('food', k), hint: `${shopNames(f.sold) || '店裡'}有賣。`, desc: f.desc })),
   ];
-  const finds = FINDS.map((f) => ({ id: f.name, name: f.name, bag: f.name, hint: '路邊的人行道上撿得到。' }));
+  const finds = FINDS.map((f) => ({ id: f.name, name: f.name, bag: f.name, hint: '路邊的人行道上撿得到。', pic: () => findPic(f) }));
   const souvenirs = Object.entries(CATALOG).filter(([, it]) => it.souvenir).map(([k, it]) => ({ id: k, name: it.name, item: k, pic: () => thumbOf('item', k), hint: '和拉拉、高市長去旅行帶回來的。', desc: it.desc }));
   const potIds = new Set(Object.values(CROPS).map((c) => c.pot).filter(Boolean));
   const furniture = Object.entries(CATALOG).filter(([k, it]) => !it.souvenir && !potIds.has(k)).map(([k, it]) => ({
@@ -52,10 +130,10 @@ function buildPages() {
   ];
   // 探索 (James 2026-12-05): the secret places found, and the street cats made friends with
   const KIND = { garden: '藏在巷子裡的小地方', roof: '要爬上去才看得到', river: '在河邊' };
-  const spots = SPOTS.map((s) => ({ id: s.id, name: s.name, desc: s.desc, flag: (ex) => (ex.spots || []).includes(s.id), hint: `${KIND[s.kind]}。街貓朋友會帶路。` }));
+  const spots = SPOTS.map((s) => ({ id: s.id, name: s.name, desc: s.desc, flag: (ex) => (ex.spots || []).includes(s.id), pic: () => spotPic(s), hint: `${KIND[s.kind]}。街貓朋友會帶路。` }));
   const AREA = (id) => ({ gardenHome: '金門街', roofHome: '金門街', riverHome: '浮洲河堤', gardenLin: '林家花園', roofStation: '板橋車站', gardenTemple: '新莊老街', roofXinzhuang: '新莊體育館', riverXinzhuang: '新莊河濱', gardenSCU: '外雙溪', riverSCU: '外雙溪' }[id] || '街上');
-  const strays = STRAYS.map((c) => ({ id: c.id, name: `街貓・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, hint: `常在${AREA(c.near)}一帶出沒。餵牠三天就會變成朋友。` }));
-  const dogs = STRAY_DOGS.map((c) => ({ id: c.id, name: `街狗・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, hint: `常在${AREA(c.near)}一帶出沒。分牠三天吃的就會變成朋友。` }));
+  const strays = STRAYS.map((c) => ({ id: c.id, name: `街貓・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, pic: () => strayPic(c), hint: `常在${AREA(c.near)}一帶出沒。餵牠三天就會變成朋友。` }));
+  const dogs = STRAY_DOGS.map((c) => ({ id: c.id, name: `街狗・${c.name}`, desc: c.desc, flag: (ex) => !!ex.cats?.[c.id]?.friend, pic: () => strayPic(c), hint: `常在${AREA(c.near)}一帶出沒。分牠三天吃的就會變成朋友。` }));
   // 魚種圖鑑 (James 2026-12-05 河堤釣魚): every species once it's been caught (fishing.js)
   const WATER = { home: '浮洲大漢溪', xinzhuang: '新莊河濱', scu: '外雙溪' };
   const fish = FISH.map((f) => ({
