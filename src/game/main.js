@@ -1141,32 +1141,68 @@ $('dest-close').onclick = () => destPanel.classList.remove('show');
 // 跳過車程 (James 2026-12-04): on the way to 東吳 by autopilot, skip the drive. A fade, and the
 // vehicle is on the last stretch before the campus (it parks itself from there as usual); the
 // clock moves on 20 game minutes and the tank pays for the distance skipped.
-const SKIP_MIN = 20;
-// (and home again: James 2026-12-05)
-const canSkip = () => autopilot.active && ['scu', 'home', 'civic'].includes(autopilot.dest?.id) && ride === autopilot.vehicle && autopilot.remaining() > 500;
+// 回家都能快速抵達 (James 2026-12-05: 「只要是回家的自動尋路 都提供快速抵達的按鈕」): any trip the
+// game drives or walks by itself towards home gets the button, however short, whichever way it
+// was picked (自動駕駛「家」, the big map, a 🏠 house on the map); on foot it reads 快速到家.
+// The clock moves on by the distance skipped (20 game minutes for the whole 東吳 commute).
+const homeSpots = () => {
+  const out = [];
+  const h = destinations.find((d) => d.id === 'home');
+  if (h) out.push(h);
+  const fam = realty.props.find((p) => p.id === realty.family);
+  if (fam?.door) out.push(fam.door);
+  return out;
+};
+const homeish = (d) => !!d && (d.id === 'home' || homeSpots().some((h) => Math.hypot(h.x - d.x, h.z - d.z) < 80));
+const pathLeft = (pts) => (pts ? pts.reduce((a, p, i, arr) => a + (i ? Math.hypot(p.x - arr[i - 1].x, p.z - arr[i - 1].z) : 0), 0) : 0);
+const canSkipDrive = () => autopilot.active && ride === autopilot.vehicle && (homeish(autopilot.dest) ? autopilot.remaining() > 150 : ['scu', 'civic'].includes(autopilot.dest?.id) && autopilot.remaining() > 500);
+const canSkipWalk = () => walkPilot.active && !ride && homeish(walkPilot.dest) && pathLeft(walkPilot.path()) + Math.hypot(walkPilot.path()[0].x - player.pos.x, walkPilot.path()[0].z - player.pos.z) > 40;
+const canSkip = () => canSkipDrive() || canSkipWalk();
+const skipMinutes = (dist, perMin) => Math.max(1, Math.min(20, Math.round(dist / perMin)));
 $('auto-skip').onclick = () => {
   if (!canSkip() || fading) return;
+  if (canSkipWalk()) {
+    fade(() => {
+      if (!canSkipWalk()) return;
+      const pts = walkPilot.path();
+      const left = pathLeft(pts) + Math.hypot(pts[0].x - player.pos.x, pts[0].z - player.pos.z);
+      const end = pts[pts.length - 1];
+      const prev = pts.length > 1 ? pts[pts.length - 2] : player.pos;
+      player.teleport(new THREE.Vector3(end.x, 0, end.z), Math.atan2(end.x - prev.x, end.z - prev.z));
+      const m = clock.total + skipMinutes(left, 90);
+      clock.set(Math.floor(m / 1440) + 1, Math.floor((m % 1440) / 60), Math.floor(m % 60));
+      // a street friend out on a walk comes too
+      for (const c of explore.cats) if (c.walk) { c.x = end.x - 1.2; c.z = end.z - 1.2; if (c.sp) { c.sp.x = c.x; c.sp.z = c.z; } }
+      placeCamera(0, true);
+      // there: the end point can be where the car is parked, so don't leave it to the pilot
+      const was = walkPilot.dest;
+      walkPilot.stop();
+      walkPilot.hooks.onArrive?.(was);
+    });
+    return;
+  }
   fade(() => {
-    if (!canSkip()) return;
+    if (!canSkipDrive()) return;
     const v = autopilot.vehicle;
     const d = autopilot.dest;
     const r = autopilot.route;
     const pts = r.pts;
-    const s = r.length - 90;
+    const back = Math.min(90, Math.max(40, autopilot.remaining() * 0.3)); // the last stretch, parked from there as usual
+    const s = r.length - back;
     let k = pts.findIndex((q) => q.s >= s);
     if (k < 1) k = pts.length - 1;
     const a = pts[k - 1];
     const b = pts[k];
     const t = Math.max(0, Math.min(1, (s - a.s) / ((b.s - a.s) || 1)));
-    const skipped = autopilot.remaining() - 90;
+    const skipped = autopilot.remaining() - back;
     v.place(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, Math.atan2(b.x - a.x, b.z - a.z));
     const kind = v === moto ? 'moto' : 'car';
     fuel.debugSet(kind, Math.max(0.02, fuel.fuel[kind] - skipped / fuel.range));
-    const m = clock.total + SKIP_MIN;
+    const m = clock.total + skipMinutes(skipped, 390);
     clock.set(Math.floor(m / 1440) + 1, Math.floor((m % 1440) / 60), Math.floor(m % 60));
     autopilot.start(d, v);
     placeCamera(0, true);
-    const there = d.id === 'home' ? '快到家了' : d.id === 'civic' ? `快到${d.name}了` : '快到東吳了';
+    const there = homeish(d) ? '快到家了' : d.id === 'civic' ? `快到${d.name}了` : '快到東吳了';
     thoughts.say(v === moto ? `一路順風，${there}。` : `一路順暢，${there}。`);
   });
 };
@@ -2333,7 +2369,7 @@ function frame(now) {
   updateLights();
   autoBtn.classList.toggle('show', !!ride && !autopilot.active);
   autoStatus.classList.toggle('show', autopilot.active || walkPilot.active || !!explore.leadFollow?.active);
-  $('auto-skip').style.display = canSkip() ? '' : 'none';
+  { const sk = $('auto-skip'); const on = canSkip(); sk.style.display = on ? '' : 'none'; const lb = on && !ride ? '快速到家' : '跳過車程'; if (sk.textContent !== lb) sk.textContent = lb; }
   if (autopilot.active) autoText.textContent = `${autopilot.vehicle === moto ? '🛵' : '🚗'} 往${autopilot.dest.name.replace(/（.*）/, '')}・${km(autopilot.remaining())} 公里`;
   else if (walkPilot.active) autoText.textContent = `🐾 走去${walkPilot.dest.name}`;
   else if (explore.leadFollow?.active) autoText.textContent = `🐾 跟著${explore.leadFollow.name}走`;
