@@ -103,7 +103,7 @@ const coworkers = (boss) => STAFF.map((s) => {
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
 
-export function createBento({ save, clock, lala, bubbles, phone, mail, affinity, thoughts, sfx, isHome, boss = () => '老豬任', onChange }) {
+export function createBento({ trips = null, save, clock, lala, bubbles, phone, mail, affinity, thoughts, sfx, isHome, boss = () => '老豬任', onChange }) {
   const CO = coworkers(boss);
   const ALL = [...NEIGHBOURS, ...CO];
   const S = () => {
@@ -237,6 +237,25 @@ export function createBento({ save, clock, lala, bubbles, phone, mail, affinity,
     thoughts.say(`錢筒倒出來，${n} 條小魚乾！`);
   }
 
+  // 預約顧店 (James 2026-12-05 「拉拉一直出門不顧店 讓小咪可以在互動時跟他預約明天請他顧店」): from
+  // her little menu, the cat asks 拉拉 to mind the shop tomorrow; that day she makes no trips or
+  // outings (trips.js `booked`), and no trip abroad starts before it
+  function book() {
+    const s = S();
+    const t = trips?.active;
+    if (lala.away || t) { thoughts.say('拉拉現在不在家，等她回來再約。'); return; }
+    s.book = clock.day + 1;
+    persist();
+    sfx?.love?.();
+    bubbles.show(lala.item, pick(['好呀！明天我整天在家顧店，哪裡都不去～', '沒問題，明天便當小舖交給我！', '明天不出門了，陪你賣便當😊']), 5.2, 3.5);
+    thoughts.say('跟拉拉約好了：明天她在家顧便當小舖，不會出門。');
+  }
+  function bookOption() {
+    if (lala.asleep || lala.away) return [];
+    if (S().book === clock.day + 1) return [{ label: '🍱 已約好明天顧店', disabled: true, run: () => {} }];
+    return [{ label: '🍱 請拉拉明天顧店', run: book }];
+  }
+
   let box = null;
   function render(el) {
     box = el;
@@ -250,9 +269,10 @@ export function createBento({ save, clock, lala, bubbles, phone, mail, affinity,
     const m = clock.dayMin;
     const open = isOpen(m);
     const left = Math.max(0, s.plan.length - s.pi);
+    const booked = s.book === clock.day ? '今天約好了，拉拉整天在家顧店。' : s.book === clock.day + 1 ? '明天已經跟拉拉約好顧店。' : '拉拉常常出門，想確定她在家，可以點拉拉「請拉拉明天顧店」。';
     const state = !lalaHere() ? '拉拉出門了，今天沒人顧店。'
       : open ? `營業中（10:00～13:00、16:00～19:00）・今天還會來大約 ${left} 位客人` : m < OPEN ? '10:00 開店' : m < HOURS[1][0] ? `午休中，16:00 再開・今天還會來大約 ${left} 位客人` : '打烊了，明天 10:00 再開';
-    el.innerHTML = `<p class="side-head"><b>🍱 便當小舖・${L.name}</b><small>拉拉幫忙顧店：把自己煮的菜擺上架，鄰居和下班的同事會來買。${state}</small></p>
+    el.innerHTML = `<p class="side-head"><b>🍱 便當小舖・${L.name}</b><small>拉拉幫忙顧店：把自己煮的菜擺上架，鄰居和下班的同事會來買。${state}</small><small>${booked}</small></p>
       <div class="bt-sum"><span>今天賣出 <b>${s.today.n}</b> 份・<b>${s.today.fish}</b> 條</span><span>一共賣出 ${s.sold} 份${nx ? `・再 ${nx.need - s.sold} 份升「${nx.name}」（每天 ${nx.guests} 位客人）` : '・最高等級'}</span></div>
       <button class="chip ${s.till ? 'buy' : ''} bt-till" ${s.till ? '' : 'disabled'}>🪙 錢筒 ${s.till} 條${s.till ? '・倒出來' : ''}</button>
       <p class="bt-h">架上（${shelfCount()}/${SHELF_MAX}）</p>
@@ -266,5 +286,5 @@ export function createBento({ save, clock, lala, bubbles, phone, mail, affinity,
     el.querySelectorAll('[data-un]').forEach((b) => { b.onclick = () => unstock(b.dataset.un); });
   }
 
-  return { render, stock, unstock, collect, tick, level, priceOf, get state() { return S(); } };
+  return { bookOption, book, render, stock, unstock, collect, tick, level, priceOf, get state() { return S(); } };
 }

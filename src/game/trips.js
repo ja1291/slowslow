@@ -63,7 +63,7 @@ const OUTINGS = [
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHome, game }) {
+export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHome, game, booked = () => 0 }) {
   const S = () => {
     if (!save.data.trips) save.data.trips = { last: -9999, rolled: 0, history: [], active: null, plan: null };
     return save.data.trips;
@@ -98,10 +98,15 @@ export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHo
     if (m < 455 || m > 560) return;
     st.rolled = clock.day;
     if (lala.asleep && m < 470) { st.rolled = 0; return; } // wait till she's up
+    // 便當小舖 (James 2026-12-05 「拉拉一直出門不顧店」): booked to mind the shop today, she stays
+    // home all day; booked for a later day, no trip abroad that would still be on then
+    const bk = booked();
+    if (bk === clock.day) return;
+    const noAbroad = bk > clock.day;
     const since = clock.total - st.last;
     let r = Math.random();
     // a long trip abroad: not too often (every 4–5 game days at the most)
-    if (since > 4 * 1440 && r < 0.18) {
+    if (!noAbroad && since > 4 * 1440 && r < 0.18) {
       const fresh = ABROAD.filter((k) => !st.history.slice(-8).includes(k));
       const key = pick(fresh.length ? fresh : ABROAD);
       st.plan = { key, at: clock.total - m + 9 * 60 + 30, kind: 'trip' };

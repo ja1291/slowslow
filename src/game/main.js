@@ -504,6 +504,7 @@ function openFamily(who) {
   if (wishesRef && !who.asleep && !who.away) opts.unshift(...wishesRef.options(who === lala ? 'lala' : 'gao'));
   if (homeLevelRef) opts.push(...homeLevelRef.tvOption(who === lala ? 'lala' : 'gao')); // 家的等級 Lv4
   if (kitchenRef) opts.push(...kitchenRef.askOption(who === lala ? 'lala' : 'gao')); // 請他們洗碗 (James 2026-12-05)
+  if (who === lala && bentoRef) opts.push(...bentoRef.bookOption()); // 預約明天顧店 (James 2026-12-05)
   if (!opts.length) return;
   familyWho = who;
   familyPick.innerHTML = `<p>${who === lala ? '拉拉' : '高市長'}</p>` + opts.map((o, i) => `<button class="chip ${i === 0 ? 'buy' : ''}" data-i="${i}" ${o.disabled ? 'disabled' : ''}>${o.label}</button>`).join('') + '<button class="chip" data-i="x">算了</button>';
@@ -583,7 +584,8 @@ $('btn-dress').onclick = () => { $('menu').classList.remove('show'); openDress('
 $('dress-close').onclick = () => $('dress').classList.remove('show');
 // trips (James 2026-12-04): 拉拉 and 高市長 go away now and then, send photos, bring souvenirs
 phone.setPhotoRenderer(drawPhoto);
-const trips = createTrips({ save, clock, phone, lala, gao, home, bubbles, isHome: () => world.isFlat(player.pos) && atFamilyHome(), game });
+const trips = createTrips({ save, clock, phone, lala, gao, home, bubbles, isHome: () => world.isFlat(player.pos) && atFamilyHome(), game, booked: () => save.data.bento?.book || 0 });
+let bentoRef = null; // 便當小舖 (bento.js), made further down
 lala.setTripReply(trips.reply);
 gao.setTripReply(trips.reply);
 lala.item.run = () => openFamily(lala);
@@ -2654,7 +2656,8 @@ wishesRef = createWishes({ save, clock, affinity, thoughts, bubbles, phone, home
 bathingRef = createBathing({ save, clock, affinity, thoughts, bubbles, phone, lala, gao, find: (id) => kitchenRef.find(id), isHome: () => world.isFlat(player.pos), familyHouse: () => atFamilyHome() });
 hungerRef = createHunger({ save, clock, needs, player, thoughts, game, phone, affinity, lala, gao, isHome: () => world.isFlat(player.pos) && atFamilyHome() });
 // ---- 便當小舖 (James 2026-12-05): 拉拉 sells the dishes cooked at home, see bento.js ----
-const bento = createBento({ save, clock, lala, bubbles, phone, mail, affinity, thoughts, sfx, isHome: () => world.isFlat(player.pos) && atFamilyHome(), boss: () => (career.rank >= 5 ? '王假玲顧問' : '老豬任主任'), onChange: () => hud() });
+const bento = createBento({ trips, save, clock, lala, bubbles, phone, mail, affinity, thoughts, sfx, isHome: () => world.isFlat(player.pos) && atFamilyHome(), boss: () => (career.rank >= 5 ? '王假玲顧問' : '老豬任主任'), onChange: () => hud() });
+bentoRef = bento;
 $('btn-bento').onclick = () => {
   const box = $('bento-pick');
   const on = !box.classList.contains('show') || box._folding;
