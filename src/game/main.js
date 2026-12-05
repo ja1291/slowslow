@@ -820,9 +820,9 @@ function giveGift(g) {
 }
 const mail = createMail({
   save,
-  dom: { panel: $('mailbox'), list: $('mail-list'), close: $('mail-close') },
+  dom: { panel: $('mailbox'), list: $('mail-list'), close: $('mail-close'), target: $('btn-menu') },
   give: (g) => { giveGift(g); thoughts.say('收到禮物了！'); },
-  onChange: (n) => { $('mail-badge').textContent = n ? String(n) : ''; mailFlags.forEach((f) => { f.rotation.z = n ? 0 : -Math.PI / 2; }); },
+  onChange: (n) => { $('mail-badge').textContent = n ? String(n) : ''; $('menu-badge').textContent = n ? String(n) : ''; mailFlags.forEach((f) => { f.rotation.z = n ? 0 : -Math.PI / 2; }); },
 });
 $('btn-mail').onclick = () => { $('menu').classList.remove('show'); mail.show(); };
 // ---- 學生的感謝信 (James 2026-12-04): see alumni.js ----

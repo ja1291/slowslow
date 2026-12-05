@@ -895,3 +895,17 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .guide-sec summary::after { content: '›'; margin-left: auto; opacity: 0.45; transition: transform 0.25s cubic-bezier(0.32, 0.72, 0, 1); }
 .guide-sec[open] summary::after { transform: rotate(90deg); }
 .guide-sec ul { margin: 0; padding: 0 14px 12px 30px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.55; }
+
+/* 新信件提示 (James 2026-12-05): an envelope card in the middle of the screen that flies into 選單 */
+#btn-menu { position: relative; }
+#btn-menu .badge:not(:empty) { position: absolute; top: -6px; right: -6px; margin: 0; }
+.mail-pop { position: fixed; left: 50%; top: 42%; z-index: 900; transform: translate(-50%, -50%) scale(0.6); opacity: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 200px; max-width: 80vw; padding: 18px 26px 16px; border-radius: 22px; background: #fffbf3; box-shadow: 0 10px 34px rgba(43, 45, 51, 0.28); border: 2px solid #f1c27a; text-align: center; pointer-events: none; transition: transform 0.35s cubic-bezier(0.2, 1.4, 0.4, 1), opacity 0.3s; }
+.mail-pop.in { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+.mail-pop.fly { transition: transform 0.7s cubic-bezier(0.5, 0, 0.75, 0.3), opacity 0.7s ease-in; opacity: 0.2; }
+.mail-pop .env { font-size: 54px; line-height: 1; animation: mail-wiggle 0.9s ease-in-out 0.3s 2; }
+.mail-pop b { font-size: 17px; color: #c0563a; }
+.mail-pop .t { font-size: 15px; color: #2b2d33; }
+.mail-pop small { font-size: 12px; color: #7a7468; }
+@keyframes mail-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-10deg); } 75% { transform: rotate(10deg); } }
+.mail-bump { animation: mail-bump 0.45s ease-out; }
+@keyframes mail-bump { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }

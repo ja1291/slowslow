@@ -40,6 +40,7 @@ export function createMail({ save, give, onChange, dom }) {
     save.update({ mail: m });
     mails = all();
     onChange?.(unread());
+    announce();
     if (dom.panel.classList.contains('show')) render();
   }
   // take the player's own letters that match out of the box (the daily rent letter replaces the one
@@ -67,8 +68,64 @@ export function createMail({ save, give, onChange, dom }) {
       sent = (j.mails || []).filter((m) => m.id && (!m.until || m.until >= today) && (!m.since || m.since <= today)).sort((a, b) => (a.date < b.date ? 1 : -1));
       mails = all();
       onChange?.(unread());
+      announce();
     } catch { /* offline: keep what we had */ }
   }
+  // 新信件提示 (James 2026-12-05): a letter that's new to this save pops up in the middle of the
+  // screen, an envelope and its title, then flies up into the 選單 button (where the unread count
+  // sits). Each letter is announced once (save.data.mail.told). Several at once: one card each,
+  // up to three, then one card for the rest. Letters already read are never announced; nothing
+  // pops until the game has been up a few seconds.
+  const queue = [];
+  let ready = false;
+  setTimeout(() => { ready = true; announce(); }, 4000);
+  let showing = false;
+  function announce() {
+    const m = M();
+    if (!ready) return;
+    if (!m.told) m.told = m.read.slice();
+    const fresh = all().filter((x) => !m.told.includes(x.id) && !m.read.includes(x.id));
+    if (!fresh.length) return;
+    m.told.push(...fresh.map((x) => x.id));
+    if (m.told.length > 300) m.told = m.told.slice(-300);
+    save.update({ mail: m });
+    const cards = fresh.slice(0, 3).map((x) => ({ title: x.title, from: x.from, gift: !!x.gifts?.length }));
+    if (fresh.length > 3) cards.push({ title: `還有 ${fresh.length - 3} 封新信件`, from: '', gift: fresh.slice(3).some((x) => x.gifts?.length) });
+    queue.push(...cards);
+    if (!showing) next();
+  }
+  function next() {
+    const c = queue.shift();
+    if (!c) { showing = false; return; }
+    showing = true;
+    const el = document.createElement('div');
+    el.className = 'mail-pop';
+    el.innerHTML = `<div class="env">${c.gift ? '🎁' : '✉️'}</div><b>收到新信件</b><span class="t"></span>${c.from ? '<small></small>' : ''}`;
+    el.querySelector('.t').textContent = c.title || '';
+    if (c.from) el.querySelector('small').textContent = `寄件人：${c.from}`;
+    document.body.appendChild(el);
+    play('mail');
+    requestAnimationFrame(() => el.classList.add('in'));
+    // hold, then shrink and fly to the 選單 button
+    setTimeout(() => {
+      const to = dom.target?.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      if (to && to.width) {
+        const dx = to.left + to.width / 2 - (r.left + r.width / 2);
+        const dy = to.top + to.height / 2 - (r.top + r.height / 2);
+        el.style.transform = `translate(-50%, -50%) translate(${dx}px, ${dy}px) scale(0.12)`;
+      }
+      el.classList.add('fly');
+      setTimeout(() => {
+        el.remove();
+        dom.target?.classList.remove('mail-bump');
+        void dom.target?.offsetWidth;
+        dom.target?.classList.add('mail-bump');
+        setTimeout(next, 250);
+      }, 700);
+    }, 2200);
+  }
+
   function claim(m) {
     if (!m.gifts?.length || M().claimed.includes(m.id)) return;
     for (const g of m.gifts) give(g);
