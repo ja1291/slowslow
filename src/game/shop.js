@@ -74,7 +74,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     const vk = SHOPS[current].vehicles;
     const farmShopFoot = (k) => (SHOPS[k].farm ? '種子和肥料放進背包；公園每天也撿得到幾包。菜圃在三合院右邊。' : '');
     const foot = document.getElementById('shop-foot');
-    if (foot) foot.textContent = (SHOPS[current].realty ? '房子和地都在地圖上標「售」。買了以後可以請家人搬過去，也可以在選單設定停車的家。' : '') || (SHOPS[current].stall ? '家人肚子餓時會傳訊息點餐，買回家走到他們旁邊就能一起吃。' : '') || (SHOPS[current].clothes ? (SHOPS[current].clothes === 'cat' ? '在選單的「換衣服」幫小咪戴上。' : '回家走到拉拉或高市長旁邊，選「換衣服」幫他們換上。') : '') || farmShopFoot(current) || (vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。');
+    if (foot) foot.textContent = (SHOPS[current].realty ? '房子和地都在地圖上標「售」。買了以後可以請家人搬過去，也可以在選單設定停車的家。' : '') || (SHOPS[current].stall ? '家人肚子餓時會傳訊息點餐，買回家走到他們旁邊就能一起吃。' : '') || (SHOPS[current].clothes ? (SHOPS[current].clothes === 'cat' ? '在選單的「換衣服」幫小咪戴上。' : '回家走到拉拉或高市長旁邊，選「換衣服」幫他們換上。') : '') || farmShopFoot(current) || (vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' || SHOPS[current].mats ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。');
     if (vk && garage) {
       head(vk === 'car' ? '汽車（買了直接停在門口，舊的收進車庫，隨時可以換回來）' : '機車（買了直接停在門口，舊的收進車庫，隨時可以換回來）');
       const base = MODELS[vk][0];
@@ -103,7 +103,8 @@ export function createShop({ panel, list, title, balance, close, save, home, say
         for (const p of realty.props.filter((q) => q.type === type)) {
           const mine = realty.owned(p.id);
           const far = Math.round(Math.hypot(p.door.x - here.x, p.door.z - here.z) / GEO / 10) * 10; // map units → metres
-          row(p.name, `${type === 'house' ? `兩層樓透天・${HOUSE_GRADES[p.grade].name}：${HOUSE_GRADES[p.grade].text}` : type === 'apt' ? `${p.tower.floors} 層電梯大樓・${HOUSE_GRADES[p.grade].name}：${HOUSE_GRADES[p.grade].text}` : '空地'}・離三合院約 ${far} 公尺${mine ? '・已經是你的了' : ''}`, p.price, !mine && fish >= p.price, mine ? '已購買' : `售價 ${p.price} 條`, () => { if (realty.buy(p.id)) { say(type === 'land' ? `買下${p.name}了！到現場請施工隊蓋房子。` : type === 'apt' ? `買下${p.name}了！到大樓門口搭電梯上樓，選單裡可以設定停車的家。` : `買下${p.name}了！走到門口就能進去，選單裡可以設定停車的家。`); render(); } });
+          const later = !mine && realty.forSale && !realty.forSale(p);
+          row(p.name, `${type === 'house' ? `兩層樓透天・${HOUSE_GRADES[p.grade].name}：${HOUSE_GRADES[p.grade].text}` : type === 'apt' ? `${p.tower.floors} 層電梯大樓・${HOUSE_GRADES[p.grade].name}：${HOUSE_GRADES[p.grade].text}` : '空地'}・離三合院約 ${far} 公尺${mine ? '・已經是你的了' : ''}${later ? `・${realty.gate.name(p.district)}開放後才賣` : ''}`, p.price, !mine && !later && fish >= p.price, mine ? '已購買' : later ? '還沒開賣' : `售價 ${p.price} 條`, () => { if (realty.buy(p.id)) { say(type === 'land' ? `買下${p.name}了！到現場請施工隊蓋房子。` : type === 'apt' ? `買下${p.name}了！到大樓門口搭電梯上樓，選單裡可以設定停車的家。` : `買下${p.name}了！走到門口就能進去，選單裡可以設定停車的家。`); render(); } });
         }
       }
     }
@@ -199,8 +200,9 @@ export function createShop({ panel, list, title, balance, close, save, home, say
         }
       }
     }
-    if (current === 'hardware') {
-      head('蓋房子的材料（直接送到家，布置→施工用）');
+    if (current === 'hardware' || SHOPS[current].mats) {
+      const bulk = !!SHOPS[current].mats; // 三重建材批發行 (James 2026-12-05): 20 or more at 85%
+      head(bulk ? '批發建材（一次 20 份以上打 85 折，直接送到家）' : '蓋房子的材料（直接送到家，布置→施工用）');
       for (const [key, m] of Object.entries(MATERIALS)) {
         const n = save.data.mats?.[key] || 0;
         const li = document.createElement('li');
@@ -208,13 +210,13 @@ export function createShop({ panel, list, title, balance, close, save, home, say
         li.innerHTML = `${img(iconOf('mat', key))}<div><b>${m.name}</b><small>${m.desc}・售價一份 ${m.price} 條・持有 ${n}</small></div>`;
         const box = document.createElement('span');
         box.className = 'btns';
-        for (const q of [1, 5, 10]) {
-          const price = m.price * q - (q >= 10 ? m.price : 0); // buy 10, one is free
+        for (const q of bulk ? [10, 20, 50] : [1, 5, 10]) {
+          const price = bulk ? (q >= 20 ? Math.round(m.price * q * 0.85) : m.price * (q - 1)) : m.price * q - (q >= 10 ? m.price : 0); // buy 10, one is free
           const b = document.createElement('button');
           b.className = 'chip buy';
           b.textContent = `×${q}・售價 ${price}`;
           b.disabled = fish < price;
-          b.onclick = () => buyMat(key, q, price);
+          b.onclick = () => buyMat(key, q, price, bulk);
           box.appendChild(b);
         }
         li.appendChild(box);
@@ -295,14 +297,14 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     say(n > 1 ? `賣了 ${n} 份${c.name}，拿到 ${n * c.sell} 條小魚乾。阿嬤說菜很漂亮。` : `賣了一份${c.name}，${c.sell} 條小魚乾。`);
     render();
   }
-  function buyMat(key, q, price) {
+  function buyMat(key, q, price, bulk = false) {
     if (save.data.fish < price) return;
     save.addFish(-price);
     const mats = save.data.mats || (save.data.mats = {});
     mats[key] = (mats[key] || 0) + q;
     save.update({ mats });
     save.flush();
-    say(`買了 ${q} 份${MATERIALS[key].name}${q >= 10 ? '（多送一份）' : ''}，送到家了。`);
+    say(`買了 ${q} 份${MATERIALS[key].name}${bulk ? (q >= 20 ? '（批發價 85 折）' : '') : q >= 10 ? '（多送一份）' : ''}，送到家了。`);
     render();
   }
   function buyLalaFood(key) {

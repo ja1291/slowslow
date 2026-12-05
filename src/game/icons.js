@@ -116,6 +116,9 @@ const EAT = {
   waffle(g) { const y = plate(g); put(g, G.box(1.0, 0.18, 1.0), '#e0a84a', [0, y + 0.09, 0]); for (let k = -1; k <= 1; k++) { put(g, G.box(1.0, 0.03, 0.06), '#b9772f', [0, y + 0.19, k * 0.28]); put(g, G.box(0.06, 0.03, 1.0), '#b9772f', [k * 0.28, y + 0.19, 0]); } put(g, G.box(0.3, 0.12, 0.3), '#f6f0d8', [0, y + 0.25, 0]); },
   pudding(g) { const y = plate(g); put(g, G.cyl(0.34, 0.48, 0.6), '#f2d27a', [0, y + 0.3, 0]); put(g, G.cyl(0.34, 0.34, 0.1), '#8a4a1f', [0, y + 0.62, 0]); },
   strawberryCake(g) { const y = plate(g); put(g, G.box(0.9, 0.6, 0.7), '#fbf3e6', [0, y + 0.3, 0]); put(g, G.box(0.92, 0.06, 0.72), '#f0a0a8', [0, y + 0.3, 0]); put(g, G.cone(0.16, 0.3, 10), '#e0383e', [0, y + 0.76, 0], null, [Math.PI, 0, 0]); put(g, G.cyl(0.1, 0.1, 0.03, 6), '#4f9a3c', [0, y + 0.9, 0]); },
+  luRouFan(g) { const y = bowl(g, '#f6f4ee'); mound(g, '#fbf9f2', y - 0.2, [0.5, 0.2, 0.5]); for (const [x, z] of [[-0.15, 0.1], [0.12, -0.12], [0.1, 0.18], [-0.1, -0.15]]) put(g, G.box(0.18, 0.08, 0.14), '#7a3f1f', [x, y + 0.02, z]); put(g, G.box(0.22, 0.04, 0.12), '#f3d250', [0.25, y + 0.04, 0.2]); },
+  pigBloodSoup(g) { const y = bowl(g, '#e8dcc0'); for (const [x, z] of [[-0.2, 0.1], [0.15, -0.15], [0.1, 0.22], [-0.05, -0.25]]) put(g, G.box(0.18, 0.12, 0.14), '#5a2a26', [x, y, z]); sprinkle(g, '#4f9a3c', 6, 0.45, y + 0.02, 0.05, 2); },
+  migao(g) { const y = plate(g); put(g, G.cyl(0.42, 0.48, 0.38, 16), '#c99a5a', [0, y + 0.19, 0]); put(g, G.box(0.4, 0.06, 0.3), '#7a3f1f', [0, y + 0.41, 0]); sprinkle(g, '#e0b070', 6, 0.25, y + 0.45, 0.05, 3); },
   pawCookie(g) { const y = plate(g); for (const [x, z] of [[-0.3, 0.1], [0.3, -0.1], [0, 0.35]]) { put(g, G.cyl(0.26, 0.26, 0.08, 14), '#e0b070', [x, y + 0.05, z]); put(g, G.cyl(0.1, 0.1, 0.02, 10), '#c9803a', [x, y + 0.1, z + 0.05]); for (let k = -1; k <= 1; k++) put(g, G.cyl(0.04, 0.04, 0.02, 8), '#c9803a', [x + k * 0.09, y + 0.1, z - 0.12]); } },
   // home cooking
   tomatoEgg(g) { const y = plate(g); mound(g, '#f3d250', y); for (const [x, z] of [[-0.25, 0.15], [0.2, -0.2], [0.25, 0.25], [-0.1, -0.3]]) put(g, G.ball(0.15, 8), '#d8432f', [x, y + 0.3, z], [1, 0.7, 1]); sprinkle(g, '#5f9e4b', 4, 0.35, y + 0.38, 0.05, 2); },
@@ -200,6 +203,8 @@ Object.assign(EAT, {
   loachSoup(g) { const y = bowl(g, '#c9a46a'); fishSoup(g, y, '#7a6a4a'); },
   catfishSoup(g) { const y = bowl(g, '#e8dcc0', '#3f3a36'); fishSoup(g, y, '#6f6a64'); },
   kuhuaSoup(g) { const y = bowl(g, '#e6ecea'); fishSoup(g, y, '#a8b4b8'); },
+  panMullet(g) { cooked(g, '烏魚', { tint: '#c99a4a', topping: '#f6f4ee', green: '#6fae4f' }); },
+  friedSmallMullet(g) { cooked(g, '豆仔魚', { tint: '#d9a04a', n: 2 }); },
 });
 
 const model = (f) => () => { const g = new THREE.Group(); f(g); return g; };

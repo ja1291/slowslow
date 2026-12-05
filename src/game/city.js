@@ -967,6 +967,21 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     const xz = lmAt('新莊體育館') || H(-1500, -400);
     findLot(st[0] + 160, st[1] - 120, 20, 16, { search: 360, purpose: 'civicCenter' });
     findLot(xz[0] + 140, xz[1] + 90, 14, 12, { search: 360, purpose: 'civicShop2' });
+    // 三重 (third stage, James 2026-12-05 中期規劃書): round 重陽路 (OSM metres × GEO). The lots for
+    // building, its two shops, two secret places and two houses for sale.
+    const SAN = [
+      ['civicSanPark', [500, -1180], 20, 16],
+      ['civicTemple', [700, -1390], 16, 14],
+      ['civicLamp3', [660, -1250], 10, 8],
+      ['civicShop3', [700, -1150], 14, 12],
+      ['sanStall', [640, -1320], 12, 9],
+      ['sanWholesale', [780, -1250], 14, 12],
+      ['spotGardenSanchong', [740, -1450], 16, 14],
+      ['spotRoofSanchong', [840, -1600], 16, 14],
+      ['house6', [600, -1450], 26, 22],
+      ['house7', [880, -1380], 26, 22],
+    ];
+    for (const [purpose, at, w, d] of SAN) findLot(at[0], at[1], w, d, { search: 360, purpose });
   }
   // 電梯大樓 (James 2026-12-05): five towers with a flat for sale in each (realty.js), a little
   // further out than the houses. Found after every other lot, so no older lot moves; and `late`

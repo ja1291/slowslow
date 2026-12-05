@@ -20,6 +20,8 @@ import { seedName } from './furniture.js';
 //                       events: { day, done: [ids] } }
 
 const SIDEWALK = 3.2;
+// the middle of 三重 in the game's metres (OSM 重陽路一帶 × GEO)
+export const SANCHONG = [690, -1300];
 
 // ---- the secret places ----
 // lot: a lot city.js keeps free (purpose); river: a riverbank found near a place at runtime
@@ -34,6 +36,10 @@ export const SPOTS = [
   { id: 'riverXinzhuang', river: 'xinzhuang', kind: 'river', name: '新莊河濱的蘆葦叢', line: '蘆葦比我還高，風一吹沙沙響。', desc: '大漢溪新莊這一側的河濱，蘆葦長得好高。', fish: 10 },
   { id: 'gardenSCU', lot: 'spotGardenSCU', kind: 'garden', name: '外雙溪山腳的小平台', line: '山腳下的小平台，聽得到溪水聲。上班前可以來這裡發呆。', desc: '東吳附近山腳的小平台，有一棵老樹。', fish: 10, seed: 'sunflower' },
   { id: 'riverSCU', river: 'scu', kind: 'river', name: '外雙溪的大石頭', line: '溪邊的大石頭曬得暖暖的，好適合躺。', desc: '外雙溪邊被太陽曬暖的大石頭。', fish: 10 },
+  // 三重 (James 2026-12-05 中期規劃書): only once 三重 is open (civic.js); district: gated by explore.gate
+  { id: 'riverSanchong', river: 'sanchong', district: 'sanchong', kind: 'river', name: '疏洪道河堤', line: '河堤好寬，風很大。對岸是新莊，阿伯在這裡釣豆仔魚。', desc: '三重的河堤，看得到整片疏洪道的草原。', fish: 12 },
+  { id: 'gardenSanchong', lot: 'spotGardenSanchong', district: 'sanchong', kind: 'garden', name: '老廟埕後的小庭院', line: '廟後面還有一個小庭院，金爐的煙飄過來，香香的。', desc: '三重老廟後面的小庭院，阿嬤在這裡摺金紙。', fish: 10, seed: 'marigold' },
+  { id: 'roofSanchong', lot: 'spotRoofSanchong', district: 'sanchong', kind: 'roof', name: '三重的鐵皮屋頂', line: '一整片鐵皮屋頂！遠遠看得到台北的高樓。', desc: '三重老公寓頂樓加蓋的鐵皮屋頂，曬滿了衣服。', fish: 14 },
 ];
 
 // ---- the street cats ----
@@ -49,6 +55,8 @@ export const STRAYS = [
   { id: 'cream', name: '奶茶', coat: '#e6cfb0', belly: '#f6ead8', near: 'roofXinzhuang', off: -10, spots: ['roofXinzhuang', 'gardenTemple'], desc: '新莊體育館附近的奶茶色貓，聽到球聲就會躲起來。' },
   { id: 'tortie', name: '玳瑁', coat: '#3d3230', belly: '#5a4a40', patches: ['#c8742f', '#e0a050'], near: 'riverXinzhuang', off: 12, spots: ['riverXinzhuang', 'gardenTemple'], desc: '新莊河濱蘆葦叢裡的玳瑁貓，花色很像烤焦的布丁。' },
   { id: 'calico', name: '三花', coat: '#f4efe8', belly: '#ffffff', patches: ['#e08a3a', '#2f2b2c'], near: 'gardenSCU', off: 0, spots: ['gardenSCU', 'riverSCU'], desc: '東吳校園附近的三花貓，學生都會餵牠。' },
+  { id: 'sanOrange', district: 'sanchong', name: '滷蛋', coat: '#d9893a', belly: '#f0d0a0', stripes: '#a8602a', near: 'gardenSanchong', off: 0, spots: ['gardenSanchong', 'roofSanchong', 'riverSanchong'], desc: '三重老廟的橘虎斑，滷肉飯攤的阿姨都叫牠滷蛋。' },
+  { id: 'sanGrey', district: 'sanchong', name: '鐵皮', coat: '#a8aaae', belly: '#e0e0e0', near: 'roofSanchong', off: 12, spots: ['roofSanchong', 'gardenSanchong'], desc: '住在鐵皮屋頂上的灰白貓，下雨天會躲進水塔下面。' },
   { id: 'siamese', name: '咖啡', coat: '#efe3cf', belly: '#f6ede0', points: '#5a4334', eyes: '#4f8fd8', near: 'riverSCU', off: -10, spots: ['riverSCU', 'gardenSCU'], desc: '外雙溪邊的暹羅貓，臉和腳都像沾了咖啡。' },
 ];
 export const STRAY_DOGS = [
@@ -59,6 +67,8 @@ export const STRAY_DOGS = [
   { id: 'dogBrown', dog: true, name: '可可', coat: '#7a4a2a', belly: '#b07a50', near: 'gardenTemple', off: 20, spots: ['gardenTemple', 'riverXinzhuang'], desc: '慈祐宮的廟狗，拜拜的人都會分牠一點東西。' },
   { id: 'dogShiba', dog: true, name: '柴柴', coat: '#d0803a', belly: '#f6e6d0', near: 'roofXinzhuang', off: 22, spots: ['roofXinzhuang', 'gardenTemple', 'riverXinzhuang'], desc: '新莊體育館附近的柴犬，不知道為什麼總是在笑。' },
   { id: 'dogGrey', dog: true, name: '灰熊', coat: '#6f6a66', belly: '#a8a29c', near: 'riverXinzhuang', off: -20, spots: ['riverXinzhuang', 'roofXinzhuang'], desc: '新莊河濱的大灰狗，個子大，脾氣超好。' },
+  { id: 'dogSanBlack', dog: true, district: 'sanchong', name: '豆豆', coat: '#2b2829', belly: '#f2efe8', near: 'riverSanchong', off: 20, spots: ['riverSanchong', 'gardenSanchong'], desc: '三重河堤的黑白狗，會追著腳踏車跑一小段。' },
+  { id: 'dogSanTan', dog: true, district: 'sanchong', name: '米糕', coat: '#c99a5a', belly: '#f0dcb8', near: 'gardenSanchong', off: -20, spots: ['gardenSanchong', 'roofSanchong', 'riverSanchong'], desc: '老廟前的米黃色土狗，每天等米糕攤收攤分牠一口。' },
   { id: 'dogCream', dog: true, name: '饅頭', coat: '#e9d8b8', belly: '#f6ecd8', near: 'gardenSCU', off: 20, spots: ['gardenSCU', 'riverSCU'], desc: '東吳校狗，學生幫牠掛了學生證。' },
 ];
 
@@ -217,10 +227,11 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     home: [homeXZ, 1100],
     xinzhuang: [lmAt(/慈祐宮/) || lmAt(/新莊體育館/) || homeXZ, 1100],
     scu: [lmAt(/東吳大學/) || [city.route.at(-1)[0], city.route.at(-1)[1]], 700],
+    sanchong: [[290, -675], 400, 25], // 重新堤外道, just outside the levee by 重新橋: the water is a little further off
   };
   const usedRiver = [];
   function riverbank(key) {
-    const [[tx, tz], R] = RIVER_AT[key];
+    const [[tx, tz], R, reach = 13] = RIVER_AT[key];
     let best = null;
     let bd = Infinity;
     for (const r of city.roads) {
@@ -244,7 +255,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
             const o = r.half + SIDEWALK;
             const px = x + nx * (o + 4);
             const pz = z + nz * (o + 4);
-            if (!city.inWater(x + nx * (o + 13), z + nz * (o + 13))) continue;
+            if (![13, 18, 23, 28].some((dd) => dd <= reach && city.inWater(x + nx * (o + dd), z + nz * (o + dd)))) continue;
             if (city.inWater(px, pz) || !freeAt(px, pz, 3)) continue;
             if (usedRiver.some(([qx, qz]) => Math.hypot(qx - px, qz - pz) < 300)) continue;
             bd = d;
@@ -388,9 +399,13 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
   }
   const spotById = (id) => spots.find((s) => s.def.id === id);
 
+  // a later district's places, cats and dogs stay out of reach until it opens (civic.js sets gate.open)
+  const gate = { open: () => true };
+  const openFor = (def) => !def.district || gate.open(def.district);
   function discover(sp) {
     const e = E();
     if (e.spots.includes(sp.def.id)) return;
+    if (!openFor(sp.def)) return;
     e.spots.push(sp.def.id);
     persist();
     save.addFish(sp.def.fish);
@@ -432,7 +447,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
   }
   const catSave = (c) => { const e = E(); return e.cats[c.def.id] || (e.cats[c.def.id] = { fed: 0, day: 0, friend: false }); };
   const foodInBag = () => CAT_FOOD.find((n) => (save.data.bag?.[n] || 0) > 0);
-  const undiscovered = (c) => c.def.spots.map(spotById).filter((s) => s && !s.found());
+  const undiscovered = (c) => c.def.spots.map(spotById).filter((s) => s && !s.found() && openFor(s.def));
   for (const c of cats) {
     world.interactables.push({
       name: `stray_${c.def.id}`, y: 0, r: 2.8,
@@ -521,6 +536,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     { key: 'banqiao', at: spotAt('roofStation') || lmAt(/板橋車站/), r0: 20, r1: 300, n: 1 },
     { key: 'xinzhuang', at: spotAt('gardenTemple') || lmAt(/慈祐宮/), r0: 20, r1: 300, n: 1 },
     { key: 'scu', at: spotAt('gardenSCU') || [city.route.at(-1)[0], city.route.at(-1)[1]], r0: 20, r1: 320, n: 1 },
+    { key: 'sanchong', at: spotAt('gardenSanchong') || SANCHONG, r0: 20, r1: 300, n: 1, district: 'sanchong' },
   ];
   // sidewalk points per region, gathered once
   const walkPts = {};
@@ -572,7 +588,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     if (e.events.day !== day) { e.events = { day, done: [] }; persist(); }
     for (const rg of REGIONS()) {
       const pts = walkPts[rg.key];
-      if (!pts?.length) continue;
+      if (!pts?.length || (rg.district && !gate.open(rg.district))) continue;
       const r = mulberry(day * 7919 + rg.key.length * 131 + Math.round(rg.r1));
       const kinds = rg.key === 'home' ? ['cart', 'busker', 'lost'] : [pick(r, ['cart', 'busker', 'lost'])];
       const taken = [];
@@ -758,7 +774,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     for (const c of cats) updateCat(c, dt, p);
   }
   function updateCat(c, dt, p) {
-    const far = Math.abs(c.x - p.x) > 200 || Math.abs(c.z - p.z) > 200;
+    const far = Math.abs(c.x - p.x) > 200 || Math.abs(c.z - p.z) > 200 || !openFor(c.def);
     c.m.group.visible = !far;
     if (far && c.state !== 'lead') { c.x = c.hx; c.z = c.hz; c.state = 'idle'; return; }
     const s = catSave(c);
@@ -844,7 +860,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
   }
 
   return {
-    update, hooks, spots, cats,
+    update, hooks, spots, cats, gate,
     // the map: found secret places and today's events
     places: () => [
       ...spots.filter((s) => s.found()).map((s) => ({ name: s.def.name, x: s.x, z: s.z, kind: 'park', major: false })),

@@ -1239,18 +1239,21 @@ function recycleDraw() {
   const lines = [];
   let total = 0;
   let jackpots = 0;
+  let pieces = 0;
   for (const [name, value] of Object.entries(RECYCLE)) {
     const n = bag[name] || 0;
     if (!n) continue;
     let got = 0;
     for (let k = 0; k < n; k++) { if (Math.random() < 0.01) { got += value * 10; jackpots++; } else got += value; }
     total += got;
+    pieces += n;
     lines.push(`${name} ×${n}：${got} 條`);
     delete bag[name];
   }
   if (!total) return null;
   save.addFish(total);
-  save.update({ bag });
+  // every piece counts toward 三重 (James 2026-12-05 中期規劃書: 回收物累計 150 件)
+  save.update({ bag, recycled: (save.data.recycled || 0) + pieces });
   save.flush();
   return { total, jackpots, lines };
 }
@@ -2479,7 +2482,7 @@ const landlord = createLandlord({ save, clock, realty, world, mail, thoughts, on
 shop.setLandlord(landlord);
 moneyRef = { stocks, landlord };
 // ---- 城市建設 (James 2026-12-05, 中期規劃書): see civic.js ----
-civicRef = createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity, phone, explore, fishing, panel: $('civic'), onChange: () => hud() });
+civicRef = createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity, phone, explore, fishing, realty, panel: $('civic'), onChange: () => hud() });
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });

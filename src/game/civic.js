@@ -32,6 +32,12 @@ import { CROPS, SHOPS, MATERIALS, seedName } from './furniture.js';
 export const DISTRICTS = {
   home: { name: '本里', full: '本里（金門街一帶）' },
   banxin: { name: '板橋新莊', full: '板橋新莊', need: { built: ['home', 3] }, needText: '本里先蓋好 3 項' },
+  // 三重: 高市長 ♥3, 150 recyclables handed to him in all, 3 built in 本里, then the 淨灘 with him
+  sanchong: { name: '三重', full: '三重（重陽路一帶）', need: { built: ['home', 3], hearts: ['gao', 3], recycled: 150, task: 'cleanup' }, needText: '本里蓋好 3 項、高市長 ♥3、交給高市長的回收物累計 150 件，再陪高市長去三重疏洪道淨灘' },
+};
+// the one-off things a district asks for (task in DISTRICTS.need)
+export const TASKS = {
+  cleanup: { name: '疏洪道淨灘', where: 'riverSanchong', piles: 5, text: '到三重疏洪道河堤把垃圾撿乾淨' },
 };
 
 export const STREET_STYLES = {
@@ -47,15 +53,22 @@ export const SHOP_POOL = {
   civicSweets: { name: '貓掌甜點', color: '#e58fa6', desc: '雞蛋布丁、草莓蛋糕、貓掌餅乾。' },
 };
 
+const LAMP_OPTS = {
+  gas: { name: '復古煤氣燈', desc: '黑色鑄鐵燈柱，玻璃燈箱，像老電影裡的街角。' },
+  warm: { name: '暖黃 LED 路燈', desc: '細長的彎頸路燈，暖黃色的光。' },
+  ear: { name: '貓耳造型燈', desc: '圓圓的燈罩上有兩個貓耳朵，晚上看像一排貓頭。' },
+};
+// the unique shops of a district: there from the start, open once the district is (lot: city.js)
+export const FIXTURES = [
+  { id: 'sanStall', lot: 'sanStall', district: 'sanchong', shop: 'sanStall', name: '三重古早味', color: '#b8473a', w: 12, d: 9 },
+  { id: 'sanWholesale', lot: 'sanWholesale', district: 'sanchong', shop: 'sanWholesale', name: '三重建材批發行', color: '#6b5a3a', w: 14, d: 12 },
+];
+
 export const LOTS = [
   {
     id: 'lamp', lot: 'civicLamp', district: 'home', name: '巷口路燈', fish: 80, days: 1, w: 10, d: 8,
     effect: '晚上巷口亮起來，每晚第一次經過心情 +5。',
-    opts: {
-      gas: { name: '復古煤氣燈', desc: '黑色鑄鐵燈柱，玻璃燈箱，像老電影裡的街角。' },
-      warm: { name: '暖黃 LED 路燈', desc: '細長的彎頸路燈，暖黃色的光。' },
-      ear: { name: '貓耳造型燈', desc: '圓圓的燈罩上有兩個貓耳朵，晚上看像一排貓頭。' },
-    },
+    opts: LAMP_OPTS,
   },
   {
     id: 'cats', lot: 'civicCats', district: 'home', name: '街貓之家', fish: 100, days: 1, w: 12, d: 10,
@@ -119,6 +132,35 @@ export const LOTS = [
   },
   {
     id: 'shop2', lot: 'civicShop2', kind: 'shop', district: 'banxin', name: '新莊空店面', fish: 350, days: 2, w: 14, d: 12, shop: true,
+    effect: '新店開幕，進去買東西。',
+    opts: SHOP_POOL,
+  },
+  // ---- 三重 (third stage) ----
+  {
+    id: 'sanPark', lot: 'civicSanPark', district: 'sanchong', name: '疏洪道河濱公園', fish: 700, days: 3, w: 20, d: 16,
+    effect: '每天去一次。',
+    opts: {
+      court: { name: '籃球場', desc: '紅綠色的籃球場，每天去投籃心情 +15（精神 −5）。' },
+      picnic: { name: '草坪野餐區', desc: '大樹下的野餐桌，坐著吃東西：飽足 +20、心情 +10。' },
+      dogs: { name: '狗狗公園', desc: '有圍欄的狗狗公園，三重的街狗都在這裡玩。每天去心情 +15，狗狗常叼樹枝給你。' },
+    },
+  },
+  {
+    id: 'temple', lot: 'civicTemple', district: 'sanchong', name: '老廟埕修繕', fish: 400, days: 2, w: 16, d: 14,
+    effect: '可以坐、可以拜拜、可以聽戲。',
+    opts: {
+      paint: { name: '重漆廟埕', desc: '紅柱子重新上漆、石獅子洗乾淨。每天拜拜心情 +10，有時候會求到好籤（小魚乾）。' },
+      pavilion: { name: '涼亭石椅', desc: '廟埕旁加一座涼亭和石椅，每天坐一下精神 +12。' },
+      stage: { name: '小戲台', desc: '廟埕前的小戲台，每天聽一齣布袋戲心情 +15；節日當天加演。' },
+    },
+  },
+  {
+    id: 'lamp3', lot: 'civicLamp3', kind: 'lamp', district: 'sanchong', name: '三重巷口路燈', fish: 80, days: 1, w: 10, d: 8,
+    effect: '晚上巷口亮起來，每晚第一次經過心情 +5。',
+    opts: LAMP_OPTS,
+  },
+  {
+    id: 'shop3', lot: 'civicShop3', kind: 'shop', district: 'sanchong', name: '三重空店面', fish: 350, days: 2, w: 14, d: 12, shop: true,
     effect: '新店開幕，進去買東西。',
     opts: SHOP_POOL,
   },
@@ -413,6 +455,71 @@ const BUILD = {
       board(g, ['圖書館分館'], 0, 4.8, 2.06, 5, 0.9, { bg: '#4f7a3e', fg: '#ffffff', w: 320, h: 56, font: 32 });
     }
   },
+  sanPark(g, opt) {
+    add(g, new THREE.PlaneGeometry(19, 15).rotateX(-Math.PI / 2), '#8fbf6a', 0, 0.05, 0);
+    if (opt === 'court') {
+      add(g, new THREE.PlaneGeometry(14, 10).rotateX(-Math.PI / 2), '#3f8a5a', 0, 0.07, -1.5);
+      add(g, new THREE.PlaneGeometry(10, 7).rotateX(-Math.PI / 2), '#c0504d', 0, 0.08, -1.5);
+      for (const [w, d, x, z] of [[14, 0.1, 0, -6.5], [14, 0.1, 0, 3.5], [0.1, 10, -7, -1.5], [0.1, 10, 7, -1.5], [0.1, 10, 0, -1.5]]) add(g, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), '#f4f2ec', x, 0.09, z);
+      for (const s of [-1, 1]) {
+        add(g, C(0.12, 0.12, 3.4), '#5a6068', s * 6.2, 1.7, -1.5);
+        add(g, B(0.1, 1.1, 1.8), '#f4f2ec', s * 5.95, 3.4, -1.5);
+        add(g, new THREE.TorusGeometry(0.3, 0.04, 6, 14), '#e0703a', s * 5.55, 3.0, -1.5).rotation.x = Math.PI / 2;
+      }
+      add(g, new THREE.SphereGeometry(0.28, 12, 10), '#e0703a', 1.5, 0.28, 1.2);
+    } else if (opt === 'picnic') {
+      add(g, C(0.6, 0.8, 4, 10), '#6b5040', -4, 2, -3);
+      add(g, new THREE.SphereGeometry(3.4, 12, 10), '#3f7a45', -4, 5.6, -3);
+      for (const [x, z] of [[-1, -1], [3.5, 1.5]]) {
+        add(g, B(2.6, 0.15, 1.2), '#a0764a', x, 0.85, z);
+        for (const s of [-1, 1]) add(g, B(2.6, 0.12, 0.4), '#a0764a', x, 0.5, z + s * 0.95);
+        add(g, B(0.15, 0.85, 1), '#7a5a3e', x, 0.42, z);
+      }
+      add(g, B(1.6, 0.04, 1.4), '#e05a5a', 3.5, 0.94, 1.5);
+      add(g, B(0.6, 0.4, 0.4), '#c9a46a', 3.2, 1.15, 1.4);
+    } else {
+      for (const [w, d, x, z] of [[17, 0.12, 0, -6.5], [0.12, 13, -8.5, 0], [0.12, 13, 8.5, 0], [7, 0.12, -5, 6.5], [7, 0.12, 5, 6.5]]) add(g, B(w, 1.1, d || 0.12), '#8a9096', x, 0.55, z);
+      for (const [x, z, h] of [[-4, -3, 0.6], [-2.4, -3.3, 1.0]]) add(g, B(1.2, h, 1.2), '#e0b030', x, h / 2, z);
+      for (let k = 0; k < 5; k++) add(g, C(0.12, 0.12, 0.9, 6), k % 2 ? '#e0533a' : '#f4f2ec', 2 + k * 1.1, 0.45, -3);
+      add(g, C(0.5, 0.4, 0.4, 12), '#4f8fd8', 5.5, 0.2, 2);
+      for (const [k, x, z, a] of [[0, -1, 1, 0.4], [1, 2.5, -0.5, 2.2]]) {
+        const d = makeStray({ id: k ? 'dogShiba' : 'parkDog', dog: true, name: '', coat: k ? '#d0803a' : '#e9d8b8', belly: '#f6ecd8' });
+        d.group.position.set(x, 0, z);
+        d.group.rotation.y = a;
+        g.add(d.group);
+      }
+    }
+  },
+  temple(g, opt) {
+    add(g, new THREE.PlaneGeometry(15, 13).rotateX(-Math.PI / 2), '#c9b8a0', 0, 0.05, 0);
+    // the little temple at the back: red pillars, a curved green-tiled roof, a censer in front
+    add(g, B(9, 4.2, 4), '#e9d8c0', 0, 2.1, -4);
+    for (const x of [-3.6, -1.2, 1.2, 3.6]) add(g, C(0.22, 0.22, 4.2, 10), opt === 'paint' ? '#d0302a' : '#9a4a3a', x, 2.1, -1.8);
+    const roof = add(g, B(10.6, 0.5, 5.6), opt === 'paint' ? '#2f8a6a' : '#4f7a6a', 0, 4.6, -3.6);
+    roof.rotation.x = 0.06;
+    for (const s of [-1, 1]) add(g, new THREE.ConeGeometry(0.4, 1.2, 6), '#e0b030', s * 5.2, 5.2, -1.2).rotation.z = s * 0.8;
+    add(g, B(1.6, 2.6, 0.1), '#8a3a2a', 0, 1.3, -1.95);
+    add(g, C(0.7, 0.5, 0.8, 10), '#b08a3a', 0, 0.4, 1);
+    add(g, C(0.4, 0.4, 0.2, 10), '#7a5a2a', 0, 0.9, 1);
+    for (const s of [-1, 1]) { add(g, B(0.9, 0.6, 0.9), '#9a9a92', s * 3, 0.3, 0); add(g, new THREE.SphereGeometry(0.45, 8, 6), '#b8b8b0', s * 3, 1, 0); }
+    if (opt === 'pavilion') {
+      for (const [x, z] of [[4.2, 2], [6.6, 2], [4.2, 4.6], [6.6, 4.6]]) add(g, C(0.15, 0.15, 3, 8), '#9a4a3a', x, 1.5, z);
+      const r = add(g, new THREE.ConeGeometry(2.6, 1.4, 6), '#2f8a6a', 5.4, 3.7, 3.3);
+      r.rotation.y = Math.PI / 6;
+      add(g, C(0.6, 0.6, 0.8, 12), '#9a9a92', 5.4, 0.4, 3.3);
+      for (const [x, z] of [[4.2, 3.3], [6.6, 3.3]]) add(g, C(0.3, 0.3, 0.5, 10), '#9a9a92', x, 0.25, z);
+    } else if (opt === 'stage') {
+      add(g, B(5, 1.2, 3), '#8a3a2a', -4.5, 0.6, 3.6);
+      for (const x of [-6.8, -2.2]) add(g, B(0.2, 3, 0.2), '#d0302a', x, 2.7, 2.4);
+      add(g, B(5, 0.3, 0.2), '#d0302a', -4.5, 4.2, 2.4);
+      add(g, B(4.4, 1.6, 0.05), '#e0b030', -4.5, 2.4, 2.25);
+      for (let k = 0; k < 3; k++) add(g, B(0.9, 0.4, 0.5), '#a0764a', 2 + k * 1.6, 0.2, 4.5);
+    } else {
+      for (const x of [-6, 6]) { add(g, B(0.2, 3.6, 0.2), '#d0302a', x, 1.8, 5.5); add(g, new THREE.SphereGeometry(0.4, 10, 8), '#e0302a', x, 3.8, 5.5).scale.y = 1.3; }
+      add(g, B(12.2, 0.05, 0.05), '#3a2f28', 0, 3.6, 5.5);
+      for (let k = 0; k < 7; k++) add(g, new THREE.SphereGeometry(0.28, 8, 6), '#e0302a', -4.5 + k * 1.5, 3.3, 5.5).scale.y = 1.3;
+    }
+  },
   shop(g, opt) {
     const s = SHOP_POOL[opt] || Object.values(SHOP_POOL)[0];
     add(g, B(12, 6.5, 8), '#f1ebe0', 0, 3.25, -1.6);
@@ -463,7 +570,7 @@ function styleSample(key) {
   return g;
 }
 
-export function createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity = null, phone = null, explore = null, fishing = null, panel, onChange = () => {} }) {
+export function createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity = null, phone = null, explore = null, fishing = null, realty = null, panel, onChange = () => {} }) {
   const root = new THREE.Group();
   scene.add(root);
   const CV = () => {
@@ -471,6 +578,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     c.lots = c.lots || {};
     c.style = c.style || {};
     c.daily = c.daily || { day: 0, done: [] };
+    c.tasks = c.tasks || {};
     return c;
   };
   const persist = () => { save.update({ civic: CV() }); onChange(); };
@@ -513,12 +621,25 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     }
     return null;
   }
-  const districtOpen = (district) => {
+  // what a district still asks for: [{ key, text, ok }] (the task last, once the rest is done)
+  const HEART_NAME = { gao: '高市長', lala: '拉拉' };
+  function needParts(district) {
     const n = DISTRICTS[district]?.need;
-    if (!n) return true;
-    if (n.built) return builtIn(n.built[0]).length >= n.built[1];
-    return true;
-  };
+    if (!n) return [];
+    const out = [];
+    if (n.built) { const k = builtIn(n.built[0]).length; out.push({ key: 'built', text: `${DISTRICTS[n.built[0]].name}蓋好 ${Math.min(k, n.built[1])}/${n.built[1]} 項`, ok: k >= n.built[1] }); }
+    if (n.hearts) { const h = affinity?.heartsOf?.(n.hearts[0]) ?? 0; out.push({ key: 'hearts', text: `${HEART_NAME[n.hearts[0]]} ♥${Math.min(h, n.hearts[1])}/${n.hearts[1]}`, ok: h >= n.hearts[1] }); }
+    if (n.recycled) { const k = save.data.recycled || 0; out.push({ key: 'recycled', text: `交給高市長的回收物 ${Math.min(k, n.recycled)}/${n.recycled} 件`, ok: k >= n.recycled }); }
+    if (n.task) out.push({ key: 'task', text: TASKS[n.task].text, ok: !!CV().tasks[n.task], task: n.task });
+    return out;
+  }
+  const districtOpen = (district) => needParts(district).every((q) => q.ok);
+  // the task can be done once everything else is
+  const taskReady = (district) => { const ps = needParts(district); return ps.some((q) => q.key === 'task' && !q.ok) && ps.every((q) => q.key === 'task' || q.ok); };
+  // the later districts' secret places, strays and houses wait for the district too
+  if (explore?.gate) explore.gate.open = districtOpen;
+  if (realty?.gate) { realty.gate.open = districtOpen; realty.gate.name = (d) => DISTRICTS[d]?.name || ''; realty.redraw?.(); }
+  const needLeft = (district) => needParts(district).filter((q) => !q.ok).map((q) => q.text).join('、') || DISTRICTS[district].needText;
   for (const lot of LOTS) {
     const L = lot.place ? riverLot(lot) : city.lots.find((l) => l.purpose === lot.lot);
     if (!L) continue;
@@ -570,6 +691,8 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     shop: [[0, -1.8, 12, 6.5, 7.6]],
     river: [],
     center: [],
+    sanPark: [],
+    temple: [[0, -4, 9, 4.2, 4]],
   };
   function clearShown(site) {
     if (site.shown) {
@@ -588,7 +711,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (s === 'queued') return ['等待開工', optName(id, r.opt), '等這一區的工程做完'];
     if (s === 'funding' || s === 'rebuildFund') return ['募資中', optName(id, r.opt), `${r.paid} / ${priceOf(id)} 條`];
     if (s === 'built') return [optName(id, r.built), `捐贈：林慢慢`, lot.effect.split('，')[0].slice(0, 14)];
-    if (!districtOpen(lot.district)) return ['還沒開放', lot.name, DISTRICTS[lot.district].needText];
+    if (!districtOpen(lot.district)) return ['還沒開放', lot.name, (needParts(lot.district).find((q) => !q.ok)?.text || '').slice(0, 14)];
     return ['建設預定地', lot.name, `售價 ${lot.fish} 條・可選 ${Object.keys(lot.opts).length} 種`];
   }
   // draw a lot as it stands (or as `over` says, for a try-out)
@@ -631,13 +754,121 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   }
   for (const id of Object.keys(sites)) show(id);
 
+  // ---- a district's own shops (FIXTURES): shuttered until it opens ----
+  const fixtures = [];
+  for (const fx of FIXTURES) {
+    const L = city.lots.find((l) => l.purpose === fx.lot);
+    if (!L) continue;
+    const g = new THREE.Group();
+    g.position.set(L.x, 0, L.z);
+    g.rotation.y = Math.atan2(-L.nx, -L.nz);
+    root.add(g);
+    g.updateMatrixWorld(true);
+    const W = (lx, lz) => new THREE.Vector3(lx, 0, lz).applyMatrix4(g.matrixWorld);
+    const f = { fx, g, W, x: L.x, z: L.z, shown: null, isOpen: null };
+    fixtures.push(f);
+    tmpBox({ W, g, solids: [] }, 0, -fx.d / 2 + 3.4, fx.w - 2, 6, 6);
+    const door = W(0, fx.d / 2 - 0.5);
+    world.interactables.push({
+      name: `civicFix_${fx.id}`, x: door.x, z: door.z, y: 0, r: 3.2,
+      get label() { return districtOpen(fx.district) ? `進去逛逛：${fx.name}` : `${fx.name}（${DISTRICTS[fx.district].name}開放後營業）`; },
+      run: () => { if (districtOpen(fx.district)) game.openShop(fx.shop); else say(`鐵門拉下來了，貼著「${DISTRICTS[fx.district].name}開放後營業」。`); },
+    });
+  }
+  function showFixture(f) {
+    const open = districtOpen(f.fx.district);
+    if (f.isOpen === open) return;
+    f.isOpen = open;
+    if (f.shown) { f.g.remove(f.shown); f.shown.traverse((o) => { o.geometry?.dispose(); if (o.material?.map) o.material.map.dispose(); }); }
+    const g = new THREE.Group();
+    const { w, d, name, color } = f.fx;
+    add(g, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), '#cfc9bd', 0, 0.035, 0).castShadow = false;
+    const bz = -d / 2 + 3.4;
+    add(g, B(w - 2, 6, 6), '#e9e2d4', 0, 3, bz);
+    add(g, B(w - 1.6, 0.4, 6.4), '#7a6a5a', 0, 6.2, bz);
+    board(g, [name], 0, 4.9, bz + 3.05, w - 3.5, 1.2, { bg: color, fg: '#ffffff', w: 380, h: 64, font: 38 });
+    if (open) {
+      add(g, B(w - 5, 3, 0.1), glassMat(), -1, 1.9, bz + 3.02);
+      for (let k = 0; k < Math.floor((w - 2) / 2); k++) { const a = add(g, B(2, 0.12, 1.8), k % 2 ? '#f4f2ec' : color, -(w - 2) / 2 + 1 + k * 2, 3.6, bz + 3.8); a.rotation.x = -0.3; }
+      if (f.fx.shop === 'sanWholesale') for (const [x, c] of [[-3.5, '#b7735c'], [-2, '#9a9a92'], [3, '#c9a46a']]) add(g, B(1.2, 0.8, 1), c, x, 0.4, bz + 4.2);
+      else for (let k = 0; k < 2; k++) { add(g, B(0.9, 0.75, 0.9), '#f4f2ec', -2 + k * 3.5, 0.37, bz + 5); for (const s of [-1, 1]) add(g, C(0.25, 0.25, 0.45, 8), '#e0302a', -2 + k * 3.5 + s * 0.8, 0.22, bz + 5); }
+    } else {
+      // the roller shutter down
+      add(g, B(w - 3, 3.4, 0.1), '#a8aaae', 0, 1.7, bz + 3.02);
+      for (let k = 0; k < 10; k++) add(g, B(w - 3, 0.04, 0.12), '#8a8c90', 0, 0.2 + k * 0.33, bz + 3.05);
+      board(g, [`${DISTRICTS[f.fx.district].name}開放後營業`], 0, 1.8, bz + 3.1, 4, 0.8, { bg: '#f6efe0', fg: '#3a2f28', w: 256, h: 52, font: 26 });
+    }
+    f.g.add(g);
+    f.shown = g;
+  }
+  for (const f of fixtures) showFixture(f);
+
+  // ---- a district's task: the 疏洪道淨灘 with 高市長 (James 2026-12-05 中期規劃書) ----
+  const tasks = [];
+  for (const [key, T] of Object.entries(TASKS)) {
+    const sp = explore?.spots.find((q) => q.def.id === T.where);
+    if (!sp) continue;
+    const district = Object.keys(DISTRICTS).find((k) => DISTRICTS[k].need?.task === key);
+    const g = new THREE.Group();
+    sp.g.add(g);
+    const piles = [];
+    const LOCAL = [[-14, 3], [-8, 3.4], [8, 3.2], [14, 3.6], [20, 3]].slice(0, T.piles);
+    LOCAL.forEach(([lx, lz], k) => {
+      const pg = new THREE.Group();
+      pg.position.set(lx, 0, lz);
+      add(pg, B(0.7, 0.25, 0.5), '#cfe0e8', 0, 0.12, 0);
+      add(pg, C(0.12, 0.12, 0.5, 8), '#6fb0d8', 0.4, 0.12, 0.2).rotation.z = Math.PI / 2;
+      add(pg, B(0.5, 0.3, 0.4), '#c9a46a', -0.4, 0.15, -0.2);
+      add(pg, new THREE.SphereGeometry(0.3, 8, 6), '#3a3a3a', 0.1, 0.25, -0.35).scale.y = 0.6;
+      g.add(pg);
+      const at = new THREE.Vector3(lx, 0, lz).applyMatrix4(sp.g.matrixWorld);
+      const pile = { pg, done: () => (CV().tasks[`${key}Piles`] || []).includes(k) };
+      piles.push(pile);
+      world.interactables.push({
+        name: `civicTask_${key}_${k}`, x: at.x, z: at.z, y: 0, r: 2.6, label: '撿垃圾（淨灘）',
+        enabled: () => taskReady(district) && !pile.done(),
+        run: () => {
+          const c = CV();
+          const got = c.tasks[`${key}Piles`] || (c.tasks[`${key}Piles`] = []);
+          if (got.includes(k)) return;
+          got.push(k);
+          save.addItem(pickOne(['寶特瓶', '瓶蓋', '紙箱', '舊拖鞋']), 1);
+          needs?.bump('energy', -3);
+          pg.visible = false;
+          if (got.length >= piles.length) {
+            c.tasks[key] = clock.day;
+            persist();
+            player.setMood?.('smile', 4);
+            needs?.bump('fun', 15);
+            affinity?.add('gao', 5, '');
+            say(`河堤撿乾淨了！撿到的東西可以拿回家給高市長回收。`);
+            phone?.receive('gao', `今天的淨灘辛苦了。三重的里長說要謝謝你，那邊的建設預定地開放了，有空去看看。`);
+          } else { persist(); say(`撿起來了。還有 ${piles.length - got.length} 堆。`); }
+        },
+      });
+    });
+    tasks.push({ key, district, g, piles });
+  }
+  const showTasks = () => { for (const t of tasks) { const on = taskReady(t.district); t.g.visible = on; for (const p of t.piles) p.pg.visible = on && !p.done(); } };
+  showTasks();
+  // 高市長 asks, once, when everything but the task is done
+  const invite = () => {
+    for (const t of tasks) {
+      if (!taskReady(t.district) || CV().tasks[`${t.key}Asked`]) continue;
+      CV().tasks[`${t.key}Asked`] = clock.day;
+      persist();
+      phone?.receive('gao', `${DISTRICTS[t.district].name}的疏洪道河岸好髒，週末要不要跟市長一起去淨灘？到三重疏洪道河堤，把垃圾撿一撿就好。`);
+      say(`高市長傳訊息：要不要一起去${DISTRICTS[t.district].name}疏洪道河堤淨灘？（地圖上有標）`);
+    }
+  };
+
   // ---- money ----
   function donate(id, n) {
     const lot = LOT[id];
     const r = recOf(id);
     // (James 2026-12-05: 「補足」按了沒反應. Buttons are never greyed out now; whatever stops a
     // donation is said at the top of the panel, where it can be seen)
-    if (!districtOpen(lot.district)) { tell(`${DISTRICTS[lot.district].name}還沒開放：${DISTRICTS[lot.district].needText}。`); return; }
+    if (!districtOpen(lot.district)) { tell(`${DISTRICTS[lot.district].name}還沒開放：${needLeft(lot.district)}。`); return; }
     if (!r.opt) { tell('先選要蓋哪一種。'); return; }
     if (!styleOf(lot.district)) { view = 'style'; district = lot.district; tell('捐款前要先幫這一區選一種街道風格（第一次免費），選好再回來捐。'); return; }
     const need = priceOf(id) - r.paid;
@@ -714,7 +945,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   function useLabel(id) {
     const r = R(id);
     if (!r?.built) return '';
-    if (id === 'lamp') return '';
+    if ((LOT[id].kind || id) === 'lamp') return '';
     if (id === 'bus') return '坐在公車亭休息';
     if (LOT[id].shop) return `進去逛逛：${SHOP_POOL[r.built]?.name || ''}`;
     if (id === 'river' && r.built === 'deck') return fishing?.active ? '' : '在平台上釣魚';
@@ -723,6 +954,8 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       cats: '看看街貓', play: { slide: '玩溜滑梯', swing: '盪鞦韆', tower: '爬貓跳台' }[r.built], garden: '到菜園領東西',
       river: { bike: '在休息站坐一下', flowers: '坐在草坡上看河' }[r.built],
       center: { plaza: '到廟埕坐坐', hall: '參加社區課程', library: '借書來看' }[r.built],
+      sanPark: { court: '去投籃', picnic: '在大樹下野餐', dogs: '去狗狗公園玩' }[r.built],
+      temple: { paint: '拜拜', pavilion: '在涼亭坐一下', stage: '聽一齣布袋戲' }[r.built],
     }[id] || '';
   }
   const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
@@ -776,6 +1009,31 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       } else { needs?.bump('fun', 15); needs?.bump('energy', 5); say('借了一本貓咪的繪本，看得好入迷。'); }
       // 節日當天：社區摸彩
       if (clock.festival) { const n = 5 + Math.floor(Math.random() * 16); save.addFish(n); say(`今天過節，活動中心在摸彩！抽到 ${n} 條小魚乾。`); }
+      player.setMood?.('smile', 3);
+    } else if (id === 'sanPark') {
+      if (r.built === 'court') { needs?.bump('fun', 15); needs?.bump('energy', -5); say('投了好幾球，進了一球！旁邊的國中生幫我拍手。'); }
+      else if (r.built === 'picnic') { needs?.bump('food', 20); needs?.bump('fun', 10); say('在大樹下吃東西，風吹過來好舒服。'); }
+      else {
+        needs?.bump('fun', 15);
+        if (Math.random() < 0.5) { save.addItem('樹枝', 1); say('狗狗們追來追去，有一隻叼了一根樹枝給我。'); }
+        else say('跟狗狗們一起在草地上跑，跑到喘。');
+      }
+      player.setMood?.('smile', 3);
+    } else if (id === 'temple') {
+      if (r.built === 'paint') {
+        needs?.bump('fun', 10);
+        if (Math.random() < 0.3) { const n = 3 + Math.floor(Math.random() * 6); save.addFish(n); say(`求到一支上上籤！廟公塞了 ${n} 條小魚乾給我。`); }
+        else say('拜拜，保佑家裡每個人都平安，還有拉拉不要再忘記餵我。');
+      } else if (r.built === 'pavilion') {
+        const p = site.W(5.4, 3.3);
+        needs?.bump('energy', 12);
+        game.rest({ x: p.x, y: 0.55, z: p.z, action: 'sit', mood: 'smile', line: '涼亭下好涼，阿伯在旁邊泡茶。', hop: true, kind: 'rest', face: site.g.rotation.y });
+        return;
+      } else {
+        needs?.bump('fun', 15);
+        if (clock.festival) { needs?.bump('fun', 10); say('過節加演！今天演到孫悟空大鬧天宮，好熱鬧。'); }
+        else say('布袋戲演到一半，壞人被打飛出去，台下的小孩都在笑。');
+      }
       player.setMood?.('smile', 3);
     } else if (id === 'garden') {
       if (r.built === 'beds') {
@@ -887,7 +1145,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   // a shop can only be in one storefront at a time
   const shopTaken = (opt, id) => LOTS.find((l) => l.shop && l.id !== id && (R(l.id)?.built === opt || R(l.id)?.opt === opt));
   function choose(id, opt) {
-    if (!districtOpen(LOT[id].district)) { say(`${DISTRICTS[LOT[id].district].name}還沒開放：${DISTRICTS[LOT[id].district].needText}。`); return; }
+    if (!districtOpen(LOT[id].district)) { say(`${DISTRICTS[LOT[id].district].name}還沒開放：${needLeft(LOT[id].district)}。`); return; }
     if (LOT[id].shop && shopTaken(opt, id)) { say(`${SHOP_POOL[opt].name}已經在「${shopTaken(opt, id).name}」了。`); return; }
     const r = recOf(id);
     if (r.due != null || r.queued) { say('已經在等開工了，不能換。'); return; }
@@ -947,7 +1205,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     });
     list.innerHTML = '';
     if (notice) row(`⚠️ ${notice}`, '', [['知道了', () => { notice = ''; render(); }, false]]);
-    if (!districtOpen(district)) row(`🔒 ${DISTRICTS[district].full}還沒開放`, `開放條件：${DISTRICTS[district].needText}。現在可以先看看每塊地有哪些樣子。`, []);
+    if (!districtOpen(district)) row(`🔒 ${DISTRICTS[district].full}還沒開放`, `開放條件：${needParts(district).map((q) => `${q.ok ? '✅' : '⬜'} ${q.text}`).join('<br>')}<br>現在可以先看看每塊地有哪些樣子。`, []);
     const st = styleOf(district);
     if (view === 'style') {
       const s = CV().style[district] || {};
@@ -1007,7 +1265,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   let tick = 0;
   let t = 0;
   const opened = Object.fromEntries(Object.keys(DISTRICTS).map((k) => [k, districtOpen(k)]));
-  let litNight = -1;
+  const litNight = {};
   function update(dt, { indoors = false } = {}) {
     t += dt;
     root.visible = !indoors;
@@ -1019,12 +1277,16 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       const r = R(id);
       if (r?.due != null && now >= r.due) finish(id);
     }
+    invite();
+    showTasks();
     for (const district of Object.keys(DISTRICTS)) {
       const isOpen = districtOpen(district);
       if (isOpen !== opened[district]) {
         if (opened[district] === false) { say(`「${DISTRICTS[district].name}」的建設預定地開放了！選單「城市建設」看看。`); }
         opened[district] = isOpen;
         for (const l of LOTS) if (l.district === district) show(l.id);
+        for (const f of fixtures) showFixture(f);
+        realty?.redraw?.();
       }
       if (!busyIn(district)) {
         const q = LOTS.find((l) => l.district === district && R(l.id)?.queued);
@@ -1042,13 +1304,15 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     }
     // the lamps: on after dark; walking past them the first time each night cheers the cat up
     const night = clock.hour >= 18 || clock.hour < 6;
-    const lamp = sites.lamp?.shown?.userData;
-    if (lamp?.light) {
+    for (const lot of LOTS) {
+      if ((lot.kind || lot.id) !== 'lamp' || !sites[lot.id]) continue;
+      const lamp = sites[lot.id].shown?.userData;
+      if (!lamp?.light) continue;
       lamp.light.intensity = night ? 22 : 0;
       for (const m of lamp.glow || []) m.material.emissive.set(night ? '#b08a40' : '#000000');
       const nightId = clock.hour < 6 ? clock.day - 1 : clock.day;
-      if (night && litNight !== nightId && R('lamp')?.built && stateOf('lamp') !== 'busy' && Math.hypot(player.pos.x - sites.lamp.x, player.pos.z - sites.lamp.z) < 14) {
-        litNight = nightId;
+      if (night && litNight[lot.id] !== nightId && R(lot.id)?.built && stateOf(lot.id) !== 'busy' && Math.hypot(player.pos.x - sites[lot.id].x, player.pos.z - sites[lot.id].z) < 14) {
+        litNight[lot.id] = nightId;
         needs?.bump('fun', 5);
         say('巷口的燈好亮，晚上走回家也不怕。');
       }
@@ -1063,12 +1327,19 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     get trial() { return trial; },
     built: (id) => R(id)?.built || null,
     builtCount: (district = null) => LOTS.filter((l) => (!district || l.district === district) && R(l.id)?.built).length,
-    places: () => Object.values(sites).map((s) => ({ name: R(s.lot.id)?.built ? optName(s.lot.id, R(s.lot.id).built) : `建設預定地：${s.lot.name}`, x: s.x, z: s.z, kind: R(s.lot.id)?.built ? 'park' : 'work', major: false })),
+    places: () => [
+      ...Object.values(sites).map((s) => ({ name: R(s.lot.id)?.built ? optName(s.lot.id, R(s.lot.id).built) : `建設預定地：${s.lot.name}`, x: s.x, z: s.z, kind: R(s.lot.id)?.built ? 'park' : 'work', major: false })),
+      ...fixtures.filter((f) => districtOpen(f.fx.district)).map((f) => ({ name: f.fx.name, x: f.x, z: f.z, kind: 'food', major: false })),
+      ...tasks.filter((t) => taskReady(t.district)).map((t) => { const p = new THREE.Vector3().setFromMatrixPosition(t.g.matrixWorld); return { name: `淨灘：${TASKS[t.key].name}`, x: p.x, z: p.z, kind: 'work', major: true }; }),
+    ],
+    districtOpen, needParts,
     debug: {
       tp: (id) => { const s = sites[id]; const p = s.W(s.lot.w / 2 - 1.2, s.lot.d / 2 + 2.5); return { x: p.x, z: p.z }; },
       finishAll: () => { for (const id of Object.keys(sites)) { const r = R(id); if (r?.due != null) { r.due = clock.total; } } tick = 0; update(0); },
       tryOpt, tryStyle, choose, donate, setStyle, show,
       reset: () => { save.data.civic = {}; persist(); for (const id of Object.keys(sites)) show(id); },
+      fixtures: () => fixtures,
+      tasks: () => tasks,
     },
   };
 }

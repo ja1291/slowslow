@@ -1019,6 +1019,9 @@ export const SHOPS = {
   civicBakery: { name: '慢慢麵包坊', greet: '老闆：剛出爐的！菠蘿麵包還燙燙的喔。', stall: true },
   civicCafe: { name: '轉角咖啡', greet: '店員：今天的豆子是淺焙，貓咪要喝牛奶嗎？', stall: true },
   civicSweets: { name: '貓掌甜點', greet: '店員：每一塊蛋糕上面都有一個貓掌印喔～', stall: true },
+  // 三重 (James 2026-12-05 中期規劃書): open once 三重 is (civic.js)
+  sanStall: { name: '三重古早味', greet: '阿姨：滷肉飯大碗小碗？豬血湯加不加韭菜？', stall: true },
+  sanWholesale: { name: '三重建材批發行', greet: '老闆：批發價啦！一次買 20 份以上打 85 折。', mats: true },
   realty: { name: '慢慢房屋', greet: '房仲：貓咪要買房？我們這邊有透天和空地，看您預算～', realty: true },
   hardware: { name: '巷口五金行', greet: '蓋房子要的東西這裡都有，老闆說貓咪也可以賒帳（騙你的）。' },
 };
@@ -1056,6 +1059,9 @@ export const LALA_FOOD = {
   waffle: { name: '鬆餅', price: 2, sold: ['civicCafe'], fill: 30, desc: '淋上蜂蜜，配咖啡剛好。' },
   pudding: { name: '雞蛋布丁', price: 1, sold: ['civicSweets'], fill: 15, desc: '焦糖在底下，倒過來會晃。' },
   strawberryCake: { name: '草莓蛋糕', price: 3, sold: ['civicSweets'], fill: 25, desc: '一整顆草莓放在最上面。' },
+  luRouFan: { name: '滷肉飯', price: 1, sold: ['sanStall'], fill: 30, desc: '三重的滷肉飯，肥肉滷到入口即化。' },
+  pigBloodSoup: { name: '豬血湯', price: 1, sold: ['sanStall'], fill: 20, desc: '加韭菜和酸菜，湯頭很清。' },
+  migao: { name: '米糕', price: 2, sold: ['sanStall'], fill: 30, desc: '糯米蒸得油亮，上面一片滷肉和肉鬆。' },
   pawCookie: { name: '貓掌餅乾', price: 1, sold: ['civicSweets'], fill: 10, desc: '肉球形狀的餅乾，一包五片。' },
   dumplings: { name: '鍋貼', price: 2, sold: ['shop'], fill: 55, desc: '十顆，加一碗酸辣湯。' },
 };
@@ -1087,6 +1093,8 @@ export const DISHES = {
   saltShrimp: { name: '椒鹽溪蝦', uses: { 溪蝦: 3 }, fill: 40, desc: '一口一隻，香香脆脆。', fish: true },
   kuhuaSoup: { name: '苦花魚湯', uses: { 苦花: 1 }, fill: 65, desc: '山上溪魚煮的清湯，一點都不苦。', fish: true },
   grilledAyu: { name: '鹽烤香魚', uses: { 香魚: 1 }, fill: 70, desc: '肚子裡有淡淡的西瓜香。', fish: true },
+  panMullet: { name: '香煎烏魚', uses: { 烏魚: 1 }, fill: 80, desc: '三重河堤釣的烏魚，煎到兩面金黃。', fish: true },
+  friedSmallMullet: { name: '酥炸豆仔魚', uses: { 豆仔魚: 3 }, fill: 50, desc: '整條炸，撒椒鹽，配啤酒……配牛奶。', fish: true },
 };
 // festival food (James 2026-12-05): not sold anywhere, only made or handed out on the day
 Object.assign(LALA_FOOD, {

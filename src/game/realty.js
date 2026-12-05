@@ -14,9 +14,11 @@ import { freshHouse } from './build.js';
 // 2–4 months of work, land 1–1½ months plus the build.
 
 export const BUILD_SHELL = { cost: 400, mats: { brick: 120, cement: 80, wood: 60, glass: 12 } };
-const HOUSE_NAMES = ['文化路透天', '民生路兩層樓', '中山路紅磚屋', '新海路小透天', '四維路邊間', '環河路河景屋'];
+const HOUSE_NAMES = ['文化路透天', '民生路兩層樓', '中山路紅磚屋', '新海路小透天', '四維路邊間', '環河路河景屋', '三重重陽路透天', '三重三和路兩層樓'];
+// 6, 7: 三重 (James 2026-12-05 中期規劃書: about a tenth cheaper than 板橋), for sale once 三重 opens
+const HOUSE_DISTRICT = { 6: 'sanchong', 7: 'sanchong' };
 const LAND_NAMES = ['重陽路空地', '承德路空地', '中正路空地', '溪崑空地'];
-const HOUSE_COL = ['#e8d9c0', '#d9c4a8', '#c97a5a', '#e6e2d6', '#cfd8d2', '#e9d2c2'];
+const HOUSE_COL = ['#e8d9c0', '#d9c4a8', '#c97a5a', '#e6e2d6', '#cfd8d2', '#e9d2c2', '#d8d0c2', '#c9b8a0'];
 // How well fitted a house comes (James 2026-12-04: "內部的格局依照該房子的高級程度，有的需要自行擴建
 // 廚房、儲藏室、收藏間、客廳，有的是已經全部預設好，但是相對價格就會比較高"). The rooms a house
 // does not come with can be added later like the 三合院's wings (expand.js: about 1600 + 1500 + 1200 +
@@ -59,8 +61,8 @@ export const HOUSE_GRADES = {
     text: '三房一廳，整層大理石牆和大理石地板，臥室人字拼、書房檜木；按摩浴缸、淋浴間、免治馬桶、廚房三件式全部裝好，買了直接住',
   },
 };
-const HOUSE_GRADE = ['basic', 'mid', 'mid', 'basic', 'full', 'full'];
-const HOUSE_PRICE = [3200, 4800, 5500, 2900, 7400, 8600];
+const HOUSE_GRADE = ['basic', 'mid', 'mid', 'basic', 'full', 'full', 'basic', 'mid'];
+const HOUSE_PRICE = [3200, 4800, 5500, 2900, 7400, 8600, 2700, 4300];
 const LAND_PRICE = [1500, 1800, 1300, 2200];
 // 電梯大樓 (James 2026-12-05: "目前可以買的房屋好像還沒有電梯大樓，再新增 4 到 5 個比較高級的大樓，
 // 然後價格可以到 12000 左右"): one flat high up in each of five towers (names made up). floors: how
@@ -166,7 +168,10 @@ const FLOOR_NAME = { e: 'herring', h: 'hinoki', m: 'tatami', b: 'marble', w: 'wo
 export function createRealty(scene, { city, world, save, game, home, build, player, thoughts }) {
   const props = [];
   const lots = city.lots;
-  lots.filter((l) => /^house\d$/.test(l.purpose)).forEach((l) => { const i = +l.purpose.slice(5); props.push({ id: l.purpose, lot: l, type: 'house', name: HOUSE_NAMES[i], price: HOUSE_PRICE[i], color: HOUSE_COL[i], grade: HOUSE_GRADE[i] }); });
+  lots.filter((l) => /^house\d$/.test(l.purpose)).forEach((l) => { const i = +l.purpose.slice(5); props.push({ id: l.purpose, lot: l, type: 'house', name: HOUSE_NAMES[i], price: HOUSE_PRICE[i], color: HOUSE_COL[i], grade: HOUSE_GRADE[i], district: HOUSE_DISTRICT[i] || null }); });
+  // a house in a district that hasn't opened yet isn't for sale (civic.js sets gate.open)
+  const gate = { open: () => true, name: () => '' };
+  const forSale = (p) => !p.district || gate.open(p.district);
   lots.filter((l) => /^land\d$/.test(l.purpose)).forEach((l) => { const i = +l.purpose.slice(4); props.push({ id: l.purpose, lot: l, type: 'land', name: LAND_NAMES[i], price: LAND_PRICE[i], color: '#e6e2d6', grade: 'shell' }); });
   lots.filter((l) => /^apt\d$/.test(l.purpose)).forEach((l) => { const t = TOWERS[+l.purpose.slice(3)]; if (t) props.push({ id: l.purpose, lot: l, type: 'apt', name: `${t.name} ${t.at} 樓`, tower: t, price: t.price, color: t.color, grade: t.grade }); });
   const agency = { x: 0, z: 0 };
@@ -287,7 +292,7 @@ export function createRealty(scene, { city, world, save, game, home, build, play
       }
     }
     // the sign: 售 (for sale) or whose it is
-    const label = mine ? (R().rent?.[p.id] ? '出租中' : p.id === R().family ? '我們家' : '小咪的家') : p.type === 'land' ? `售 空地 ${p.price}條` : `售 ${p.price}條`;
+    const label = mine ? (R().rent?.[p.id] ? '出租中' : p.id === R().family ? '我們家' : '小咪的家') : !forSale(p) ? `${gate.name(p.district)}開放後出售` : p.type === 'land' ? `售 空地 ${p.price}條` : `售 ${p.price}條`;
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.6), new THREE.MeshBasicMaterial({ map: signTex(label, mine ? '#5fa86a' : '#c0392b'), side: THREE.DoubleSide }));
     sign.position.set(l.w / 2 - 3, 3.6, l.d / 2 - 1);
     g.add(sign);
@@ -403,7 +408,7 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   // ---- buying ----
   function buy(id) {
     const p = props.find((q) => q.id === id);
-    if (!p || owned(id) || save.data.fish < p.price) return false;
+    if (!p || owned(id) || save.data.fish < p.price || !forSale(p)) return false;
     save.addFish(-p.price);
     const gr = HOUSE_GRADES[p.grade] || {};
     R().owned[id] = p.type === 'land' ? { built: false } : { built: true, data: { house: gr.plan ? towerFlat(gr.plan, gr.floors.main) : readyHouse(), homeItems: [], wall: gr.wall || 'milktea' } };
@@ -458,7 +463,7 @@ export function createRealty(scene, { city, world, save, game, home, build, play
 
   return {
     redraw: () => props.forEach(draw),
-    props, buy, moveFamily, setPark, applyPark, switchTo, hooks, parkHooks, nameOf, owned, built,
+    props, buy, forSale, gate, moveFamily, setPark, applyPark, switchTo, hooks, parkHooks, nameOf, owned, built,
     addRoom, hasRoom, houseOf, roomNames,
     get active() { return R().active; },
     // the house the cat is in (whichever of its rooms), and the room, if it is not the main one
