@@ -29,15 +29,18 @@
 // worst week about −690. Close to a day at work now, his call.)
 // (James 2026-12-05, picked on a card: holdings cap 5000 → 20000. Rates unchanged; a full holding
 // now averages about 188 條 a game day, a losing week about −520.)
+// (James 2026-12-05: 「每天報酬率提升到1.8%」. Only the dividends move (×2.5, about 5–11.5% a week), so
+// daily price moves, their losses and the gold price (stock moves ×3) stay as they were. 20000 held:
+// about 194 → 361 條 a game day; weeks that end down 10% → 1%, a losing week about −380.)
 export const STOCKS = [
-  { id: 'tjd', name: '台雞電', what: '晶片', base: 100, vol: 0.022, div: 0.024 },
-  { id: 'hh', name: '紅海', what: '代工', base: 40, vol: 0.024, div: 0.032 },
-  { id: 'lhk', name: '聯花科', what: '手機晶片', base: 90, vol: 0.03, div: 0.02 },
-  { id: 'tdd', name: '台達店', what: '電源', base: 60, vol: 0.022, div: 0.026 },
-  { id: 'fbj', name: '富幫金', what: '金融', base: 30, vol: 0.015, div: 0.038 },
-  { id: 'chd', name: '中花電', what: '電信', base: 50, vol: 0.012, div: 0.046 },
-  { id: 'cr', name: '常榮', what: '航運', base: 45, vol: 0.034, div: 0.024 },
-  { id: 'ty', name: '桶一', what: '食品', base: 35, vol: 0.014, div: 0.038 },
+  { id: 'tjd', name: '台雞電', what: '晶片', base: 100, vol: 0.022, div: 0.06 },
+  { id: 'hh', name: '紅海', what: '代工', base: 40, vol: 0.024, div: 0.08 },
+  { id: 'lhk', name: '聯花科', what: '手機晶片', base: 90, vol: 0.03, div: 0.05 },
+  { id: 'tdd', name: '台達店', what: '電源', base: 60, vol: 0.022, div: 0.065 },
+  { id: 'fbj', name: '富幫金', what: '金融', base: 30, vol: 0.015, div: 0.095 },
+  { id: 'chd', name: '中花電', what: '電信', base: 50, vol: 0.012, div: 0.115 },
+  { id: 'cr', name: '常榮', what: '航運', base: 45, vol: 0.034, div: 0.06 },
+  { id: 'ty', name: '桶一', what: '食品', base: 35, vol: 0.014, div: 0.095 },
 ];
 export const RULES = { cap: 20000, fee: 0.01, limit: 0.1, growth: 0.002, up: 2, down: 1.5, pull: 0.02, divEvery: 7, splitEvery: 28, split: 0.02, newsChance: 0.4, open: 9 * 60 };
 
