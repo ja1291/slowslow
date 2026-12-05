@@ -1058,6 +1058,19 @@ export const DISHES = {
   bokchoySoup: { name: '小白菜湯', uses: { 小白菜: 2 }, fill: 45, desc: '清清淡淡，加一點薑絲。' },
   cucumberSalad: { name: '涼拌小黃瓜', uses: { 小黃瓜: 2, 辣椒: 1 }, fill: 35, desc: '拍一拍，加蒜和醋，開胃小菜。' },
   fruitPlate: { name: '水果盤', uses: { 草莓: 1, 西瓜: 1 }, fill: 35, desc: '飯後甜點，西瓜切成小塊。' },
+  // 河堤釣魚 (James 2026-12-05: 釣到的可以煮): the catch from fishing.js, by the fish's name
+  steamedTilapia: { name: '清蒸吳郭魚', uses: { 吳郭魚: 1, 青蔥: 1 }, fill: 75, desc: '蔥絲鋪滿，淋一點醬油，肉很嫩。', fish: true },
+  crucianSoup: { name: '鯽魚湯', uses: { 鯽魚: 2 }, fill: 60, desc: '煮到湯變白，加薑絲，很鮮。', fish: true },
+  sweetSourCarp: { name: '糖醋鯉魚', uses: { 鯉魚: 1, 番茄: 1 }, fill: 90, desc: '炸得酥酥的，淋上酸甜的醬。', fish: true },
+  braisedGrassCarp: { name: '紅燒草魚', uses: { 草魚: 1, 辣椒: 1 }, fill: 85, desc: '醬油、冰糖慢慢燒，配飯剛好。', fish: true },
+  loachSoup: { name: '泥鰍湯', uses: { 泥鰍: 2 }, fill: 55, desc: '阿嬤說泥鰍湯很補。', fish: true },
+  catfishSoup: { name: '薑絲鯰魚湯', uses: { 鯰魚: 1 }, fill: 80, desc: '大大一鍋，薑絲去腥。', fish: true },
+  eelThreeCup: { name: '三杯鰻魚', uses: { 白鰻: 1, 九層塔: 1 }, fill: 90, desc: '麻油、醬油、米酒，最後丟九層塔。', fish: true },
+  grilledZacco: { name: '鹽烤溪哥', uses: { 溪哥: 2 }, fill: 50, desc: '撒鹽直接烤，連骨頭都脆脆的。', fish: true },
+  friedMinnow: { name: '酥炸馬口魚', uses: { 馬口魚: 2 }, fill: 55, desc: '裹粉炸到金黃，當零食也可以。', fish: true },
+  saltShrimp: { name: '椒鹽溪蝦', uses: { 溪蝦: 3 }, fill: 40, desc: '一口一隻，香香脆脆。', fish: true },
+  kuhuaSoup: { name: '苦花魚湯', uses: { 苦花: 1 }, fill: 65, desc: '山上溪魚煮的清湯，一點都不苦。', fish: true },
+  grilledAyu: { name: '鹽烤香魚', uses: { 香魚: 1 }, fill: 70, desc: '肚子裡有淡淡的西瓜香。', fish: true },
 };
 // festival food (James 2026-12-05): not sold anywhere, only made or handed out on the day
 Object.assign(LALA_FOOD, {

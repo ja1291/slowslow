@@ -3,6 +3,7 @@ import { toon } from '../parts.js';
 import { snap } from './thumbs.js';
 import { CROPS, DISHES, LALA_FOOD, FOOD, MATERIALS, FERTILIZER, seedName } from './furniture.js';
 import { buildDisplay } from './vehicles.js';
+import { FISH, fishModel } from './fishing.js';
 
 // Pictures for the things that have no furniture model (James 2026-12-04: only the department
 // store's shelves had pictures): snacks, the cat's food, home cooking, vegetables, seed packets,
@@ -56,6 +57,34 @@ function cup(g, drink, { straw = '#e0533a', pearls = false, slice = null } = {})
   if (pearls) for (let k = 0; k < 7; k++) put(g, G.ball(0.075, 8), '#2f241f', [Math.cos(k * 0.9) * 0.3, 0.12 + (k % 2) * 0.13, Math.sin(k * 0.9) * 0.3]);
   if (slice) put(g, G.cyl(0.2, 0.2, 0.04, 14), slice, [-0.3, 1.14, 0.1], null, [0.5, 0, 0.9]);
 }
+
+// ---- fish (James 2026-12-05 河堤釣魚) ----
+const F = (name) => FISH.find((f) => f.name === name);
+// a whole cooked fish (or two) lying on a plate, with sauce and bits on top
+function cooked(g, name, { tint = null, sauce = null, topping = null, green = null, n = 1 } = {}) {
+  const y = plate(g);
+  if (sauce) put(g, G.cyl(0.62, 0.62, 0.02), sauce, [0, y + 0.01, 0], [1.1, 1, 0.7]);
+  const f = F(name);
+  for (let k = 0; k < n; k++) {
+    const s = new THREE.Group();
+    fishModel(s, { ...f, color: tint || f.color, belly: tint ? f.belly : f.belly }, M);
+    s.scale.set(0.8, 0.55, 1.4);
+    s.position.set(0, y - 0.05, n > 1 ? (k - 0.5) * 0.5 : 0);
+    g.add(s);
+  }
+  if (topping) sprinkle(g, topping, 6, 0.4, y + 0.42, 0.06, 1);
+  if (green) sprinkle(g, green, 5, 0.42, y + 0.44, 0.05, 3);
+}
+function fishSoup(g, y, color) {
+  for (const [x, z] of [[-0.22, 0.12], [0.2, -0.15], [0.1, 0.28]]) put(g, G.box(0.26, 0.1, 0.18), color, [x, y + 0.01, z], null, [0, x * 3, 0]);
+  sprinkle(g, '#f3d250', 5, 0.45, y + 0.02, 0.04, 2); // 薑絲
+  sprinkle(g, '#4f9a3c', 4, 0.4, y + 0.02, 0.05, 5);
+}
+// rubbish that comes up on the hook
+const JUNK_ICON = {
+  寶特瓶(g) { const m = new THREE.MeshLambertMaterial({ color: '#cfe8ef', transparent: true, opacity: 0.8 }); put(g, G.cyl(0.32, 0.32, 1.1), m, [0, 0.55, 0]); put(g, G.cyl(0.14, 0.32, 0.3), m, [0, 1.25, 0]); put(g, G.cyl(0.15, 0.15, 0.14), '#3a8adf', [0, 1.46, 0]); put(g, G.cyl(0.33, 0.33, 0.3), '#4fae6f', [0, 0.6, 0]); },
+  舊拖鞋(g) { put(g, G.box(0.7, 0.1, 1.5), '#3a6aa8', [0, 0.05, 0]); put(g, G.box(0.72, 0.22, 0.12), '#f6f4ee', [0, 0.18, 0.1], null, [0.5, 0, 0]); },
+};
 
 // ---- what people eat ----
 const EAT = {
@@ -147,6 +176,22 @@ const STUFF = {
   fert(g) { put(g, G.box(0.95, 1.15, 0.42), '#6b8f4e', [0, 0.58, 0]); put(g, G.box(0.97, 0.2, 0.44), '#4f6f3a', [0, 1.02, 0]); put(g, G.box(0.6, 0.4, 0.02), '#f4f1ea', [0, 0.55, 0.22]); put(g, G.ball(0.1, 8), '#6fae4f', [0, 0.55, 0.23], [1.4, 1, 0.3]); put(g, G.ball(1, 10), '#5a4030', [0.75, 0.08, 0.25], [0.3, 0.12, 0.26]); },
 };
 
+// fish dishes (James 2026-12-05 河堤釣魚)
+Object.assign(EAT, {
+  steamedTilapia(g) { cooked(g, '吳郭魚', { sauce: '#7a4a2a', topping: '#f6f4ee', green: '#6fae4f' }); },
+  sweetSourCarp(g) { cooked(g, '鯉魚', { tint: '#c9853a', sauce: '#d8432f', topping: '#f0a030' }); },
+  braisedGrassCarp(g) { cooked(g, '草魚', { tint: '#8a4a2a', sauce: '#6a3a20', topping: '#d8432f' }); },
+  eelThreeCup(g) { const y = plate(g); for (let k = 0; k < 5; k++) put(g, G.box(0.34, 0.16, 0.22), '#6a3f24', [Math.cos(k * 1.3) * 0.4, y + 0.1, Math.sin(k * 1.3) * 0.38], null, [0, k, 0]); sprinkle(g, '#3f8a3c', 6, 0.5, y + 0.22, 0.08, 2); },
+  grilledZacco(g) { cooked(g, '溪哥', { tint: '#b08a5a', n: 2, topping: '#ffffff' }); },
+  friedMinnow(g) { cooked(g, '馬口魚', { tint: '#d9a04a', n: 2 }); },
+  grilledAyu(g) { cooked(g, '香魚', { tint: '#b8945a', topping: '#ffffff', green: '#f3d250' }); },
+  saltShrimp(g) { const y = plate(g); for (let k = 0; k < 3; k++) { const s = new THREE.Group(); fishModel(s, { ...F('溪蝦'), color: '#e0633a', belly: '#f0a070' }, M); s.scale.setScalar(0.55); s.position.set(-0.3 + k * 0.3, y, -0.3 + k * 0.3); s.rotation.y = k * 0.9; g.add(s); } sprinkle(g, '#3a3a3a', 6, 0.5, y + 0.25, 0.04, 3); },
+  crucianSoup(g) { const y = bowl(g, '#f4efe2'); fishSoup(g, y, '#c9b88a'); },
+  loachSoup(g) { const y = bowl(g, '#c9a46a'); fishSoup(g, y, '#7a6a4a'); },
+  catfishSoup(g) { const y = bowl(g, '#e8dcc0', '#3f3a36'); fishSoup(g, y, '#6f6a64'); },
+  kuhuaSoup(g) { const y = bowl(g, '#e6ecea'); fishSoup(g, y, '#a8b4b8'); },
+});
+
 const model = (f) => () => { const g = new THREE.Group(); f(g); return g; };
 const swatches = new Map();
 
@@ -157,6 +202,7 @@ export function iconOf(kind, key) {
   if (kind === 'seed') return CROPS[key] ? snap(`s:${key}`, model((g) => packet(g, key)), { angle: 0.3, tilt: 0.2, pad: 1.05 }) : '';
   if (kind === 'mat') return STUFF[key] ? snap(`m:${key}`, model(STUFF[key]), { angle: 0.6, tilt: 0.5, pad: 1.1 }) : '';
   if (kind === 'fert') return snap('m:fert', model(STUFF.fert), { angle: 0.5, tilt: 0.35, pad: 1.1 });
+  if (kind === 'fish') { const f = FISH.find((x) => x.id === key); return f ? snap(`fish:${key}`, model((g) => fishModel(g, f, M)), { angle: 0.1, tilt: 0.3, pad: 1.1 }) : JUNK_ICON[key] ? snap(`junk:${key}`, model(JUNK_ICON[key]), { angle: 0.5, tilt: 0.4, pad: 1.1 }) : ''; }
   if (kind === 'vehicle') { const [vk, id, color] = key; return snap(`v:${vk}:${id}:${color}`, () => buildDisplay(vk, id, color), { angle: 0.8, tilt: 0.3, pad: 1.0 }); }
   return '';
 }
@@ -185,6 +231,8 @@ export function iconByName(name) {
     for (const [k, c] of Object.entries(CROPS)) { names.set(c.name, ['crop', k]); names.set(seedName(k), ['seed', k]); }
     for (const [k, m] of Object.entries(MATERIALS)) names.set(m.name, ['mat', k]);
     names.set(FERTILIZER.name, ['fert', null]);
+    for (const f of FISH) names.set(f.name, ['fish', f.id]);
+    for (const k of Object.keys(JUNK_ICON)) names.set(k, ['fish', k]);
   }
   const hit = names.get(name);
   return hit ? iconOf(hit[0], hit[1]) : '';

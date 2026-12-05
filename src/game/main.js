@@ -36,6 +36,7 @@ import { createFuel } from './fuel.js';
 import { createStalls } from './stalls.js';
 import { createParks } from './parks.js';
 import { createExplore } from './explore.js';
+import { createFishing } from './fishing.js';
 import { createRealty } from './realty.js';
 import { createBasement } from './basement.js';
 import { createExpand } from './expand.js';
@@ -1203,7 +1204,7 @@ function hud() {
 // what the things picked up off the street are worth (James 2026-12-04): all of it goes to 高市長
 // for his recycling draw. 落葉 and 小石頭 1 each; the rest 1–3 by how useful they are to recycle;
 // every single piece has a 1% chance of coming up ten times over.
-const RECYCLE = { 落葉: 1, 小石頭: 1, 樹枝: 1, 瓶蓋: 2, 彈珠: 2, 毛線球: 2, 紙箱: 3 };
+const RECYCLE = { 落葉: 1, 小石頭: 1, 樹枝: 1, 瓶蓋: 2, 彈珠: 2, 毛線球: 2, 紙箱: 3, 寶特瓶: 2, 舊拖鞋: 1 }; // 寶特瓶/舊拖鞋 from fishing (James 2026-12-05)
 function recycleDraw() {
   const bag = save.data.bag;
   const lines = [];
@@ -1919,6 +1920,9 @@ extraPlaces.push(...stalls.places());
 const parks = createParks(scene, { city, world, home: world.carSpot.pos });
 // 探索 (James 2026-12-05): secret places, street cats, each day's little happenings
 const explore = createExplore(scene, { city, world, save, clock, game, player, needs, bubbles, thoughts, home: world.carSpot.pos });
+// 河堤釣魚 (James 2026-12-05): on the three riverbank decks
+const fishing = createFishing({ explore, world, save, clock, game, player, needs, thoughts, sfx });
+fishing.setIcons(iconByName);
 
 // ---- real estate (James 2026-12-04) ----
 const realty = createRealty(scene, { city, world, save, game, home, build, player, thoughts });
@@ -2120,6 +2124,7 @@ function frame(now) {
   events.update(dt, { driving: player.isDriving(), focus, camera });
   if (!indoors) pickups.update(dt, catState);
   explore.update(dt, { indoors });
+  fishing.update();
   updateLights();
   autoBtn.classList.toggle('show', !!ride && !autopilot.active);
   autoStatus.classList.toggle('show', autopilot.active || walkPilot.active);
@@ -2395,4 +2400,4 @@ shop.setLandlord(landlord);
 moneyRef = { stocks, landlord };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { festivals, explore, stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { festivals, explore, fishing, stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
