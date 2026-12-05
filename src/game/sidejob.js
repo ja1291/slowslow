@@ -72,14 +72,14 @@ export function createSideJobs({ save, clock, needs, thoughts, canGo, onStart, o
     const m = clock.dayMin;
     const used = doneToday() >= PER_DAY;
     if (!isWeekend(day)) {
-      // a one-hour shift has to finish by the end of its window: the last one starts 45 min before (a little slack for
-      // the first shift's results card, James 2026-12-05, so two shifts from 18:00 always fit)
+      // only the start counts (James 2026-12-05 「時間只限"開始工作" … 只要他在20:00前點就可以」): tap before the
+      // end of the window and the shift runs, however late it ends
       const head = '平日晚上兼差';
       const E = eveningOf(job);
-      if (m < E[0]) return { ok: false, evening: true, head, why: `星期${wd}，平日晚上 18:00 起才能接（家教、講師到 20:00，其他到 24:00；每次 1 小時，薪水是假日的一半）。` };
-      if (m > E[1] - 45) return { ok: false, evening: true, head, why: job ? `${job.name}平日只到 ${hhmm(E[1])}，今晚過了。` : `星期${wd}，今晚的兼差時間過了，明天 18:00 再來。` };
+      if (m < E[0]) return { ok: false, evening: true, head, why: `星期${wd}，平日晚上 18:00 起才能接（家教、講師 20:00 前、其他 24:00 前開始；每次 1 小時，薪水是假日的一半）。` };
+      if (m >= E[1]) return { ok: false, evening: true, head, why: job ? `${job.name}平日要在 ${hhmm(E[1])} 前開始，今晚過了。` : `星期${wd}，今晚的兼差時間過了，明天 18:00 再來。` };
       if (used) return { ok: false, evening: true, head, why: `星期${wd}，今晚已經兼差 ${PER_DAY} 次了，休息一下吧。` };
-      return { ok: true, evening: true, head, why: `星期${wd}晚上・每次 1 小時、薪水是假日的一半・家教講師到 20:00、其他到 24:00・今晚還能接 ${PER_DAY - doneToday()} 次` };
+      return { ok: true, evening: true, head, why: `星期${wd}晚上・每次 1 小時、薪水是假日的一半・家教講師 20:00 前、其他 24:00 前開始・今晚還能接 ${PER_DAY - doneToday()} 次` };
     }
     const head = '假日兼差';
     if (m < OPEN[0] || m >= OPEN[1]) return { ok: false, head, why: `星期${wd}，現在店家和學校都還沒開（08:00～20:00 才能接）。` };
