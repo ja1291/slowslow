@@ -36,8 +36,9 @@ import { CROPS, SHOPS, MATERIALS, LALA_FOOD, seedName } from './furniture.js';
 export const DISTRICTS = {
   home: { name: '本里', full: '本里（金門街一帶）' },
   banxin: { name: '板橋新莊', full: '板橋新莊', need: { built: ['home', 3] }, needText: '本里先蓋好 3 項' },
-  // 三重: 高市長 ♥3, 150 recyclables handed to him in all, 3 built in 本里, then the 淨灘 with him
-  sanchong: { name: '三重', full: '三重（重陽路一帶）', need: { built: ['home', 3], hearts: ['gao', 3], recycled: 150, task: 'cleanup' }, needText: '本里蓋好 3 項、高市長 ♥3、生涯撿過的街上小東西 150 件（或本里全部蓋好），再陪高市長去三重疏洪道淨灘' },
+  // 三重: 高市長 ♥3, 150 recyclables picked up in all (or all of 本里 built), 3 built in 本里. The 疏洪道淨灘
+  // task was dropped (James 2026-12-05 「三重開區條件 刪除疏洪道撿垃圾」); saves halfway through it just open.
+  sanchong: { name: '三重', full: '三重（重陽路一帶）', need: { built: ['home', 3], hearts: ['gao', 3], recycled: 150 }, needText: '本里蓋好 3 項、高市長 ♥3、生涯撿過的街上小東西 150 件（或本里全部蓋好）', opened: '高市長傳訊息：三重的里長說歡迎你來，三重的建設預定地開放了！' },
 };
 // 士林: 上班滿 25 天 (or 3 縫合 missions; was 40), 2 thank-you letters (was 3) from former students, and the 外雙溪親水步道 paid for and
 // built (that lot can be built before 士林 opens, once the rest is done: `opener`)
@@ -1539,6 +1540,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   const tasks = [];
   for (const [key, T] of Object.entries(TASKS)) {
     const district = Object.keys(DISTRICTS).find((k) => DISTRICTS[k].need?.task === key);
+    if (!district) continue; // a task no district asks for any more (三重's 淨灘)
     if (T.fixture) {
       const f = fixtures.find((q) => q.fx.id === T.fixture);
       if (f) tasks.push({ key, district, g: f.g, piles: [] });

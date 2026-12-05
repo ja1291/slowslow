@@ -3,6 +3,7 @@ import { makePerson } from './npc.js';
 import { mulberry } from './city.js';
 import { toon } from '../parts.js';
 import { play } from './sfx.js';
+import { LOTS } from './civic.js';
 
 // 縫合計畫・市長幕僚 (James 2026-12-05: "我想融入各區的縫合計畫，公車就是一個不錯的例子" and "可以做成高市長
 // 任命小咪當幕僚的一種任務，然後酬勞豐厚"; he chose the appointment plus the first three lines).
@@ -250,7 +251,7 @@ export const INCIDENTS = {
 };
 const M = Object.fromEntries(MISSIONS.map((m) => [m.id, m]));
 
-export function createStitch(scene, { civic, city, save, clock, mail, affinity, player, world, visitors, planner, thoughts, bubbles = null, pick = null, travel = null, phone = null }) {
+export function createStitch(scene, { civic, city, save, clock, mail, affinity, player, world, visitors, planner, thoughts, bubbles = null, pick = null, travel = null, phone = null, gao = null }) {
   const rand = mulberry(77);
   const root = new THREE.Group();
   scene.add(root);
@@ -357,11 +358,52 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
     const s = S();
     s.since = clock.day;
     persist();
-    say('高市長：「小咪，我想請你當我的幕僚，幫我把各區縫起來。酬勞不會虧待你的。」');
+    if (gao?.present) bubbles?.show(gao.speaker, '太好了！明天開始就拜託你了，幕僚！', 5.2, 4);
+    else say('高市長：「小咪，我想請你當我的幕僚，幫我把各區縫起來。酬勞不會虧待你的。」');
     mail?.post({
       id: 'stitchAppoint', title: '市長幕僚任命書', from: '高市長', date: `第 ${clock.day} 天`,
       body: '林慢慢你好：\n\n這陣子看你把城市一塊一塊蓋起來，我想請你當我的「市長幕僚」，負責各區的「縫合計畫」：把被河、大馬路和圍牆切開的地方接起來。\n\n你不用出錢，市府出錢，你出力：去現場看看、聽聽居民怎麼說，再幫我選一個方案。每完成一項都有酬勞，表現好還會升職，每天也有幕僚津貼。\n\n任務都在「城市建設」裡的「📋 縫合計畫」。拜託你了！\n\n高市長',
     });
+  }
+
+  // The offer (James 2026-12-05 「把縫合計畫的高市長好感度拔除 三重開區超過80%後 晚上7點高市長下班回家就會找小咪
+  // 入職 如果小咪拒絕 高市長就會每天一直問問到小咪答應為止」): no ♥ needed any more. Once 三重 is open and ≥80% of
+  // its lots are built, from 19:00 the first time he's home with the cat he walks up and asks; a no (or 算了)
+  // and he asks again the next evening, a little more pleading each time.
+  const ASKS = [
+    '小咪，我想請你當我的「市長幕僚」，幫我把各區縫起來：市府出錢，你出力，完工有酬勞，每天還有津貼。好不好？',
+    '小咪，昨天的事你考慮得怎麼樣？幕僚的位子我一直幫你留著。',
+    '我又來了。市府真的需要你，三重的居民也都說你最懂他們。',
+    '拜託拜託，市長今天特地早點下班回來問你的。',
+    '我把幕僚的名牌都做好了，上面寫你的名字喔……',
+    '小咪，我不會放棄的。市長最擅長的就是一直拜託。',
+    '你答應的話，我每天幫你泡一杯茶？兩杯也可以。',
+    '連拉拉都說：「你就答應他吧，不然他每天都來。」',
+  ];
+  const NO = ['好吧……那我明天再來問。', '沒關係，我很有耐心的。明天見。', '唉……市長的心碎了一點點。明天再問。', '我先去寫公文，明天再來拜託你。'];
+  const sanchongReady = () => {
+    const all = LOTS.filter((l) => l.district === 'sanchong' && !l.bonus).length;
+    return civic.districtOpen('sanchong') && all > 0 && civic.builtCount('sanchong') >= Math.ceil(all * 0.8);
+  };
+  let asking = false;
+  function offer() {
+    const s = S();
+    if (asking || s.asked === clock.day || clock.hour < 19 || clock.hour >= 23) return;
+    if (!gao?.present || !gao.catHome || !sanchongReady()) return;
+    const ok = gao.approach(() => {
+      asking = false;
+      s.asked = clock.day;
+      s.asks = (s.asks || 0) + 1;
+      persist();
+      const line = ASKS[Math.min(s.asks - 1, ASKS.length - 1)];
+      bubbles?.show(gao.speaker, line.length > 26 ? `${line.slice(0, 24)}……` : line, 5.2, 4);
+      play('chime');
+      pick?.(`高市長：「${line}」`, [
+        { label: '好，我答應！', run: appoint },
+        { label: '讓我再想想', run: () => { const t = NO[(s.asks - 1) % NO.length]; bubbles?.show(gao.speaker, t, 5.2, 3.5); } },
+      ]);
+    });
+    if (ok) asking = true;
   }
 
   // ---- the survey shots, the residents and the 座談會 for the active mission ----
@@ -1043,7 +1085,7 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
     if (tick <= 0) {
       tick = 1;
       const s = S();
-      if (!appointed() && civic.districtOpen('sanchong') && (affinity?.heartsOf?.('gao') || 0) >= 5 && clock.hour >= 18) appoint();
+      if (!appointed()) offer();
       const a = s.active;
       if (a && a.step === 4) {
         (a.inc || []).forEach((inc, i) => {
@@ -1075,6 +1117,6 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
       if (a.step === 2) return [{ name: '縫合計畫：居民座談會', x: sp.meet.x, z: sp.meet.z, kind: 'work', major: true }];
       return [];
     },
-    debug: { appoint, start, choose, finish, resolve, meeting, snap, spots: spotsOf, talk: (i) => talkTo(residents.find((r) => r.i === i)), corridor: getCorridor, stations: () => stations, lanes: () => lanes },
+    debug: { appoint, offer, sanchongReady, start, choose, finish, resolve, meeting, snap, spots: spotsOf, talk: (i) => talkTo(residents.find((r) => r.i === i)), corridor: getCorridor, stations: () => stations, lanes: () => lanes },
   };
 }

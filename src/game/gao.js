@@ -388,6 +388,25 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     needs.love(2);
     petCool = 15;
   }
+  // 縫合計畫 (James 2026-12-05): back from work, he walks over to the cat to talk; `done` once he's there
+  let approachDone = null;
+  function approach(done) {
+    if (!present || state.kind !== 'do' || state.act === 'sleep' || state.act === 'cook' || state.act === 'wash') return false;
+    const walkOver = () => {
+      const tx = player.pos.x - H;
+      const tz = player.pos.z;
+      const dx = lx() - tx;
+      const dz = pos.z - tz;
+      const d = Math.hypot(dx, dz) || 1;
+      const then = { kind: 'do', act: 'wander', t: 0, dur: 12, spot: { pose: 'stand' }, approach: true };
+      const path = d < 3 ? null : findPath(blockedGrid(), lx(), pos.z, tx + (dx / d) * 2.2, tz + (dz / d) * 2.2);
+      state = path ? { kind: 'walk', path, i: 0, then } : then; // no way through: he talks from where he stands
+    };
+    // on the sofa or in bed with his phone: get up first (a transition, never a jump), then walk over
+    if (seated()) getUp(walkOver); else walkOver();
+    approachDone = done;
+    return true;
+  }
   function goSleep() {
     const h = clock.hour;
     if (state.kind === 'do' && state.act === 'sleep') return '他已經睡了。';
@@ -508,6 +527,12 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       if (state.t < 0.05) door?.open();
       if (state.t > 0.45) state = { kind: 'away' };
     }
+    if (approachDone && state.kind === 'do' && state.approach) {
+      // face the cat, then talk
+      const want = Math.atan2(player.pos.x - pos.x, player.pos.z - pos.z);
+      heading = turn(heading, want, dt * 6);
+      if (Math.abs(Math.atan2(Math.sin(want - heading), Math.cos(want - heading))) < 0.15) { const f = approachDone; approachDone = null; f(); }
+    } else if (approachDone && state.kind !== 'walk' && state.kind !== 'getup') approachDone = null;
     if (state.kind === 'walk') { target = P.stand; stepWalk(dt); } else if (state.kind === 'settle') {
       // (the same two moves into bed as 拉拉: sit on the edge, then lie back)
       const s = state.spot;
@@ -626,7 +651,11 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
   const item = { name: 'family', who: 'gao', label: '跟高市長互動', x: 0, z: 0, y: 0, r: 3.4, enabled: () => present && state.kind !== 'away' && state.kind !== 'door' && state.kind !== 'walk' && state.kind !== 'pet' && state.kind !== 'eat' && state.kind !== 'getup' && state.kind !== 'settle' && options().length > 0, run: null };
 
   return {
-    update, item, solid, group: L.group, options, petMe, goSleep, eatWith,
+    update, item, solid, group: L.group, options, petMe, goSleep, eatWith, approach,
+    get present() { return present && state.kind !== 'away'; },
+    get speaker() { return speaker; },
+    // the cat is in this house (the same rooms), close enough to walk over to
+    get catHome() { return Math.abs(player.pos.x - H) < 40 && Math.hypot(player.pos.x - pos.x, player.pos.z - pos.z) < 30; },
     // 做飯、洗碗 (James 2026-12-05): off to the stove or the sink; `done` once it's finished there
     chore(kind, done, at = null) { collectAt = at; if (!(kind === 'collect' ? collectSpot() : choreSpot(kind))) return false; choreDone = done; go(kind); return true; },
     get choreAct() { return state.act === 'cook' || state.act === 'wash' ? state.act : null; },

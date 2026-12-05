@@ -2817,7 +2817,7 @@ visitorsRef = createVisitors(scene, {
   travel: (...a) => visitorsTravel(...a),
 });
 // 縫合計畫・市長幕僚 (James 2026-12-05, stitch.js)
-stitchRef = createStitch(scene, { civic: civicRef, city, save, clock, mail, affinity, player, world, visitors: visitorsRef, planner: autopilot, thoughts, bubbles, pick: pickMenu, travel: (...a) => visitorsTravel(...a), phone });
+stitchRef = createStitch(scene, { civic: civicRef, city, save, clock, mail, affinity, player, world, visitors: visitorsRef, planner: autopilot, thoughts, bubbles, pick: pickMenu, travel: (...a) => visitorsTravel(...a), phone, gao: gaoRef });
 shelterRef = createShelter(scene, { civic: civicRef, world, city, save, clock, needs, thoughts, player, pick: pickMenu });
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
