@@ -576,7 +576,7 @@ world.places.classFromCounsel = classroom.backDoor;
 // the vegetable garden by the 三合院
 const farm = createFarm(scene, { world, city, save, clock, game, player, dom: { panel: $('farm-pick') }, interactables: world.interactables });
 // 庭院布置 (James 2026-12-04): paving and pieces for the 埕
-const courtyard = createCourtyard(scene, { world, city, save, game, clock, interactables: world.interactables, panel: $('courtyard') });
+const courtyard = createCourtyard(scene, { world, city, save, game, clock, interactables: world.interactables, panel: $('courtyard'), player });
 // 季節與節日 (James 2026-12-05)
 const festivals = createFestivals(scene, { world, save, clock, phone, game, needs, player, build, interactables: world.interactables, isFamilyHome: () => atFamilyHome() });
 world.interactables.push(...farm.items);

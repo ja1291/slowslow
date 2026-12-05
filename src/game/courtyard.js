@@ -179,7 +179,7 @@ function paveTexture(key) {
   return t;
 }
 
-export function createCourtyard(scene, { world, city, save, game, clock, interactables, panel }) {
+export function createCourtyard(scene, { world, city, save, game, clock, interactables, panel, player = null }) {
   const F = world.homeFrame;
   if (!F) return null;
   const Y = () => {
@@ -227,8 +227,7 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
   })();
   pathMesh.material.map = pathTex;
   const texCache = {};
-  function applyPave() {
-    const key = Y().pave;
+  function applyPave(key = Y().pave) {
     paveMesh.visible = key !== 'brick';
     pathMesh.visible = key === 'slate' || key === 'lawn';
     if (paveMesh.visible) {
@@ -283,6 +282,93 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
   const inUse = (id) => Object.values(Y().slots).filter((x) => x === id).length;
   const free = (id) => (Y().owned[id] || 0) - inUse(id);
 
+  // ---- 試擺 (James 2026-12-05): see a piece on its spot, or a paving down, before paying ----
+  // The trial piece is see-through and not solid, whatever stood on that spot is hidden meanwhile,
+  // and nothing goes in the save until it's bought. A bar at the bottom: move it to another spot,
+  // take it away (free), or buy it there and then.
+  let trial = null; // { kind: 'item', id, slot, group } | { kind: 'pave', key }
+  const bar = document.createElement('div');
+  bar.className = 'try-bar';
+  document.body.appendChild(bar);
+  function ghost(g) {
+    g.traverse((o) => {
+      if (!o.isMesh) return;
+      const one = (m) => { const c = m.clone(); c.transparent = true; c.opacity = 0.6; c.depthWrite = false; if (c.emissive) c.emissive.set('#1d3550'); return c; };
+      o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+      o.castShadow = false;
+    });
+  }
+  const slotsFor = (spot) => Object.keys(SLOTS).filter((k) => SLOTS[k].spot === spot).sort((a, b) => rank(a) - rank(b));
+  function endTry() {
+    if (!trial) return;
+    if (trial.kind === 'item') {
+      root.remove(trial.group);
+      trial.group.traverse((o) => o.geometry?.dispose());
+      if (shown[trial.slot]) shown[trial.slot].group.visible = true;
+    } else applyPave();
+    trial = null;
+    bar.classList.remove('show');
+  }
+  function tryItem(id, slot) {
+    endTry();
+    const S = SLOTS[slot];
+    const g = new THREE.Group();
+    g.position.set(S.x, 0, S.z);
+    BUILD[id](g);
+    if (g.userData.light) g.userData.light.intensity = 0;
+    ghost(g);
+    root.add(g);
+    if (shown[slot]) shown[slot].group.visible = false;
+    trial = { kind: 'item', id, slot, group: g };
+    close();
+    showBar();
+  }
+  function tryPave(key) {
+    endTry();
+    applyPave(key);
+    trial = { kind: 'pave', key };
+    close();
+    showBar();
+  }
+  function showBar() {
+    const t = trial;
+    const it = t.kind === 'item' ? YARD_ITEMS[t.id] : PAVES[t.key];
+    const others = t.kind === 'item' ? slotsFor(it.spot) : [];
+    const was = t.kind === 'item' && Y().slots[t.slot] ? `（換掉${YARD_ITEMS[Y().slots[t.slot]].name}）` : '';
+    bar.innerHTML = `<span>試${t.kind === 'item' ? '擺' : '鋪'}：<b>${it.name}</b>${t.kind === 'item' ? `・${NAMES[t.slot]}${was}` : ''}・${matText(it.cost, it.fish)}</span>`
+      + (others.length > 1 ? '<button class="chip" data-a="move">換位置</button>' : '')
+      + '<button class="chip" data-a="cancel">不要了</button><button class="chip buy" data-a="buy">買下</button>';
+    bar.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        const a = b.dataset.a;
+        if (a === 'cancel') { endTry(); game.say('收起來了，沒有花錢。'); return; }
+        if (a === 'move') { tryItem(t.id, others[(others.indexOf(t.slot) + 1) % others.length]); return; }
+        if (!pay(it.cost, it.fish)) return;
+        const y = Y();
+        endTry();
+        if (t.kind === 'item') {
+          y.owned[t.id] = (y.owned[t.id] || 0) + 1;
+          y.slots[t.slot] = t.id;
+          save.update({ yard: y });
+          showSlot(t.slot);
+          game.say(`買了${it.name}，放在${NAMES[t.slot]}。`);
+        } else {
+          y.paves.push(t.key);
+          y.pave = t.key;
+          save.update({ yard: y });
+          applyPave();
+          game.say(`埕鋪好${it.name}了。`);
+        }
+      };
+    });
+    bar.classList.add('show');
+  }
+  // 試擺 from the shop list: which spot first (an empty one if there is one)
+  function trySpot(id) {
+    const ks = slotsFor(YARD_ITEMS[id].spot);
+    tryItem(id, ks.find((k) => !Y().slots[k]) || ks[0]);
+  }
+
   // ---- the panel ----
   let tab = 'items';
   let pickFor = null; // a slot waiting for something to go on it
@@ -332,14 +418,14 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
         const using = y.pave === k;
         row(`${using ? '✅ ' : ''}${p.name}`, `${p.desc}${have ? '' : `・${matText(p.cost, p.fish)}`}`, using ? [] : have
           ? [['換上', () => { y.pave = k; save.update({ yard: y }); applyPave(); render(); }, true]]
-          : [['買', () => { if (!pay(p.cost, p.fish)) return; y.paves.push(k); y.pave = k; save.update({ yard: y }); applyPave(); game.say(`埕鋪好${p.name}了。`); render(); }, true]], pavePic(k));
+          : [['試鋪', () => tryPave(k), false], ['買', () => { if (!pay(p.cost, p.fish)) return; y.paves.push(k); y.pave = k; save.update({ yard: y }); applyPave(); game.say(`埕鋪好${p.name}了。`); render(); }, true]], pavePic(k));
       }
       return;
     }
     if (tab === 'shop') {
       for (const [id, it] of Object.entries(YARD_ITEMS)) {
         const n = y.owned[id] || 0;
-        row(it.name, `${it.desc}${it.spot === 'arch' ? '（搭在門口的走道上）' : ''}・${matText(it.cost, it.fish)}${n ? `・已有 ${n}` : ''}`, [['買', () => {
+        row(it.name, `${it.desc}${it.spot === 'arch' ? '（搭在門口的走道上）' : ''}・${matText(it.cost, it.fish)}${n ? `・已有 ${n}` : ''}`, [['試擺', () => trySpot(id), false], ['買', () => {
           if (!pay(it.cost, it.fish)) return;
           y.owned[id] = n + 1;
           save.update({ yard: y });
@@ -364,7 +450,7 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
         : [['放東西', () => { pickFor = k; render(); }, true]], id ? itemPic(id) : '');
     }
   }
-  function open() { pickFor = null; render(); panel.classList.add('show'); }
+  function open() { endTry(); pickFor = null; render(); panel.classList.add('show'); }
   function close() { panel.classList.remove('show'); }
 
   // the broom against the left wing: where 整理庭院 starts
@@ -380,6 +466,8 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
 
   // koi swim, the lantern lights up after dark
   function update(dt, t) {
+    // walked off with something still on trial: take it away (nothing was paid)
+    if (trial && player && Math.hypot(player.pos.x - bx, player.pos.z - bz) > 45) { endTry(); game.say('試擺的東西收起來了。'); }
     const night = clock ? clock.hour >= 18 || clock.hour < 6 : false;
     for (const s of Object.values(shown)) {
       const u = s.group.userData;
@@ -387,5 +475,5 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
       if (u.light) { u.light.intensity = night ? 18 : 0; u.glow.material.emissive.set(night ? '#8a6a30' : '#000000'); }
     }
   }
-  return { open, close, update, reload: applyAll, slots: SLOTS };
+  return { open, close, update, reload: () => { endTry(); applyAll(); }, slots: SLOTS, tryItem, tryPave, endTry, get trial() { return trial; } };
 }
