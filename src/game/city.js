@@ -1098,6 +1098,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     if (n) findLot(n.x + 40, n.z + 30, 20, 16, { search: 320, purpose, late: true, extra });
   }
 
+  let districtCentres = null; // [area, centres, n, extra] per district, for the gas stations below
   // 祕密景點 (James 2026-12-05: 「請再擴增秘密基地 每區至少要有10個以上」): eight more lots round
   // each area (explore.js MORE_SPOTS, purpose spot_<area>_<i>), found after every other lot and
   // `late`, so nothing older moves
@@ -1113,6 +1114,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
       ['luzhou', [[50, -2420]], 8, true],
       ['tamsui', [[-1250, -6250]], 8, true],
     ];
+    districtCentres = SPOT_MORE;
     for (const [area, centres, n, extra] of SPOT_MORE) {
       for (let i = 0; i < n; i++) {
         const [cx, cz] = centres[i % centres.length];
@@ -1131,6 +1133,17 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     findLot(st[0] + 90, st[1] - 60, 16, 12, { search: 320, purpose: 'civicGold', late: true });    // 阿咪銀行 (James 2026-12-05): next door, found after the 金鋪 so it stays where it was
     const g = lots.find((q) => q.purpose === 'civicGold');
     if (g) findLot(g.x + g.ux * 20, g.z + g.uz * 20, 16, 12, { search: 200, purpose: 'civicBank', late: true });
+  }
+
+  // 廣設加油站 (James 2026-12-05: 「廣設加油站 每區至少兩個」, fuel.js): two more in every district
+  // (purpose gas_<area>_<i>), round the district's centre on opposite sides, found after every other
+  // lot and `late`, so nothing older moves. A new district adds its own two here.
+  for (const [area, centres, , extra] of districtCentres || []) {
+    for (let i = 0; i < 2; i++) {
+      const [cx, cz] = centres[i % centres.length];
+      const a = 1.1 + i * Math.PI;
+      findLot(cx + Math.cos(a) * 260, cz + Math.sin(a) * 260, 30, 24, { search: 420, purpose: `gas_${area}_${i}`, late: true, extra });
+    }
   }
 
   // ---- ordinary buildings along every road ----

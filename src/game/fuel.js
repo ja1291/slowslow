@@ -91,9 +91,24 @@ export function createFuel(scene, { city, save, game, garage, thoughts, dom, onF
   const F = () => save.data.fuel;
   const stations = [];
   const NAMES = { gasHome: '慢慢加油站 金門店', gasSchool: '慢慢加油站 外雙溪店' };
+  // (James 2026-12-05 「廣設加油站 每區至少兩個」: city.js adds gas_<area>_<i> in every district,
+  // named after the street they're on)
+  const AREA = { home: '本里', banxin: '板橋新莊', sanchong: '三重', shilin: '士林', luzhou: '蘆洲', tamsui: '淡水' };
+  const used = new Set(Object.values(NAMES));
+  const nameOf = (lot) => {
+    if (NAMES[lot.purpose]) return NAMES[lot.purpose];
+    const [, area, i] = lot.purpose.split('_');
+    const road = (lot.road || '').replace(/[0-9０-９]+段$|[一二三四五六七八九十]+段$/, '');
+    let n = road ? `慢慢加油站 ${road}店` : `慢慢加油站 ${AREA[area] || ''}${+i + 1}號店`;
+    if (used.has(n)) n = `慢慢加油站 ${AREA[area] || road}${+i + 1}號店`;
+    used.add(n);
+    return n;
+  };
   for (const lot of city.lots.filter((l) => l.purpose.startsWith('gas'))) {
-    const st = buildStation(scene, lot, NAMES[lot.purpose].split(' ')[0]);
-    st.name = NAMES[lot.purpose];
+    const full = nameOf(lot);
+    const st = buildStation(scene, lot, full.split(' ')[0]);
+    st.name = full;
+    st.purpose = lot.purpose;
     city.addColliders(st.solids);
     stations.push(st);
   }
@@ -148,7 +163,7 @@ export function createFuel(scene, { city, save, game, garage, thoughts, dom, onF
     last = { ride, x: p.x, z: p.z };
     const f = F()[kind];
     ride.fuelMul = f <= 0 ? 0.18 : 1;
-    if (f < 0.15 && !warned[kind] && f > 0) { warned[kind] = true; thoughts.say(kind === 'moto' ? '油快沒了，找個加油站吧。' : '油表快見底了，金門街口和東吳附近都有加油站。'); }
+    if (f < 0.15 && !warned[kind] && f > 0) { warned[kind] = true; thoughts.say(kind === 'moto' ? '油快沒了，找個加油站吧。' : '油表快見底了，每一區都有加油站，看一下大地圖。'); }
     if (f <= 0 && warned[kind] !== 'empty') { warned[kind] = 'empty'; thoughts.say('沒油了……只能慢慢滑到加油站。'); }
     const ev = kind === 'moto' && garage?.current('moto') === 'electric';
     dom.fill.style.height = `${Math.round(f * 100)}%`;
