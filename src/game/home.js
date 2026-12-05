@@ -624,12 +624,24 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       drag.moved = true;
       const fp = floorPoint(e, 0);
       if (!fp) return;
-      const res = resolve(drag.p.rec.id, fp[0] - drag.grab[0], fp[1] - drag.grab[1], drag.p.rec.q, drag.p);
-      // not through a wall: a piece goes to another room by way of the doorway (James 2026-12-05)
+      const res0 = resolve(drag.p.rec.id, fp[0] - drag.grab[0], fp[1] - drag.grab[1], drag.p.rec.q, drag.p);
+      // not through a wall: a piece goes to another room by way of the doorway (James 2026-12-05).
+      // A finger that overshoots into a partition used to freeze the piece short of the wall, so a
+      // corner next to a partition could never be reached ("房間角落空間明顯不小卻不能放"): now it goes
+      // as far along the way as it can on this side, and settles in the nearest spot that fits there.
+      let res = res0;
       if (!CATALOG[drag.p.rec.id].wall && crossesWall?.(drag.p.rec.x, drag.p.rec.z, res.x, res.z)) {
-        if (!drag.wallHit) { drag.wallHit = true; game.say('隔著牆過不去，從門口那邊拖過去。'); }
-        markOutline(drag.p, false);
-        return;
+        const x0 = drag.p.rec.x; const z0 = drag.p.rec.z;
+        const tx = fp[0] - drag.grab[0]; const tz = fp[1] - drag.grab[1];
+        let lo = 0; let hi = 1;
+        for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (crossesWall(x0, z0, x0 + (tx - x0) * m, z0 + (tz - z0) * m)) hi = m; else lo = m; }
+        const near = resolve(drag.p.rec.id, x0 + (tx - x0) * lo, z0 + (tz - z0) * lo, drag.p.rec.q, drag.p);
+        if (crossesWall(x0, z0, near.x, near.z)) {
+          if (!drag.wallHit) { drag.wallHit = true; game.say('隔著牆過不去，從門口那邊拖過去。'); }
+          markOutline(drag.p, false);
+          return;
+        }
+        res = near;
       }
       moveTo(drag.p, res);
       drag.ok = res.ok;
