@@ -6,20 +6,26 @@
 const MINE = typeof __BUILD__ !== 'undefined' ? __BUILD__ : 'dev';
 
 export function startUpdateCheck({ banner, button, later, beforeReload, toast }) {
-  if (MINE === 'dev') return;
+  if (MINE === 'dev') return { check: async () => 'latest' };
   let shown = false;
   let snoozeUntil = 0;
-  async function check() {
-    if (shown || Date.now() < snoozeUntil || !navigator.onLine) return;
+  // force: the 檢查更新 button (James 2026-12-05) looks even after 等一下, and says what it found:
+  // 'new' | 'latest' | 'offline'
+  async function check(force = false) {
+    if (MINE === 'dev') return 'latest';
+    if (!force && (shown || Date.now() < snoozeUntil)) return 'skip';
+    if (!navigator.onLine) return 'offline';
     try {
       const r = await fetch(`${import.meta.env.BASE_URL}version.json?t=${Date.now()}`, { cache: 'no-store' });
-      if (!r.ok) return;
+      if (!r.ok) return 'offline';
       const { build } = await r.json();
       if (build && build !== MINE) {
         shown = true;
         banner.classList.add('show');
+        return 'new';
       }
-    } catch { /* offline: try again later */ }
+      return 'latest';
+    } catch { return 'offline'; }
   }
   button.onclick = async () => {
     button.disabled = true;
@@ -30,11 +36,11 @@ export function startUpdateCheck({ banner, button, later, beforeReload, toast })
   later.onclick = () => { banner.classList.remove('show'); shown = false; snoozeUntil = Date.now() + 10 * 60 * 1000; };
   // (James 2026-12-05 「我怎麼都沒看到遊戲跳出更新提醒」: every minute now instead of every three,
   // the first look 8 seconds in, and again whenever the game comes back to the front)
-  setInterval(check, 60 * 1000);
+  setInterval(() => check(), 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
-  window.addEventListener('focus', check);
-  window.addEventListener('online', check);
-  setTimeout(check, 8 * 1000);
+  window.addEventListener('focus', () => check());
+  window.addEventListener('online', () => check());
+  setTimeout(() => check(), 8 * 1000);
   // just reloaded into a newer version: say so, so the player knows the update came through
   try {
     const last = localStorage.getItem('slowslow-build');

@@ -2473,7 +2473,7 @@ document.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('
 const unpress = () => document.querySelectorAll('button.pressed').forEach((b) => b.classList.remove('pressed'));
 document.addEventListener('pointerup', unpress, true);
 document.addEventListener('pointercancel', unpress, true);
-startUpdateCheck({ toast: (t) => thoughts.say(t), banner: $('update-banner'), button: $('update-go'), later: $('update-later'), beforeReload: async () => { persist(true); save.flush?.(); try { await cloud.upload?.(); } catch { /* local save is enough */ } } });
+const updater = startUpdateCheck({ toast: (t) => thoughts.say(t), banner: $('update-banner'), button: $('update-go'), later: $('update-later'), beforeReload: async () => { persist(true); save.flush?.(); try { await cloud.upload?.(); } catch { /* local save is enough */ } } });
 {
   const recv = phone.receive;
   phone.receive = (...a) => { sfx.ding(); return recv(...a); };
@@ -2561,3 +2561,11 @@ $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.op
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
 window.__game = { career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+// 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
+$('btn-update-check').onclick = async () => {
+  $('menu').classList.remove('show');
+  thoughts.say('檢查新版本中……');
+  const r = await updater.check(true);
+  if (r === 'latest') thoughts.say('已經是最新版本了！');
+  else if (r === 'offline') thoughts.say('連不上網路，等一下再試試。');
+};
