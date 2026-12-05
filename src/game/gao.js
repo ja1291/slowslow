@@ -99,6 +99,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
   // 做飯、洗碗 (James 2026-12-05): standing in front of the stove, or of the sink / dishwasher
   let choreDone = null;
   let onMeal = null;
+  let onGive = null; // a 想吃 wish for this food comes true (James 2026-12-05)
   let onMissed = null;
   // 收碗盤 (James 2026-12-05): bending over the dishes left where they ate, from whichever side is free
   let collectAt = null;
@@ -399,6 +400,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     const bag = save.data.bag;
     bag[f.name] -= 1;
     if (bag[f.name] <= 0) delete bag[f.name];
+    onGive?.(f.name);
     const g = S();
     const wanted = g.want === key;
     if (g.meals && g.meal && !g.meals.done.includes(g.meal) && g.want) g.meals.done.push(g.meal);
@@ -427,8 +429,11 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     const asleep = state.kind === 'do' && state.act === 'sleep';
     if (state.kind === 'away') return out;
     if (!asleep) {
-      const food = foodInBag();
-      if (food) out.push({ label: `跟高市長一起吃${LALA_FOOD[food].name}`, run: () => eatWith(food) });
+      // everything in the backpack, what he asked for first (James 2026-12-05)
+      const bag = save.data.bag || {};
+      const first = foodInBag();
+      const foods = first ? [first, ...Object.keys(LALA_FOOD).filter((k) => k !== first && (bag[LALA_FOOD[k].name] || 0) > 0)] : [];
+      for (const food of foods.slice(0, 4)) out.push({ label: `跟高市長一起吃${LALA_FOOD[food].name}`, run: () => eatWith(food) });
       out.push({ label: '討摸摸', run: petMe, disabled: petCool > 0 });
       out.push({ label: '跟高市長說該睡覺了', run: goSleep });
     }
@@ -622,6 +627,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     get choreAct() { return state.act === 'cook' || state.act === 'wash' ? state.act : null; },
     get choring() { return ['cook', 'wash', 'collect'].includes(state.act) || (state.kind === 'walk' && ['cook', 'wash', 'collect'].includes(state.then?.act)); },
     setOnMeal: (f) => { onMeal = f; },
+    setOnGive: (f) => { onGive = f; },
     setOnMissed: (f) => { onMissed = f; },
     get mealState() { return S(); },
     dress: (wear) => restyle(L, dressLook(LOOK, wear)),

@@ -645,6 +645,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   // 做飯、洗碗 (James 2026-12-05): standing in front of the stove, or of the sink / dishwasher
   let choreDone = null;
   let onMeal = null;
+  let onGive = null; // a 想吃 wish for this food comes true (James 2026-12-05)
   // 收碗盤 (James 2026-12-05): bending over the dishes left where they ate, from whichever side is free
   let collectAt = null;
   function collectSpot() {
@@ -1078,6 +1079,13 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     if (st.want && (bag[LALA_FOOD[st.want].name] || 0) > 0) return st.want;
     return Object.keys(LALA_FOOD).find((k) => (bag[LALA_FOOD[k].name] || 0) > 0) || null;
   }
+  // everything in the backpack she could eat, what she asked for first (James 2026-12-05: only one
+  // was ever offered, so the 雞排 she wished for couldn't be given while 蝦仁炒飯 was in the bag)
+  function foodsInBag() {
+    const bag = save.data.bag || {};
+    const first = foodInBag();
+    return first ? [first, ...Object.keys(LALA_FOOD).filter((k) => k !== first && (bag[LALA_FOOD[k].name] || 0) > 0)] : [];
+  }
   function feed(key) {
     const st = S();
     const f = LALA_FOOD[key];
@@ -1085,6 +1093,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     if (save.data.bag[f.name] <= 0) delete save.data.bag[f.name];
     save.update({ bag: save.data.bag });
     const wanted = st.want === key;
+    onGive?.(f.name);
     eat(key, f);
     bubbles.show(speaker, wanted ? pick([`${f.name}！謝謝小咪！`, '你最好了！最愛你了！', '開動～好好吃😋']) : pick([`哇，${f.name}，也好！`, '雖然不是我說的那個，但是好吃！']), headY() + 1.6, 3);
     needs.love(wanted ? 3 : 2);
@@ -1394,11 +1403,9 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     if (trip) return out;
     const asleep = state.kind === 'do' && state.act === 'sleep';
     if (asleep) return [{ label: '鑽進拉拉的被窩', run: cuddle }];
-    const food = foodInBag();
-    if (food) {
-      out.push({ label: `跟拉拉一起吃${LALA_FOOD[food].name}`, run: () => eatWith(food) });
-      out.push({ label: `把${LALA_FOOD[food].name}拿給拉拉`, run: () => feed(food) });
-    }
+    const foods = foodsInBag();
+    if (foods.length) out.push({ label: `跟拉拉一起吃${LALA_FOOD[foods[0]].name}`, run: () => eatWith(foods[0]) });
+    for (const food of foods.slice(0, 4)) out.push({ label: `把${LALA_FOOD[food].name}拿給拉拉`, run: () => feed(food) });
     out.push({ label: '討摸摸', run: petMe, disabled: petCool > 0 });
     out.push({ label: '跟拉拉說該睡覺了', run: goSleep });
     return out;
@@ -1433,6 +1440,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     get choreAct() { return state.act === 'cook' || state.act === 'wash' ? state.act : null; },
     get choring() { return ['cook', 'wash', 'collect'].includes(state.act) || (state.kind === 'walk' && ['cook', 'wash', 'collect'].includes(state.then?.act)); },
     setOnMeal: (f) => { onMeal = f; },
+    setOnGive: (f) => { onGive = f; },
     get mealState() { return S(); },
     dress: (wear) => restyle(L, dressLook({}, wear)),
     setTrip, setTripReply: (f) => { tripReply = f; }, setPresent,

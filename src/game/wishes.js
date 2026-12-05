@@ -6,7 +6,7 @@
 //   想要家具  → buy it and put it out at home (checked by itself)
 //   想看電影  → watch a film with 拉拉 at 慢慢影城 (checked by itself)
 //   想去哪裡  → 「🌟 好啊，去吧！」 in their menu: they set off (now, or the next morning)
-import { CATALOG } from './furniture.js';
+import { CATALOG, LALA_FOOD, SHOPS, CROPS } from './furniture.js';
 import { PLACES } from './trips.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -53,12 +53,19 @@ export function createWishes({ save, clock, affinity, thoughts, bubbles, phone, 
   };
   const persist = () => save.update({ wishes: S() });
   const what = (w) => {
-    if (w.kind === 'item') return `想要${w.key}（放在背包裡，到旁邊按「完成心願」）`;
+    if (w.kind === 'item') { const at = whereToGet(w.key); return `想要${w.key}（${at ? `${at}有，` : ''}放在背包裡，到旁邊按「完成心願」或直接拿給他們）`; }
     if (w.kind === 'furniture') return `想要家裡有${CATALOG[w.key]?.name || w.key}（買來擺出來）`;
     if (w.kind === 'cinema') return '想跟小咪去慢慢影城看電影（大遠百 2F）';
     if (w.kind === 'trip') return `想去${PLACES[w.key]?.name || w.key}（到旁邊按「好啊，去吧」）`;
     return `想${w.name}（到旁邊按「好啊，去吧」）`;
   };
+  // where a wished-for food can be had (James 2026-12-05: 拉拉 wanted 雞排 and nobody knew where)
+  function whereToGet(name) {
+    const f = Object.values(LALA_FOOD).find((x) => x.name === name && x.sold?.length);
+    if (f) return [...new Set(f.sold.map((k) => (k === 'shop' ? '巷口居家雜貨' : SHOPS[k]?.name)).filter(Boolean))].join('、');
+    if (Object.values(CROPS).some((c) => c.name === name)) return '陽台種出來';
+    return '';
+  }
   const left = (w) => Math.max(0, w.until - clock.day);
   function text(who) {
     const w = S()[who].w;
@@ -98,7 +105,7 @@ export function createWishes({ save, clock, affinity, thoughts, bubbles, phone, 
     if (!w) return [];
     if (w.kind === 'item') {
       const have = (save.data.bag?.[w.key] || 0) > 0;
-      return [{ label: have ? `🌟 完成心願：給${who === 'lala' ? '她' : '他'}${w.key}` : `🌟 心願：想要${w.key}（背包裡沒有）`, disabled: !have, run: () => {
+      return [{ label: have ? `🌟 完成心願：給${who === 'lala' ? '她' : '他'}${w.key}` : `🌟 心願：想要${w.key}（背包裡沒有${whereToGet(w.key) ? `，${whereToGet(w.key)}有` : ''}）`, disabled: !have, run: () => {
         const bag = save.data.bag;
         bag[w.key] -= 1;
         if (bag[w.key] <= 0) delete bag[w.key];
@@ -152,5 +159,12 @@ export function createWishes({ save, clock, affinity, thoughts, bubbles, phone, 
     }
   }, 4000);
 
-  return { options, text, make, done, get state() { return S(); } };
+  // handing over the very food they wished for counts as the wish (any way it's given)
+  function gave(who, name) {
+    const w = S()[who]?.w;
+    if (w?.kind === 'item' && w.key === name) done(who);
+  }
+  lala.setOnGive?.((name) => gave('lala', name));
+  gao.setOnGive?.((name) => gave('gao', name));
+  return { options, text, make, done, gave, whereToGet, get state() { return S(); } };
 }
