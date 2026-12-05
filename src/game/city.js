@@ -1210,6 +1210,52 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     }
   }
 
+  // 大同、中山 (James 2026-12-05): every lot of theirs is found here, after all the others and `late`,
+  // so no older lot or building moves. One table per district (the template for the next ones):
+  // [purpose, [x, z], w, d]; then 8 more secret places and 2 gas stations round its centre.
+  const NEW_DISTRICTS = [
+    ['datong', [1650, -1200], [
+      ['civicTpBridge', [1560, -1440], 14, 8], // 台北橋河濱步道, the opener, by the bridge's east end
+      ['civicDock', [1515, -1210], 18, 12],
+      ['civicDihua', [1670, -1200], 20, 16],
+      ['civicLamp7', [1700, -1150], 10, 8],
+      ['civicShop7', [1650, -1050], 14, 12],
+      ['datongStall', [1640, -1100], 12, 9],
+      ['spotGardenDatong', [1710, -1330], 16, 14],
+      ['spotRoofDatong', [1600, -1260], 16, 14],
+      ['spotRiverDatong', [1545, -1400], 16, 14], // the 淡水河 bank by 台北橋 (no free kerb there for a riverbank spot)
+      ['house14', [1760, -1280], 26, 22],
+      ['house15', [1700, -1000], 26, 22],
+    ]],
+    ['zhongshan', [2100, -1400], [
+      ['civicExpo', [2010, -1640], 20, 16],
+      ['civicArtPark', [2170, -1720], 20, 16],
+      ['civicYuanshan', [1990, -1580], 20, 14],
+      ['civicBlvd', [2090, -1250], 18, 10],
+      ['civicShop8', [2120, -1100], 14, 12],
+      ['zhongshanStall', [2170, -1440], 12, 9],
+      ['spotGardenZhongshan', [2380, -1800], 16, 14],
+      ['spotRoofZhongshan', [2140, -1130], 16, 14],
+      ['house16', [2200, -1350], 26, 22],
+      ['house17', [2050, -1180], 26, 22],
+    ]],
+  ];
+  for (const [area, [cx, cz], table] of NEW_DISTRICTS) {
+    for (const [purpose, at, w, d] of table) findLot(at[0], at[1], w, d, { search: 360, purpose, late: true, extra: true });
+    const near = { datong: 'civicDihua', zhongshan: 'civicBlvd' }[area];
+    const n = lots.find((l) => l.purpose === near);
+    if (n) findLot(n.x + 40, n.z + 30, 20, 16, { search: 320, purpose: `civicShelter${area[0].toUpperCase()}${area.slice(1)}`, late: true, extra: true });
+    for (let i = 0; i < 8; i++) {
+      const a = 0.4 + (i * Math.PI * 2) / 8;
+      const dd = 150 + (i % 3) * 80;
+      findLot(cx + Math.cos(a) * dd, cz + Math.sin(a) * dd, 16, 14, { search: 360, purpose: `spot_${area}_${i}`, late: true, extra: true });
+    }
+    for (let i = 0; i < 2; i++) {
+      const a = 1.1 + i * Math.PI;
+      findLot(cx + Math.cos(a) * 260, cz + Math.sin(a) * 260, 30, 24, { search: 420, purpose: `gas_${area}_${i}`, late: true, extra: true });
+    }
+  }
+
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);
   let bldgs = [];

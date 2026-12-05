@@ -11,7 +11,7 @@ import * as THREE from 'three';
 
 // w: how often it bites (relative), cm: [min, max], hard: 1 easy .. 3 hard
 export const FISH = [
-  { id: 'tilapia', name: '吳郭魚', where: ['home', 'xinzhuang', 'sanchong'], w: 10, cm: [12, 30], hard: 1, color: '#7f8a7a', belly: '#c9cfc0', desc: '大漢溪最常見的魚，很會吃，也很好煮。' },
+  { id: 'tilapia', name: '吳郭魚', where: ['home', 'xinzhuang', 'sanchong', 'datong'], w: 10, cm: [12, 30], hard: 1, color: '#7f8a7a', belly: '#c9cfc0', desc: '大漢溪最常見的魚，很會吃，也很好煮。' },
   { id: 'crucian', name: '鯽魚', where: ['home', 'xinzhuang', 'sanchong'], w: 8, cm: [8, 22], hard: 1, color: '#9a9068', belly: '#d9d2b0', desc: '圓圓扁扁，煮湯很鮮。' },
   { id: 'mosquito', name: '大肚魚', where: ['home', 'xinzhuang', 'scu'], w: 6, cm: [2, 5], hard: 1, color: '#9aa39a', belly: '#dfe4dc', desc: '小到差點看不見，放回去吧……還是留著？' },
   { id: 'carp', name: '鯉魚', where: ['home', 'xinzhuang', 'sanchong'], w: 4, cm: [25, 60], hard: 2, color: '#b88a3a', belly: '#e8d090', desc: '力氣很大，拉起來手好痠。' },
@@ -24,8 +24,8 @@ export const FISH = [
   { id: 'opsariichthys', name: '馬口魚', where: ['scu'], w: 4, cm: [10, 22], hard: 2, color: '#6a7a8a', belly: '#d8dee4', fin: '#4a7ab0', desc: '嘴巴大大的，身上有藍色的條紋。' },
   { id: 'kuhua', name: '苦花', where: ['scu'], w: 3, cm: [15, 30], hard: 2, color: '#5a6a70', belly: '#c8d0d4', desc: '只住在乾淨的溪水裡，學名叫鯝魚。' },
   // 三重 (James 2026-12-05 中期規劃書): the 疏洪道 bank, where the river starts to taste of the sea
-  { id: 'smallMullet', name: '豆仔魚', where: ['sanchong', 'luzhou'], w: 9, cm: [10, 22], hard: 1, color: '#8a96a0', belly: '#e4e8ea', desc: '三重河堤成群游的小烏魚，阿伯都叫牠豆仔魚。' },
-  { id: 'mullet', name: '烏魚', where: ['sanchong'], w: 3, cm: [30, 60], hard: 2, color: '#5a6670', belly: '#d8dcdc', desc: '冬天從海裡游上來，力氣很大。烏魚子就是牠的。' },
+  { id: 'smallMullet', name: '豆仔魚', where: ['sanchong', 'luzhou', 'datong'], w: 9, cm: [10, 22], hard: 1, color: '#8a96a0', belly: '#e4e8ea', desc: '三重河堤成群游的小烏魚，阿伯都叫牠豆仔魚。' },
+  { id: 'mullet', name: '烏魚', where: ['sanchong', 'datong'], w: 3, cm: [30, 60], hard: 2, color: '#5a6670', belly: '#d8dcdc', desc: '冬天從海裡游上來，力氣很大。烏魚子就是牠的。' },
   // 蘆洲 (fifth stage): the 疏洪道 by the old ferry, where the sea fish come up on the tide
   { id: 'seaBass', name: '鱸魚', where: ['luzhou'], w: 4, cm: [25, 60], hard: 2, color: '#8a96a0', belly: '#eef0f0', desc: '漲潮時從河口游上來的鱸魚，一咬就往外衝。' },
   { id: 'yellowfinBream', name: '黃鰭鯛', where: ['luzhou'], w: 3, cm: [15, 35], hard: 2, color: '#a8aab0', belly: '#e8e8e0', fin: '#e8c040', desc: '鰭是黃色的，阿伯叫牠「黃錫鯛」，很會偷吃餌。' },
@@ -33,14 +33,16 @@ export const FISH = [
   { id: 'mudskipper', name: '花跳', where: ['tamsui'], w: 8, cm: [8, 15], hard: 1, color: '#6f6a52', belly: '#c9c2a0', desc: '在泥灘上跳來跳去的彈塗魚，眼睛長在頭頂上。' },
   { id: 'blackBream', name: '黑鯛', where: ['tamsui'], w: 3, cm: [20, 45], hard: 3, color: '#4a4f56', belly: '#b8bcc0', desc: '釣客都叫牠「黑格」，很聰明，很難釣。' },
   { id: 'sandShrimp', name: '沙蝦', where: ['tamsui'], w: 6, cm: [6, 12], hard: 1, color: '#c9b89a', belly: '#e8dcc4', shrimp: true, desc: '河口沙地裡的蝦子，透明透明的。' },
+  // 大同 (James 2026-12-05): the 大稻埕 quay on the 淡水河
+  { id: 'goby', name: '鰕虎', where: ['datong'], w: 6, cm: [5, 12], hard: 1, color: '#8a7a5a', belly: '#d8ccaa', desc: '趴在碼頭石頭上的小鰕虎，大大的頭，胸鰭像吸盤。' },
   { id: 'ayu', name: '香魚', where: ['scu'], w: 1, cm: [15, 25], hard: 3, color: '#a8a070', belly: '#ece6c8', fin: '#e0c040', desc: '身上有淡淡的西瓜香，溪裡的寶石。' },
 ];
 const JUNK = [
   { name: '寶特瓶', w: 2, line: '……寶特瓶。帶回去給高市長回收。' },
   { name: '舊拖鞋', w: 1.5, line: '一隻舊拖鞋。另一隻在哪裡？' },
 ];
-const PLACE = { riverHome: 'home', riverXinzhuang: 'xinzhuang', riverSCU: 'scu', riverSanchong: 'sanchong', riverLuzhou: 'luzhou', riverTamsui: 'tamsui' };
-const PLACE_NAME = { home: '浮洲大漢溪', xinzhuang: '新莊河濱', scu: '外雙溪', sanchong: '三重疏洪道河堤', luzhou: '蘆洲老渡口', tamsui: '淡水河口' };
+const PLACE = { riverHome: 'home', riverXinzhuang: 'xinzhuang', riverSCU: 'scu', riverSanchong: 'sanchong', riverLuzhou: 'luzhou', riverTamsui: 'tamsui', riverDatong: 'datong' };
+const PLACE_NAME = { home: '浮洲大漢溪', xinzhuang: '新莊河濱', scu: '外雙溪', sanchong: '三重疏洪道河堤', luzhou: '蘆洲老渡口', datong: '大稻埕碼頭', tamsui: '淡水河口' };
 
 // the fish drawn for the 圖鑑, the backpack and the dishes (icons.js)
 export function fishModel(g, f, toon) {

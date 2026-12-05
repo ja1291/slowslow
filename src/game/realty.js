@@ -17,11 +17,11 @@ import BASE_MAP from '../data/map.json';
 
 // James 2026-12-05「空地建設費改為200塊」(購屋後的建設): the crew's wage for the shell on bought land, 400 → 200
 export const BUILD_SHELL = { cost: 200, mats: { brick: 120, cement: 80, wood: 60, glass: 12 } };
-const HOUSE_NAMES = ['文化路透天', '民生路兩層樓', '中山路紅磚屋', '新海路小透天', '四維路邊間', '環河路河景屋', '三重重陽路透天', '三重三和路兩層樓', '士林文林路透天', '士林至善路山景屋', '蘆洲中正路透天', '蘆洲長安街老宅', '淡水河景房', '淡水老街透天'];
+const HOUSE_NAMES = ['文化路透天', '民生路兩層樓', '中山路紅磚屋', '新海路小透天', '四維路邊間', '環河路河景屋', '三重重陽路透天', '三重三和路兩層樓', '士林文林路透天', '士林至善路山景屋', '蘆洲中正路透天', '蘆洲長安街老宅', '淡水河景房', '淡水老街透天', '大同迪化街洋樓', '大同延平北路透天', '中山北路老公寓', '中山雙城街透天'];
 // 6, 7: 三重 (James 2026-12-05 中期規劃書: about a tenth cheaper than 板橋), for sale once 三重 opens
-const HOUSE_DISTRICT = { 6: 'sanchong', 7: 'sanchong', 8: 'shilin', 9: 'shilin', 10: 'luzhou', 11: 'luzhou', 12: 'tamsui', 13: 'tamsui' };
+const HOUSE_DISTRICT = { 6: 'sanchong', 7: 'sanchong', 8: 'shilin', 9: 'shilin', 10: 'luzhou', 11: 'luzhou', 12: 'tamsui', 13: 'tamsui', 14: 'datong', 15: 'datong', 16: 'zhongshan', 17: 'zhongshan' };
 const LAND_NAMES = ['重陽路空地', '承德路空地', '中正路空地', '溪崑空地'];
-const HOUSE_COL = ['#e8d9c0', '#d9c4a8', '#c97a5a', '#e6e2d6', '#cfd8d2', '#e9d2c2', '#d8d0c2', '#c9b8a0', '#e2dccf', '#cfd6c8', '#e6d4bc', '#c98a6a', '#f2f0ea', '#d9b89a'];
+const HOUSE_COL = ['#e8d9c0', '#d9c4a8', '#c97a5a', '#e6e2d6', '#cfd8d2', '#e9d2c2', '#d8d0c2', '#c9b8a0', '#e2dccf', '#cfd6c8', '#e6d4bc', '#c98a6a', '#f2f0ea', '#d9b89a', '#e6d2b0', '#d8c8b4', '#e9e5dc', '#d4c0a8'];
 // How well fitted a house comes (James 2026-12-04: "內部的格局依照該房子的高級程度，有的需要自行擴建
 // 廚房、儲藏室、收藏間、客廳，有的是已經全部預設好，但是相對價格就會比較高"). The rooms a house
 // does not come with can be added later like the 三合院's wings (expand.js: about 1600 + 1500 + 1200 +
@@ -64,10 +64,11 @@ export const HOUSE_GRADES = {
     short: '頂級三房，大理石、按摩浴缸', text: '三房一廳，整層大理石牆和大理石地板，臥室人字拼、書房檜木；按摩浴缸、淋浴間、免治馬桶、廚房三件式全部裝好，買了直接住',
   },
 };
-const HOUSE_GRADE = ['basic', 'mid', 'mid', 'basic', 'full', 'full', 'basic', 'mid', 'mid', 'full', 'basic', 'mid', 'full', 'mid'];
+const HOUSE_GRADE = ['basic', 'mid', 'mid', 'basic', 'full', 'full', 'basic', 'mid', 'mid', 'full', 'basic', 'mid', 'full', 'mid', 'mid', 'basic', 'full', 'mid'];
 // (James 2026-12-05 「其他地區的房租跟房價 幫我參考真實的市場相對價格」, chose 「照表改」: 淡水 is about half
 // of 板橋 by 實價登錄, so its two houses 9200/4600 → 5100/2550; the rest already matched)
-const HOUSE_PRICE = [3200, 4800, 5500, 2900, 7400, 8600, 2700, 4300, 5200, 7800, 2500, 3900, 5100, 2550];
+// 14–17 大同、中山 (James 2026-12-05): before the 台北市 factor below (大同 ×1.25, 中山 ×1.55 by 實價登錄)
+const HOUSE_PRICE = [3200, 4800, 5500, 2900, 7400, 8600, 2700, 4300, 5200, 7800, 2500, 3900, 5100, 2550, 4400, 3600, 6200, 4600];
 // the plots by where they really are (same day): 中港路 新莊 ×0.8, 過圳街 三重 (base 1650 ≈ ×0.85), 中正路 士林 ×1.45,
 // 溪崑 (by 樹林) ×0.7; `area` only prices them, it does not lock them behind a district
 const LAND_PRICE = [2000, 1650, 1750, 2000];
@@ -75,7 +76,9 @@ const LAND_AREA = ['xinzhuang', 'sanchong', 'shilin', 'shulin'];
 // 實價登錄 2025–26 relative to 板橋 (Ultra Advisor 成屋, 經濟日報 士林 82.6 萬/坪, 住展 預售)
 // the list prices before 2026-12-05's repricing: a house or plot bought before keeps that value
 const OLD_PRICE = { house12: 9200, house13: 4600, house8: 5200, house9: 7800, land0: 1500, land1: 1800, land2: 1300, land3: 2200 };
-export const AREA_PRICE = { shilin: 1.45, xinzhuang: 0.8, shulin: 0.7 };
+export const AREA_PRICE = { shilin: 1.45, xinzhuang: 0.8, shulin: 0.7, datong: 1.25, zhongshan: 1.55 };
+// the districts in 台北市 (the rest are 新北市): a 台北 tag, and 新北 land always cheaper
+export const TAIPEI_AREAS = new Set(['shilin', 'datong', 'zhongshan']);
 // 電梯大樓 (James 2026-12-05: "目前可以買的房屋好像還沒有電梯大樓，再新增 4 到 5 個比較高級的大樓，
 // 然後價格可以到 12000 左右"): one flat high up in each of five towers (names made up). floors: how
 // tall the tower stands, at: the storey the flat is on.
@@ -205,7 +208,7 @@ export function createRealty(scene, { city, world, save, game, home, build, play
     f = Math.max(0.9, Math.min(1.2, f));
     const area = p.area || p.district;
     const city2 = AREA_PRICE[area] || 1; // (was ×1.4 for 士林 only)
-    if (area === 'shilin') tags.unshift('台北市');
+    if (TAIPEI_AREAS.has(area)) tags.unshift('台北市');
     p.base = p.price;
     p.price = Math.round((p.price * city2 * f) / 100) * 100;
     // what it was worth before the 實價登錄 repricing (James 2026-12-05 「已購屋的不被影響」)
@@ -216,9 +219,9 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   // James 2026-12-05 「不應該有像是樹林空地比台北空地貴的情況」: whatever the street adds, a plot in 新北
   // always costs less than the cheapest one in 台北市
   {
-    const tp = props.filter((p) => p.type === 'land' && (p.area || p.district) === 'shilin');
+    const tp = props.filter((p) => p.type === 'land' && TAIPEI_AREAS.has(p.area || p.district));
     const cap = tp.length ? Math.min(...tp.map((p) => p.price)) : Infinity;
-    for (const p of props) if (p.type === 'land' && (p.area || p.district) !== 'shilin' && p.price >= cap) p.price = Math.floor((cap * 0.9) / 100) * 100;
+    for (const p of props) if (p.type === 'land' && !TAIPEI_AREAS.has(p.area || p.district) && p.price >= cap) p.price = Math.floor((cap * 0.9) / 100) * 100;
   }
   const agency = { x: 0, z: 0 };
   const homeSpot = world.carSpot.pos.clone();

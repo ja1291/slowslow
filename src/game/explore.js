@@ -51,6 +51,13 @@ export const SPOTS = [
   { id: 'riverTamsui', river: 'tamsui', district: 'tamsui', kind: 'river', name: '淡水河岸的夕陽', line: '河對面是觀音山，太陽準備掉進海裡了。整條河都變成橘色的。', desc: '淡水老街旁的河岸，看夕陽最好的地方。', fish: 15 },
   { id: 'gardenTamsui', lot: 'spotGardenTamsui', district: 'tamsui', kind: 'garden', name: '紅毛城後的小坡', line: '紅磚城堡後面的小草坡，大榕樹下好涼，聽得到教堂的鐘聲。', desc: '紅毛城和真理大學中間的小坡，有一棵大榕樹。', fish: 15, seed: 'orchid' },
   { id: 'roofTamsui', lot: 'spotRoofTamsui', district: 'tamsui', kind: 'roof', name: '老街的屋頂', line: '從老街的屋頂看過去，一邊是河，一邊是山上的老房子。', desc: '淡水老街二樓的屋頂，看得到渡船頭。', fish: 16 },
+  // 大同、中山 (James 2026-12-05)
+  { id: 'riverDatong', lot: 'spotRiverDatong', district: 'datong', kind: 'river', name: '大稻埕的河堤', line: '台北橋就在旁邊，機車一台接一台。河對面是三重，傍晚的天空變成粉紅色。', desc: '大稻埕碼頭旁的河堤，看得到台北橋和夕陽。', fish: 14 },
+  { id: 'gardenDatong', lot: 'spotGardenDatong', district: 'datong', kind: 'garden', name: '慈聖宮前的老樹下', line: '廟前的大榕樹下擺滿了小吃攤，阿伯在樹下打盹。', desc: '大稻埕慈聖宮前的老榕樹，樹下好涼。', fish: 14, seed: 'marigold' },
+  { id: 'roofDatong', lot: 'spotRoofDatong', district: 'datong', kind: 'roof', name: '迪化街洋樓的屋頂', line: '洋樓上面有好多雕花，從這裡看得到一整排老房子的山牆。', desc: '迪化街老洋樓的屋頂，山牆上刻著老店號。', fish: 15 },
+  { id: 'riverZhongshan', river: 'zhongshan', district: 'zhongshan', kind: 'river', name: '基隆河的河濱草地', line: '基隆河在這裡好寬，對面是大直的摩天輪。飛機從頭上飛過去，好大聲！', desc: '大佳河濱公園的草地，看得到飛機降落。', fish: 14 },
+  { id: 'gardenZhongshan', lot: 'spotGardenZhongshan', district: 'zhongshan', kind: 'garden', name: '林安泰古厝的後院', line: '古厝後面的小池塘，鯉魚游得好慢，時間好像停住了。', desc: '林安泰古厝後面的庭院，有一個月洞門。', fish: 15, seed: 'lily' },
+  { id: 'roofZhongshan', lot: 'spotRoofZhongshan', district: 'zhongshan', kind: 'roof', name: '中山北路的老公寓頂樓', line: '樟樹的樹冠在腳下連成一條綠色的河，一路流到圓山。', desc: '中山北路老公寓的頂樓，看得到整排樟樹。', fish: 16 },
   { id: 'roofSanchong', lot: 'spotRoofSanchong', district: 'sanchong', kind: 'roof', name: '三重的鐵皮屋頂', line: '一整片鐵皮屋頂！遠遠看得到台北的高樓。', desc: '三重老公寓頂樓加蓋的鐵皮屋頂，曬滿了衣服。', fish: 14 },
 ];
 
@@ -157,6 +164,8 @@ export const AREA_SPOTS = {
   shilin: ['roofShilin', 'gardenShilin', 'riverShilin', 'gardenSCU', 'riverSCU'],
   luzhou: ['gardenLuzhou', 'roofLuzhou', 'riverLuzhou'],
   tamsui: ['riverTamsui', 'gardenTamsui', 'roofTamsui'],
+  datong: ['riverDatong', 'gardenDatong', 'roofDatong'],
+  zhongshan: ['riverZhongshan', 'gardenZhongshan', 'roofZhongshan'],
 };
 // 祕密景點的寶物 (James 2026-12-05: 「解鎖秘密基地的好處是裡面會隨機刷出一些好東西 好的獎勵有特殊裝飾品
 // 或是服裝…普通的話就是魚乾（10-20個）或是罐罐（1-2個）」): the rare ones, made just for this
@@ -230,8 +239,28 @@ export const MORE_SPOTS = {
     ['garden', 'shrine', '清水巖的小巷', '小巷子彎彎曲曲，盡頭是一間老廟。', '清水巖附近的彎曲小巷。', 'marigold'],
     ['roof', '#bfc9b8', '看得到漁人碼頭的屋頂', '遠遠看得到情人橋，晚上會亮起來吧。', '看得到漁人碼頭情人橋的屋頂。'],
   ],
+  datong: [
+    ['garden', 'shrine', '城隍廟旁的窄巷', '霞海城隍廟旁邊的小巷，好多人來拜月老，空氣裡都是香的味道。', '霞海城隍廟旁邊的窄巷，常有人在這裡許願。', 'rose'],
+    ['roof', '#e3c9a8', '永樂市場的頂樓', '樓下是布市，一捆一捆的花布從窗戶看得到。', '永樂市場頂樓，看得到整個大稻埕。'],
+    ['garden', 'pond', '老洋樓的天井', '老房子中間有一個天井，下雨的時候水會滴進小水缸。', '迪化街老屋裡的天井，有一口小水缸。', 'hydrangea'],
+    ['roof', '#cfd6dc', '中藥行的曬藥台', '頂樓曬滿了中藥材，聞起來苦苦的又有點甜。', '老中藥行頂樓曬藥材的平台。'],
+    ['garden', 'plain', '大稻埕的老碼頭邊', '老碼頭邊有一片空地，以前的船都在這裡卸貨。', '碼頭旁邊的空地，看得到淡水河。', 'sunflower'],
+    ['roof', '#d9c2c2', '茶行的焙茶間屋頂', '屋頂下面在焙茶，屋瓦都暖暖的，躺著好舒服。', '老茶行焙茶間的屋頂。'],
+    ['garden', 'shrine', '法主公廟前的小埕', '小小的廟埕，阿嬤坐在這裡剝花生。', '法主公廟前面的小廟埕。', 'marigold'],
+    ['roof', '#bfc9b8', '看得到煙火的屋頂', '七夕的時候，聽說從這裡看得到河上的煙火。', '大稻埕看煙火最好的屋頂。'],
+  ],
+  zhongshan: [
+    ['garden', 'shrine', '行天宮後的小巷', '廟後面的巷子好安靜，阿姨在這裡收驚。', '行天宮後面的小巷，有一張長椅。', 'lily'],
+    ['roof', '#e3c9a8', '晴光市場的屋頂', '樓下在賣紅豆餅，香味一直飄上來。', '晴光市場上面的鐵皮屋頂。'],
+    ['garden', 'pond', '美術館旁的小池', '美術館後面的池子，倒影裡的房子好像一幅畫。', '美術館旁邊的倒影池。', 'hydrangea'],
+    ['roof', '#cfd6dc', '圓山的老旅館屋頂', '看得到圓山大飯店，紅紅的大屋頂像在發光。', '看得到圓山大飯店的老旅館頂樓。'],
+    ['garden', 'plain', '花博的祕密花圃', '花博公園最裡面的花圃，花工阿伯說這裡的花最香。', '花博公園深處的小花圃。', 'tulip'],
+    ['roof', '#d9c2c2', '條通的老屋頂', '巷子窄窄的，招牌一個疊一個，晚上一定很熱鬧。', '中山條通裡的老屋頂。'],
+    ['garden', 'pond', '林森公園的小水池', '公園的水池邊，烏龜疊在一起曬太陽。', '林森公園裡的小水池。', 'sunflower'],
+    ['roof', '#bfc9b8', '看得到飛機的屋頂', '飛機好低，好像伸手就摸得到！', '松山機場航道下面的頂樓。'],
+  ],
 };
-const MORE_DISTRICT = { sanchong: 'sanchong', shilin: 'shilin', luzhou: 'luzhou', tamsui: 'tamsui' };
+const MORE_DISTRICT = { sanchong: 'sanchong', shilin: 'shilin', luzhou: 'luzhou', tamsui: 'tamsui', datong: 'datong', zhongshan: 'zhongshan' };
 for (const [area, rows] of Object.entries(MORE_SPOTS)) {
   rows.forEach(([kind, style, name, line, desc, seed], i) => {
     const id = `${kind}_${area}_${i}`;
@@ -308,6 +337,34 @@ const MORE_CATS = {
     ['小白宮', 'tux', 'gardenTamsui', '小白宮前面的賓士貓，遊客拍照都會拍到牠。'],
     ['漁夫', 'calico', 'riverTamsui', '漁人碼頭的三花貓，漁船回來就跑去等魚。'],
   ],
+  datong: [
+    ['米粉', 'cream', 'gardenDatong', '永樂市場米粉湯攤的奶茶色貓，最愛喝湯。'],
+    ['香菇', 'tabby', 'roofDatong', '南北貨行門口的虎斑，睡在香菇袋子上。'],
+    ['烏魚子', 'ginger', 'roofDatong', '迪化街年貨大街的橘虎斑，過年最忙。'],
+    ['月老', 'white', 'gardenDatong', '城隍廟的白貓，大家都說摸牠會有好姻緣。'],
+    ['花布', 'calico', 'roofDatong', '布市裡的三花，花色跟布一樣。'],
+    ['茶茶', 'tortie', 'gardenDatong', '老茶行的玳瑁貓，身上有烏龍茶香。'],
+    ['碼頭', 'greyTabby', 'riverDatong', '大稻埕碼頭的灰虎斑，每天看貨櫃市集開門。'],
+    ['煙火', 'black', 'riverDatong', '河堤上的黑貓，眼睛像煙火一樣亮。'],
+    ['杏仁', 'cream', 'gardenDatong', '杏仁茶攤旁邊的小奶貓。'],
+    ['古董', 'grey', 'roofDatong', '老洋樓窗台上的老灰貓，一動也不動。'],
+    ['橋橋', 'orange', 'riverDatong', '台北橋下的胖橘貓，機車瀑布一來就躲起來。'],
+    ['掌櫃', 'tux', 'roofDatong', '中藥行櫃台上的賓士貓，好像在幫忙算帳。'],
+  ],
+  zhongshan: [
+    ['樟樟', 'tabby', 'roofZhongshan', '中山北路樟樹上的虎斑，從樹上跳到騎樓。'],
+    ['紅豆餅', 'ginger', 'gardenZhongshan', '晴光市場紅豆餅攤的橘虎斑。'],
+    ['花花', 'calico', 'riverZhongshan', '花博公園的三花，整天在花叢裡打滾。'],
+    ['畫畫', 'white', 'gardenZhongshan', '美術館門口的白貓，常被畫進寫生裡。'],
+    ['飛機', 'greyTabby', 'riverZhongshan', '河濱草地的灰虎斑，飛機一飛過就抬頭看。'],
+    ['條條', 'black', 'roofZhongshan', '條通巷子裡的黑貓，晚上在招牌下散步。'],
+    ['圓圓', 'orange', 'gardenZhongshan', '圓山老站的胖橘貓，坐在月台上等車。'],
+    ['古厝', 'tortie', 'gardenZhongshan', '林安泰古厝的玳瑁貓，躲在月洞門後面。'],
+    ['拿鐵', 'cream', 'roofZhongshan', '咖啡街的奶茶色貓，客人都會拍牠。'],
+    ['公園', 'tux', 'riverZhongshan', '林森公園的賓士貓，會陪人散步一圈。'],
+    ['飯店', 'grey', 'roofZhongshan', '老飯店門口的灰貓，像門僮一樣站得直直的。'],
+    ['小美', 'cow', 'gardenZhongshan', '美術公園的黑白貓，最愛坐在雕塑上。'],
+  ],
 };
 const MORE_DOGS = {
   home: [
@@ -355,8 +412,28 @@ const MORE_DOGS = {
     ['魚丸', 'cream', 'roofTamsui', '魚丸店門口的毛狗，圓滾滾的。'],
     ['阿淡', 'shiba', 'roofTamsui', '老街上的柴犬，每天跟遊客一起逛街。'],
   ],
+  datong: [
+    ['阿稻', 'yellow', 'gardenDatong', '慈聖宮前小吃攤的大黃狗，等客人掉肉。'],
+    ['南北', 'brown', 'roofDatong', '南北貨行的看門狗，聞到干貝就流口水。'],
+    ['河堤', 'black', 'riverDatong', '大稻埕河堤的黑狗，跟著騎車的人跑。'],
+    ['布丁狗', 'cream', 'roofDatong', '布莊阿姨養的毛狗，身上常沾著線頭。'],
+    ['城隍', 'tan', 'gardenDatong', '城隍廟口的老狗，每天看人拜拜。'],
+    ['夕夕', 'white', 'riverDatong', '碼頭邊的白狗，傍晚坐著看夕陽。'],
+    ['阿茶狗', 'spot', 'gardenDatong', '茶行門口的花斑狗，最愛聞茶葉。'],
+    ['老闆', 'shiba', 'roofDatong', '迪化街雜貨店的柴犬，像老闆一樣巡店。'],
+  ],
+  zhongshan: [
+    ['花博', 'yellow', 'riverZhongshan', '花博公園的大黃狗，在花海裡跑來跑去。'],
+    ['圓山', 'brown', 'gardenZhongshan', '圓山老站的土狗，聽到火車聲會叫（其實已經沒有火車了）。'],
+    ['樟腦', 'black', 'roofZhongshan', '中山北路的黑狗，睡在樟樹下。'],
+    ['咖啡', 'tan', 'roofZhongshan', '咖啡街的狗，客人都會分牠一口鬆餅。'],
+    ['河濱', 'white', 'riverZhongshan', '基隆河邊的白狗，跟著散步的人跑。'],
+    ['晴光', 'cream', 'gardenZhongshan', '晴光市場的毛狗，攤販都叫牠小老闆。'],
+    ['美美', 'spot', 'gardenZhongshan', '美術公園的花斑狗，喜歡在雕塑旁邊拍照。'],
+    ['阿機', 'shiba', 'riverZhongshan', '河濱草地上的柴犬，對著飛機叫。'],
+  ],
 };
-const GATED = { sanchong: 'sanchong', shilin: 'shilin', luzhou: 'luzhou', tamsui: 'tamsui' }; // 本里 and 板橋新莊 are open from the start
+const GATED = { sanchong: 'sanchong', shilin: 'shilin', luzhou: 'luzhou', tamsui: 'tamsui', datong: 'datong', zhongshan: 'zhongshan' }; // 本里 and 板橋新莊 are open from the start
 const FAR_OFF = [30, -32, 40, -42, 50, -52, 60, -62];
 for (const [list, more, dog] of [[STRAYS, MORE_CATS, false], [STRAY_DOGS, MORE_DOGS, true]]) {
   for (const [area, rows] of Object.entries(more)) {
@@ -512,6 +589,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     sanchong: [[290, -675], 400, 25], // 重新堤外道, just outside the levee by 重新橋: the water is a little further off
     tamsui: [[-1220, -6190], 500, 28], // 淡水老街, 中正路 by the river
     luzhou: [[-607, -2129], 300, 28], // 疏洪六路, along the 二重疏洪道 (the 淡水河 side has no street near the water)
+    zhongshan: [[2600, -1990], 400, 28], // 大佳河濱, the 基隆河
   };
   const usedRiver = [];
   function riverbank(key) {
@@ -1256,6 +1334,8 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     { key: 'shilin', at: spotAt('roofShilin') || [2224, -2600], r0: 20, r1: 300, n: 1, district: 'shilin' },
     { key: 'luzhou', at: spotAt('roofLuzhou') || [150, -2420], r0: 20, r1: 300, n: 1, district: 'luzhou' },
     { key: 'tamsui', at: spotAt('roofTamsui') || [-1200, -6200], r0: 20, r1: 300, n: 1, district: 'tamsui' },
+    { key: 'datong', at: spotAt('roofDatong') || [1650, -1200], r0: 20, r1: 300, n: 1, district: 'datong' },
+    { key: 'zhongshan', at: spotAt('roofZhongshan') || [2100, -1300], r0: 20, r1: 300, n: 1, district: 'zhongshan' },
   ];
   // sidewalk points per region, gathered once
   const walkPts = {};

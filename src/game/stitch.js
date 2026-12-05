@@ -38,7 +38,7 @@ export const RANKS = [
   { name: '首席幕僚', pay: 35, at: 3 },
   { name: '副市長', pay: 50, at: 5 },
 ];
-const BIKE_ENDS = { banxin: 'river', sanchong: 'sanPark', luzhou: 'ferry', tamsui: 'wharf' };
+const BIKE_ENDS = { banxin: 'river', sanchong: 'sanPark', luzhou: 'ferry', tamsui: 'wharf', datong: 'tpBridge' };
 const LANE_OPTS = {
   red: { name: '紅色彩色瀝青', desc: '像河濱常見的紅色自行車道，遠遠就看得到。', color: '#c0584a' },
   green: { name: '綠色自行車道', desc: '綠色鋪面，旁邊畫白線，清清爽爽。', color: '#5a9a5a' },
@@ -162,6 +162,53 @@ export const MISSIONS = [
     opts: LANE_OPTS,
     done: '整條河濱自行車道接通了！從板橋一路騎到淡水。',
   },
+  // 大同 (James 2026-12-05 大同中山規劃)
+  {
+    id: 'bike4', name: '台北橋自行車道（三重→大同）', reward: 700, days: 3,
+    brief: '每天早上，台北橋上的機車多到像瀑布。要是有一條自行車道從三重河濱騎過橋，到大稻埕，很多人就不用擠機車了。',
+    need: (x) => (x.civic.districtOpen('datong') ? null : '大同要先開放'),
+    points: (x) => x.bikePoints('sanchong', 'datong'),
+    look: [
+      ['河濱的車道到這裡就斷了', '上橋的引道好陡', '有人扛著腳踏車走樓梯'],
+      ['橋上的機車道擠滿了機車', '人行道窄到只能一個人走', '騎腳踏車的人只好下來牽'],
+      ['下了橋就是大稻埕', '碼頭邊有一大片空地', '貨櫃市集的人在等客人'],
+    ],
+    people: [
+      { who: '騎機車上班的姐姐', say: '每天早上過台北橋都像在打仗。', ask: '幾點最塞？', ans: '七點半到八點半，整座橋都是機車。', quiz: ['姐姐說台北橋幾點最塞？', '七點半到八點半', '下午兩點', '半夜十二點'] },
+      { who: '扛腳踏車的大學生', say: '我想騎車上課，可是上橋要扛車走樓梯。', ask: '最需要什麼？', ans: '一條可以騎上橋的緩坡，不用扛車。', quiz: ['大學生說最需要什麼？', '可以騎上橋的緩坡', '更多樓梯', '機車停車格'] },
+      { who: '碼頭邊的攤販', say: '假日很多人騎車來，可是沒地方停車。', ask: '車要停哪裡比較好？', ans: '碼頭邊的空地放一排借車站就好了。', quiz: ['攤販說借車站適合放哪裡？', '碼頭邊的空地', '橋的正中間', '廟裡面'] },
+      { who: '橋下運動的阿伯', say: '我每天在橋下走路，腳踏車騎太快很危險。', ask: '怎麼樣比較安全？', ans: '人跟車分開走，中間畫一條線就好。' },
+      { who: '迪化街的老闆', say: '騎車來的客人會不會變多啊？', ask: '你希望客人怎麼來？', ans: '慢慢騎、慢慢逛，迪化街就是要慢慢走。' },
+      { who: '送貨的阿弟', say: '我騎電動三輪車送貨到迪化街。', ask: '車道對你有幫助嗎？', ans: '有啊，不用跟大卡車擠了。' },
+    ],
+    opts: LANE_OPTS,
+    done: '台北橋自行車道通了！從三重河濱可以一路騎到大稻埕碼頭。',
+  },
+  {
+    id: 'mural', name: '大稻埕堤防彩繪', reward: 600, days: 2,
+    brief: '大稻埕的堤防灰灰的，把河和老街隔開。大家說可以畫上壁畫，讓走到河邊的路變得好看。去聽聽大家想畫什麼。',
+    need: (x) => (x.civic.districtOpen('datong') ? null : '大同要先開放'),
+    points: () => ['tpBridge', 'dock', 'dihua'],
+    look: [
+      ['堤防灰灰的，上面被亂噴漆', '水門的鐵門生鏽了', '從這裡看不到河'],
+      ['碼頭邊的牆有一點剝落', '牆角長了青苔', '一位阿嬤坐在牆邊賣玉蘭花'],
+      ['迪化街的老房子好漂亮', '騎樓下的磁磚都是老花磚', '很多人在這裡拍照'],
+    ],
+    people: [
+      { who: '畫畫的國中生', say: '我們班想一起去畫堤防！', ask: '你們想畫什麼？', ans: '想畫大稻埕以前的樣子，有帆船和茶行。', quiz: ['國中生想畫大稻埕什麼時候的樣子？', '以前的樣子', '一百年後', '外太空'] },
+      { who: '賣玉蘭花的阿嬤', say: '這面牆我看了五十年了，都灰灰的。', ask: '阿嬤喜歡什麼顏色？', ans: '要亮一點，像過年那樣紅紅的。', quiz: ['阿嬤喜歡什麼樣的顏色？', '紅紅亮亮的', '全部黑色', '透明的'] },
+      { who: '拍婚紗的攝影師', say: '大稻埕好多人來拍照，可是堤防這段都不拍。', ask: '怎樣會讓大家來拍？', ans: '有一面大壁畫，傍晚夕陽照上去，一定很多人來。', quiz: ['攝影師說什麼時候拍壁畫最好看？', '傍晚夕陽的時候', '下大雨的時候', '半夜'] },
+      { who: '水門的管理員', say: '畫可以畫，水門一定要留著能開。', ask: '還有要注意的嗎？', ans: '要用防水的漆，颱風天河水會淹上來。' },
+      { who: '茶行的老闆', say: '以前茶葉都是從這個碼頭運出去的。', ask: '那時候碼頭長什麼樣？', ans: '滿滿的帆船，整條河都是茶香。' },
+      { who: '布莊的阿姨', say: '我可以捐一些花布的圖案給你們參考。', ask: '花布上都畫什麼？', ans: '牡丹花最多，大紅大綠，客家花布最漂亮。' },
+    ],
+    opts: {
+      sails: { name: '老帆船與茶香', desc: '畫滿以前大稻埕碼頭的帆船和茶箱，傍晚夕陽照上去像一幅老照片。', colors: ['#3f6a8a', '#e8d8b0', '#b8603f'] },
+      peony: { name: '花布牡丹', desc: '大紅大綠的客家花布圖案，整面堤防像一塊花布。', colors: ['#d8302a', '#2f8a4a', '#f6cf2a'] },
+      cats: { name: '大稻埕的貓', desc: '畫上住在大稻埕的街貓，每一隻都有名字。', colors: ['#e0a050', '#f4f2ec', '#4a4a50'] },
+    },
+    done: '堤防變成一面長長的壁畫了！走到河邊的路上，大家都停下來拍照。',
+  },
 ];
 // questions that get nothing useful (小咪 has to pick the right one); each resident gets two
 const SMALLTALK = [
@@ -219,7 +266,7 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
   const appointed = () => S().since != null;
 
   // ---- places ----
-  const PREF = { banxin: ['center', 'river', 'shop2'], sanchong: ['sanPark', 'temple', 'shop3'], shilin: ['creek', 'garden2', 'shop4'], luzhou: ['ferry', 'heritage', 'shop5'], tamsui: ['wharf', 'bridge', 'shop6'] };
+  const PREF = { banxin: ['center', 'river', 'shop2'], sanchong: ['sanPark', 'temple', 'shop3'], shilin: ['creek', 'garden2', 'shop4'], luzhou: ['ferry', 'heritage', 'shop5'], tamsui: ['wharf', 'bridge', 'shop6'], datong: ['dock', 'dihua', 'shop7'], zhongshan: ['expo', 'blvd', 'yuanshan'] };
   const pickIn = (d) => (PREF[d] || []).find((id) => civic.sites[id]);
   const siteAt = (id) => civic.sites[id];
   const ptOf = (id, name = null) => { const s = siteAt(id); if (!s) return null; const p = s.W(0, s.lot.d / 2 + 1.5); return { x: p.x, z: p.z, name: name || (id === 'bus' ? '本里公車亭' : s.lot.name) }; };
@@ -563,7 +610,7 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
     stations.length = 0;
     walkway = null;
     // bike lanes
-    for (const [id, a, b] of [['bike1', 'banxin', 'sanchong'], ['bike2', 'sanchong', 'luzhou'], ['bike3', 'luzhou', 'tamsui']]) {
+    for (const [id, a, b] of [['bike1', 'banxin', 'sanchong'], ['bike2', 'sanchong', 'luzhou'], ['bike3', 'luzhou', 'tamsui'], ['bike4', 'sanchong', 'datong']]) {
       if (!done(id)) continue;
       const r = bikeRoute(a, b);
       if (!r) continue;
@@ -578,7 +625,25 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
       if (done('wall')) { builtGroup.add(corridorMesh(k, s.picked.wall || 'green')); walkway = k; }
       else builtGroup.add(factoryWalls(k));
     }
+    // 大稻埕堤防彩繪: the levee wall behind the 台北橋河濱步道, painted
+    if (done('mural') && siteAt('tpBridge')) builtGroup.add(muralMesh(siteAt('tpBridge'), M.mural.opts[s.picked.mural] || M.mural.opts.sails));
     if (wallSolids.length) city.addColliders(wallSolids);
+  }
+  function muralMesh(site, opt) {
+    const g = new THREE.Group();
+    const p = site.W(0, -4.4);
+    g.position.set(p.x, 0, p.z);
+    g.rotation.y = site.g.rotation.y;
+    const add = (geo, c, x, y, z) => { const o = new THREE.Mesh(geo, toon(c)); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+    add(new THREE.BoxGeometry(34, 2.6, 0.6), '#b8b2a6', 0, 1.3, -0.4);
+    const [a, b, c] = opt.colors;
+    for (let k = 0; k < 17; k++) {
+      const x = -16 + k * 2;
+      add(new THREE.BoxGeometry(2, 2.2, 0.05), k % 2 ? a : b, x + 1, 1.3, -0.07);
+      if (k % 3 === 0) add(new THREE.CircleGeometry(0.55, 14), c, x + 1, 1.5, -0.04);
+      if (k % 3 === 1) add(new THREE.ConeGeometry(0.5, 1, 3), c, x + 1, 1.3, -0.04).scale.z = 0.05;
+    }
+    return g;
   }
   function laneMesh(pts, color) {
     const pos = [];

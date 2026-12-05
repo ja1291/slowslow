@@ -34,9 +34,17 @@ const ACTS = {
   heritage: { hours: [[9, 20]], n: 3, by: { teahouse: ['sit', 'sit', 'chat'], museum: ['stand', 'photo'], inn: ['stand', 'sit'] } },
   bridge: { hours: [[6, 21]], peak: [17, 19], n: 4, acts: ['jog', 'photo', 'stand'] },
   wharf: { hours: [[8, 22]], n: 4, by: { fishing: ['fish', 'fish', 'photo'], cafe: ['sit', 'sit', 'chat'], music: ['stand', 'stand', 'sit'] }, evening: { music: 'dance' } },
+  // 大同、中山 (James 2026-12-05)
+  tpBridge: { hours: [[6, 22]], peak: [17, 19], n: 3, acts: ['jog', 'photo', 'stand'] },
+  dock: { hours: [[9, 22]], peak: [16, 19], n: 4, by: { market: ['shopper', 'chat', 'sit'], sunset: ['sit', 'sit', 'photo'], fishing: ['fish', 'fish', 'stand'] } },
+  dihua: { hours: [[9, 19]], n: 3, by: { goods: ['shopper', 'stand'], tea: ['sit', 'sit', 'chat'], cloth: ['shopper', 'stand'] } },
+  expo: { hours: [[7, 20]], n: 4, acts: ['photo', 'stand', 'kid'] },
+  blvd: { hours: [[7, 22]], n: 3, by: { camphor: ['jog', 'stand'], cafe: ['sit', 'sit', 'chat'], arcade: ['stroll', 'stand'] } },
+  yuanshan: { hours: [[9, 20]], n: 3, by: { platform: ['sit', 'sit', 'chat'], rail: ['stand', 'photo'], fair: ['shopper', 'chat'] } },
+  artpark: { hours: [[8, 20]], n: 4, by: { sculpture: ['photo', 'stand', 'kid'], sketch: ['sit', 'sit', 'stand'], stage: ['stand', 'sit', 'sit'] } },
 };
 // about how many people a day each kind of place sees (the 回饋金 letter says it)
-export const DAILY_USE = { lamp: 60, cats: 25, bus: 120, play: 70, garden: 20, garden2: 45, shop: 0, shelter: 40, river: 80, center: 110, sanPark: 140, temple: 90, creek: 60, ferry: 75, heritage: 85, bridge: 160, wharf: 150, gold: 55, bank: 70 };
+export const DAILY_USE = { lamp: 60, cats: 25, bus: 120, play: 70, garden: 20, garden2: 45, shop: 0, shelter: 40, river: 80, center: 110, sanPark: 140, temple: 90, creek: 60, ferry: 75, heritage: 85, bridge: 160, wharf: 150, gold: 55, bank: 70, tpBridge: 140, dock: 150, dihua: 110, expo: 170, blvd: 90, yuanshan: 100, artpark: 120 };
 const LINES = {
   chat: ['今天天氣不錯喔。', '你孫子考上了喔？', '這裡蓋得真好。', '晚上要不要來跳舞？', '菜價又漲了……'],
   kid: ['再玩一次！', '換我換我！', '媽媽你看！', '哈哈哈！'],
@@ -76,6 +84,8 @@ export const EVENTS = {
   },
   ferry: { kite: { days: 'sun', from: 14, to: 17, name: '風箏節', acts: ['kite', 'kite', 'kid'], n: 7 }, dock: { days: 'weekend', from: 16, to: 18, name: '渡口看夕陽', acts: ['photo', 'stand'], n: 5 }, steps: { days: 'sun', from: 6, to: 10, name: '親水階梯釣魚日', acts: ['fish', 'sit'], n: 5 } },
   play: { slide: { days: 'weekend', from: 10, to: 12, name: '親子遊戲日', acts: ['kid', 'kid', 'stand'], n: 6 }, swing: { days: 'weekend', from: 10, to: 12, name: '親子遊戲日', acts: ['kid', 'kid', 'stand'], n: 6 }, tower: { days: 'weekend', from: 10, to: 12, name: '親子遊戲日', acts: ['kid', 'kid', 'stand'], n: 6 } },
+  dock: { market: { days: 'weekend', from: 16, to: 21, name: '貨櫃市集週末夜', acts: ['watch', 'chat', 'sit'], n: 7 } },
+  artpark: { stage: { days: 'weekend', from: 15, to: 18, name: '草地音樂會', acts: ['watch', 'watch', 'sit', 'dance'], n: 7, star: 'perform', lines: ['♪～', '下一首是老歌！', '謝謝大家！'] } },
   heritage: { teahouse: { days: 'sun', from: 14, to: 16, name: '古厝茶會', acts: ['sit', 'chat'], n: 6, star: 'teach', lines: ['這泡是高山烏龍。', '先聞香，再喝。'] }, museum: { days: 'sat', from: 10, to: 16, name: '古厝導覽', acts: ['watch', 'photo'], n: 6, star: 'teach', lines: ['這間古厝有一百多年了。', '大家看上面的木雕。'] }, inn: { days: 'weekend', from: 15, to: 18, name: '民宿入住人潮', acts: ['stand', 'photo'], n: 4 } },
   river: { bike: { days: 'sun', from: 7, to: 9, name: '河濱單車日', acts: ['jog'], n: 6 }, deck: { days: 'sun', from: 6, to: 9, name: '河濱釣魚日', acts: ['fish'], n: 5 }, flowers: { days: 'weekend', from: 15, to: 17, name: '草坡野餐', acts: ['sit'], n: 5 } },
   creek: { steps: { days: 'sat', from: 7, to: 10, name: '外雙溪健行團', acts: ['jog', 'stand'], n: 6 }, boardwalk: { days: 'sat', from: 7, to: 10, name: '外雙溪健行團', acts: ['jog', 'stand'], n: 6 }, rock: { days: 'sat', from: 7, to: 10, name: '溪邊寫生', acts: ['sit', 'photo'], n: 5 } },
@@ -91,7 +101,7 @@ const onDay = (days, day) => {
 };
 export function eventOn(kind, opt, day) { const e = EVENTS[kind]?.[opt]; return e && onDay(e.days, day) ? e : null; }
 export function eventAt(kind, opt, day, hour) { const e = eventOn(kind, opt, day); return e && hour >= e.from && hour < e.to ? e : null; }
-const STOP_PREF = ['center', 'sanPark', 'creek', 'ferry', 'heritage', 'wharf', 'bridge', 'river', 'temple', 'garden2', 'play', 'shop', 'shop2', 'shop3', 'shop4', 'shop5', 'shop6'];
+const STOP_PREF = ['center', 'sanPark', 'creek', 'ferry', 'heritage', 'wharf', 'bridge', 'river', 'temple', 'garden2', 'play', 'shop', 'shop2', 'shop3', 'shop4', 'shop5', 'shop6', 'dihua', 'dock', 'tpBridge', 'expo', 'blvd', 'yuanshan', 'artpark', 'shop7', 'shop8'];
 const BUS_EVERY = 15; // game minutes between buses
 const BUS_SPEED = 16;
 const DWELL = 9; // seconds at a stop
@@ -359,7 +369,7 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
     if (!live('bus') || !civic.sites.bus) return [];
     const ids = ['bus'];
     for (const id of ['play', 'garden', 'cats', 'shop', 'lamp']) if (ids.length < 3 && civic.sites[id] && live(id)) ids.push(id);
-    for (const d of ['banxin', 'sanchong', 'shilin', 'luzhou', 'tamsui']) {
+    for (const d of ['banxin', 'sanchong', 'shilin', 'luzhou', 'tamsui', 'datong', 'zhongshan']) {
       if (!civic.districtOpen(d)) continue;
       const id = STOP_PREF.find((q) => q !== 'bus' && civic.sites[q]?.lot.district === d && live(q));
       if (id) ids.push(id);

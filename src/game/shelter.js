@@ -28,6 +28,9 @@ export const STARS = {
   sanchong: { id: 'daidai', kind: 'goose', name: '呆呆', desc: '在疏洪道撿到的小白鵝，把第一個看到的林慢慢當成媽媽。', came: '疏洪道草地上有一隻落單的小白鵝，被送來醫療站了。' },
   shilin: { id: 'mochi', kind: 'rabbit', name: '麻糬', desc: '花市角落被丟下的小白兔，一隻耳朵垂下來。', came: '花市的阿伯在花盆後面發現一隻小白兔，送來醫療站了。' },
   luzhou: { id: 'yaya', kind: 'duck', name: '鴨鴨', desc: '鴨母寮來的小黃鴨，走路搖搖擺擺，跟在人後面走。', came: '古厝後院的井邊有一隻迷路的小黃鴨，被送來醫療站了。' },
+  // 大同、中山 (James 2026-12-05)
+  datong: { id: 'acha', kind: 'turtle', name: '阿茶', desc: '迪化街茶行養了四十年的老烏龜，走得很慢，可是每天都要去門口曬太陽。', came: '老茶行要收起來了，老闆捨不得，把養了四十年的老烏龜阿茶送來動物之家。' },
+  zhongshan: { id: 'xiaobaiwa', kind: 'egret', name: '小白襪', desc: '腳上一圈黃色，像穿了白襪子的小白鷺鷥，翅膀好了還是天天回來。', came: '花博公園的清潔阿姨發現一隻被釣線纏住腳的小白鷺鷥，送來醫療站了。' },
   tamsui: { id: 'xiaobai', kind: 'gull', name: '小白', desc: '翅膀受過傷的小海鷗，好了也不想飛走。', came: '漁人碼頭的漁夫抱來一隻翅膀受傷的小海鷗。' },
 };
 export const STAR_LIST = Object.entries(STARS).map(([d, s]) => ({ ...s, district: d }));
@@ -77,6 +80,12 @@ export const PEN_ITEMS = {
   perch: { name: '海鷗棲木', shop: 'tamsui', fish: 120, star: 'xiaobai', use: 'top', desc: '漂流木做的高棲木，小白最愛站在上面看遠方。' },
   lights: { name: '燈串', shop: 'tamsui', fish: 40, desc: '兩根木柱拉一串小燈，晚上會亮。' },
   bench: { name: '漂流木長椅', shop: 'tamsui', fish: 45, desc: '淡水河邊撿來的漂流木做的長椅，小咪可以坐。' },
+  stoneBasin: { name: '老石盆', shop: 'datong', fish: 140, star: 'acha', use: 'swim', desc: '茶行門口的老石盆，裝一點水，阿茶最喜歡泡在裡面。' },
+  teaCrates: { name: '茶葉木箱', shop: 'datong', fish: 35, desc: '印著老茶行店號的木箱，疊起來大家都愛爬。' },
+  redLanterns: { name: '紅燈籠', shop: 'datong', fish: 40, desc: '迪化街的紅燈籠，掛在木架上，晚上會亮。' },
+  reedPool: { name: '蘆葦水窪', shop: 'zhongshan', fish: 140, star: 'xiaobaiwa', use: 'front', desc: '淺淺的水窪旁邊種一叢蘆葦，小白襪會站在旁邊單腳打盹。' },
+  stump: { name: '樟樹樹墩', shop: 'zhongshan', fish: 30, desc: '中山北路老樟樹修剪下來的樹墩，香香的，可以磨爪子。' },
+  flowerArch: { name: '花拱門', shop: 'zhongshan', fish: 50, desc: '花博的花拱門，大家進出都要從底下鑽過去。' },
 };
 // the spots, in the compound's frame: Lv1 has the four corners, Lv2 four more (the path in from the
 // gate, front middle, is kept clear)
@@ -185,6 +194,37 @@ export function penItemModel(id) {
       part(new THREE.CylinderGeometry(0.3, 0.32, 2.2, 8), '#b8a088', 0, 0.55, 0).rotation.z = Math.PI / 2;
       for (const x of [-0.8, 0.8]) part(new THREE.BoxGeometry(0.3, 0.4, 0.5), '#8a7460', x, 0.2, 0);
       break;
+    case 'stoneBasin':
+      part(new THREE.CylinderGeometry(1.2, 1.0, 0.45, 16), '#9a968c', 0, 0.22, 0);
+      part(new THREE.CylinderGeometry(1.0, 1.0, 0.05, 16), '#6fb0d8', 0, 0.4, 0);
+      part(new THREE.SphereGeometry(0.16, 6, 5), '#4f8a3a', 0.5, 0.45, 0.3);
+      break;
+    case 'teaCrates':
+      for (const [x, y, z] of [[-0.6, 0.35, 0], [0.6, 0.35, 0], [0, 1.05, 0]]) { part(new THREE.BoxGeometry(1.1, 0.7, 0.9), '#b8864a', x, y, z); part(new THREE.BoxGeometry(0.6, 0.3, 0.02), '#a8452e', x, y, -0.46); }
+      break;
+    case 'redLanterns': {
+      for (const x of [-1.2, 1.2]) part(new THREE.BoxGeometry(0.12, 2.2, 0.12), '#5a3a28', x, 1.1, 0);
+      part(new THREE.BoxGeometry(2.4, 0.08, 0.08), '#5a3a28', 0, 2.15, 0);
+      for (const x of [-0.7, 0, 0.7]) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), new THREE.MeshBasicMaterial({ color: '#e0302a' })); l.scale.y = 1.25; l.position.set(x, 1.75, 0); g.add(l); part(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 8), '#e0b030', x, 2.06, 0); }
+      break;
+    }
+    case 'reedPool': {
+      const w = part(new THREE.CylinderGeometry(1.3, 1.3, 0.05, 18), '#7ab8d0', 0, 0.04, 0);
+      w.scale.z = 0.7;
+      for (let k = 0; k < 9; k++) { const r = part(new THREE.CylinderGeometry(0.03, 0.04, 1.4 + (k % 3) * 0.3, 4), '#8aa860', 0.9 + (k % 3) * 0.2, 0.75, -0.5 + k * 0.12); r.rotation.z = ((k % 3) - 1) * 0.12; part(new THREE.CapsuleGeometry(0.05, 0.22, 3, 5), '#a08a5a', r.position.x, 1.5 + (k % 3) * 0.3, r.position.z); }
+      break;
+    }
+    case 'stump':
+      part(new THREE.CylinderGeometry(0.6, 0.7, 0.7, 14), '#8a6a4a', 0, 0.35, 0);
+      part(new THREE.CylinderGeometry(0.58, 0.58, 0.04, 14), '#d9b88a', 0, 0.71, 0);
+      break;
+    case 'flowerArch': {
+      const a = part(new THREE.TorusGeometry(1.2, 0.12, 6, 18, Math.PI), '#4f8a3a', 0, 0.9, 0);
+      void a;
+      for (const x of [-1.2, 1.2]) part(new THREE.BoxGeometry(0.2, 0.9, 0.2), '#4f8a3a', x, 0.45, 0);
+      for (let k = 0; k <= 8; k++) { const t = (k / 8) * Math.PI; part(new THREE.SphereGeometry(0.16, 6, 5), ['#e05a7a', '#f6cf2a', '#ffffff', '#c27ab0'][k % 4], Math.cos(t) * 1.2, 0.9 + Math.sin(t) * 1.2, 0); }
+      break;
+    }
     default:
       break;
   }
@@ -210,6 +250,27 @@ export function starModel(star, scale = 1) {
       e.rotation.z = -1.0;
       for (const s of [-1, 1]) part(new THREE.SphereGeometry(0.04, 6, 5), '#3a2a2a', s * 0.11, 0.82, 0.62);
       part(new THREE.SphereGeometry(0.12, 8, 6), '#ffffff', 0, 0.5, -0.5);
+    } else if (star.kind === 'turtle') {
+      // 阿茶: an old tortoise, a domed shell with a pattern
+      part(new THREE.SphereGeometry(0.55, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), '#6b5a3a', 0, 0.22, 0, [1, 0.9, 1.2]);
+      for (let k = 0; k < 6; k++) part(new THREE.SphereGeometry(0.14, 6, 5), '#8a7a4a', Math.cos(k * 1.05) * 0.3, 0.55, Math.sin(k * 1.05) * 0.36, [1, 0.35, 1]);
+      part(new THREE.CylinderGeometry(0.56, 0.56, 0.08, 14), '#c9b88a', 0, 0.22, 0, [1, 1, 1.2]);
+      part(new THREE.SphereGeometry(0.17, 10, 8), '#8a8a5a', 0, 0.34, 0.74, [1, 0.9, 1.2]);
+      for (const s of [-1, 1]) part(new THREE.SphereGeometry(0.03, 6, 5), '#1a1a1a', s * 0.09, 0.4, 0.86);
+      for (const [x, z] of [[-0.42, 0.42], [0.42, 0.42], [-0.42, -0.42], [0.42, -0.42]]) legs.push(part(new THREE.CylinderGeometry(0.09, 0.1, 0.22, 6), '#8a8a5a', x, 0.11, z));
+      part(new THREE.ConeGeometry(0.06, 0.2, 5), '#8a8a5a', 0, 0.22, -0.72).rotation.x = -Math.PI / 2;
+    } else if (star.kind === 'egret') {
+      // 小白襪: a little egret, white, long neck and legs, yellow feet ("white socks")
+      part(new THREE.SphereGeometry(0.34, 12, 9), '#fbfbf8', 0, 1.05, 0, [0.85, 0.8, 1.4]);
+      part(new THREE.CylinderGeometry(0.07, 0.1, 0.6, 8), '#fbfbf8', 0, 1.45, 0.3).rotation.x = 0.35;
+      part(new THREE.SphereGeometry(0.15, 10, 8), '#fbfbf8', 0, 1.78, 0.42);
+      part(new THREE.ConeGeometry(0.045, 0.42, 6), '#2a2a2a', 0, 1.76, 0.7).rotation.x = Math.PI / 2;
+      for (const s of [-1, 1]) part(new THREE.SphereGeometry(0.03, 6, 5), '#e0b020', s * 0.08, 1.82, 0.52);
+      part(new THREE.ConeGeometry(0.16, 0.5, 6), '#fbfbf8', 0, 1.0, -0.6).rotation.x = -Math.PI / 2 - 0.3;
+      for (const s of [-1, 1]) {
+        legs.push(part(new THREE.CylinderGeometry(0.025, 0.025, 0.8, 5), '#2a2a2a', s * 0.1, 0.45, 0));
+        part(new THREE.BoxGeometry(0.12, 0.03, 0.2), '#f2c230', s * 0.1, 0.03, 0.05);
+      }
     } else {
       // a bird: goose (white, long neck), duck (yellow), gull (white and grey)
       const body = star.kind === 'goose' ? '#fbfaf6' : star.kind === 'duck' ? '#f6d24a' : '#f4f4f2';
@@ -385,6 +446,8 @@ export function createShelter(scene, { civic, world, city = null, save, clock, n
       rabbit: `${star.name}蹦到我旁邊，鼻子一直動。`,
       duck: `${star.name}在水盆裡洗澡，水都潑到我身上了！`,
       gull: `${star.name}拍拍翅膀，在我頭上繞了一圈又停回欄杆。`,
+      turtle: `${star.name}慢慢把頭伸出來，聞了聞我的鼻子，又慢慢縮回去。`,
+      egret: `${star.name}單腳站著，歪頭看我，然後把另一隻腳也放下來了。`,
     };
     say(`${lines[star.kind] || `陪${star.name}玩了一下。`}${s.bond[star.id] >= BOND ? `（${star.name}把我當朋友了！${level(star.district) >= 3 ? '可以認養了。' : '動物之家擴建成認養廣場就能認養。'}）` : `（${s.bond[star.id]}/${BOND}）`}`);
   }
@@ -602,7 +665,7 @@ export function createShelter(scene, { civic, world, city = null, save, clock, n
         get x() { return pet.m.group.position.x; },
         get z() { return pet.m.group.position.z; },
         enabled: () => !!pets[id],
-        get label() { return `${star.name}（認養的${{ cat: '貓', dog: '狗', goose: '鵝', rabbit: '兔子', duck: '鴨子', gull: '海鷗' }[star.kind]}）`; },
+        get label() { return `${star.name}（認養的${{ cat: '貓', dog: '狗', goose: '鵝', rabbit: '兔子', duck: '鴨子', gull: '海鷗', turtle: '烏龜', egret: '白鷺鷥' }[star.kind]}）`; },
         run: () => petMenu(id),
       });
     }

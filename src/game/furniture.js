@@ -1192,6 +1192,9 @@ export const SHOPS = {
   heritageShop: { name: '古厝家具行', greet: '老師傅：這些都是照古厝裡的老家具做的，榫頭不用一根釘子。' },
   // 淡水 (James 2026-12-05 中期規劃書)
   tamsuiStall: { name: '淡水老街小吃', greet: '老闆娘：阿給剛蒸好，魚丸湯要不要？鐵蛋帶一包回去～', stall: true },
+  // 大同、中山 (James 2026-12-05)
+  datongStall: { name: '永樂市場小吃', greet: '阿姨：旗魚米粉湯熱騰騰的，杏仁茶要冰的還是熱的？', stall: true },
+  zhongshanStall: { name: '晴光市場小吃', greet: '老闆：紅豆餅剛出爐，豆花加粉圓還是花生？', stall: true },
   antiqueShop: { name: '老街古董店', greet: '老闆：慢慢看，每一件都有故事。貓咪不要撞到喔。' },
   sanWholesale: { name: '三重建材批發行', greet: '老闆：批發價啦！一次買 20 份以上打 85 折。', mats: true },
   realty: { name: '慢慢房屋', greet: '房仲：貓咪要買房？我們這邊有透天和空地，看您預算～', realty: true },
@@ -1242,6 +1245,12 @@ export const LALA_FOOD = {
   aGei: { name: '阿給', price: 2, sold: ['tamsuiStall'], fill: 30, desc: '油豆腐塞冬粉，魚漿封口，淋甜辣醬。淡水才有。' },
   fishBallSoup: { name: '魚丸湯', price: 1, sold: ['tamsuiStall'], fill: 20, desc: '淡水魚丸裡面包肉燥，咬下去會噴汁。' },
   ironEgg: { name: '鐵蛋', price: 1, sold: ['tamsuiStall'], fill: 10, desc: '滷到黑黑硬硬的蛋，越嚼越香。一包六顆。' },
+  mifenSoup: { name: '旗魚米粉湯', price: 1, sold: ['datongStall'], fill: 25, desc: '永樂市場的老攤，旗魚塊和細米粉，湯裡有油蔥香。' },
+  almondTea: { name: '杏仁茶', price: 1, sold: ['datongStall'], fill: 15, desc: '現磨的杏仁茶，濃濃香香，配一根油條剛好。' },
+  sesameChicken: { name: '麻油雞', price: 2, sold: ['datongStall'], fill: 35, desc: '大稻埕老店的麻油雞，老薑爆香，冬天喝一碗全身暖。' },
+  redBeanCake: { name: '紅豆餅', price: 1, sold: ['zhongshanStall'], fill: 15, desc: '晴光市場排隊的紅豆餅，外皮酥酥的。' },
+  douhua: { name: '豆花', price: 1, sold: ['zhongshanStall'], fill: 15, desc: '嫩嫩的豆花加粉圓和花生，淋上黑糖水。' },
+  beefNoodle: { name: '牛肉麵', price: 2, sold: ['zhongshanStall'], fill: 45, desc: '中山區巷子裡的紅燒牛肉麵，牛腱切得厚厚的。' },
   pawCookie: { name: '貓掌餅乾', price: 1, sold: ['civicSweets'], fill: 10, desc: '肉球形狀的餅乾，一包五片。' },
   dumplings: { name: '鍋貼', price: 2, sold: ['shop'], fill: 55, desc: '十顆，加一碗酸辣湯。' },
 };
