@@ -1,3 +1,7 @@
+// the things picked up off the street that go to 高市長's recycling (main.js RECYCLE)
+export const RECYCLABLE = new Set(['落葉', '小石頭', '樹枝', '瓶蓋', '彈珠', '毛線球', '紙箱', '寶特瓶', '舊拖鞋']);
+// a save from before the lifetime count: what it already handed in plus what's still in the bag
+export const lifeStart = (d) => (d.recycled || 0) + [...RECYCLABLE].reduce((a, k) => a + (d.bag?.[k] || 0), 0);
 // Save data: where the cat is, the car, 小魚乾 (the currency), the backpack, what has been picked
 // up and seen. Saved automatically to this browser every few seconds and whenever the page is
 // hidden or closed; the storage is a small adapter so the cloud save can sit behind it.
@@ -154,7 +158,13 @@ export function createSave(store = localStore) {
     update(patch) { Object.assign(data, patch); dirty = true; },
     addFish(n) { data.fish = Math.max(0, Math.round((data.fish + n) * 10) / 10); // (tenths: 8折 at the shops the player funded)
       dirty = true; listeners.forEach((f) => f(data)); },
-    addItem(name, n = 1) { data.bag[name] = (data.bag[name] || 0) + n; dirty = true; listeners.forEach((f) => f(data)); },
+    addItem(name, n = 1) {
+      data.bag[name] = (data.bag[name] || 0) + n;
+      // 生涯 count of the street's small things picked up (James 2026-12-05: district gates count a
+      // lifetime total, not what was handed in after the gate appeared)
+      if (n > 0 && RECYCLABLE.has(name)) data.pickedLife = (data.pickedLife ?? lifeStart(data)) + n;
+      dirty = true; listeners.forEach((f) => f(data));
+    },
     flush() {
       if (!dirty || locked) return false;
       data.savedAt = Date.now();

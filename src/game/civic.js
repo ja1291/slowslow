@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { DAILY_USE, eventOn } from './visitors.js';
 import { play as sfx } from './sfx.js';
+import { lifeStart } from './save.js';
 import { snap, img } from './thumbs.js';
 import { makeStray } from './explore.js';
 import { FISH } from './fishing.js';
@@ -36,7 +37,7 @@ export const DISTRICTS = {
   home: { name: '本里', full: '本里（金門街一帶）' },
   banxin: { name: '板橋新莊', full: '板橋新莊', need: { built: ['home', 3] }, needText: '本里先蓋好 3 項' },
   // 三重: 高市長 ♥3, 150 recyclables handed to him in all, 3 built in 本里, then the 淨灘 with him
-  sanchong: { name: '三重', full: '三重（重陽路一帶）', need: { built: ['home', 3], hearts: ['gao', 3], recycled: 150, task: 'cleanup' }, needText: '本里蓋好 3 項、高市長 ♥3、交給高市長的回收物累計 150 件（或本里全部蓋好），再陪高市長去三重疏洪道淨灘' },
+  sanchong: { name: '三重', full: '三重（重陽路一帶）', need: { built: ['home', 3], hearts: ['gao', 3], recycled: 150, task: 'cleanup' }, needText: '本里蓋好 3 項、高市長 ♥3、生涯撿過的街上小東西 150 件（或本里全部蓋好），再陪高市長去三重疏洪道淨灘' },
 };
 // 士林: 上班滿 25 天 (or 3 縫合 missions; was 40), 2 thank-you letters (was 3) from former students, and the 外雙溪親水步道 paid for and
 // built (that lot can be built before 士林 opens, once the rest is done: `opener`)
@@ -1046,7 +1047,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (n.hearts) { const h = affinity?.heartsOf?.(n.hearts[0]) ?? 0; out.push({ key: 'hearts', text: `${HEART_NAME[n.hearts[0]]} ♥${Math.min(h, n.hearts[1])}/${n.hearts[1]}`, ok: h >= n.hearts[1] }); }
     // D (James 2026-12-05): the slow conditions each have a quicker way round
     const stitched = save.data.stitch?.done || [];
-    if (n.recycled) { const k = save.data.recycled || 0; const all = LOTS.filter((l) => l.district === 'home'); const allHome = all.every((l) => R(l.id)?.built); out.push({ key: 'recycled', text: `交給高市長的回收物 ${Math.min(k, n.recycled)}/${n.recycled} 件（或本里 ${all.length} 項全部蓋好）`, ok: k >= n.recycled || allHome }); }
+    if (n.recycled) { const k = save.data.pickedLife ?? lifeStart(save.data); const all = LOTS.filter((l) => l.district === 'home'); const allHome = all.every((l) => R(l.id)?.built); out.push({ key: 'recycled', text: `生涯撿過的街上小東西 ${Math.min(k, n.recycled)}/${n.recycled} 件（或本里 ${all.length} 項全部蓋好）`, ok: k >= n.recycled || allHome }); }
     if (n.workdays) { const k = save.data.job?.days || 0; out.push({ key: 'workdays', text: `上班 ${Math.min(k, n.workdays)}/${n.workdays} 天（或完成 3 項縫合計畫 ${Math.min(3, stitched.length)}/3）`, ok: k >= n.workdays || stitched.length >= 3 }); }
     if (n.fishkinds) { const names = new Set(FISH.map((f) => f.name)); const k = Object.keys(save.data.fishing?.caught || {}).filter((nm) => names.has(nm)).length; out.push({ key: 'fishkinds', text: `釣過 ${Math.min(k, n.fishkinds)}/${n.fishkinds} 種魚（或完成自行車道三重→蘆洲段）`, ok: k >= n.fishkinds || stitched.includes('bike2') }); }
     if (n.letters) { const k = save.data.alumni?.n || 0; out.push({ key: 'letters', text: `學生的感謝信 ${Math.min(k, n.letters)}/${n.letters} 封`, ok: k >= n.letters }); }
