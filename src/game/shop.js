@@ -98,12 +98,12 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     }
     if (SHOPS[current].realty && realty) {
       const here = realty.homePos();
-      for (const type of ['house', 'land']) {
-        head(type === 'house' ? '透天厝（買了就能住：已隔間、粉刷、鋪木地板、裝好窗戶。越高級的附的房間越多）' : '空地（便宜，但要請施工隊蓋外殼：400 條＋磚塊 120、水泥 80、木板 60、玻璃 12）');
+      for (const type of ['house', 'apt', 'land']) {
+        head(type === 'house' ? '透天厝（買了就能住：已隔間、粉刷、鋪木地板、裝好窗戶，每間都有浴室。越高級的附的房間越多）' : type === 'apt' ? '電梯大樓（高樓層的一戶，房間全部蓋好，越貴的裝潢和設備越豪華）' : '空地（便宜，但要請施工隊蓋外殼：400 條＋磚塊 120、水泥 80、木板 60、玻璃 12）');
         for (const p of realty.props.filter((q) => q.type === type)) {
           const mine = realty.owned(p.id);
           const far = Math.round(Math.hypot(p.door.x - here.x, p.door.z - here.z) / GEO / 10) * 10; // map units → metres
-          row(p.name, `${type === 'house' ? `兩層樓透天・${HOUSE_GRADES[p.grade].name}：${HOUSE_GRADES[p.grade].text}` : '空地'}・離三合院約 ${far} 公尺${mine ? '・已經是你的了' : ''}`, p.price, !mine && fish >= p.price, mine ? '已購買' : `售價 ${p.price} 條`, () => { if (realty.buy(p.id)) { say(type === 'house' ? `買下${p.name}了！走到門口就能進去，選單裡可以設定停車的家。` : `買下${p.name}了！到現場請施工隊蓋房子。`); render(); } });
+          row(p.name, `${type === 'house' ? `兩層樓透天・${HOUSE_GRADES[p.grade].name}：${HOUSE_GRADES[p.grade].text}` : type === 'apt' ? `${p.tower.floors} 層電梯大樓・${HOUSE_GRADES[p.grade].name}：${HOUSE_GRADES[p.grade].text}` : '空地'}・離三合院約 ${far} 公尺${mine ? '・已經是你的了' : ''}`, p.price, !mine && fish >= p.price, mine ? '已購買' : `售價 ${p.price} 條`, () => { if (realty.buy(p.id)) { say(type === 'land' ? `買下${p.name}了！到現場請施工隊蓋房子。` : type === 'apt' ? `買下${p.name}了！到大樓門口搭電梯上樓，選單裡可以設定停車的家。` : `買下${p.name}了！走到門口就能進去，選單裡可以設定停車的家。`); render(); } });
         }
       }
     }

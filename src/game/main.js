@@ -71,6 +71,7 @@ import { createGains } from './gains.js';
 import { createSideJobs } from './sidejob.js';
 import { createLuck } from './luck.js';
 import { createCinema, createGachaCounter } from './mallplus.js';
+import { createBathShop } from './bathshop.js';
 import { createAffinity } from './affinity.js';
 import { createStocks } from './stocks.js';
 import { createLandlord } from './landlord.js';
@@ -1973,6 +1974,8 @@ extraPlaces.push(...fuel.places());
 // food stalls and the parks (James 2026-12-04)
 const stalls = createStalls(scene, { city, world });
 extraPlaces.push(...stalls.places());
+// ---- 慢慢衛浴設備行 (James 2026-12-05, bathshop.js) ----
+extraPlaces.push(...createBathShop(scene, { city, world }).places());
 const parks = createParks(scene, { city, world, home: world.carSpot.pos });
 // 探索 (James 2026-12-05): secret places, street cats, each day's little happenings
 const explore = createExplore(scene, { city, world, save, clock, game, player, needs, bubbles, thoughts, home: world.carSpot.pos });
@@ -2029,8 +2032,12 @@ realty.parkHooks.onPark = (id, spot) => {
 const basement = createBasement(scene, { world, city, save, game, thoughts, realty, home, build, player, clock, dom: { panel: $('basement-pick') } });
 basementRef = basement;
 // ---- rooms added to a house (James 2026-12-04): the 護龍 wings, paid for in 小魚乾 ----
-const expansion = createExpand(scene, { world, save, game, thoughts, realty, home, build, player, clock, dom: { panel: $('basement-pick') }, album: () => album });
+const expansion = createExpand(scene, { world, save, game, thoughts, realty, home, build, player, clock, dom: { panel: $('basement-pick') }, album: () => album, mail });
 expandRef = expansion;
+// (a reload inside a room: the usual indoor spot is behind the back wall of the smaller rooms, and
+// the way out was labelled before the rooms were known)
+if (realty.room && world.isFlat(player.pos)) player.teleport(world.places.flat.pos, world.places.flat.heading);
+onHouse();
 if (elevator) { const out = elevator.run; elevator.run = (g) => (realty.room ? expansion.leave() : out(g)); }
 {
   // 布置 → 施工 → 擴建: the same offer without walking up to the wall

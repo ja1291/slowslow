@@ -822,7 +822,9 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     setTimeout(() => game.say(n ? `家變成毛胚屋了！原本的 ${n} 件家具收進倉庫，床和貓碗先幫你擺好。按「布置」→「施工」開始蓋。` : '這是毛胚屋，什麼都要自己來。床和貓碗先擺好了，按「布置」→「施工」開始蓋房子。'), 4500);
   }
   // (the 三合院, James 2026-12-04: anything standing where the 正身's fixed wall now is goes into
-  // storage; the bed moves over into the 大房間)
+  // storage; the bed moves over into the 大房間. Only where that wall is: a room or a bought house
+  // has none, and a reload inside one used to put away whatever stood on x = -4, James 2026-12-05)
+  FIXED = save.data.house?.noFixed ? [ENTRY] : FIXED_3HY;
   {
     const recs = (save.data.homeItems || []).filter((x) => CATALOG[x.id]);
     const moved = new Set();
@@ -843,7 +845,6 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       setTimeout(() => game.say(`搬進三合院了！有 ${moved.size} 件家具擋到大房間和客廳中間的牆，先收進倉庫。`), 5000);
     }
   }
-  FIXED = save.data.house?.noFixed ? [ENTRY] : FIXED_3HY;
   applyRoom(save.data.house);
   applyStyles();
 

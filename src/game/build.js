@@ -47,7 +47,9 @@ export function floorGrid(x0, x1, z0, z1, step) {
 // added to a house): house.room = { x0, x1, z1 } on the grid, from the front door wall back to z1.
 // Outside it nothing can be built, floored or furnished. Its side walls have the two side windows.
 export const roomOfHouse = (h) => h?.room || null;
-export const windowSpec = (h) => (h?.noWindows ? {} : h?.room ? { w: WINDOWS.w, e: WINDOWS.e } : WINDOWS);
+// (a room may say where its own window openings are: house.winSpec = { w: [z0, z1] }, James 2026-12-05,
+// the bathroom's window is in the bathroom's part of the wing's wall)
+export const windowSpec = (h) => (h?.noWindows ? {} : h?.winSpec || (h?.room ? { w: WINDOWS.w, e: WINDOWS.e } : WINDOWS));
 // the inside edges of a house's outer walls
 export const shellOf = (h) => (h?.room ? { x0: h.room.x0, x1: h.room.x1, z0: Z0, z1: h.room.z1 } : { x0: X0, x1: X0 + NX * CELL, z0: Z0, z1: Z0 + NZ * CELL });
 // Doorways in the outer walls that lead to another room of the house (house.exits = [{ wall: 'e' |

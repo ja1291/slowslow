@@ -18,6 +18,9 @@ export function createCloud({ save, onStatus = () => {} }) {
   let user = null;
   let api = null;
   let lastUploaded = 0;
+  // the save as this device last left it. Load-time fix-ups (a room moved over to a new layout)
+  // write the save before the sign-in answers, and that write must not make an old save look new.
+  const loadedAt = save.data.savedAt || 0;
   let busy = false;
   let status = CLOUD ? '未登入' : '雲端存檔尚未設定';
   const set = (s) => { status = s; onStatus(); };
@@ -157,7 +160,7 @@ export function createCloud({ save, onStatus = () => {} }) {
       const cloud = snap.data();
       const theirs = JSON.parse(cloud.json);
       const mine = save.data;
-      const cloudNewer = cloud.savedAt > (mine.savedAt || 0) + 2000;
+      const cloudNewer = cloud.savedAt > Math.max(loadedAt, lastUploaded) + 2000;
       // this device has barely been played (a new phone, or just started over here before signing
       // in) and the account has real progress: take the account's save, no question to get wrong
       const fresh = (mine.playtime || 0) < 180;

@@ -865,7 +865,15 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     const k = (d - routeCum[i - 1]) / Math.max(1e-6, routeCum[i] - routeCum[i - 1]);
     return [routePts[i - 1][0] + (routePts[i][0] - routePts[i - 1][0]) * k, routePts[i - 1][1] + (routePts[i][1] - routePts[i - 1][1]) * k];
   };
-  function findLot(tx, tz, w, d, { search = 260, purpose = '' } = {}) {
+  // (clearOf: keep this far from any elevated road, for the towers, so none stands under a viaduct)
+  const nearElevated = (x, z, far) => roads.some((r) => (r.elevated || r.bridge) && r.pts.some(([ax, az], i) => {
+    if (i === r.pts.length - 1) return false;
+    const [bx, bz] = r.pts[i + 1];
+    const L2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
+    return Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t) < far;
+  }));
+  function findLot(tx, tz, w, d, { search = 260, purpose = '', clearOf = 0, late = false } = {}) {
     let best = null;
     let bd = Infinity;
     for (const r of roads) {
@@ -896,9 +904,10 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
             if (Math.hypot(cx - homeKeep.x, cz - homeKeep.z) < homeKeep.r + rad || Math.hypot(cx - shopKeep.x, cz - shopKeep.z) < shopKeep.r + rad) continue;
             if (rowKeeps.some((k) => Math.hypot(cx - k.x, cz - k.z) < k.r + rad)) continue;
             if (lots.some((l) => Math.hypot(cx - l.x, cz - l.z) < l.r + rad + 4)) continue;
+            if (clearOf && nearElevated(cx, cz, clearOf)) continue;
             if (lmSolids.some((l) => cx > l.b[0] - rad && cx < l.b[1] + rad && cz > l.b[2] - rad && cz < l.b[3] + rad && pointInPoly(cx, cz, l.poly))) continue;
             const dd = Math.hypot(x - tx, z - tz);
-            if (dd < bd) { bd = dd; best = { x: cx, z: cz, ux, uz, nx, nz, w, d, r: rad, road: r.name, roadHalf: r.half, kerb: [x + nx * (r.half + 1), z + nz * (r.half + 1)], purpose }; }
+            if (dd < bd) { bd = dd; best = { x: cx, z: cz, ux, uz, nx, nz, w, d, r: rad, road: r.name, roadHalf: r.half, kerb: [x + nx * (r.half + 1), z + nz * (r.half + 1)], purpose, ...(late ? { late } : {}) }; }
           }
         }
       }
@@ -959,18 +968,26 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     findLot(st[0] + 160, st[1] - 120, 20, 16, { search: 360, purpose: 'civicCenter' });
     findLot(xz[0] + 140, xz[1] + 90, 14, 12, { search: 360, purpose: 'civicShop2' });
   }
+  // 電梯大樓 (James 2026-12-05): five towers with a flat for sale in each (realty.js), a little
+  // further out than the houses. Found after every other lot, so no older lot moves; and `late`
+  // keeps the ordinary buildings as they were too (see freeSpot: a building that would have stood
+  // on one of these lots is still counted, just not built, so the random sequence stays in step).
+  [[400, 0.9], [580, 3.3], [860, 5.7], [1100, 2.0], [1450, 4.3]].forEach(([d, a], i) => findLot(home.x + Math.cos(a) * d, home.z + Math.sin(a) * d, 26, 22, { search: 320, purpose: `apt${i}`, clearOf: 70, late: true }));
+  // 慢慢衛浴設備行 (James 2026-12-05, bathshop.js): down the street from 慢慢房屋
+  findLot(home.x - home.ux * 200 + home.nx * 30, home.z - home.uz * 200 + home.nz * 30, 18, 13, { search: 320, purpose: 'bathShop', late: true });
 
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);
   const bldgs = [];
   const tmpB = [];
+  const onLateLot = (cx, cz, rad) => lots.some((k) => k.late && Math.hypot(cx - k.x, cz - k.z) < k.r + rad + 2);
   function freeSpot(cx, cz, rad) {
     if (inWater(cx, cz) || inPark(cx, cz)) return false;
     if (inCampus(cx, cz, rad + 6)) return false;
     if (Math.hypot(cx - homeKeep.x, cz - homeKeep.z) < homeKeep.r + rad) return false;
     if (Math.hypot(cx - shopKeep.x, cz - shopKeep.z) < shopKeep.r + rad) return false;
     for (const k of rowKeeps) if (Math.hypot(cx - k.x, cz - k.z) < k.r + rad) return false;
-    for (const k of lots) if (Math.hypot(cx - k.x, cz - k.z) < k.r + rad + 2) return false;
+    for (const k of lots) if (!k.late && Math.hypot(cx - k.x, cz - k.z) < k.r + rad + 2) return false;
     for (const l of lmSolids) {
       if (cx < l.b[0] - rad || cx > l.b[1] + rad || cz < l.b[2] - rad || cz > l.b[3] + rad) continue;
       if (pointInPoly(cx, cz, l.poly)) return false;
@@ -1007,7 +1024,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
             const h = tall ? 14 + rand() * 30 : 9 + rand() * 18;
             const b = { x: cx, z: cz, w, d, h, ang, r: rad * 0.8 };
             placed.add(b, cx - b.r, cz - b.r, cx + b.r, cz + b.r);
-            bldgs.push(b);
+            if (!onLateLot(cx, cz, b.r)) bldgs.push(b);
           }
           t += w + 0.8 + rand() * 3;
         }
@@ -1043,7 +1060,7 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
         const h = rand() < 0.06 ? 40 + rand() * 35 : 10 + rand() * 22;
         const b = { x: cx, z: cz, w, d, h, ang, r: rad * 0.8 };
         placed.add(b, cx - b.r, cz - b.r, cx + b.r, cz + b.r);
-        bldgs.push(b);
+        if (!onLateLot(cx, cz, b.r)) bldgs.push(b);
       }
     }
   }
