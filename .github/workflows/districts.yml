@@ -10,7 +10,7 @@ on:
       add:
         description: 'districts to add (comma list); empty = refetch all'
         required: false
-        default: 'zhonghe,xindian,xindianWay,zhongzheng,daan'
+        default: 'jingmei,jingmeiWay,muzha,shenkeng,shenkengWay'
 
 permissions:
   contents: write
@@ -30,7 +30,7 @@ jobs:
           node-version: 22
       - run: node tools/fetch-districts.mjs
         env:
-          ADD: ${{ github.event.inputs.add || 'zhonghe,xindian,xindianWay,zhongzheng,daan' }}
+          ADD: ${{ github.event.inputs.add || 'jingmei,jingmeiWay,muzha,shenkeng,shenkengWay' }}
       - name: Commit map data
         run: |
           git config user.name "github-actions[bot]"
