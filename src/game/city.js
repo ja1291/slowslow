@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toon } from '../parts.js';
-import { Grid, pointInPoly, closestOnSeg } from './collide.js';
+import { Grid, pointInPoly, polyTester, closestOnSeg } from './collide.js';
 import BASE_MAP from '../data/map.json';
 import DISTRICT_MAP from '../data/districts.json';
 import { buildCampus, inCampus } from './campus.js';
@@ -518,19 +518,20 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   for (const w of water) {
     const xs = w.map((p) => p[0]);
     const zs = w.map((p) => p[1]);
-    const item = { poly: w };
+    const item = { poly: w, test: polyTester(w) };
     waterGrid.add(item, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs));
   }
   const tmpW = [];
-  const inWater = (x, z) => waterGrid.query(x, z, x, z, tmpW).some((w) => pointInPoly(x, z, w.poly));
+  const inWater = (x, z) => waterGrid.query(x, z, x, z, tmpW).some((w) => w.test(x, z));
   const parks = MAP.parks.map((p) => ({ name: p.n, poly: p.p.map(g), extra: !!p.x }));
+  for (const p of parks) p.test = polyTester(p.poly);
   for (const p of parks) {
     const xs = p.poly.map((q) => q[0]);
     const zs = p.poly.map((q) => q[1]);
     parkGrid.add(p, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs));
   }
   const tmpP = [];
-  const inPark = (x, z, base = false) => parkGrid.query(x, z, x, z, tmpP).some((p) => !(base && p.extra) && pointInPoly(x, z, p.poly));
+  const inPark = (x, z, base = false) => parkGrid.query(x, z, x, z, tmpP).some((p) => !(base && p.extra) && p.test(x, z));
 
   // ---- ground ----
   let bx0 = Infinity; let bx1 = -Infinity; let bz0 = Infinity; let bz1 = -Infinity;

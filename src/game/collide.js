@@ -62,6 +62,35 @@ export function pointInPoly(x, z, poly) {
   return inside;
 }
 
+// The same test, made fast for a big polygon tested many times (rivers have 300 corners and the
+// city's lot finding asks thousands of times at start-up): the edges are filed by 10-unit bands of z,
+// so a point only looks at the edges its own band crosses. Same answer as pointInPoly. (James
+// 2026-12-05「有辦法增加讀取速度或效率嗎」)
+const BAND = 10;
+export function polyTester(poly) {
+  let z0 = Infinity; let z1 = -Infinity; let x0 = Infinity; let x1 = -Infinity;
+  for (const [x, z] of poly) { if (z < z0) z0 = z; if (z > z1) z1 = z; if (x < x0) x0 = x; if (x > x1) x1 = x; }
+  const n = Math.max(1, Math.ceil((z1 - z0) / BAND) + 1);
+  const bands = Array.from({ length: n }, () => []);
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i];
+    const [xj, zj] = poly[j];
+    const a = Math.floor((Math.min(zi, zj) - z0) / BAND);
+    const b = Math.floor((Math.max(zi, zj) - z0) / BAND);
+    for (let k = Math.max(0, a); k <= Math.min(n - 1, b); k++) bands[k].push(xi, zi, xj, zj);
+  }
+  return (x, z) => {
+    if (z < z0 || z > z1 || x > x1) return false;
+    const e = bands[Math.floor((z - z0) / BAND)];
+    let inside = false;
+    for (let k = 0; k < e.length; k += 4) {
+      const xi = e[k]; const zi = e[k + 1]; const xj = e[k + 2]; const zj = e[k + 3];
+      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+}
+
 // closest point on segment ab to p
 export function closestOnSeg(px, pz, ax, az, bx, bz) {
   const dx = bx - ax;
