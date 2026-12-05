@@ -169,8 +169,11 @@ const HOME_AT = city.homes?.[save.data.homeAt] ? save.data.homeAt : 'kinmen';
 if (HOME_AT !== 'kinmen') city.home = city.homes[HOME_AT];
 const world = createWorld(scene, city.home);
 // moved house (起始地 changed): the cat, the car and the scooter start at the new home
-if (save.data.homeFrom && save.data.homeFrom !== HOME_AT) save.update({ place: 'flat', pos: null, driving: false, car: null, moto: null });
-save.update({ homeFrom: HOME_AT });
+// (homeSpot: the 永和 street itself moved once, James 2026-12-06, off the second carriageway of 環河東路二段)
+const HOME_SPOT = `${Math.round(city.home.x)},${Math.round(city.home.z)}`;
+const homeMoved = (save.data.homeFrom && save.data.homeFrom !== HOME_AT) || (save.data.homeSpot ? save.data.homeSpot !== HOME_SPOT : HOME_AT !== 'kinmen');
+if (homeMoved) save.update({ place: 'flat', pos: null, driving: false, car: null, moto: null });
+save.update({ homeFrom: HOME_AT, homeSpot: HOME_SPOT });
 city.addColliders(world.colliders);
 city.addColliders([world.homeSolid, world.shopSolid, ...(world.rowSolids || [])].filter(Boolean));
 const zones = [...world.zones, ...city.zones];

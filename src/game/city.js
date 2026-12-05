@@ -953,9 +953,18 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
         if (!straight) continue;
         for (const sd of [1, -1]) {
           const h = { x, z, ux, uz, nx: -uz * sd, nz: ux * sd, half: r.half, road: r.name };
+          // the front apron, parking and shop fronts (homeFrame z -12..0, along the whole row) must be
+          // off every other street, the other carriageway of the same road included (James 2026-12-06:
+          // 環河東路二段 is two one-way carriageways and the second one ran through the car spot)
+          let front = true;
+          for (let a = -125; a <= 50 && front; a += 4) {
+            for (const b of [h.half + 2, h.half + 6, h.half + 10, h.half + 13]) {
+              if (roadAt(h.x + h.ux * a + h.nx * b, h.z + h.uz * a + h.nz * b, 1.5, (o) => o !== r)) { front = false; break; }
+            }
+          }
+          if (!front) continue;
           const ok = keepsOf(h).every((k) => {
-            const hit = roadAt(k.x, k.z, k.r * 0.9);
-            if (hit && hit.road.name !== r.name) return false;
+            if (roadAt(k.x, k.z, k.r * 0.9, (o) => o !== r)) return false;
             if (inWater(k.x, k.z) || inPark(k.x, k.z, false, false, 2)) return false;
             return !lmSolids.some((l) => k.x > l.b[0] - k.r && k.x < l.b[1] + k.r && k.z > l.b[2] - k.r && k.z < l.b[3] + k.r);
           });
