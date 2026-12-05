@@ -922,8 +922,26 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
 
   render();
 
+  // 卡點回歸 (James 2026-12-05): the cat clipped through a wall into the space round the room.
+  // The room it is in (or, from outside, the room nearest it), and a free spot at the middle of it:
+  // the floor square nearest the room's centre that no furniture stands on. Flat-local [x, z].
+  function roomCenter(x, z) {
+    const c = cells();
+    const ci = Math.max(c.i0, Math.min(c.i1 - 1, Math.floor((x - X0) / CELL)));
+    const cj = Math.max(c.j0, Math.min(c.j1 - 1, Math.floor((z - Z0) / CELL)));
+    const room = roomOf(ci, cj).map((id) => [id % NX, Math.floor(id / NX)]);
+    const mid = (i, j) => [X0 + (i + 0.5) * CELL, Z0 + (j + 0.5) * CELL];
+    const pts = room.map(([i, j]) => mid(i, j));
+    const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+    const cz = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+    const feet = (home.footprints?.() || []);
+    const free = (p) => !feet.some((r) => p[0] > r[0] - 0.6 && p[0] < r[1] + 0.6 && p[1] > r[2] - 0.6 && p[1] < r[3] + 0.6);
+    const near = (a, b) => Math.hypot(a[0] - cx, a[1] - cz) - Math.hypot(b[0] - cx, b[1] - cz);
+    const open = pts.filter(free).sort(near);
+    return open[0] || pts.sort(near)[0];
+  }
   return {
-    hooks,
+    hooks, roomCenter,
     get tool() { return tool; },
     setTool(t) { tool = t; clearGhosts(); drag = null; },
     get floorType() { return floorType; },

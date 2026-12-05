@@ -1283,6 +1283,34 @@ $('cloud-sync').onclick = () => cloud.upload();
 $('cloud-logout').onclick = () => cloud.logout();
 cloudUi();
 $('btn-view-reset').onclick = () => { input.resetView(); $('menu').classList.remove('show'); };
+// 卡點回歸 (James 2026-12-05): players slip through a wall into the empty space round the room.
+// In the house: back to the middle of the room the cat is in (or the nearest room, from outside
+// them all), on a spot no furniture stands on. In the mall or the classroom: back to where the cat
+// walked in. Safe to press any time.
+const farZone = (p) => (Math.abs(p.x - MALL_X) < 1500 ? 'mall' : Math.abs(p.x - CLASS_X) < 1500 ? 'class' : null);
+const MALL_X = -12000;
+const CLASS_X = -16000;
+let zoneNow = null;
+let zoneEntry = null;
+setInterval(() => {
+  const z = farZone(player.pos);
+  if (z !== zoneNow) { zoneNow = z; zoneEntry = z ? player.pos.clone() : null; }
+}, 300);
+$('btn-unstuck').onclick = () => {
+  $('menu').classList.remove('show');
+  const p = player.pos;
+  if (ride) { thoughts.say('開車的時候用不到這個喔。'); return; }
+  if (world.isFlat(p)) {
+    const [x, z] = build.roomCenter(p.x - HOME.x, p.z - HOME.z);
+    fade(() => { player.teleport(new THREE.Vector3(HOME.x + x, 0, HOME.z + z)); placeCamera(0, true); thoughts.say('呼，回到房間裡了。'); });
+    return;
+  }
+  if (zoneNow && zoneEntry) {
+    fade(() => { player.teleport(zoneEntry.clone()); placeCamera(0, true); thoughts.say('回到門口了。'); });
+    return;
+  }
+  thoughts.say('外面沒有卡住啦，在屋子裡卡住的時候再用。');
+};
 $('menu-close').onclick = closeMenu;
 // ---- 從頭開始, with a safety net (James 2026-12-04: with a Google account linked, starting over
 // wiped the account's save too). Type the words to confirm; the old save is backed up on this
