@@ -84,7 +84,7 @@ export function freshMarket(seed, m = 0) {
 }
 // one market day forward. Returns what happened to the holder: { cash, lines }
 export function stepMarket(S, m) {
-  const out = { cash: 0, lines: [] };
+  const out = { cash: 0, over: 0, lines: [] };
   // news: what is already running carries on (usually), then maybe something new breaks
   const push = {};
   S.news = (S.news || []).filter((n) => n.left > 0);
@@ -147,8 +147,8 @@ export function stepMarket(S, m) {
     }
     cash = Math.round(cash);
     more = Math.round(more);
-    if (cash > 0) out.cash += cash;
-    if (sum >= 1) out.lines.push(`股市配息 ${Math.round(sum)} 條：${more ? `${more} 條自動買回股票（複利）` : ''}${more && cash ? '，' : ''}${cash ? `${cash} 條進錢包${room < 1 ? '（持股已到上限）' : ''}` : ''}。`);
+    if (cash > 0) out.over += cash;
+    if (sum >= 1) out.lines.push(`股市配息 ${Math.round(sum)} 條：${more ? `${more} 條自動買回股票（複利）` : ''}${more && cash ? '，' : ''}${cash ? `${cash} 條超過上限，寄到信箱` : ''}。`);
   }
   // 配股: the two furthest above their fair value; the price is marked down to match
   if (m > 0 && m % RULES.splitEvery === 0) {
@@ -165,6 +165,27 @@ export function stepMarket(S, m) {
       out.cash += odd;
       out.lines.push(`${s.name}配股：多了 ${whole} 股${odd ? `，零股換成 ${odd} 條` : ''}。`);
     }
+  }
+  // (James 2026-12-05: 「最高就是2萬 超過後每天會自動把多餘的金額寄信到玩家信件」) once the holdings are
+  // worth more than the cap (prices went up, or 配股), the part over it is sold at today's price, no fee,
+  // a slice of every share alike, and the 小魚乾 go out in the day's letter (createStocks' tick).
+  const w = worth(S);
+  if (w > RULES.cap) {
+    const f = 1 - RULES.cap / w;
+    let got = 0;
+    for (const s of STOCKS) {
+      const h = S.hold[s.id];
+      if (!h?.n) continue;
+      const n = Math.min(h.n, Math.ceil(h.n * f));
+      if (!n) continue;
+      got += n * S.px[s.id];
+      h.cost -= (h.cost * n) / h.n;
+      if (h.div) h.div -= (h.div * n) / h.n;
+      h.n -= n;
+      if (!h.n) { got += h.pend || 0; delete S.hold[s.id]; }
+    }
+    got = Math.round(got);
+    if (got > 0) out.over += got;
   }
   for (const s of STOCKS) S.hist[s.id] = [...(S.hist[s.id] || []), S.px[s.id]].slice(-15);
   S.m = m;
@@ -206,8 +227,9 @@ export function sell(S, id, n) {
   return { n, fish: got - fee + left, fee, gain: Math.round(got - fee - part + left) };
 }
 
+const OVER_MAIL = /^stock-over-/;
 // ---- the menu box ----
-export function createStocks({ save, clock, thoughts, onChange }) {
+export function createStocks({ save, clock, thoughts, mail, onChange }) {
   const dayNow = () => Math.floor((clock.total - RULES.open) / 1440);
   const S = () => {
     if (!save.data.stocks) save.update({ stocks: freshMarket((Math.random() * 2 ** 31) | 0, dayNow()) });
@@ -224,8 +246,22 @@ export function createStocks({ save, clock, thoughts, onChange }) {
     if (m <= s.m) return;
     const lines = [];
     let cash = 0;
-    for (let d = Math.max(s.m + 1, m - 60); d <= m; d++) { const o = stepMarket(s, d); cash += o.cash; lines.push(...o.lines); }
+    let over = 0;
+    const from = Math.max(s.m + 1, m - 60);
+    for (let d = from; d <= m; d++) { const o = stepMarket(s, d); cash += o.cash; over += o.over; lines.push(...o.lines); }
     if (cash) save.addFish(cash);
+    over = Math.round(over);
+    if (over > 0 && mail) {
+      // one letter a day; what is still unclaimed in the box rolls into the new one
+      const waiting = Math.round(mail.drop((x) => OVER_MAIL.test(x.id)).reduce((a, o) => a + (o.claimed ? 0 : o.letter.gifts?.find((g) => g.kind === 'fish')?.n || 0), 0));
+      const n = over + waiting;
+      const when = from < m ? `第 ${from + 1}～${m + 1} 天` : `第 ${m + 1} 天`;
+      mail.post({ id: `stock-over-${m}`, title: `股市超額（${when}）`, from: '貓咪股市', date: `第 ${clock.day} 天`,
+        body: [`持股市值最高 ${RULES.cap} 條。${when}超過的部分（漲價、配息）已照當天股價賣出，不收手續費：${over} 條。`,
+          waiting ? `信箱裡還沒領的 ${waiting} 條也一起放進這封信。` : '', `一共 ${n} 條小魚乾，按「領取」收下。`].filter(Boolean).join('<br>'),
+        gifts: [{ kind: 'fish', n }] });
+      lines.push(`持股超過 ${RULES.cap}，多出的 ${over} 條寄到信箱了。`);
+    } else if (over > 0) save.addFish(over);
     persist();
     if (lines.length) thoughts.say(lines.slice(-2).join(' '));
   }

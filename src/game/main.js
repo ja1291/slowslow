@@ -2750,7 +2750,7 @@ $('btn-bento').onclick = () => {
   menuFold(box, on);
 };
 // ---- 貓咪股市 (James 2026-12-05): see stocks.js ----
-const stocks = createStocks({ save, clock, thoughts, onChange: () => hud() });
+const stocks = createStocks({ save, clock, thoughts, mail, onChange: () => hud() });
 $('btn-stock').onclick = () => {
   const box = $('stock-pick');
   const on = !box.classList.contains('show') || box._folding;
