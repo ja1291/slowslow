@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { toon } from '../parts.js';
-import { DAILY_USE } from './visitors.js';
+import { DAILY_USE, eventOn } from './visitors.js';
 import { snap, img } from './thumbs.js';
 import { makeStray } from './explore.js';
 import { FISH } from './fishing.js';
@@ -1322,7 +1322,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   const SHOP_SHARE = 0.03;
   function dayTake(key, day) {
     const S = SHOP_DAY[key] || SHOP_DAY.civicBakery;
-    const weekend = day % 7 === 5 || day % 7 === 6;
+    const weekend = (day - 1) % 7 >= 5; // day 1 is a Monday
     const luck = 0.65 + Math.random() * 0.7; // 0.65–1.35
     const people = Math.round(S.base * (weekend ? 1.3 : 1) * luck);
     const take = Math.round(people * S.ticket);
@@ -1380,12 +1380,19 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       total += sub;
       sections.push(`【${DISTRICTS[d].name}】建設 ${done.length}/${lots.filter((l) => !l.free).length}，每天提撥 ${(rate * 100).toFixed(1)}%\n${rows.join('\n')}\n小計 ${fmt(sub)} 條`);
     }
+    // 今天的活動 (③ 定期活動): what's on today at the places 小咪 built
+    const today = [];
+    for (const lot of LOTS) {
+      const b = R(lot.id)?.built;
+      const e = b && eventOn(lot.kind || lot.id, b, clock.day);
+      if (e && !today.some((q) => q.startsWith(`・${e.name}`))) today.push(`・${e.name}（${optName(lot.id, b)}，${e.from}:00～${e.to}:00）`);
+    }
     persist();
     total = Math.round(total);
     if (!total) return;
     mail.post({
       id: `civicShopDay-${upTo}`, title: `城市建設回饋金（第 ${upTo} 天）`, from: '高市長', date: `第 ${clock.day} 天`,
-      body: `林慢慢你好：\n\n${from === upTo ? `第 ${upTo} 天` : `第 ${from}～${upTo} 天`}各區建設的回饋金：\n\n${sections.join('\n\n')}\n\n合計 ${total} 條。每天提撥花費的 2%，一區全部蓋完變成 4%。你捐的店買東西一律 8 折喔！`,
+      body: `林慢慢你好：\n\n${from === upTo ? `第 ${upTo} 天` : `第 ${from}～${upTo} 天`}各區建設的回饋金：\n\n${sections.join('\n\n')}\n\n合計 ${total} 條。每天提撥花費的 2%，一區全部蓋完變成 4%。你捐的店買東西一律 8 折喔！${today.length ? `\n\n今天的活動：\n${today.join('\n')}` : ''}`,
       gifts: [{ kind: 'fish', n: total }],
     });
   }

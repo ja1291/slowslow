@@ -47,7 +47,50 @@ const LINES = {
   shopper: ['好香喔。', '買兩個好了。'],
   pray: ['保佑全家平安。'],
   wait: ['公車怎麼還沒來……', '下一班幾分？'],
+  watch: ['好精彩！', '（拍手）', '再來一個！'],
 };
+// ③ 定期活動 (James 2026-12-05: after ① and ② were live): some places hold something on certain days,
+// and a crowd comes. days: 'daily', 'weekend', 'sat', 'sun', 'wed', or 'd15' (初一十五, every 15th day).
+// A performer / teacher / guide stands at the back facing the street; everyone else watches them.
+const DOW = { sat: 5, sun: 6, wed: 2 };
+export const EVENTS = {
+  temple: {
+    stage: { days: 'weekend', from: 19, to: 21, name: '廟埕布袋戲', acts: ['watch', 'watch', 'sit'], n: 7, star: 'perform', lines: ['各位鄉親！', '看我的厲害！', '（鑼鼓聲）鏘鏘鏘！'] },
+    paint: { days: 'd15', from: 6, to: 11, name: '初一十五拜拜', acts: ['pray', 'pray', 'chat'], n: 6 },
+    pavilion: { days: 'd15', from: 6, to: 11, name: '初一十五拜拜', acts: ['pray', 'pray', 'sit'], n: 6 },
+  },
+  center: {
+    plaza: { days: 'daily', from: 19, to: 21, name: '廣場舞', acts: ['dance'], n: 7, star: 'perform', lines: ['左手舉高～', '一、二、三、四！'] },
+    hall: { days: 'wed', from: 14, to: 16, name: '社區書法課', acts: ['sit'], n: 6, star: 'teach', lines: ['這一撇要慢慢拉。', '寫得很好喔！'] },
+    library: { days: 'sat', from: 10, to: 12, name: '繪本說故事時間', acts: ['kidsit'], n: 6, star: 'teach', lines: ['從前從前，有一隻小貓……', '你們猜後來怎麼了？'] },
+  },
+  wharf: {
+    music: { days: 'daily', from: 18, to: 22, name: '碼頭街頭表演', acts: ['watch', 'watch', 'sit', 'dance'], n: 7, star: 'perform', lines: ['♪～', '下一首歌送給大家！', '謝謝你們！'] },
+    cafe: { days: 'weekend', from: 14, to: 17, name: '碼頭咖啡市集', acts: ['stand', 'chat', 'sit'], n: 6 },
+    fishing: { days: 'sun', from: 6, to: 10, name: '週日釣魚比賽', acts: ['fish'], n: 6 },
+  },
+  sanPark: {
+    court: { days: 'sat', from: 9, to: 12, name: '社區籃球賽', acts: ['hoop', 'hoop', 'watch'], n: 7, star: 'teach', lines: ['好球！', '加油！'] },
+    picnic: { days: 'sun', from: 11, to: 14, name: '草地野餐日', acts: ['sit', 'sit', 'kid'], n: 7 },
+    dogs: { days: 'sat', from: 16, to: 18, name: '狗狗聚會', acts: ['dog', 'dog', 'stand'], n: 6 },
+  },
+  ferry: { kite: { days: 'sun', from: 14, to: 17, name: '風箏節', acts: ['kite', 'kite', 'kid'], n: 7 }, dock: { days: 'weekend', from: 16, to: 18, name: '渡口看夕陽', acts: ['photo', 'stand'], n: 5 }, steps: { days: 'sun', from: 6, to: 10, name: '親水階梯釣魚日', acts: ['fish', 'sit'], n: 5 } },
+  play: { slide: { days: 'weekend', from: 10, to: 12, name: '親子遊戲日', acts: ['kid', 'kid', 'stand'], n: 6 }, swing: { days: 'weekend', from: 10, to: 12, name: '親子遊戲日', acts: ['kid', 'kid', 'stand'], n: 6 }, tower: { days: 'weekend', from: 10, to: 12, name: '親子遊戲日', acts: ['kid', 'kid', 'stand'], n: 6 } },
+  heritage: { teahouse: { days: 'sun', from: 14, to: 16, name: '古厝茶會', acts: ['sit', 'chat'], n: 6, star: 'teach', lines: ['這泡是高山烏龍。', '先聞香，再喝。'] }, museum: { days: 'sat', from: 10, to: 16, name: '古厝導覽', acts: ['watch', 'photo'], n: 6, star: 'teach', lines: ['這間古厝有一百多年了。', '大家看上面的木雕。'] }, inn: { days: 'weekend', from: 15, to: 18, name: '民宿入住人潮', acts: ['stand', 'photo'], n: 4 } },
+  river: { bike: { days: 'sun', from: 7, to: 9, name: '河濱單車日', acts: ['jog'], n: 6 }, deck: { days: 'sun', from: 6, to: 9, name: '河濱釣魚日', acts: ['fish'], n: 5 }, flowers: { days: 'weekend', from: 15, to: 17, name: '草坡野餐', acts: ['sit'], n: 5 } },
+  creek: { steps: { days: 'sat', from: 7, to: 10, name: '外雙溪健行團', acts: ['jog', 'stand'], n: 6 }, boardwalk: { days: 'sat', from: 7, to: 10, name: '外雙溪健行團', acts: ['jog', 'stand'], n: 6 }, rock: { days: 'sat', from: 7, to: 10, name: '溪邊寫生', acts: ['sit', 'photo'], n: 5 } },
+  garden2: { roses: { days: 'sat', from: 8, to: 10, name: '玫瑰花開放參觀', acts: ['photo', 'stand'], n: 5 }, coop: { days: 'sat', from: 8, to: 10, name: '共耕採收日', acts: ['crouch', 'crouch', 'stand'], n: 5 }, butterfly: { days: 'sat', from: 8, to: 10, name: '蝴蝶觀察', acts: ['photo', 'kid'], n: 5 } },
+  bridge: { sunset: { days: 'daily', from: 17, to: 19, name: '橋上看夕陽', acts: ['photo', 'stand'], n: 6 } },
+};
+const onDay = (days, day) => {
+  const dow = (day - 1) % 7;
+  if (days === 'daily') return true;
+  if (days === 'weekend') return dow >= 5;
+  if (days === 'd15') return day % 15 === 1;
+  return dow === DOW[days];
+};
+export function eventOn(kind, opt, day) { const e = EVENTS[kind]?.[opt]; return e && onDay(e.days, day) ? e : null; }
+export function eventAt(kind, opt, day, hour) { const e = eventOn(kind, opt, day); return e && hour >= e.from && hour < e.to ? e : null; }
 const STOP_PREF = ['center', 'sanPark', 'creek', 'ferry', 'heritage', 'wharf', 'bridge', 'river', 'temple', 'garden2', 'play', 'shop', 'shop2', 'shop3', 'shop4', 'shop5', 'shop6'];
 const BUS_EVERY = 15; // game minutes between buses
 const BUS_SPEED = 16;
@@ -68,10 +111,13 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
   const live = (id) => !!civic.built(id) && !(civic.stateOf?.(id) === 'busy');
 
   function hourOpen(spec, h) { return spec.hours.some(([a, b]) => h >= a && h < b); }
+  const evNow = (site) => eventAt(kindOf(site.lot), civic.built(site.lot.id), clock.day, clock.hour);
   function wantAt(site) {
     const spec = ACTS[kindOf(site.lot)];
     if (!spec) return 0;
     const h = clock.hour;
+    const ev = evNow(site);
+    if (ev) return ev.n + (ev.star ? 1 : 0);
     if (!hourOpen(spec, h)) return 0;
     let n = spec.n;
     if (spec.peak && h >= spec.peak[0] && h < spec.peak[1]) n += 2;
@@ -81,6 +127,8 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
   function actsFor(site) {
     const spec = ACTS[kindOf(site.lot)];
     const opt = civic.built(site.lot.id);
+    const evt = evNow(site);
+    if (evt) return evt.acts;
     const base = spec.by ? spec.by[opt] || Object.values(spec.by)[0] : spec.acts;
     const ev = spec.evening?.[opt];
     return ev && clock.hour >= 18 ? [...base, ev, ev] : base;
@@ -103,12 +151,15 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
     });
     const { w, d } = site.lot;
     const out = [];
-    for (let x = -w / 2 + 1.2; x <= w / 2 - 1.2; x += 1.3) {
-      for (let z = -d / 2 + 1; z <= d / 2 - 1.4; z += 1.3) {
-        if (boxes.some((b) => x > b.min.x - 0.8 && x < b.max.x + 0.8 && z > b.min.z - 0.8 && z < b.max.z + 0.8)) continue;
-        out.push([x, z]);
-      }
+    const clear = (x, z, m) => !boxes.some((b) => x > b.min.x - m && x < b.max.x + m && z > b.min.z - m && z < b.max.z + m);
+    for (let x = -w / 2 + 1; x <= w / 2 - 1; x += 1.2) {
+      for (let z = -d / 2 + 1; z <= d / 2 - 0.6; z += 1.2) if (clear(x, z, 0.6)) out.push([x, z]);
     }
+    // a crowded lot: the pavement in front of it is where people stand and watch
+    if (out.length < 8) for (let x = -w / 2 + 1; x <= w / 2 - 1; x += 1.4) out.push([x, d / 2 + 0.9]);
+    // a stage (something knee to chest high and big enough to stand on): performers go up there
+    const st = boxes.filter((b) => b.max.y > 0.6 && b.max.y < 1.7 && b.min.y < 0.1 && (b.max.x - b.min.x) * (b.max.z - b.min.z) > 10).sort((a, b) => (b.max.x - b.min.x) * (b.max.z - b.min.z) - (a.max.x - a.min.x) * (a.max.z - a.min.z))[0];
+    site.vStage = st ? { x: (st.min.x + st.max.x) / 2, z: (st.min.z * 0.6 + st.max.z * 0.4), y: st.max.y } : null;
     site.vFree = out;
     return out;
   }
@@ -152,13 +203,17 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
     const free = freeSpots(site);
     if (!free.length && !['shopper', 'wait', 'stroll', 'jog'].includes(act)) return null;
     const { w, d } = site.lot;
-    const kid = act === 'kid';
+    const kid = act === 'kid' || act === 'kidsit';
     const p = makePerson(rand, false);
     if (kid) { p.group.scale.setScalar(0.62); p.height *= 0.62; }
     group.add(p.group);
     // where it does its thing (lot coordinates; +z is the street)
     let spot;
-    if (act === 'shopper') spot = [(rand() - 0.5) * 3, 2.6];
+    if ((act === 'perform' || act === 'teach') && site.vStage) spot = [site.vStage.x, site.vStage.z];
+    else if (act === 'perform' || act === 'teach') {
+      const back = free.filter(([x, z]) => Math.abs(x) < w / 4 && z < 0);
+      spot = back.length ? back.sort((a, b) => a[1] - b[1])[Math.floor(back.length / 3)] : [0, -d / 4];
+    } else if (act === 'shopper') spot = [(rand() - 0.5) * 3, 2.6];
     else if (act === 'wait') spot = [(rand() - 0.5) * 5, -0.2 + rand() * 1.6];
     else if (act === 'fish' || act === 'photo' || act === 'pray') {
       const back = free.filter(([, z]) => z < -d / 2 + 3.2);
@@ -179,6 +234,7 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
   }
   function remove(i) {
     const v = people[i];
+    if (v.site.star === v) v.site.star = null;
     group.remove(v.group);
     v.dispose();
     if (v.dog) group.remove(v.dog);
@@ -187,7 +243,7 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
     people.splice(i, 1);
   }
 
-  const POSE = { sit: 'sit', wait: 'stand', crouch: 'crouch' };
+  const POSE = { sit: 'sit', kidsit: 'sit', wait: 'stand', crouch: 'crouch' };
   function pose(v, dt, moving) {
     const legH = (v.height - 0.4) * 0.45 * (v.kid ? 1 : 1);
     let y = 0;
@@ -205,6 +261,7 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
       if (v.stage === 'do') {
         v.phase += dt;
         if (v.act === 'kid') y += Math.max(0, Math.sin(v.phase * 6)) * 0.5;
+        if (v.act === 'perform') y += Math.abs(Math.sin(v.phase * 4)) * 0.15;
         if (v.act === 'dance') v.group.rotation.y = v.heading + Math.sin(v.phase * 3) * 0.6;
         if (v.act === 'hoop') { const b = v.group.getObjectByName('ball'); if (b) b.position.y = 0.4 + Math.abs(Math.sin(v.phase * 5)) * 1.4; }
         if (v.act === 'kite') { const k = v.group.getObjectByName('kite'); if (k) k.position.x = Math.sin(v.phase * 0.9) * 1.5; }
@@ -237,7 +294,11 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
           v.seat = ['sit', 'chat'].includes(v.act) ? v.act === 'sit' || rand() < 0.4 : false;
           // which way to face: the water, the temple, a friend, or just about
           if (['fish', 'photo', 'pray', 'kite'].includes(v.act)) v.heading = Math.PI + S.g.rotation.y;
-          else if (v.act === 'wait') v.heading = S.g.rotation.y;
+          else if (v.act === 'wait' || v.act === 'perform' || v.act === 'teach') v.heading = S.g.rotation.y;
+          else if (['watch', 'kidsit', 'sit', 'dance', 'hoop'].includes(v.act) && S.star && !S.star.gone) {
+            v.heading = S.g.rotation.y + Math.atan2(S.star.lx - v.lx, S.star.lz - v.lz);
+            if (v.act === 'sit' || v.act === 'kidsit') v.seat = true;
+          }
           else v.heading = S.g.rotation.y + (rand() - 0.5) * Math.PI * 2;
           if (v.act === 'chat') {
             const mate = people.find((q) => q !== v && q.site === S && q.act === 'chat' && q.stage === 'do' && Math.hypot(q.lx - v.lx, q.lz - v.lz) < 5);
@@ -253,15 +314,17 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
     } else if (v.stage === 'do') {
       v.timer -= dt;
       v.sayT -= dt;
-      if (v.sayT <= 0 && bubbles && LINES[v.act] && Math.hypot(v.group.position.x - player.pos.x, v.group.position.z - player.pos.z) < 40) {
+      const lines = v.star ? v.lines : LINES[v.act];
+      if (v.sayT <= 0 && bubbles && lines && Math.hypot(v.group.position.x - player.pos.x, v.group.position.z - player.pos.z) < 40) {
         v.sayT = 15 + rand() * 25;
-        bubbles.show(v, pickOne(LINES[v.act]), v.height + 0.6, 2.4);
+        bubbles.show(v, pickOne(lines), v.height + 0.6, 2.4);
+        if (v.star) v.sayT = 6 + rand() * 6;
       }
       if (v.act === 'kid' && v.timer <= 0 && (v.runs = (v.runs || 0) + 1) < 6) {
         const free = freeSpots(S);
         [v.tx, v.tz] = free.length ? pickOne(free) : [0, 0];
         v.stage = 'roam';
-      } else if (v.timer <= 0 && v.act !== 'wait') { v.stage = 'out'; [v.tx, v.tz] = v.kerb; }
+      } else if (v.timer <= 0 && v.act !== 'wait' && !(v.eventGuest && evNow(S))) { v.stage = 'out'; [v.tx, v.tz] = v.kerb; }
     } else if (v.stage === 'inside') {
       v.timer -= dt;
       if (v.timer <= 0) { v.group.visible = true; v.stage = 'out'; [v.tx, v.tz] = v.kerb; }
@@ -274,7 +337,9 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
     const wp = v.site.W(v.lx, v.lz);
     v.x = wp.x;
     v.z = wp.z;
-    v.group.position.set(wp.x, y, wp.z);
+    // up on the stage once there
+    const up = v.star && v.site.vStage && v.stage === 'do' ? v.site.vStage.y : 0;
+    v.group.position.set(wp.x, y + up, wp.z);
     if (!(v.stage === 'do' && v.act === 'dance')) v.group.rotation.y = v.heading;
     if (v.dog) {
       // the dog trots a little ahead and to the side
@@ -473,6 +538,7 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
 
   // ---------------------------------------------------------------- every frame
   let scan = 0;
+  const told = new Set();
   function update(dt, indoors = false) {
     scan -= dt;
     if (scan <= 0) {
@@ -484,15 +550,30 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
           const d = Math.hypot(site.x - player.pos.x, site.z - player.pos.z);
           if (d > SEE) continue;
           const want = wantAt(site);
-          if ((site.vCount || 0) < want && people.length < 48 && rand() < 0.6) {
-            const act = pickOne(actsFor(site));
-            spawnVisitor(site, act);
-            if (act === 'chat' && rand() < 0.7) spawnVisitor(site, 'chat');
+          const ev = evNow(site);
+          if (ev?.star && (!site.star || site.star.gone)) {
+            const st = spawnVisitor(site, ev.star);
+            if (st) { st.star = true; st.lines = ev.lines || []; st.eventGuest = true; st.speed = 2.2; site.star = st; }
           }
+          // a crowd comes in quicker for an event
+          for (let k = 0; k < (ev ? 2 : 1); k++) {
+            if ((site.vCount || 0) < want && people.length < 60 && rand() < (ev ? 0.9 : 0.6)) {
+              const act = pickOne(actsFor(site));
+              const v = spawnVisitor(site, act);
+              if (v && ev) v.eventGuest = true;
+              if (act === 'chat' && rand() < 0.7) spawnVisitor(site, 'chat');
+            }
+          }
+          // tell 小咪 once, the first time she comes by while it's on
+          const tag = ev && `${site.lot.id}|${clock.day}|${ev.name}`;
+          if (ev && d < 70 && !told.has(tag)) { told.add(tag); say(`${ev.name}開始了！（${ev.from}:00～${ev.to}:00）`); }
         }
       }
       // closed for the day, or rebuilt: everyone heads off
-      for (const v of people) if ((!live(v.site.lot.id) || !wantAt(v.site)) && v.stage === 'do') { v.stage = 'out'; [v.tx, v.tz] = v.kerb; }
+      for (const v of people) {
+        if (v.stage !== 'do') continue;
+        if (!live(v.site.lot.id) || !wantAt(v.site) || (v.star && !evNow(v.site))) { v.stage = 'out'; [v.tx, v.tz] = v.kerb; }
+      }
     }
     for (let i = people.length - 1; i >= 0; i--) {
       const v = people[i];
@@ -506,5 +587,5 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
   // about how many used each built place today (for the 回饋金 letter)
   const usedToday = (lot) => Math.round((DAILY_USE[kindOf(lot)] || 0) * (0.8 + rand() * 0.4));
 
-  return { update, obstacles, usedToday, people, get bus() { return { stops: bus.stops, loopT: bus.loopT, buses: busesNow(), route: bus.route }; } };
+  return { update, obstacles, usedToday, people, freeSpots: (id) => freeSpots(civic.sites[id]), get bus() { return { stops: bus.stops, loopT: bus.loopT, buses: busesNow(), route: bus.route }; } };
 }
