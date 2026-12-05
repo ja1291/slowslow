@@ -844,6 +844,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     if (save.data.fish < f.price + 3) return { me: '小魚乾不夠……', them: '沒關係～我先吃餅乾撐一下🥲' };
     save.addFish(-(f.price + 3));
     st.delivery = { key: st.want, at: clock.total + 30 };
+    onGive?.(LALA_FOOD[st.want].name); // a meal the cat paid for counts (孝親費, James 2026-12-05)
     save.update({ lala: st });
     game.say(`幫拉拉叫了${f.name}外送，大概半小時到。`);
     return { me: `幫你叫了${f.name}外送，半小時左右到！`, them: '哇！謝謝小咪！我去門口等🥹' };
@@ -1485,7 +1486,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     get choreAct() { return state.act === 'cook' || state.act === 'wash' ? state.act : null; },
     get choring() { return ['cook', 'wash', 'collect'].includes(state.act) || (state.kind === 'walk' && ['cook', 'wash', 'collect'].includes(state.then?.act)); },
     setOnMeal: (f) => { onMeal = f; },
-    setOnGive: (f) => { onGive = f; },
+    setOnGive: (f) => { const was = onGive; onGive = was ? (n) => { was(n); f(n); } : f; }, // several listeners (wishes, 孝親費)
     get mealState() { return S(); },
     dress: (wear) => restyle(L, dressLook({}, wear)),
     setTrip, setTripReply: (f) => { tripReply = f; }, setPresent,

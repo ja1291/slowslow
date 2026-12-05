@@ -632,7 +632,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     get choreAct() { return state.act === 'cook' || state.act === 'wash' ? state.act : null; },
     get choring() { return ['cook', 'wash', 'collect'].includes(state.act) || (state.kind === 'walk' && ['cook', 'wash', 'collect'].includes(state.then?.act)); },
     setOnMeal: (f) => { onMeal = f; },
-    setOnGive: (f) => { onGive = f; },
+    setOnGive: (f) => { const was = onGive; onGive = was ? (n) => { was(n); f(n); } : f; }, // several listeners (wishes, 孝親費)
     setOnMissed: (f) => { onMissed = f; },
     get mealState() { return S(); },
     dress: (wear) => restyle(L, dressLook(LOOK, wear)),

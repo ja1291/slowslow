@@ -35,6 +35,8 @@ const LINES = {
   },
 };
 
+let onCatWash = null; // 孝親費 (James 2026-12-05, allowance.js) counts the cat's washing-up
+export const setOnCatWash = (f) => { onCatWash = f; };
 export function createKitchenLife({ scene, save, clock, home, lala, gao, affinity, needs, thoughts, bubbles, player, game, interactables, isHome, familyHouse = () => true, onComfort, hungry = () => false, realty = null, homeLevel = null }) {
   const S = () => {
     if (!save.data.dishes) save.update({ dishes: { n: 0, day: 0, meals: {} } });
@@ -292,6 +294,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
       play('dishes');
       needs.bump('fun', 4);
       thoughts.say('碗盤洗好了！雖然毛都濕了，家裡乾淨多了。');
+      onCatWash?.();
     }, 10_000);
   }
 
