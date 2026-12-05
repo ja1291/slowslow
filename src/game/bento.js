@@ -11,7 +11,7 @@
 //   - so about 25–35 條 a day at first, 55–75 at the top, and only while the shelf is stocked.
 // Regulars: every customer counts their visits; at 3/10/25 they write with a return gift.
 // 拉拉: when the cat is home she walks to the stove to pack each order (a transition, never an
-// instant change); when it's out she texts the first sale and the day's takings at closing (20:00).
+// instant change); when it's out she texts the first sale and the day's takings at closing (19:00).
 // The day's first sale also counts as time together: 拉拉 好感 +2.
 import { DISHES, CROPS } from './furniture.js';
 import { FISH } from './fishing.js';
@@ -19,8 +19,13 @@ import { STAFF } from './office.js';
 import { iconOf } from './icons.js';
 import { img } from './thumbs.js';
 
-const OPEN = 10 * 60;
-const CLOSE = 20 * 60;
+// shop hours (James 2026-12-05 「拉拉顧店時間改為早上10點到下午1點，下午4點到晚上7點」)
+const HOURS = [[10 * 60, 13 * 60], [16 * 60, 19 * 60]];
+const OPEN = HOURS[0][0];
+const CLOSE = HOURS[1][1];
+const isOpen = (m) => HOURS.some(([a, b]) => m >= a && m < b);
+// a random minute inside the opening hours
+const openMinute = () => { let r = Math.random() * HOURS.reduce((a, [x, y]) => a + y - x, 0); for (const [a, b] of HOURS) { if (r < b - a) return a + r; r -= b - a; } return OPEN; };
 const SHELF_MAX = 10;
 export const LEVELS = [
   { need: 0, name: '巷口小攤', guests: 3 },
@@ -116,7 +121,7 @@ export function createBento({ save, clock, lala, bubbles, phone, mail, affinity,
     const s = S();
     const n = LEVELS[level()].guests;
     s.day = day;
-    s.plan = Array.from({ length: n }, () => OPEN + Math.random() * (CLOSE - OPEN)).sort((a, b) => a - b);
+    s.plan = Array.from({ length: n }, openMinute).sort((a, b) => a - b);
     s.pi = 0;
     s.today = { n: 0, fish: 0, missed: 0 };
     s.closed = false;
@@ -243,10 +248,10 @@ export function createBento({ save, clock, lala, bubbles, phone, mail, affinity,
     const inBag = Object.entries(bag).filter(([n, c]) => c > 0 && keyByName[n]).map(([n, c]) => [keyByName[n], c]).sort(([a], [b]) => priceOf(b) - priceOf(a));
     const shelf = Object.entries(s.shelf).filter(([, n]) => n > 0);
     const m = clock.dayMin;
-    const open = m >= OPEN && m < CLOSE;
+    const open = isOpen(m);
     const left = Math.max(0, s.plan.length - s.pi);
     const state = !lalaHere() ? '拉拉出門了，今天沒人顧店。'
-      : open ? `營業中（10:00～20:00）・今天還會來大約 ${left} 位客人` : m < OPEN ? '10:00 開店' : '打烊了，明天 10:00 再開';
+      : open ? `營業中（10:00～13:00、16:00～19:00）・今天還會來大約 ${left} 位客人` : m < OPEN ? '10:00 開店' : m < HOURS[1][0] ? `午休中，16:00 再開・今天還會來大約 ${left} 位客人` : '打烊了，明天 10:00 再開';
     el.innerHTML = `<p class="side-head"><b>🍱 便當小舖・${L.name}</b><small>拉拉幫忙顧店：把自己煮的菜擺上架，鄰居和下班的同事會來買。${state}</small></p>
       <div class="bt-sum"><span>今天賣出 <b>${s.today.n}</b> 份・<b>${s.today.fish}</b> 條</span><span>一共賣出 ${s.sold} 份${nx ? `・再 ${nx.need - s.sold} 份升「${nx.name}」（每天 ${nx.guests} 位客人）` : '・最高等級'}</span></div>
       <button class="chip ${s.till ? 'buy' : ''} bt-till" ${s.till ? '' : 'disabled'}>🪙 錢筒 ${s.till} 條${s.till ? '・倒出來' : ''}</button>
