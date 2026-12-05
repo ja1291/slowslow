@@ -1,0 +1,510 @@
+import * as THREE from 'three';
+import { makePerson } from './npc.js';
+import { makeVehicle } from './traffic.js';
+import { mulberry } from './city.js';
+
+// 城市建設的人流 (James 2026-12-05: "城市建設如果是一般民眾會使用的，應該要在建設完成啟用後有人流去使用
+// 這個東西，比如說公車也會抵達公車站停靠載客"; he picked ① 使用點 and ② 公車 first, ③ 定期活動 after).
+//
+// ① 使用點: once a lot is built (and not being rebuilt), people from the street come in and use it
+//   at the hours that fit: children on the playground after school, anglers on the deck in the
+//   morning, old folk chatting on the 廟埕, readers in the library, shoppers going into the shops,
+//   joggers on the riverside, someone watching the sunset from the bridge. Each walks in from the
+//   kerb, does its thing for a while (sits, crouches, fishes, plays, chats, dances…) and walks out.
+//   Only lots near 小咪 have anyone; nothing is simulated far away.
+// ② 公車: with the 公車亭 built, a bus line runs from it through one built place in each open
+//   district and back. A bus comes about every 15 game minutes, stops at each stop for a while,
+//   people waiting get on and a few get off. 小咪 can ride it from any stop to any other.
+
+const ACTS = {
+  lamp: { hours: [[18, 23]], n: 2, acts: ['stroll'] },
+  cats: { hours: [[7, 19]], n: 2, acts: ['crouch', 'stand'] },
+  bus: { hours: [[6, 23]], n: 3, acts: ['wait'] },
+  play: { hours: [[8, 18]], peak: [15, 18], n: 4, acts: ['kid', 'kid', 'kid', 'stand'] },
+  garden: { hours: [[6, 10], [16, 18]], n: 2, acts: ['crouch', 'stand'] },
+  garden2: { hours: [[6, 10], [15, 18]], n: 3, acts: ['crouch', 'stand', 'photo'] },
+  shop: { hours: [[7, 21]], n: 3, acts: ['shopper'] },
+  shelter: { hours: [[9, 18]], n: 2, acts: ['crouch', 'stand'] },
+  river: { hours: [[6, 19]], n: 3, by: { deck: ['fish', 'fish', 'stand'], bike: ['jog', 'jog', 'sit'], flowers: ['sit', 'sit', 'stand'] } },
+  center: { hours: [[8, 21]], n: 4, by: { plaza: ['chat', 'stand', 'sit'], hall: ['chat', 'stand'], library: ['sit', 'sit', 'stand'] }, evening: { plaza: 'dance', hall: 'dance' } },
+  sanPark: { hours: [[7, 19]], n: 4, by: { court: ['hoop', 'hoop', 'stand'], picnic: ['sit', 'sit', 'kid'], dogs: ['dog', 'dog', 'stand'] } },
+  temple: { hours: [[6, 20]], n: 3, acts: ['chat', 'pray', 'stand'] },
+  creek: { hours: [[6, 18]], n: 3, acts: ['jog', 'sit', 'stand'] },
+  ferry: { hours: [[7, 19]], n: 3, by: { dock: ['stand', 'photo', 'sit'], kite: ['kite', 'kite', 'kid'], steps: ['fish', 'sit'] } },
+  heritage: { hours: [[9, 20]], n: 3, by: { teahouse: ['sit', 'sit', 'chat'], museum: ['stand', 'photo'], inn: ['stand', 'sit'] } },
+  bridge: { hours: [[6, 21]], peak: [17, 19], n: 4, acts: ['jog', 'photo', 'stand'] },
+  wharf: { hours: [[8, 22]], n: 4, by: { fishing: ['fish', 'fish', 'photo'], cafe: ['sit', 'sit', 'chat'], music: ['stand', 'stand', 'sit'] }, evening: { music: 'dance' } },
+};
+// about how many people a day each kind of place sees (the 回饋金 letter says it)
+export const DAILY_USE = { lamp: 60, cats: 25, bus: 120, play: 70, garden: 20, garden2: 45, shop: 0, shelter: 40, river: 80, center: 110, sanPark: 140, temple: 90, creek: 60, ferry: 75, heritage: 85, bridge: 160, wharf: 150 };
+const LINES = {
+  chat: ['今天天氣不錯喔。', '你孫子考上了喔？', '這裡蓋得真好。', '晚上要不要來跳舞？', '菜價又漲了……'],
+  kid: ['再玩一次！', '換我換我！', '媽媽你看！', '哈哈哈！'],
+  photo: ['拍一張！', '好漂亮～', '這個角度不錯。'],
+  fish: ['有咬了嗎……', '今天魚很乖。', '等一下就上鉤了。'],
+  sit: ['好舒服。', '休息一下。'],
+  dance: ['一、二、三、四～', '轉圈！'],
+  shopper: ['好香喔。', '買兩個好了。'],
+  pray: ['保佑全家平安。'],
+  wait: ['公車怎麼還沒來……', '下一班幾分？'],
+};
+const STOP_PREF = ['center', 'sanPark', 'creek', 'ferry', 'heritage', 'wharf', 'bridge', 'river', 'temple', 'garden2', 'play', 'shop', 'shop2', 'shop3', 'shop4', 'shop5', 'shop6'];
+const BUS_EVERY = 15; // game minutes between buses
+const BUS_SPEED = 16;
+const DWELL = 9; // seconds at a stop
+const SEE = 170;
+
+export function createVisitors(scene, { civic, city, clock, player, traffic, planner, bubbles = null, pick = null, say = () => {}, travel = null, world = null }) {
+  const rand = mulberry(2026);
+  const group = new THREE.Group();
+  scene.add(group);
+  const people = [];
+  const rodMat = new THREE.MeshLambertMaterial({ color: '#5a4a3a' });
+  const kiteMat = new THREE.MeshLambertMaterial({ color: '#e0574a', side: THREE.DoubleSide });
+  const dogMat = new THREE.MeshLambertMaterial({ color: '#c89a6a' });
+  const ballMat = new THREE.MeshLambertMaterial({ color: '#e07a30' });
+  const pickOne = (a) => a[Math.floor(rand() * a.length)];
+  const kindOf = (lot) => (lot.id.startsWith('shelter_') ? 'shelter' : lot.kind || lot.id);
+  const live = (id) => !!civic.built(id) && !(civic.stateOf?.(id) === 'busy');
+
+  function hourOpen(spec, h) { return spec.hours.some(([a, b]) => h >= a && h < b); }
+  function wantAt(site) {
+    const spec = ACTS[kindOf(site.lot)];
+    if (!spec) return 0;
+    const h = clock.hour;
+    if (!hourOpen(spec, h)) return 0;
+    let n = spec.n;
+    if (spec.peak && h >= spec.peak[0] && h < spec.peak[1]) n += 2;
+    else if (h < 8 || h >= 20) n = Math.max(1, n - 1);
+    return n;
+  }
+  function actsFor(site) {
+    const spec = ACTS[kindOf(site.lot)];
+    const opt = civic.built(site.lot.id);
+    const base = spec.by ? spec.by[opt] || Object.values(spec.by)[0] : spec.acts;
+    const ev = spec.evening?.[opt];
+    return ev && clock.hour >= 18 ? [...base, ev, ev] : base;
+  }
+
+  // free ground on a lot: no part of what's built that's standing up from the ground
+  function freeSpots(site) {
+    const key = `${civic.built(site.lot.id)}|${civic.level?.(site.lot.id) || 0}`;
+    if (site.vKey === key && site.vFree) return site.vFree;
+    site.vKey = key;
+    const inv = new THREE.Matrix4().copy(site.g.matrixWorld).invert();
+    const boxes = [];
+    site.shown?.updateMatrixWorld(true);
+    site.shown?.traverse((o) => {
+      if (!o.isMesh) return;
+      const b = new THREE.Box3().setFromObject(o);
+      if (b.max.y - b.min.y < 0.35 || b.min.y > 2.6) return; // flat ground, or a roof overhead
+      b.applyMatrix4(inv);
+      boxes.push(b);
+    });
+    const { w, d } = site.lot;
+    const out = [];
+    for (let x = -w / 2 + 1.2; x <= w / 2 - 1.2; x += 1.3) {
+      for (let z = -d / 2 + 1; z <= d / 2 - 1.4; z += 1.3) {
+        if (boxes.some((b) => x > b.min.x - 0.8 && x < b.max.x + 0.8 && z > b.min.z - 0.8 && z < b.max.z + 0.8)) continue;
+        out.push([x, z]);
+      }
+    }
+    site.vFree = out;
+    return out;
+  }
+
+  // ---------------------------------------------------------------- the people
+  function addProp(p, act) {
+    if (act === 'fish') {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 4.4, 5), rodMat);
+      rod.position.set(0.7, p.height * 0.55, 1.6);
+      rod.rotation.x = 1.0;
+      p.group.add(rod);
+    } else if (act === 'kite') {
+      const k = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), kiteMat);
+      k.rotation.z = Math.PI / 4;
+      k.position.set(0, 13, 7);
+      k.name = 'kite';
+      p.group.add(k);
+      const line = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 12, 3), rodMat);
+      line.position.set(0, 7.5, 3.6);
+      line.rotation.x = 0.53;
+      p.group.add(line);
+    } else if (act === 'hoop') {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), ballMat);
+      b.name = 'ball';
+      b.position.set(0, 1, 1);
+      p.group.add(b);
+    }
+  }
+  function makeDog() {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 1.5), dogMat);
+    body.position.y = 0.75;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), dogMat);
+    head.position.set(0, 1.25, 0.85);
+    g.add(body, head);
+    for (const [x, z] of [[0.25, 0.5], [-0.25, 0.5], [0.25, -0.5], [-0.25, -0.5]]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.45, 0.2), dogMat); l.position.set(x, 0.22, z); g.add(l); }
+    group.add(g);
+    return g;
+  }
+  function spawnVisitor(site, act, at = null) {
+    const free = freeSpots(site);
+    if (!free.length && !['shopper', 'wait', 'stroll', 'jog'].includes(act)) return null;
+    const { w, d } = site.lot;
+    const kid = act === 'kid';
+    const p = makePerson(rand, false);
+    if (kid) { p.group.scale.setScalar(0.62); p.height *= 0.62; }
+    group.add(p.group);
+    // where it does its thing (lot coordinates; +z is the street)
+    let spot;
+    if (act === 'shopper') spot = [(rand() - 0.5) * 3, 2.6];
+    else if (act === 'wait') spot = [(rand() - 0.5) * 5, -0.2 + rand() * 1.6];
+    else if (act === 'fish' || act === 'photo' || act === 'pray') {
+      const back = free.filter(([, z]) => z < -d / 2 + 3.2);
+      spot = back.length ? pickOne(back) : pickOne(free);
+    } else spot = free.length ? pickOne(free) : [0, 0];
+    const kerb = at || [(rand() - 0.5) * (w - 2), d / 2 + 1.5];
+    const v = {
+      ...p, site, act, kid, lx: kerb[0], lz: kerb[1], tx: spot[0], tz: spot[1], spot, kerb,
+      phase: rand() * 6, stage: 'in', timer: 25 + rand() * 45, heading: 0, sayT: 4 + rand() * 12,
+      speed: act === 'jog' ? 3.6 : kid ? 2.4 : 1.6 + rand() * 0.5,
+    };
+    if (act === 'dog') v.dog = makeDog();
+    if (act === 'jog' || act === 'stroll') { v.tx = -kerb[0] >= 0 ? w / 2 - 1 : -w / 2 + 1; v.tz = act === 'stroll' ? d / 2 + 0.3 : spot[1]; v.timer = 0; }
+    addProp(v, act);
+    people.push(v);
+    site.vCount = (site.vCount || 0) + 1;
+    return v;
+  }
+  function remove(i) {
+    const v = people[i];
+    group.remove(v.group);
+    v.dispose();
+    if (v.dog) group.remove(v.dog);
+    bubbles?.drop(v);
+    v.site.vCount = Math.max(0, (v.site.vCount || 1) - 1);
+    people.splice(i, 1);
+  }
+
+  const POSE = { sit: 'sit', wait: 'stand', crouch: 'crouch' };
+  function pose(v, dt, moving) {
+    const legH = (v.height - 0.4) * 0.45 * (v.kid ? 1 : 1);
+    let y = 0;
+    let l0 = 0;
+    let l1 = 0;
+    if (moving) {
+      v.phase += dt * v.speed * 3.2;
+      l0 = Math.sin(v.phase) * (v.act === 'jog' ? 0.8 : 0.5);
+      l1 = -l0;
+      y = Math.abs(Math.sin(v.phase)) * 0.06;
+    } else {
+      const p = v.stage === 'do' ? (POSE[v.act] || (v.seat ? 'sit' : 'stand')) : 'stand';
+      if (p === 'sit') { y = -(legH - 0.35) * (v.kid ? 0.62 : 1); l0 = l1 = -Math.PI / 2; }
+      else if (p === 'crouch') { y = -legH * 0.42 * (v.kid ? 0.62 : 1); l0 = -1.25; l1 = -0.9; }
+      if (v.stage === 'do') {
+        v.phase += dt;
+        if (v.act === 'kid') y += Math.max(0, Math.sin(v.phase * 6)) * 0.5;
+        if (v.act === 'dance') v.group.rotation.y = v.heading + Math.sin(v.phase * 3) * 0.6;
+        if (v.act === 'hoop') { const b = v.group.getObjectByName('ball'); if (b) b.position.y = 0.4 + Math.abs(Math.sin(v.phase * 5)) * 1.4; }
+        if (v.act === 'kite') { const k = v.group.getObjectByName('kite'); if (k) k.position.x = Math.sin(v.phase * 0.9) * 1.5; }
+      }
+    }
+    v.legs[0].rotation.x = l0;
+    v.legs[1].rotation.x = l1;
+    return y;
+  }
+
+  function stepVisitor(v, dt) {
+    const S = v.site;
+    if (v.stage === 'in' || v.stage === 'out' || v.stage === 'roam') {
+      const dx = v.tx - v.lx;
+      const dz = v.tz - v.lz;
+      const L = Math.hypot(dx, dz);
+      if (L < 0.15) {
+        if (v.stage === 'out') { v.gone = true; return; }
+        if (v.act === 'jog' || v.act === 'stroll') {
+          // to the other end and back a couple of times, then out
+          v.laps = (v.laps || 0) + 1;
+          if (v.laps > 3) { v.stage = 'out'; [v.tx, v.tz] = v.kerb; }
+          else v.tx = -v.tx;
+        } else if (v.act === 'shopper' && v.stage === 'in') {
+          v.stage = 'inside'; v.group.visible = false; v.timer = 12 + rand() * 25;
+        } else if (v.act === 'kid' && v.stage === 'roam') {
+          v.stage = 'do'; v.timer = 3 + rand() * 6;
+        } else {
+          v.stage = 'do';
+          v.seat = ['sit', 'chat'].includes(v.act) ? v.act === 'sit' || rand() < 0.4 : false;
+          // which way to face: the water, the temple, a friend, or just about
+          if (['fish', 'photo', 'pray', 'kite'].includes(v.act)) v.heading = Math.PI + S.g.rotation.y;
+          else if (v.act === 'wait') v.heading = S.g.rotation.y;
+          else v.heading = S.g.rotation.y + (rand() - 0.5) * Math.PI * 2;
+          if (v.act === 'chat') {
+            const mate = people.find((q) => q !== v && q.site === S && q.act === 'chat' && q.stage === 'do' && Math.hypot(q.lx - v.lx, q.lz - v.lz) < 5);
+            if (mate) { const a = Math.atan2(mate.lx - v.lx, mate.lz - v.lz); v.heading = S.g.rotation.y + a; mate.heading = v.heading + Math.PI; }
+          }
+        }
+      } else {
+        const sp = Math.min(L, v.speed * dt);
+        v.lx += (dx / L) * sp;
+        v.lz += (dz / L) * sp;
+        v.heading = S.g.rotation.y + Math.atan2(dx, dz);
+      }
+    } else if (v.stage === 'do') {
+      v.timer -= dt;
+      v.sayT -= dt;
+      if (v.sayT <= 0 && bubbles && LINES[v.act] && Math.hypot(v.group.position.x - player.pos.x, v.group.position.z - player.pos.z) < 40) {
+        v.sayT = 15 + rand() * 25;
+        bubbles.show(v, pickOne(LINES[v.act]), v.height + 0.6, 2.4);
+      }
+      if (v.act === 'kid' && v.timer <= 0 && (v.runs = (v.runs || 0) + 1) < 6) {
+        const free = freeSpots(S);
+        [v.tx, v.tz] = free.length ? pickOne(free) : [0, 0];
+        v.stage = 'roam';
+      } else if (v.timer <= 0 && v.act !== 'wait') { v.stage = 'out'; [v.tx, v.tz] = v.kerb; }
+    } else if (v.stage === 'inside') {
+      v.timer -= dt;
+      if (v.timer <= 0) { v.group.visible = true; v.stage = 'out'; [v.tx, v.tz] = v.kerb; }
+    }
+  }
+
+  function placeVisitor(v, dt) {
+    const moving = v.stage === 'in' || v.stage === 'out' || v.stage === 'roam';
+    const y = pose(v, dt, moving);
+    const wp = v.site.W(v.lx, v.lz);
+    v.x = wp.x;
+    v.z = wp.z;
+    v.group.position.set(wp.x, y, wp.z);
+    if (!(v.stage === 'do' && v.act === 'dance')) v.group.rotation.y = v.heading;
+    if (v.dog) {
+      // the dog trots a little ahead and to the side
+      const a = v.heading + 0.6;
+      v.dog.position.set(wp.x + Math.sin(a) * 1.6, 0, wp.z + Math.cos(a) * 1.6);
+      v.dog.rotation.y = v.heading + (moving ? 0 : Math.sin(v.phase * 2) * 0.8);
+    }
+  }
+
+  // ---------------------------------------------------------------- the bus
+  const bus = { stops: [], key: '', route: null, legs: [], loopT: 0, t: 0, meshes: [], waiting: new Map() };
+  const busMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  function stopSites() {
+    if (!live('bus') || !civic.sites.bus) return [];
+    const out = [civic.sites.bus];
+    // two more stops in 本里, then one in each open district (its biggest public place)
+    const ids = STOP_PREF.filter((id) => id !== 'bus');
+    for (const id of ['play', 'garden', 'cats', 'shop', 'lamp']) if (out.length < 3 && civic.sites[id] && live(id)) out.push(civic.sites[id]);
+    for (const d of ['banxin', 'sanchong', 'shilin', 'luzhou', 'tamsui']) {
+      if (!civic.districtOpen(d)) continue;
+      const id = ids.find((q) => civic.sites[q]?.lot.district === d && live(q));
+      if (id) out.push(civic.sites[id]);
+    }
+    return out;
+  }
+  function kerbOf(site) {
+    const f = site.W(0, site.lot.d / 2 + 2);
+    const r = planner.nearestRoad(f.x, f.z, 120);
+    return { x: r ? r.x : f.x, z: r ? r.z : f.z, site, name: site.lot.id === 'bus' ? '本里公車亭' : civic.optName?.(site.lot.id) || site.lot.name };
+  }
+  function rebuildBus() {
+    const sites = stopSites();
+    const key = sites.map((s) => s.lot.id).join(',');
+    if (key === bus.key) return;
+    bus.key = key;
+    bus.stops = sites.map(kerbOf);
+    bus.route = null;
+    bus.legs = [];
+    if (bus.stops.length < 2) return;
+    // one loop: stop 0 → 1 → … → last → 0
+    const pts = [];
+    const stopAt = [];
+    for (let i = 0; i < bus.stops.length; i++) {
+      const a = bus.stops[i];
+      const b = bus.stops[(i + 1) % bus.stops.length];
+      const r = planner.plan(a.x, a.z, 0, b.x, b.z, false);
+      if (!r) continue;
+      stopAt.push({ stop: i, at: pts.length });
+      for (const p of r.pts) pts.push({ x: p.x, z: p.z });
+    }
+    if (pts.length < 2) return;
+    let s = 0;
+    pts.forEach((p, k) => { if (k) s += Math.hypot(p.x - pts[k - 1].x, p.z - pts[k - 1].z); p.s = s; });
+    // the timeline: drive, wait at a stop, drive…
+    const marks = stopAt.map((q) => ({ stop: q.stop, s: pts[q.at].s }));
+    let t = 0;
+    const legs = [];
+    for (let i = 0; i < marks.length; i++) {
+      const m = marks[i];
+      const next = marks[i + 1] ? marks[i + 1].s : s;
+      legs.push({ kind: 'dwell', stop: m.stop, t0: t, t1: t + DWELL, s: m.s });
+      t += DWELL;
+      legs.push({ kind: 'drive', t0: t, t1: t + (next - m.s) / BUS_SPEED, s0: m.s, s1: next });
+      t += (next - m.s) / BUS_SPEED;
+    }
+    bus.route = pts;
+    bus.legs = legs;
+    bus.loopT = t;
+  }
+  function pointAtS(s) {
+    const pts = bus.route;
+    let lo = 0;
+    let hi = pts.length - 1;
+    while (lo < hi - 1) { const m = (lo + hi) >> 1; if (pts[m].s <= s) lo = m; else hi = m; }
+    const a = pts[lo];
+    const b = pts[hi];
+    const t = Math.max(0, Math.min(1, (s - a.s) / ((b.s - a.s) || 1)));
+    const ux = (b.x - a.x) / (Math.hypot(b.x - a.x, b.z - a.z) || 1);
+    const uz = (b.z - a.z) / (Math.hypot(b.x - a.x, b.z - a.z) || 1);
+    // keep right (−uz, ux is the right-hand side)
+    return { x: a.x + (b.x - a.x) * t - uz * 2.6, z: a.z + (b.z - a.z) * t + ux * 2.6, heading: Math.atan2(ux, uz) };
+  }
+  const headwaySec = () => BUS_EVERY * 2; // SEC_PER_MIN = 2
+  function busesNow() {
+    if (!bus.route) return [];
+    const n = Math.max(1, Math.round(bus.loopT / headwaySec()));
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      const tt = (((bus.t + (k * bus.loopT) / n) % bus.loopT) + bus.loopT) % bus.loopT;
+      const leg = bus.legs.find((l) => tt >= l.t0 && tt < l.t1) || bus.legs[0];
+      const s = leg.kind === 'dwell' ? leg.s : leg.s0 + (leg.s1 - leg.s0) * ((tt - leg.t0) / (leg.t1 - leg.t0 || 1));
+      out.push({ k, ...pointAtS(s), dwell: leg.kind === 'dwell' ? leg.stop : null, left: leg.kind === 'dwell' ? leg.t1 - tt : 0 });
+    }
+    return out;
+  }
+  // when does the next bus reach stop i (seconds)
+  function nextAt(i) {
+    const n = Math.max(1, Math.round(bus.loopT / headwaySec()));
+    const leg = bus.legs.find((l) => l.kind === 'dwell' && l.stop === i);
+    if (!leg) return null;
+    let best = Infinity;
+    for (let k = 0; k < n; k++) {
+      const tt = (((bus.t + (k * bus.loopT) / n) % bus.loopT) + bus.loopT) % bus.loopT;
+      const wait = ((leg.t0 - tt) % bus.loopT + bus.loopT) % bus.loopT;
+      best = Math.min(best, wait);
+    }
+    return best;
+  }
+  const meshFor = (k) => {
+    if (!bus.meshes[k]) {
+      const m = makeVehicle('bus', rand);
+      const mesh = new THREE.Mesh(m.geo, busMat);
+      mesh.castShadow = true;
+      // the route sign on the front
+      group.add(mesh);
+      bus.meshes[k] = mesh;
+    }
+    return bus.meshes[k];
+  };
+  const obstacles = [];
+  let lastDwell = new Map();
+  function updateBus(dt) {
+    bus.t += dt;
+    obstacles.length = 0;
+    if (!bus.route) { for (const m of bus.meshes) if (m) m.visible = false; return; }
+    const list = busesNow();
+    for (const b of list) {
+      const near = Math.hypot(b.x - player.pos.x, b.z - player.pos.z) < 320;
+      const mesh = meshFor(b.k);
+      mesh.visible = near;
+      if (!near) continue;
+      mesh.position.set(b.x, 0, b.z);
+      mesh.rotation.y = b.heading;
+      // the traffic stops behind it and makes way in front
+      obstacles.push({ x: b.x, z: b.z, r: 2.6, kind: 'car' }, { x: b.x - Math.sin(b.heading) * 7, z: b.z - Math.cos(b.heading) * 7, r: 2.6, kind: 'car' });
+      if (b.dwell == null) traffic?.makeWay?.(b.x, b.z, b.heading, 1);
+      // pulling in at a stop: people waiting get on, a few get off
+      const was = lastDwell.get(b.k);
+      if (b.dwell != null && was !== b.dwell) arrive(b.dwell, b);
+      lastDwell.set(b.k, b.dwell);
+    }
+  }
+  function arrive(i, b) {
+    const stop = bus.stops[i];
+    if (!stop) return;
+    const S = stop.site;
+    const door = { x: b.x + Math.sin(b.heading) * 6 - Math.cos(b.heading) * 2.4, z: b.z + Math.cos(b.heading) * 6 + Math.sin(b.heading) * 2.4 };
+    const inv = new THREE.Matrix4().copy(S.g.matrixWorld).invert();
+    const dl = new THREE.Vector3(door.x, 0, door.z).applyMatrix4(inv);
+    // on
+    for (const v of people) if (v.site === S && (v.act === 'wait' || v.waitBus) && v.stage === 'do') { v.stage = 'out'; v.kerb = [dl.x, dl.z]; [v.tx, v.tz] = v.kerb; }
+    // off
+    const n = Math.floor(rand() * 3);
+    for (let k = 0; k < n; k++) {
+      const acts = ACTS[kindOf(S.lot)] ? actsFor(S) : ['stand'];
+      const act = acts.includes('wait') ? 'stand' : pickOne(acts);
+      if (act === 'shopper' || act === 'jog' || act === 'stroll') continue;
+      const v = spawnVisitor(S, act, [dl.x + (rand() - 0.5) * 2, dl.z]);
+      if (v) v.kerb = [(rand() - 0.5) * (S.lot.w - 2), S.lot.d / 2 + 1.5];
+    }
+  }
+
+  // 小咪 rides: at a stop, a bus there → pick where to; no bus → when's the next one
+  if (world) {
+    world.interactables.push({
+      name: 'busRide', y: 0, r: 9,
+      get x() { return nearStop()?.x ?? 1e9; },
+      get z() { return nearStop()?.z ?? 1e9; },
+      enabled: () => !!bus.route && !!nearStop(),
+      get label() { const i = bus.stops.indexOf(nearStop()); const here = busesNow().find((b) => b.dwell === i); return here ? '🚌 搭公車' : `🚌 等公車（下一班約 ${Math.max(1, Math.round((nextAt(i) || 0) / 2))} 分鐘）`; },
+      run: () => ride(),
+    });
+  }
+  function nearStop() {
+    let best = null;
+    let bd = 16;
+    for (const s of bus.stops) { const d = Math.hypot(s.x - player.pos.x, s.z - player.pos.z); if (d < bd) { bd = d; best = s; } }
+    return best;
+  }
+  function ride() {
+    const st = nearStop();
+    if (!st) return;
+    const i = bus.stops.indexOf(st);
+    const here = busesNow().find((b) => b.dwell === i);
+    if (!here) { say(`公車還沒來，下一班大約 ${Math.max(1, Math.round((nextAt(i) || 0) / 2))} 分鐘後到。`); return; }
+    const opts = bus.stops.map((s, j) => ({ s, j })).filter((q) => q.j !== i).map(({ s, j }) => {
+      // minutes on board, along the loop
+      const a = bus.legs.find((l) => l.kind === 'dwell' && l.stop === i);
+      const b = bus.legs.find((l) => l.kind === 'dwell' && l.stop === j);
+      const sec = (((b.t0 - a.t1) % bus.loopT) + bus.loopT) % bus.loopT;
+      const min = Math.max(1, Math.round(sec / 2));
+      return { label: `${s.name}（約 ${min} 分鐘）`, run: () => travel?.(s.site.W(s.site.lot.w / 2 - 3, s.site.lot.d / 2 + 1), min, s.name) };
+    });
+    pick?.('🚌 慢慢公車，要坐到哪一站？', opts);
+  }
+
+  // ---------------------------------------------------------------- every frame
+  let scan = 0;
+  function update(dt, indoors = false) {
+    scan -= dt;
+    if (scan <= 0) {
+      scan = 2;
+      rebuildBus();
+      if (!indoors) {
+        for (const site of Object.values(civic.sites)) {
+          if (!live(site.lot.id)) continue;
+          const d = Math.hypot(site.x - player.pos.x, site.z - player.pos.z);
+          if (d > SEE) continue;
+          const want = wantAt(site);
+          if ((site.vCount || 0) < want && people.length < 48 && rand() < 0.6) {
+            const act = pickOne(actsFor(site));
+            spawnVisitor(site, act);
+            if (act === 'chat' && rand() < 0.7) spawnVisitor(site, 'chat');
+          }
+        }
+      }
+      // closed for the day, or rebuilt: everyone heads off
+      for (const v of people) if ((!live(v.site.lot.id) || !wantAt(v.site)) && v.stage === 'do') { v.stage = 'out'; [v.tx, v.tz] = v.kerb; }
+    }
+    for (let i = people.length - 1; i >= 0; i--) {
+      const v = people[i];
+      if (v.gone || Math.hypot(v.site.x - player.pos.x, v.site.z - player.pos.z) > SEE + 40) { remove(i); continue; }
+      stepVisitor(v, dt);
+      if (v.gone) { remove(i); continue; }
+      placeVisitor(v, dt);
+    }
+    updateBus(dt);
+  }
+  // about how many used each built place today (for the 回饋金 letter)
+  const usedToday = (lot) => Math.round((DAILY_USE[kindOf(lot)] || 0) * (0.8 + rand() * 0.4));
+
+  return { update, obstacles, usedToday, people, get bus() { return { stops: bus.stops, loopT: bus.loopT, buses: busesNow(), route: bus.route }; } };
+}

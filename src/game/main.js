@@ -88,6 +88,7 @@ import { createGold, sellPx as goldSellPx } from './gold.js';
 import { createBank } from './bank.js';
 import { createLandlord } from './landlord.js';
 import { createCivic } from './civic.js';
+import { createVisitors } from './visitors.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -2173,6 +2174,7 @@ let basementRef = null;
 let expandRef = null;
 let moneyRef = null; // { stocks, landlord }, made further down
 let civicRef = null; // 城市建設 (civic.js), made further down
+let visitorsRef = null;
 let shelterRef = null; // 動物之家 (shelter.js)
 if (elevator) elevator.enabled = () => realty.active !== 'basement';
 realty.hooks.onSwitch = onHouse;
@@ -2373,6 +2375,7 @@ function frame(now) {
   }
   explore.update(dt, { indoors, ride: rideSeat });
   civicRef?.update(dt, { indoors });
+  if (visitorsRef) { visitorsRef.update(dt, indoors); for (const o of visitorsRef.obstacles) catState.obstacles.push(o); }
   shelterRef?.update(dt);
   fishing.update();
   updateLights();
@@ -2703,11 +2706,26 @@ bank.setRentOf((id) => landlord.rentOf(id));
 stocks.setBlock(bank.blocked);
 gold.setBlock(bank.blocked);
 civicRef = createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity, phone, mail, explore, fishing, realty, go: (d) => goToLot(d), gold, bank, panel: $('civic'), onChange: () => hud() });
+// 城市建設的人流＋公車 (James 2026-12-05, visitors.js)
+visitorsRef = createVisitors(scene, {
+  civic: civicRef, city, clock, player, traffic, planner: autopilot, bubbles, world, pick: pickMenu,
+  say: (t) => thoughts.say(t),
+  travel: (pos, min, name) => {
+    if (ride) { thoughts.say('先下車才能搭公車。'); return; }
+    fade(() => {
+      player.teleport(new THREE.Vector3(pos.x, 0, pos.z));
+      placeCamera(0, true);
+      const m = clock.total + min;
+      clock.set(Math.floor(m / 1440) + 1, Math.floor((m % 1440) / 60), Math.floor(m % 60));
+      thoughts.say(`坐了 ${min} 分鐘公車，到${name}了。`);
+    });
+  },
+});
 shelterRef = createShelter(scene, { civic: civicRef, world, city, save, clock, needs, thoughts, player, pick: pickMenu });
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');

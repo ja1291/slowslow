@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { toon } from '../parts.js';
+import { DAILY_USE } from './visitors.js';
 import { snap, img } from './thumbs.js';
 import { makeStray } from './explore.js';
 import { FISH } from './fishing.js';
@@ -1370,7 +1371,10 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
         }
         sub += give;
         const name = lot.shop ? SHOP_POOL[r.built]?.name || lot.name : lot.name;
-        rows.push(`・${name}：${fmt(give)} 條${extra}`);
+        // (人流, James 2026-12-05: how many people used it, so the money has somewhere to come from)
+        const kind = lot.id.startsWith('shelter_') ? 'shelter' : lot.kind || lot.id;
+        const used = !lot.shop && DAILY_USE[kind] ? Math.round(DAILY_USE[kind] * n * (0.8 + Math.random() * 0.4)) : 0;
+        rows.push(`・${name}：${fmt(give)} 條${extra}${used ? `（${n > 1 ? `${n} 天` : '昨天'}約 ${used} 人使用）` : ''}`);
       }
       if (!rows.length) continue;
       total += sub;
@@ -2040,7 +2044,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       ...fixtures.filter((f) => districtOpen(f.fx.district)).map((f) => ({ name: f.fx.name, x: f.x, z: f.z, kind: 'food', major: false })),
       ...tasks.filter((t) => taskReady(t.district)).map((t) => { const p = new THREE.Vector3().setFromMatrixPosition(t.g.matrixWorld); return { name: TASKS[t.key].mark || TASKS[t.key].name, x: p.x, z: p.z, kind: 'work', major: true }; }),
     ],
-    districtOpen, needParts,
+    districtOpen, needParts, stateOf, optName,
     level: levelOf,
     setOnLevel: (f) => { onLevel = f; },
     debug: {
