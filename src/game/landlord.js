@@ -39,7 +39,7 @@ export function createLandlord({ save, clock, realty, world, player, mail, thoug
   function valueOf(id) {
     const p = prop(id);
     const came = p ? HOUSE_GRADES[p.grade]?.rooms || [] : [];
-    let v = p ? p.price + (p.type === 'land' ? RENT.shell : 0) : RENT.homeValue;
+    let v = p ? (realty.paidFor?.(id) ?? p.price) + (p.type === 'land' ? RENT.shell : 0) : RENT.homeValue; // (an owned place: what it cost, James 「已購屋的不被影響」)
     for (const [k, x] of Object.entries(EXPANSIONS[id] || {})) if (realty.hasRoom(id, k) && !came.includes(k)) v += x.fish;
     return v;
   }
@@ -49,7 +49,7 @@ export function createLandlord({ save, clock, realty, world, player, mail, thoug
   const baseRentOf = (id) => Math.round(valueOf(id) * RENT.rate);
   // (and 三重／蘆洲 +10%: their real rents are high for their prices, 實價雷達 2026; James chose 「照表改」)
   const RENT_AREA = { shilin: TAIPEI, sanchong: 1.1, luzhou: 1.1 };
-  const rentOf = (id) => Math.round(valueOf(id) * RENT.rate * (RENT_AREA[prop(id)?.area || prop(id)?.district] || 1));
+  const rentOf = (id) => Math.round(valueOf(id) * RENT.rate * ((realty.oldRent?.(id) ? (prop(id)?.district === 'shilin' ? TAIPEI : 1) : RENT_AREA[prop(id)?.area || prop(id)?.district]) || 1));
   const repairOf = (id) => RENT.repair.map((r) => Math.max(1, Math.round(valueOf(id) * r))); // [least, most]
   const isLet = (id) => !!L()[id];
   // why this house cannot be let just now ('' = it can)

@@ -73,6 +73,8 @@ const HOUSE_PRICE = [3200, 4800, 5500, 2900, 7400, 8600, 2700, 4300, 5200, 7800,
 const LAND_PRICE = [2000, 1650, 1750, 2000];
 const LAND_AREA = ['xinzhuang', 'sanchong', 'shilin', 'shulin'];
 // 實價登錄 2025–26 relative to 板橋 (Ultra Advisor 成屋, 經濟日報 士林 82.6 萬/坪, 住展 預售)
+// the list prices before 2026-12-05's repricing: a house or plot bought before keeps that value
+const OLD_PRICE = { house12: 9200, house13: 4600, house8: 5200, house9: 7800, land0: 1500, land1: 1800, land2: 1300, land3: 2200 };
 export const AREA_PRICE = { shilin: 1.45, xinzhuang: 0.8, shulin: 0.7 };
 // 電梯大樓 (James 2026-12-05: "目前可以買的房屋好像還沒有電梯大樓，再新增 4 到 5 個比較高級的大樓，
 // 然後價格可以到 12000 左右"): one flat high up in each of five towers (names made up). floors: how
@@ -206,6 +208,9 @@ export function createRealty(scene, { city, world, save, game, home, build, play
     if (area === 'shilin') tags.unshift('台北市');
     p.base = p.price;
     p.price = Math.round((p.price * city2 * f) / 100) * 100;
+    // what it was worth before the 實價登錄 repricing (James 2026-12-05 「已購屋的不被影響」)
+    const oldBase = OLD_PRICE[p.id];
+    if (oldBase != null) p.oldPrice = Math.round((oldBase * (p.district === 'shilin' ? 1.4 : 1) * f) / 100) * 100;
     p.loc = tags;
   }
   // James 2026-12-05 「不應該有像是樹林空地比台北空地貴的情況」: whatever the street adds, a plot in 新北
@@ -223,6 +228,17 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   // ---- state ----
   if (!save.data.realty) save.update({ realty: { owned: {}, active: 'home', family: 'home', park: 'home' } });
   const R = () => save.data.realty;
+  // James 2026-12-05 「已購屋的不被影響」: what each owned place cost stays its value (rent, 房貸) after a
+  // repricing; places owned before this rule get the old list price and keep the old rent rules
+  for (const [id, o] of Object.entries(R().owned || {})) {
+    if (o.paid != null) continue;
+    const p = props.find((q) => q.id === id);
+    if (!p) continue;
+    o.paid = p.oldPrice ?? p.price;
+    o.oldRent = true;
+  }
+  const paidFor = (id) => R().owned[id]?.paid ?? props.find((q) => q.id === id)?.price;
+  const oldRent = (id) => !!R().owned[id]?.oldRent;
   const owned = (id) => id === 'home' || !!R().owned[id];
   const built = (id) => id === 'home' || (id === 'basement' ? !!save.data.basement?.room : id === 'garage' ? !!save.data.basement?.garage : !!R().owned[id]?.built);
   // Rooms added to a house (James 2026-12-04: the 護龍 wings of the 三合院, the extra rooms of a
@@ -454,7 +470,7 @@ export function createRealty(scene, { city, world, save, game, home, build, play
     if (!p || owned(id) || save.data.fish < p.price || !forSale(p)) return false;
     save.addFish(-p.price);
     const gr = HOUSE_GRADES[p.grade] || {};
-    R().owned[id] = p.type === 'land' ? { built: false } : { built: true, data: { house: gr.plan ? towerFlat(gr.plan, gr.floors.main) : readyHouse(), homeItems: [], wall: gr.wall || 'milktea' } };
+    R().owned[id] = p.type === 'land' ? { built: false, paid: p.price } : { built: true, paid: p.price, data: { house: gr.plan ? towerFlat(gr.plan, gr.floors.main) : readyHouse(), homeItems: [], wall: gr.wall || 'milktea' } };
     // the finishes a flat comes with are the cat's to use from then on
     if (gr.plan && save.data.styles) {
       const st = save.data.styles;
@@ -508,7 +524,7 @@ export function createRealty(scene, { city, world, save, game, home, build, play
 
   return {
     redraw: () => props.forEach(draw),
-    props, buy, forSale, gate, moveFamily, setPark, applyPark, switchTo, hooks, parkHooks, nameOf, owned, built,
+    props, paidFor, oldRent, buy, forSale, gate, moveFamily, setPark, applyPark, switchTo, hooks, parkHooks, nameOf, owned, built,
     addRoom, hasRoom, houseOf, roomNames,
     // the rooms of a house (not its main one) where a piece of furniture stands: their names
     roomsWith(base, itemId) {
