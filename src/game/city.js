@@ -1074,6 +1074,12 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   [[400, 0.9], [580, 3.3], [860, 5.7], [1100, 2.0], [1450, 4.3]].forEach(([d, a], i) => findLot(home.x + Math.cos(a) * d, home.z + Math.sin(a) * d, 26, 22, { search: 320, purpose: `apt${i}`, clearOf: 70, late: true }));
   // 慢慢衛浴設備行 (James 2026-12-05, bathshop.js): down the street from 慢慢房屋
   findLot(home.x - home.ux * 200 + home.nx * 30, home.z - home.uz * 200 + home.nz * 30, 18, 13, { search: 320, purpose: 'bathShop', late: true });
+  // 動物之家 (James 2026-12-05, civic.js / shelter.js): one in each district, near a lot already
+  // there; found last (and `late`) so nothing older moves
+  for (const [purpose, near, extra] of [['civicShelterHome', 'civicCats', false], ['civicShelterBanxin', 'civicCenter', false], ['civicShelterSanchong', 'civicSanPark', false], ['civicShelterShilin', 'civicGarden2', true], ['civicShelterLuzhou', 'civicHeritage', true], ['civicShelterTamsui', 'tamsuiStall', true]]) {
+    const n = lots.find((l) => l.purpose === near);
+    if (n) findLot(n.x + 40, n.z + 30, 20, 16, { search: 320, purpose, late: true, extra });
+  }
 
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);

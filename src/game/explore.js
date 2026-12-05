@@ -149,7 +149,7 @@ const DOG_COATS = {
   blackWhite: { coat: '#2b2829', belly: '#f2efe8' },
   cream: { coat: '#e9d8b8', belly: '#f6ecd8' },
 };
-const AREA_SPOTS = {
+export const AREA_SPOTS = {
   home: ['gardenHome', 'roofHome', 'riverHome'],
   banxin: ['gardenLin', 'roofStation', 'gardenTemple', 'roofXinzhuang', 'riverXinzhuang'],
   sanchong: ['gardenSanchong', 'roofSanchong', 'riverSanchong'],

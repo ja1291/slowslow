@@ -57,6 +57,7 @@ import { createClassroom } from './classroom.js';
 import { createCareer, RANKS } from './career.js';
 import { createFarm } from './farm.js';
 import { createCourtyard } from './courtyard.js';
+import { createShelter } from './shelter.js';
 import { createFestivals } from './festivals.js';
 import { createFestCity } from './festcity.js';
 import { createOffice } from './office.js';
@@ -492,6 +493,14 @@ function openFamily(who) {
   familyPick.innerHTML = `<p>${who === lala ? '拉拉' : '高市長'}</p>` + opts.map((o, i) => `<button class="chip ${i === 0 ? 'buy' : ''}" data-i="${i}" ${o.disabled ? 'disabled' : ''}>${o.label}</button>`).join('') + '<button class="chip" data-i="x">算了</button>';
   familyPick.classList.add('show');
   familyPick.querySelectorAll('button').forEach((b) => { b.onclick = () => { familyPick.classList.remove('show'); familyWho = null; if (b.dataset.i !== 'x') opts[Number(b.dataset.i)].run(); }; });
+}
+// the same little menu for anything else (動物之家, the animals adopted home)
+function pickMenu(title, opts) {
+  if (!opts.length) return;
+  familyWho = null;
+  familyPick.innerHTML = `<p>${title}</p>` + opts.map((o, i) => `<button class="chip ${i === 0 ? 'buy' : ''}" data-i="${i}" ${o.disabled ? 'disabled' : ''}>${o.label}</button>`).join('') + '<button class="chip" data-i="x">算了</button>';
+  familyPick.classList.add('show');
+  familyPick.querySelectorAll('button').forEach((b) => { b.onclick = () => { familyPick.classList.remove('show'); if (b.dataset.i !== 'x') opts[Number(b.dataset.i)].run(); }; });
 }
 // ---- clothes (James 2026-12-04): what everyone's wearing, and the dress-up panel ----
 const catWearer = catWear(cat.head);
@@ -2078,6 +2087,7 @@ let basementRef = null;
 let expandRef = null;
 let moneyRef = null; // { stocks, landlord }, made further down
 let civicRef = null; // 城市建設 (civic.js), made further down
+let shelterRef = null; // 動物之家 (shelter.js)
 if (elevator) elevator.enabled = () => realty.active !== 'basement';
 realty.hooks.onSwitch = onHouse;
 onHouse();
@@ -2261,6 +2271,7 @@ function frame(now) {
   if (!indoors) pickups.update(dt, catState);
   explore.update(dt, { indoors });
   civicRef?.update(dt, { indoors });
+  shelterRef?.update(dt);
   fishing.update();
   updateLights();
   autoBtn.classList.toggle('show', !!ride && !autopilot.active);
@@ -2557,10 +2568,11 @@ shop.setLandlord(landlord);
 moneyRef = { stocks, landlord };
 // ---- 城市建設 (James 2026-12-05, 中期規劃書): see civic.js ----
 civicRef = createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity, phone, mail, explore, fishing, realty, panel: $('civic'), onChange: () => hud() });
+shelterRef = createShelter(scene, { civic: civicRef, world, save, clock, needs, thoughts, player, pick: pickMenu });
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { get shelter() { return shelterRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, cinema, gachaCounter, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');

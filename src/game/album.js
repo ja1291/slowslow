@@ -1,4 +1,5 @@
-import { LOTS as CIVIC_LOTS, modelOf as civicModel, bare as civicBare } from './civic.js';
+import { LOTS as CIVIC_LOTS, modelOf as civicModel, bare as civicBare, DISTRICTS as CIVIC_DISTRICTS } from './civic.js';
+import { STAR_LIST, starModel } from './shelter.js';
 import { CATALOG, CROPS, DISHES, LALA_FOOD, FOOD, SHOPS, seedName, FERTILIZER } from './furniture.js';
 import { FIXED_DOORS } from './build.js';
 import { giftName } from './mail.js';
@@ -152,8 +153,15 @@ function buildPages() {
     pic: () => snap(`civic:${l.id}:${Object.keys(l.opts)[0]}`, () => civicBare(civicModel(l.id, Object.keys(l.opts)[0], 'brick', false)), { angle: 0.6, tilt: 0.45, pad: 1.1 }),
     hint: `選單「城市建設」，捐小魚乾蓋${l.name}（${l.fish} 條，有 ${Object.keys(l.opts).length} 種樣子可以挑）。`,
   }));
+  // 動物之家 (James 2026-12-05): each district's 招牌動物, once played with (shelter.js)
+  const shelter = STAR_LIST.map((st) => ({
+    id: `star_${st.id}`, name: st.name, shelter: st.id, desc: st.desc,
+    pic: () => snap(`star:${st.id}`, () => starModel(st).group, { angle: 0.7, tilt: 0.3, pad: 1.2 }),
+    hint: `${CIVIC_DISTRICTS[st.district].name}動物之家擴建成醫療站之後會住進來。`,
+  }));
   return [
     { key: 'civic', name: '城市建設', list: civic },
+    { key: 'shelter', name: '動物之家', list: shelter },
     { key: 'spot', name: '祕密景點', list: spots },
     { key: 'fish', name: '魚種', list: fish },
     { key: 'busker', name: '藝人回禮', list: busker },
@@ -280,6 +288,11 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     ['civicShilin', '士林的老朋友', '士林 3 個建設預定地都蓋好了', 60, () => [civicIn('shilin'), 3], [mat('wood', 30), mat('glass', 15), mat('paint', 10)]],
     ['civicLuzhou', '蘆洲的老街坊', '蘆洲 3 個建設預定地都蓋好了', 70, () => [civicIn('luzhou'), 3], [mat('brick', 40), mat('wood', 40), mat('paint', 15)]],
     ['civicTamsui', '淡水的夕陽', '淡水 3 個建設預定地都蓋好了', 100, () => [civicIn('tamsui'), 3], [mat('glass', 30), mat('wood', 50), mat('paint', 20)]],
+    ['shelter1', '動物之家', '蓋好第一間動物之家', 30, () => [CIVIC_LOTS.filter((l) => l.kind === 'shelter' && save.data.civic?.lots?.[l.id]?.built).length, 1], [mat('wood', 20)]],
+    ['shelterAll', '每一區都有家', '六區的動物之家都蓋好了', 200, () => [CIVIC_LOTS.filter((l) => l.kind === 'shelter' && save.data.civic?.lots?.[l.id]?.built).length, 6], [mat('wood', 50), mat('brick', 50), mat('glass', 20)]],
+    ['rescue10', '小小獸醫', '在動物之家照顧 10 隻受傷生病的小動物', 80, () => [save.data.shelter?.rescued || 0, 10], [mat('wood', 20), mat('cement', 20)]],
+    ['adopt1', '帶你回家', '從動物之家認養第一隻動物', 50, () => [(save.data.shelter?.ever || []).length, 1]],
+    ['adoptAll', '動物之家的好朋友', '六隻招牌動物都認養過', 300, () => [(save.data.shelter?.ever || []).length, 6], [mat('wood', 60), mat('glass', 30), mat('paint', 20)]],
     ['civicSanchong', '三重的好朋友', '三重 4 個建設預定地都蓋好了', 70, () => [civicIn('sanchong'), 4], [mat('brick', 40), mat('cement', 30), mat('wood', 30)]],
     ['findAll', '撿寶達人', '路邊的每一種東西都撿過', 20, () => [countSeen('find'), total('find')], [item(FERTILIZER.name, 4)]],
     ['furn20', '布置控', '擁有過 20 種家具', 0, () => [countSeen('furniture'), 20], [mat('wood', 30), mat('glass', 6)]],
@@ -330,7 +343,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
       const seen = seenOf(page.key);
       for (const e of page.list) {
         if (seen.includes(e.id)) continue;
-        if ((e.bag && bag[e.bag] > 0) || (e.item && own.has(e.item)) || (e.worn && worn.has(e.worn)) || (e.flag && e.flag(save.data.explore || {})) || (e.fished && save.data.fishing?.caught?.[e.fished] > 0) || (e.civic && save.data.civic?.lots?.[e.civic]?.built)) { seen.push(e.id); fresh2.push(e.name); }
+        if ((e.bag && bag[e.bag] > 0) || (e.item && own.has(e.item)) || (e.worn && worn.has(e.worn)) || (e.flag && e.flag(save.data.explore || {})) || (e.fished && save.data.fishing?.caught?.[e.fished] > 0) || (e.civic && save.data.civic?.lots?.[e.civic]?.built) || (e.shelter && save.data.shelter?.met?.includes(e.shelter))) { seen.push(e.id); fresh2.push(e.name); }
       }
     }
     // individual sessions finished (the job only keeps today's count)
