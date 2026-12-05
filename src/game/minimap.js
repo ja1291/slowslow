@@ -247,6 +247,8 @@ export function createMinimap(canvas, city, world) {
     bx.closePath();
     bx.fill();
     bx.restore();
+    // the 年獸 once more, on top of every label, a bit bigger
+    for (const v of vehicles) if (v.kind === 'nian') badge(bx, sx(v.x), sz(v.z), v, 15);
   }
   const zoomBy = (f) => { view.span = Math.max(150, Math.min(6000, view.span * f)); draw(); };
   document.getElementById('minimap-btn').onclick = () => {
@@ -273,6 +275,17 @@ export function createMinimap(canvas, city, world) {
   };
   findBtn('bigmap-car', 'car', '找車');
   findBtn('bigmap-moto', 'moto', '找機車');
+  // 趕年獸 (James 2026-12-05: 「我在大地圖沒看到年獸」): a button that jumps the big map to it,
+  // shown only while it's out
+  const nianBtn = document.getElementById('bigmap-nian');
+  if (nianBtn) nianBtn.onclick = () => {
+    const v = vehicles.find((q) => q.kind === 'nian');
+    if (!v) return;
+    view.x = v.x;
+    view.z = v.z;
+    view.span = Math.min(view.span, 500);
+    draw();
+  };
   bc.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(e.deltaY > 0 ? 1.15 : 1 / 1.15); }, { passive: false });
   const pts = new Map();
   let pinch = 0;
@@ -409,6 +422,7 @@ export function createMinimap(canvas, city, world) {
     setVehicles(list) {
       const moved = list.length !== vehicles.length || list.some((v, i) => Math.hypot(v.x - vehicles[i].x, v.z - vehicles[i].z) > 2);
       vehicles = list;
+      if (nianBtn) nianBtn.hidden = !list.some((v) => v.kind === 'nian');
       if (moved && big.classList.contains('show')) draw();
     },
   };
