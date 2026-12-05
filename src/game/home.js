@@ -168,7 +168,25 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
 
   // ---------------------------------------------------------------- placement rules
   // Where would `id` land if dropped at local (x, z)? -> { x, z, y, q, wall?, parent?, ok }
+  // 落地燈 in a corner (James 2026-12-05, a player's report: "明明有空位但是落地燈不能放置，尤其是
+  // 房間角落"): the spot under the finger is only half a square past the wall or a partition, but
+  // only one snapped spot in a corner fits, and the finger always overshoots it. A floor piece that
+  // lands just outside the room, in a wall or a partition, slides to the nearest spot (up to 1.5)
+  // where it fits instead of turning red.
+  const NUDGE = [];
+  for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) if (dx || dz) NUDGE.push([dx * 0.5, dz * 0.5]);
+  NUDGE.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+  const SLIDE = new Set(['超出房間了', '那裡是牆', '被隔間牆擋住了']);
   function resolve(id, x, z, q, ignore) {
+    const res = resolveAt(id, x, z, q, ignore);
+    if (res.ok || res.wall || res.parent || !SLIDE.has(res.why)) return res;
+    for (const [dx, dz] of NUDGE) {
+      const t = resolveAt(id, res.x + dx, res.z + dz, q, ignore);
+      if (t.ok && !t.parent) return t;
+    }
+    return res;
+  }
+  function resolveAt(id, x, z, q, ignore) {
     const it = CATALOG[id];
     const skip = (p) => p === ignore || (ignore && p.rec.parent === ignore.rec.uid);
     // (James 2026-12-05 家具抓蟲: a bought piece set on a 試擺 cabinet was lost with it when the
