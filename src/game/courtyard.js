@@ -194,6 +194,7 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
   root.matrixAutoUpdate = false;
   root.matrix.set(F.u[0], 0, F.n[0], ox, 0, 1, 0, 0, F.u[1], 0, F.n[1], oz, 0, 0, 0, 1);
   scene.add(root);
+  root.updateMatrixWorld(true); // (matrixAutoUpdate is off: work the world matrix out once now)
   const W = (x, z) => F.at(x, F.front + z);
   // facing the house from the street, is the frame's +x on the right?
   const plusRight = F.u[0] * -F.n[1] + F.u[1] * F.n[0] > 0;

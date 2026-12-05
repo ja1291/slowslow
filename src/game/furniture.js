@@ -1059,6 +1059,12 @@ export const DISHES = {
   cucumberSalad: { name: '涼拌小黃瓜', uses: { 小黃瓜: 2, 辣椒: 1 }, fill: 35, desc: '拍一拍，加蒜和醋，開胃小菜。' },
   fruitPlate: { name: '水果盤', uses: { 草莓: 1, 西瓜: 1 }, fill: 35, desc: '飯後甜點，西瓜切成小塊。' },
 };
+// festival food (James 2026-12-05): not sold anywhere, only made or handed out on the day
+Object.assign(LALA_FOOD, {
+  zongzi: { name: '粽子', price: 0, sold: [], fill: 60, desc: '和拉拉一起包的北部粽，竹葉香。', festival: '端午節', home: true },
+  mooncake: { name: '月餅', price: 0, sold: [], fill: 35, desc: '蛋黃酥，一口咬下去會掉屑。', festival: '中秋節' },
+  pomelo: { name: '柚子', price: 0, sold: [], fill: 35, desc: '剝下來的皮可以戴在頭上當帽子。', festival: '中秋節' },
+});
 for (const [k, d] of Object.entries(DISHES)) LALA_FOOD[k] = { name: d.name, price: 0, sold: [], fill: d.fill, desc: `自己煮的・${d.desc}`, home: true };
 
 // rotate a local point / box by quarter turns

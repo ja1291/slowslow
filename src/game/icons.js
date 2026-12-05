@@ -59,6 +59,10 @@ function cup(g, drink, { straw = '#e0533a', pearls = false, slice = null } = {})
 
 // ---- what people eat ----
 const EAT = {
+  // festival food (James 2026-12-05)
+  zongzi(g) { for (const [x, r] of [[-0.35, 0.3], [0.35, -0.4]]) { put(g, G.cone(0.5, 0.7, 3), '#4f7d3e', [x, 0.32, 0], null, [0, r, 0]); put(g, G.box(0.08, 0.5, 0.62), '#c9b26a', [x, 0.32, 0], null, [0, r, 0]); } },
+  mooncake(g) { put(g, G.cyl(0.5, 0.5, 0.3, 16), '#d9a35a', [0, 0.15, 0]); put(g, G.cyl(0.36, 0.36, 0.04, 16), '#c48a40', [0, 0.32, 0]); put(g, G.ball(1, 8), '#8a4a2f', [0, 0.36, 0], [0.12, 0.05, 0.12]); },
+  pomelo(g) { put(g, G.ball(1, 14), '#c9d65a', [0, 0.5, 0], [0.55, 0.5, 0.55]); put(g, G.cyl(0.05, 0.05, 0.16, 6), '#6b5040', [0, 1.02, 0]); put(g, G.box(0.3, 0.04, 0.14), '#4f7d3e', [0.14, 1.04, 0], null, [0, 0, 0.3]); },
   roastBento(g) { tray(g); rice(g); for (const [c, z] of [['#b5482f', -0.36], ['#e9c890', 0], ['#8a4a2f', 0.36]]) put(g, G.box(0.62, 0.16, 0.26), c, [0.42, 0.31, z]); put(g, G.box(0.2, 0.1, 0.3), '#6fae4f', [0.02, 0.28, 0.38]); },
   drumstick(g) { tray(g); rice(g); put(g, G.ball(1, 12), '#c98a3a', [0.48, 0.42, -0.1], [0.34, 0.24, 0.42]); put(g, G.cyl(0.06, 0.06, 0.4, 8), '#f6f4ee', [0.48, 0.4, 0.42], null, [Math.PI / 2, 0, 0]); for (const [c, z] of [['#6fae4f', -0.4], ['#f0a030', 0.05]]) put(g, G.box(0.2, 0.1, 0.34), c, [0.02, 0.28, z]); },
   buffet(g) { tray(g); rice(g); for (const [c, x, z] of [['#6fae4f', 0.2, -0.36], ['#f0a030', 0.62, -0.36], ['#f3d250', 0.2, 0.36]]) put(g, G.box(0.36, 0.12, 0.36), c, [x, 0.29, z]); put(g, G.box(0.36, 0.16, 0.5), '#8a5a3a', [0.62, 0.31, 0.3]); },

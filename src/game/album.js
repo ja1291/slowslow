@@ -33,7 +33,7 @@ function buildPages() {
     desc: d.desc,
   }));
   const foods = [
-    ...Object.entries(LALA_FOOD).filter(([, f]) => !f.home).map(([k, f]) => ({ id: k, name: f.name, bag: f.name, pic: () => iconOf('food', k), hint: `${shopNames(f.sold) || '店裡'}有賣。`, desc: f.desc })),
+    ...Object.entries(LALA_FOOD).filter(([, f]) => !f.home || f.festival).map(([k, f]) => ({ id: k, name: f.name, bag: f.name, pic: () => iconOf('food', k), hint: f.festival ? `${f.festival}限定。` : `${shopNames(f.sold) || '店裡'}有賣。`, desc: f.desc })),
     ...Object.entries(FOOD).map(([k, f]) => ({ id: `cat:${k}`, name: f.name, bag: f.name, pic: () => iconOf('food', k), hint: `${shopNames(f.sold) || '店裡'}有賣。`, desc: f.desc })),
   ];
   const finds = FINDS.map((f) => ({ id: f.name, name: f.name, bag: f.name, hint: '路邊的人行道上撿得到。' }));
