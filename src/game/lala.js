@@ -511,6 +511,7 @@ const LINES = {
   sleepy: ['嗯……小咪……', 'Zzz……'],
   // at the stove and the sink (James 2026-12-05)
   cook: ['小咪不要靠近爐子喔，很燙。', '加一點醬油……', '好香～快好了。'],
+  collect: ['碗盤收一收～', '這個盤子是誰的？'],
   wash: ['洗碗好冰……', '下次換市長洗。', '小咪不要跳上來，會濕掉。'],
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -644,6 +645,19 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   // 做飯、洗碗 (James 2026-12-05): standing in front of the stove, or of the sink / dishwasher
   let choreDone = null;
   let onMeal = null;
+  // 收碗盤 (James 2026-12-05): bending over the dishes left where they ate, from whichever side is free
+  let collectAt = null;
+  function collectSpot() {
+    if (!collectAt) return null;
+    const x = collectAt.x - H;
+    const z = collectAt.z;
+    const grid = blockedGrid();
+    for (const [dx, dz] of [[0, 1.4], [0, -1.4], [1.4, 0], [-1.4, 0], [1, 1], [-1, -1]]) {
+      if (!freeCell(grid, x + dx, z + dz)) continue;
+      return { at: [x + dx, z + dz], x: x + dx, y: 0, z: z + dz, face: Math.atan2(-dx, -dz), pose: 'chore' };
+    }
+    return { at: [x, z + 1.4], x, y: 0, z: z + 1.4, face: Math.PI, pose: 'chore' };
+  }
   function choreSpot(act) {
     const sink = first('kitchenCounter');
     const piece = act === 'cook' ? first('gasStove') : sink || first('dishwasher');
@@ -653,6 +667,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   }
   function spotFor(act) {
     if (act === 'cook' || act === 'wash') return choreSpot(act);
+    if (act === 'collect') return collectSpot();
     const bed = first('bigBed');
     const bean = first('beanbag');
     if (act === 'sleep') {
@@ -737,7 +752,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     stuck = 0;
     state = { kind: 'walk', path, i: 0, act, then: settle };
   }
-  const durFor = (act) => (act === 'cook' ? 24 : act === 'wash' ? 20 : act === 'sleep' ? 30 : 50 + Math.random() * 70);
+  const durFor = (act) => (act === 'cook' ? 24 : act === 'wash' ? 20 : act === 'collect' ? 3 : act === 'sleep' ? 30 : 50 + Math.random() * 70);
 
   // In bed, or half way in or out of it: that move finishes first, then `f` (a function, or what
   // to do next). (James 2026-12-05: nobody steps off the bed through the air.)
@@ -1201,7 +1216,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
         if (Math.hypot(cdx, cdz) < 10) heading = turn(heading, Math.atan2(cdx, cdz), dt * 3);
       }
       const asleep = act === 'sleep';
-      if ((state.act === 'cook' || state.act === 'wash') && state.t > state.dur && choreDone) { const f = choreDone; choreDone = null; f(); }
+      if ((state.act === 'cook' || state.act === 'wash' || state.act === 'collect') && state.t > state.dur && choreDone) { const f = choreDone; choreDone = null; f(); }
       if (state.retry && state.t > state.dur) go(state.retry);
       else if (hold === act) { /* testing */ } else if (asleep ? !sleepTime() : state.t > state.dur) {
         const next = choose();
@@ -1325,7 +1340,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     pos.y = 0;
     game.rest({ x: pos.x + fx * 1.6, y: 0, z: pos.z + fz * 1.6, action: 'sit', mood: 'smile', line: '跟拉拉一起吃飯，最好吃了。', face: heading + Math.PI, kind: 'play' });
     state = { kind: 'eat', t: 0, dur: 16 };
-    onMeal?.(LALA_FOOD[key]); // a meal at home leaves dishes (James 2026-12-05)
+    onMeal?.(LALA_FOOD[key], { x: pos.x + fx * 0.8, z: pos.z + fz * 0.8 }); // the dishes stay where they ate (James 2026-12-05)
     target = P.eat;
     const home = LALA_FOOD[key]?.home;
     needs.bump('food', home ? 35 : 20);
@@ -1413,9 +1428,9 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   return {
     update, item, solid, group: L.group, options, petMe, goSleep, eatWith,
     // 做飯、洗碗 (James 2026-12-05): off to the stove or the sink; `done` once it's finished there
-    chore(kind, done) { if (!choreSpot(kind)) return false; choreDone = done; go(kind); return true; },
+    chore(kind, done, at = null) { collectAt = at; if (!(kind === 'collect' ? collectSpot() : choreSpot(kind))) return false; choreDone = done; go(kind); return true; },
     get choreAct() { return state.act === 'cook' || state.act === 'wash' ? state.act : null; },
-    get choring() { return state.act === 'cook' || state.act === 'wash' || (state.kind === 'walk' && (state.then?.act === 'cook' || state.then?.act === 'wash')); },
+    get choring() { return ['cook', 'wash', 'collect'].includes(state.act) || (state.kind === 'walk' && ['cook', 'wash', 'collect'].includes(state.then?.act)); },
     setOnMeal: (f) => { onMeal = f; },
     get mealState() { return S(); },
     dress: (wear) => restyle(L, dressLook({}, wear)),

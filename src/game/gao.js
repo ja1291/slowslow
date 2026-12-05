@@ -100,6 +100,19 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
   let choreDone = null;
   let onMeal = null;
   let onMissed = null;
+  // 收碗盤 (James 2026-12-05): bending over the dishes left where they ate, from whichever side is free
+  let collectAt = null;
+  function collectSpot() {
+    if (!collectAt) return null;
+    const x = collectAt.x - H;
+    const z = collectAt.z;
+    const grid = blockedGrid();
+    for (const [dx, dz] of [[0, 1.4], [0, -1.4], [1.4, 0], [-1.4, 0], [1, 1], [-1, -1]]) {
+      if (!freeCell(grid, x + dx, z + dz)) continue;
+      return { at: [x + dx, z + dz], x: x + dx, y: 0, z: z + dz, face: Math.atan2(-dx, -dz), pose: 'chore' };
+    }
+    return { at: [x, z + 1.4], x, y: 0, z: z + 1.4, face: Math.PI, pose: 'chore' };
+  }
   function choreSpot(act) {
     const sink = first('kitchenCounter');
     const piece = act === 'cook' ? first('gasStove') : sink || first('dishwasher');
@@ -109,6 +122,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
   }
   function spotFor(act) {
     if (act === 'cook' || act === 'wash') return choreSpot(act);
+    if (act === 'collect') return collectSpot();
     const bed = first('bigBed');
     if (act === 'sleep' || act === 'phone') {
       if (!bed) return act === 'sleep' ? { at: [8, 6], x: 8, y: 0.25, z: 4.2, face: 0, pose: 'lie' } : null;
@@ -172,7 +186,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     for (const [k, v] of Object.entries(w)) { r -= v; if (r <= 0) return k; }
     return 'wander';
   }
-  const durFor = (act) => (act === 'cook' ? 24 : act === 'wash' ? 20 : act === 'sleep' ? 30 : act === 'stretch' ? 5 : 40 + Math.random() * 60);
+  const durFor = (act) => (act === 'cook' ? 24 : act === 'wash' ? 20 : act === 'collect' ? 3 : act === 'sleep' ? 30 : act === 'stretch' ? 5 : 40 + Math.random() * 60);
   // in bed: he gets up from there properly before anything else (James 2026-12-04)
   const seated = () => state.kind === 'do' && !!state.spot?.at && (pos.y > 0.5 || cur.lie > 0.5);
   const then = (next) => (typeof next === 'function' ? next() : go(next));
@@ -400,7 +414,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     const fz = Math.cos(heading);
     game.rest({ x: pos.x + fx * 1.6, y: 0, z: pos.z + fz * 1.6, action: 'sit', mood: 'smile', line: wanted ? '一起吃飯最好吃了。' : '市長分我一口。', face: heading + Math.PI, kind: 'play' });
     state = { kind: 'eat', t: 0, dur: 16 };
-    onMeal?.(f); // a meal at home leaves dishes (James 2026-12-05)
+    onMeal?.(f, { x: pos.x + fx * 0.8, z: pos.z + fz * 0.8 }); // the dishes stay where they ate (James 2026-12-05)
     target = P.eat;
     bubbles.show(speaker, wanted ? pick([`${f.name}！你最懂我。`, '一起吃吧，你也吃一點。', '開動。']) : pick([`${f.name}也行，謝啦。`, '雖然不是我點的，還是謝謝。']), 5.2, 3);
     needs.bump('food', f.home ? 35 : 20);
@@ -532,7 +546,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       target = P[state.spot?.pose] || P.stand;
       if (state.act === 'wander') { const cdx = player.pos.x - pos.x; const cdz = player.pos.z - pos.z; if (Math.hypot(cdx, cdz) < 10) heading = turn(heading, Math.atan2(cdx, cdz), dt * 3); }
       const asleep = state.act === 'sleep';
-      if ((state.act === 'cook' || state.act === 'wash') && state.t > state.dur && choreDone) { const f = choreDone; choreDone = null; f(); }
+      if ((state.act === 'cook' || state.act === 'wash' || state.act === 'collect') && state.t > state.dur && choreDone) { const f = choreDone; choreDone = null; f(); }
       if (state.retry && state.t > state.dur) go(state.retry);
       else if (asleep ? !sleepTime() : state.t > state.dur) {
         const next = choose();
@@ -604,9 +618,9 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
   return {
     update, item, solid, group: L.group, options, petMe, goSleep, eatWith,
     // 做飯、洗碗 (James 2026-12-05): off to the stove or the sink; `done` once it's finished there
-    chore(kind, done) { if (!choreSpot(kind)) return false; choreDone = done; go(kind); return true; },
+    chore(kind, done, at = null) { collectAt = at; if (!(kind === 'collect' ? collectSpot() : choreSpot(kind))) return false; choreDone = done; go(kind); return true; },
     get choreAct() { return state.act === 'cook' || state.act === 'wash' ? state.act : null; },
-    get choring() { return state.act === 'cook' || state.act === 'wash' || (state.kind === 'walk' && (state.then?.act === 'cook' || state.then?.act === 'wash')); },
+    get choring() { return ['cook', 'wash', 'collect'].includes(state.act) || (state.kind === 'walk' && ['cook', 'wash', 'collect'].includes(state.then?.act)); },
     setOnMeal: (f) => { onMeal = f; },
     setOnMissed: (f) => { onMissed = f; },
     get mealState() { return S(); },

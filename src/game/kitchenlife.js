@@ -48,30 +48,65 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
   const nameOf = { lala: '拉拉', gao: '高市長' };
 
   // ---- the pile ----
-  function add(n) {
+  // 客廳的碗盤 (James 2026-12-05): a meal eaten in the living room leaves its dishes right there
+  // (s.table, flat-local spots). The cat stacks them on her back and carries them to the kitchen
+  // (put down by themselves once she's there), or 拉拉／高市長 collect them on their way to the sink.
+  const T = () => (S().table || (S().table = []));
+  const total = () => S().n + T().reduce((a, t) => a + t.n, 0) + (S().carry || 0);
+  function add(n, at = null) {
     const s = S();
-    if (!s.n) s.day = clock.day; // the oldest dirty dish sets how long it's been
-    s.n = Math.min(40, s.n + n);
+    if (!total()) s.day = clock.day; // the oldest dirty dish sets how long it's been
+    if (at) {
+      const x = at.x - H;
+      const z = at.z;
+      const t = T().find((q) => Math.hypot(q.x - x, q.z - z) < 2.5) || (T().length >= 4 ? T()[T().length - 1] : null);
+      if (t) t.n = Math.min(12, t.n + n); else T().push({ x, z, n });
+    } else s.n = Math.min(40, s.n + n);
     save.update({ dishes: s });
     refresh();
   }
   function clear() {
     const s = S();
     s.n = 0;
+    s.table = [];
+    s.carry = 0;
     s.day = 0;
     s.nagged = 0;
     save.update({ dishes: s });
     save.flush();
     refresh();
   }
+  // the cat's own washing: what's in the kitchen and on her back; any left in the living room stay
+  function washKitchen() {
+    const s = S();
+    s.n = 0;
+    s.carry = 0;
+    if (!total()) { s.day = 0; s.nagged = 0; }
+    save.update({ dishes: s });
+    save.flush();
+    refresh();
+  }
+  const nearestTable = (pp, r) => {
+    let best = null;
+    for (const t of T()) { const d = Math.hypot(pp.x - (H + t.x), pp.z - t.z); if (d < r && (!best || d < best.d)) best = { t, d }; }
+    return best?.t || null;
+  };
+  function takeTable(t) {
+    const s = S();
+    s.table = T().filter((q) => q !== t);
+    save.update({ dishes: s });
+    refresh();
+    return t.n;
+  }
   // from the third day: -2 at once, then one more every 4 game hours, bigger piles faster (max -40)
   function penalty() {
     const s = S();
-    if (!s.n) return 0;
+    const n = total();
+    if (!n) return 0;
     const from = (s.day + 1) * 1440; // the start of the third day (day 1 starts at 0)
     if (clock.total < from) return 0;
     const steps = 2 + Math.floor((clock.total - from) / 240);
-    return Math.min(40, steps * (1 + Math.floor(s.n / 6)));
+    return Math.min(40, steps * (1 + Math.floor(n / 6)));
   }
   const stinky = () => penalty() > 0;
 
@@ -100,7 +135,43 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     }
     return { x: 2, y: 0, z: 3, q: 0 };
   }
+  // the living-room piles, and the stack on the cat's back
+  const tableGroup = new THREE.Group();
+  const carryGroup = new THREE.Group();
+  scene.add(tableGroup, carryGroup);
+  const tableFlies = [];
+  let tableShown = '';
+  function smallStack(g, n, old, fliesTo) {
+    const k = Math.min(6, n);
+    for (let i = 0; i < k; i++) { const m = new THREE.Mesh(plateGeo, i % 3 === 2 && old ? dirty : white); m.position.set((Math.random() - 0.5) * 0.06, 0.04 + i * 0.075, 0); g.add(m); }
+    if (n > 1) { const b = new THREE.Mesh(bowlGeo, old ? dirty : white); b.position.set(0.55, 0.12, 0.15); g.add(b); }
+    const c = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.03, 0.03), toon('#c79a68')); c.position.set(0.05, 0.08 + k * 0.075, 0); c.rotation.y = 0.4; g.add(c);
+    if (old && fliesTo) for (let i = 0; i < 2; i++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4), flyMat); f.userData.a = i * Math.PI; f.userData.h = 0.5 + k * 0.075 + i * 0.12; g.add(f); fliesTo.push(f); }
+  }
+  function refreshTable() {
+    const s = S();
+    const old = stinky();
+    const key = `${familyHouse()}|${JSON.stringify(T())}|${s.carry || 0}|${old}`;
+    if (key === tableShown) return;
+    tableShown = key;
+    tableGroup.clear();
+    carryGroup.clear();
+    for (const f of tableFlies) flies.splice(flies.indexOf(f), 1);
+    tableFlies.length = 0;
+    tableGroup.visible = familyHouse();
+    for (const t of T()) {
+      const g = new THREE.Group();
+      g.position.set(H + t.x, 0, t.z);
+      g.scale.setScalar(1.25);
+      smallStack(g, t.n, old, tableFlies);
+      tableGroup.add(g);
+    }
+    flies.push(...tableFlies);
+    if (s.carry) smallStack(carryGroup, s.carry, false, null);
+    carryGroup.scale.setScalar(0.95);
+  }
   function refresh() {
+    refreshTable();
     const s = S();
     const w = where();
     Object.assign(spot, w);
@@ -138,6 +209,22 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
   (function buzz() {
     const t = performance.now() / 1000;
     for (const f of flies) { const a = f.userData.a + t * 3.1; f.position.set(Math.cos(a) * 0.55, f.userData.h + Math.sin(t * 7 + a) * 0.12, Math.sin(a * 1.3) * 0.45); }
+    // the stack rides on the cat's back
+    const s = S();
+    carryGroup.visible = !!s.carry;
+    if (s.carry) {
+      carryGroup.position.set(player.pos.x, player.pos.y + 1.35 + Math.abs(Math.sin(t * 9)) * 0.04, player.pos.z);
+      carryGroup.rotation.y = player.heading ?? 0;
+      // in the kitchen: put them down by the sink (or on the floor by the stove)
+      if (isHome() && Math.hypot(player.pos.x - (H + spot.x), player.pos.z - spot.z) < 3.6) {
+        s.n = Math.min(40, s.n + s.carry);
+        s.carry = 0;
+        save.update({ dishes: s });
+        refresh();
+        play('dishes');
+        thoughts.say(sink() ? '碗盤放進水槽了。要洗的話按「洗碗盤」。' : '放到廚房地上了……沒有水槽，洗不了。');
+      }
+    }
     requestAnimationFrame(buzz);
   })();
 
@@ -145,12 +232,28 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
   let washing = null; // 'cat' | 'lala' | 'gao'
   const item = {
     name: 'dishes', label: '洗碗盤', x: 0, z: 0, y: 0, r: 3.2,
-    enabled: () => S().n > 0 && !washing && isHome(),
+    enabled: () => (S().n > 0 || (S().carry || 0) > 0) && !washing && isHome(),
     run: () => catWash(),
     // close to the pile, washing comes before the stove's or the fridge's own prompt
     test: (pp) => item.enabled() && Math.abs(pp.y - item.y) < 1.6 && Math.hypot(pp.x - item.x, pp.z - item.z) < item.r,
   };
   interactables.push(item);
+  // a pile in the living room: stack it up and carry it to the kitchen
+  const pickItem = {
+    name: 'dishesTable', label: '收碗盤（拿去廚房）', x: 0, z: 0, y: 0, r: 0,
+    test: (pp) => !washing && isHome() && familyHouse() && Math.abs(pp.y) < 1.6 && !!nearestTable(pp, 2.8),
+    run: () => {
+      const t = nearestTable(player.pos, 2.8);
+      if (!t) return;
+      const s = S();
+      s.carry = Math.min(24, (s.carry || 0) + takeTable(t));
+      save.update({ dishes: s });
+      refresh();
+      play('dishes');
+      thoughts.say(`把碗盤疊起來背在背上（${s.carry} 個）……走到廚房就會放下。`);
+    },
+  };
+  interactables.push(pickItem);
   function catWash() {
     if (!canWash()) { thoughts.say('沒有水槽，洗不了……大遠百廚具設備行有流理台和洗碗機。'); return; }
     washing = 'cat';
@@ -162,7 +265,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     setTimeout(() => (sk ? play('wash', 9) : play('dishwasher', 9)), 700);
     setTimeout(() => {
       washing = null;
-      clear();
+      washKitchen();
       play('dishes');
       needs.bump('fun', 4);
       thoughts.say('碗盤洗好了！雖然毛都濕了，家裡乾淨多了。');
@@ -171,7 +274,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
 
   // ---- asking 拉拉 or 高市長 ----
   function askOption(who) {
-    const n = S().n;
+    const n = total();
     if (!n || washing) return [];
     const p = people[who];
     if (p.asleep || p.away || p.choring) return [];
@@ -187,8 +290,21 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     washing = who;
     let over = false;
     const finish = () => { if (over) return; over = true; washing = null; clear(); thoughts.say(L.done); affinity?.add(who, 1); };
-    if (!p.chore('wash', finish)) finish();
-    setTimeout(finish, 60_000); // walking there got stuck: the dishes still get done
+    // first round the living room for what was left there, then to the sink
+    const next = () => {
+      if (over) return;
+      const t = T()[0];
+      if (t) {
+        let got = false;
+        const take = () => { if (over || got) return; got = true; const s = S(); if (T().includes(t)) { s.n += takeTable(t); save.update({ dishes: s }); refresh(); play('dishes'); } next(); };
+        if (!p.chore('collect', take, { x: H + t.x, z: t.z })) take();
+        else setTimeout(take, 15_000); // couldn't get round to it (furniture, the cat in the way): picked up all the same
+        return;
+      }
+      if (!p.chore('wash', finish)) finish();
+    };
+    next();
+    setTimeout(finish, 90_000); // walking there got stuck: the dishes still get done
   }
 
   // ---- they cook for themselves ----
@@ -255,5 +371,5 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
   }, 3000);
   refresh();
 
-  return { add, clear, penalty, askOption, get n() { return S().n; }, canWash, kitchenReady, tryCook, catWash, ask, refresh };
+  return { add, clear, penalty, askOption, get n() { return S().n; }, get total() { return total(); }, get table() { return T(); }, canWash, kitchenReady, tryCook, catWash, ask, refresh };
 }
