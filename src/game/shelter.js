@@ -44,8 +44,8 @@ const PATIENTS = [
 // up to 3 adopted animals live crowded in the 埕 by the front door; 動物小院 moves them out there and
 // takes 4, 動物樂園 all 6. Paid in 小魚乾 at the sign there and built by day like everything else.
 export const PEN = [
-  { name: '動物小院', fish: 800, days: 2, cap: 4, slots: 4, desc: '圍一圈白色木柵欄，鋪草地，放水碗，有 4 個位置可以擺東西。認養的動物搬出家門口的庭院，可以住 4 隻。' },
-  { name: '動物樂園', fish: 1500, days: 3, cap: 6, slots: 8, desc: '把地圍得更大，擺東西的位置變成 8 個。六隻招牌動物都住得下。' },
+  { name: '動物小院', fish: 200, days: 2, cap: 4, slots: 4, desc: '圍一圈白色木柵欄，鋪草地，放水碗，有 4 個位置可以擺東西。認養的動物搬出家門口的庭院，可以住 4 隻。' },
+  { name: '動物樂園', fish: 500, days: 3, cap: 6, slots: 8, desc: '把地圍得更大，擺東西的位置變成 8 個。六隻招牌動物都住得下。' },
 ];
 const PEN_RECT = { x0: -29, x1: -17, z0: 8.5, z1: 19.5 }; // the compound's frame (x along the street, z from the 埕's front)
 const capOf = (lv) => (lv ? PEN[lv - 1].cap : 3);
