@@ -98,6 +98,7 @@ export function stepMarket(S, m) {
     push[s.id] = (push[s.id] || 0) + sign * (0.04 + 0.03 * rnd(S.seed, m, 16));
     S.paper = [{ m, text, sign, id: s.id }, ...(S.paper || [])].slice(0, 6);
   }
+  let idx = 0; // the day's average move (before any 除權), which 貓貓金鋪 multiplies (gold.js)
   STOCKS.forEach((s, i) => {
     const p0 = S.px[s.id];
     // (three uniforms make a bell near enough; its width is `vol`)
@@ -106,7 +107,9 @@ export function stepMarket(S, m) {
     r *= r > 0 ? RULES.up : RULES.down;
     r = Math.max(-RULES.limit, Math.min(RULES.limit, r));
     S.px[s.id] = Math.max(1, round1(p0 * (1 + r)));
+    idx += r / STOCKS.length;
   });
+  S.idx = [...(S.idx || []), [m, Math.round(idx * 1e5) / 1e5]].slice(-90);
   // 配息
   if (m > 0 && m % RULES.divEvery === 0) {
     let sum = 0;
@@ -241,6 +244,7 @@ export function createStocks({ save, clock, thoughts, onChange }) {
   let wait = 0;
   return {
     render,
+    tick: () => tick(),
     update(dt) { wait -= dt; if (wait > 0) return; wait = 3; if (save.data.stocks) tick(); },
     get state() { return S(); },
   };

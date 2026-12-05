@@ -1106,6 +1106,14 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
     }
   }
 
+  // 貓貓金鋪 (James 2026-12-05, civic.js lot `gold` / gold.js): near 板橋車站, found after every
+  // other lot and `late`, so nothing older moves
+  {
+    const l = MAP.landmarks.find((q) => q.n === '板橋車站' && (q.p || q.at));
+    const st = !l ? [home.x - 700, home.z + 300] : !l.p ? [l.at[0] * GEO, l.at[1] * GEO] : [l.p.reduce((a, q) => a + q[0] * GEO, 0) / l.p.length, l.p.reduce((a, q) => a + q[1] * GEO, 0) / l.p.length];
+    findLot(st[0] + 90, st[1] - 60, 16, 12, { search: 320, purpose: 'civicGold', late: true });
+  }
+
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);
   const bldgs = [];

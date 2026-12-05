@@ -259,6 +259,18 @@ export const LOTS = [
     opts: SHOP_POOL,
   },
 ];
+// 貓貓金鋪 (James 2026-12-05: 「新增兩個建設：貓貓金鋪…」): buy and sell gold once it's built (gold.js).
+// `bonus`: added after 板橋新莊 was finished for some players, so it doesn't count towards the
+// district being "all built" (the 4% 回饋金 and the 動物之家 gate stay as they were).
+LOTS.push({
+  id: 'gold', lot: 'civicGold', district: 'banxin', bonus: true, name: '貓貓金鋪', fish: 500, days: 2, w: 16, d: 12,
+  effect: '可以買賣黃金，金價跟著貓咪股市走，漲跌是股市的 3 倍。',
+  opts: {
+    old: { name: '老銀樓', desc: '紅底金字的大招牌，玻璃櫃裡擺滿金飾，老闆娘會倒茶給你喝。' },
+    vault: { name: '貓咪金庫', desc: '石頭外牆和一扇圓圓的大金庫門，門上有貓掌印。' },
+    boutique: { name: '金飾精品店', desc: '白色的店面配金色的框，櫥窗打燈，閃閃發亮。' },
+  },
+});
 // 動物之家 (James 2026-12-05: "街貓中心可以擴建成XX(地區)動物之家…當作建設其中一個亮點來吸引玩家完成
 // 其他地區的建設"): one in each district, opened once everything else there is built (`last`), and
 // grown in three levels (`levels`: what Lv2 and Lv3 cost). What happens inside is shelter.js.
@@ -816,6 +828,40 @@ const BUILD = {
       for (const x of [7, 9]) add(g, B(0.2, 0.75, 0.7), '#5a4a40', x, 0.37, 6);
     }
   },
+  gold(g, opt) {
+    const wall = { old: '#b8302a', vault: '#9a958c', boutique: '#f4f1ea' }[opt] || '#b8302a';
+    const trim = { old: '#e8b931', vault: '#5a5650', boutique: '#d8a93a' }[opt] || '#e8b931';
+    add(g, B(13, 6.5, 8), wall, 0, 3.25, -1.6);
+    add(g, B(13.3, 0.4, 8.3), trim, 0, 6.7, -1.6);
+    board(g, ['貓貓金鋪'], 0, 5.2, 2.45, 7.6, 1.4, opt === 'old' ? { bg: '#b8302a', fg: '#f6d25a', w: 380, h: 70, font: 44 } : opt === 'vault' ? { bg: '#3a3835', fg: '#f2c230', w: 380, h: 70, font: 44 } : { bg: '#ffffff', fg: '#b8892a', w: 380, h: 70, font: 44 });
+    if (opt === 'vault') {
+      // the big round vault door, with a paw on it
+      const door = add(g, C(1.7, 1.7, 0.3, 24), '#c9a13a', -3.2, 2, 2.5);
+      door.rotation.x = Math.PI / 2;
+      const hub = add(g, C(0.45, 0.45, 0.4, 16), '#8a6a1a', -3.2, 2, 2.6);
+      hub.rotation.x = Math.PI / 2;
+      for (let k = 0; k < 4; k++) { const sp = add(g, B(0.12, 1.6, 0.12), '#8a6a1a', -3.2, 2, 2.72); sp.rotation.z = (k * Math.PI) / 4; }
+      add(g, B(1.8, 3.2, 0.1), '#4a4640', 2.8, 1.6, 2.42);
+      for (const x of [-6.2, 6.2]) add(g, B(0.5, 6.5, 0.5), '#6a665e', x, 3.25, 2.4);
+    } else {
+      add(g, B(5, 3, 0.1), glassMat(), -3.2, 2, 2.42);
+      add(g, B(1.8, 3.2, 0.1), opt === 'old' ? '#5a2a20' : '#d9c9a0', 2.8, 1.6, 2.42);
+      // a glass counter of gold in the window
+      add(g, B(4.6, 0.9, 0.8), opt === 'old' ? '#6a3a2a' : '#ffffff', -3.2, 0.45, 1.9);
+      for (let k = 0; k < 5; k++) add(g, B(0.5, 0.25, 0.3), '#f2c230', -4.8 + k * 0.8, 1.05, 1.9);
+      for (const x of [-6.35, 6.35]) add(g, B(0.3, 6.5, 0.3), trim, x, 3.25, 2.45);
+    }
+    if (opt === 'old') {
+      // the tall sign hung out over the pavement
+      add(g, B(0.12, 0.12, 1.4), '#2f2b2c', 6.2, 5.4, 3);
+      board(g, ['金', '銀'], 6.2, 4.2, 3.65, 0.9, 2.2, { bg: '#b8302a', fg: '#f6d25a', w: 80, h: 200, font: 60 });
+      board(g, ['金', '銀'], 6.2, 4.2, 3.63, 0.9, 2.2, { bg: '#b8302a', fg: '#f6d25a', w: 80, h: 200, font: 60 }).rotation.y = Math.PI;
+    }
+    if (opt === 'boutique') for (const x of [-5.4, -1]) add(g, new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshLambertMaterial({ color: '#fff6d0', emissive: '#806a20' }), x, 3.7, 2.6);
+    // a gold bar on a little stand by the door, for luck
+    add(g, B(0.7, 0.8, 0.7), '#3a3835', 4.6, 0.4, 3.2);
+    add(g, B(0.6, 0.22, 0.32), '#f2c230', 4.6, 0.92, 3.2);
+  },
   shop(g, opt) {
     const s = SHOP_POOL[opt] || Object.values(SHOP_POOL)[0];
     add(g, B(12, 6.5, 8), '#f1ebe0', 0, 3.25, -1.6);
@@ -866,7 +912,7 @@ function styleSample(key) {
   return g;
 }
 
-export function createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity = null, phone = null, mail = null, explore = null, fishing = null, realty = null, go = null, panel, onChange = () => {} }) {
+export function createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity = null, phone = null, mail = null, explore = null, fishing = null, realty = null, go = null, gold = null, panel, onChange = () => {} }) {
   const root = new THREE.Group();
   scene.add(root);
   const CV = () => {
@@ -941,7 +987,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   }
   const districtOpen = (district) => needParts(district).every((q) => q.ok);
   // a lot can be worked on once its district is open; the opener lot once everything else is done
-  const restBuilt = (lot) => LOTS.every((l) => l.district !== lot.district || l.id === lot.id || l.last || !!R(l.id)?.built);
+  const restBuilt = (lot) => LOTS.every((l) => l.district !== lot.district || l.id === lot.id || l.last || l.bonus || !!R(l.id)?.built);
   const lotOpen = (lot) => (districtOpen(lot.district) && (!lot.last || restBuilt(lot))) || (!!lot.opener && needParts(lot.district).every((q) => q.ok || q.key === 'lot'));
   const lotWhy = (lot) => (districtOpen(lot.district) ? `先把${DISTRICTS[lot.district].name}其他的建設都蓋好` : needLeft(lot.district));
   // the task can be done once everything else is
@@ -999,6 +1045,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     play: [],
     garden: [],
     shop: [[0, -1.8, 12, 6.5, 7.6]],
+    gold: [[0, -1.8, 13, 6.5, 7.6]],
     shelter: [[0, -5, 12, 4, 4]],
     river: [],
     center: [],
@@ -1251,7 +1298,8 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       const lots = LOTS.filter((l) => l.district === d);
       const done = lots.filter((l) => R(l.id)?.built);
       if (!done.length) continue;
-      const ratio = done.length / lots.length;
+      const core = lots.filter((l) => !l.bonus); // (bonus lots: 貓貓金鋪, see LOTS)
+      const ratio = core.filter((l) => R(l.id)?.built).length / core.length;
       const rate = ratio >= 1 ? 0.04 : 0.02; // (James 2026-12-05: 1.2%/2.4%, then "得再快一點": 2% and 4%)
       const rows = [];
       let sub = 0;
@@ -1302,7 +1350,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       const lots = LOTS.filter((l) => l.district === d);
       const done = lots.filter((l) => R(l.id)?.built);
       if (!done.length) continue;
-      const rate = done.length >= lots.length ? 0.04 : 0.02;
+      const rate = lots.every((l) => l.bonus || R(l.id)?.built) ? 0.04 : 0.02;
       let sub = 0;
       for (const lot of done) {
         const spent = lot.fish + (lot.levels || []).slice(0, levelOf(lot.id) - 1).reduce((a, q) => a + q.fish, 0);
@@ -1459,6 +1507,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if ((LOT[id].kind || id) === 'lamp' || LOT[id].kind === 'shelter') return '';
     if (id === 'bus') return '坐在公車亭休息';
     if (LOT[id].shop) return `進去逛逛：${SHOP_POOL[r.built]?.name || ''}`;
+    if (id === 'gold') return gold ? '進金鋪買賣黃金' : '';
     if (id === 'river' && r.built === 'deck') return fishing?.active ? '' : '在平台上釣魚';
     if (id === 'ferry' && r.built === 'steps') return fishing?.active ? '' : '坐在親水階梯釣魚';
     if (id === 'wharf' && r.built === 'fishing') return fishing?.active ? '' : '在碼頭釣魚';
@@ -1488,6 +1537,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       return;
     }
     if (LOT[id].shop) { game.openShop(r.built); return; }
+    if (id === 'gold') { gold?.open(); return; }
     if (id === 'river' && r.built === 'deck') {
       const seat = site.W(4.5, -4.6);
       fishing?.fishFrom('home', seat, site.g.rotation.y + Math.PI);

@@ -893,6 +893,25 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .stock-pick .st-trade span { display: flex; gap: 6px; }
 .stock-pick .st-trade .chip { flex: 1; padding: 8px 4px; font-size: 13px; }
 
+/* 貓貓金鋪 (James 2026-12-05) */
+#gold .gold-body { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+#gold p { margin: 0; font-size: 12px; }
+#gold .gd-board { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: linear-gradient(135deg, #fff6d6, #f6e2a0); }
+#gold .gd-board span { font-size: 12px; opacity: 0.75; flex: none; }
+#gold .gd-board b { font-size: 22px; font-variant-numeric: tabular-nums; flex: 1; }
+#gold .gd-board b small { font-size: 12px; }
+#gold .gd-spark { flex: none; width: 120px; height: 30px; }
+#gold .gd-why, #gold .gd-note { opacity: 0.75; line-height: 1.5; }
+#gold .gd-prices { display: flex; gap: 12px; }
+#gold .gd-prices span { flex: 1; padding: 6px 9px; border-radius: 10px; background: rgba(43,45,51,0.05); }
+#gold .gd-mine { display: flex; flex-direction: column; gap: 2px; }
+#gold .gd-mine small { font-size: 11px; opacity: 0.6; }
+#gold .gd-btns { display: flex; flex-direction: column; gap: 6px; }
+#gold .gd-btns span { display: flex; gap: 6px; }
+#gold .gd-btns .chip { flex: 1; padding: 9px 4px; font-size: 13px; }
+#gold .up { color: #d0402f; }
+#gold .down { color: #2f8f5b; }
+
 /* 城市建設 (James 2026-12-05): a lot's fund-raising bar */
 .civic-bar { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.12); overflow: hidden; vertical-align: middle; margin: 0 6px; }
 .civic-bar i { display: block; height: 100%; background: #e2a23a; border-radius: 3px; }
