@@ -47,7 +47,9 @@ export const PEN = [
   { name: '動物小院', fish: 200, days: 2, cap: 4, slots: 4, desc: '圍一圈白色木柵欄，鋪草地，放水碗，有 4 個位置可以擺東西。認養的動物搬出家門口的庭院，可以住 4 隻。' },
   { name: '動物樂園', fish: 500, days: 3, cap: 6, slots: 8, desc: '把地圍得更大，擺東西的位置變成 8 個。六隻招牌動物都住得下。' },
 ];
-const PEN_RECT = { x0: -29, x1: -17, z0: 8.5, z1: 19.5 }; // the compound's frame (x along the street, z from the 埕's front)
+// (James 2026-12-05: was x -29..-17, z 8.5..19.5, right where the 地下車庫 ramp goes (x -23.9..-14.5, z 2..14.3).
+// Now 4 further left and 7 further back, so the gate and the sign are clear of the ramp's back wall)
+const PEN_RECT = { x0: -33, x1: -21, z0: 15.5, z1: 26.5 }; // the compound's frame (x along the street, z from the 埕's front)
 const capOf = (lv) => (lv ? PEN[lv - 1].cap : 3);
 
 // 動物樂園的擺飾 (James 2026-12-05: "動物樂園的擺飾配件應該要讓玩家用購買的取得"; he chose to sell them at
@@ -79,10 +81,10 @@ export const PEN_ITEMS = {
 // the spots, in the compound's frame: Lv1 has the four corners, Lv2 four more (the path in from the
 // gate, front middle, is kept clear)
 const PEN_SLOTS = {
-  A: { x: -26.5, z: 18, name: '後排左' }, B: { x: -19.5, z: 18, name: '後排右' },
-  C: { x: -26.5, z: 11.6, name: '前排左' }, D: { x: -19.5, z: 11.6, name: '前排右' },
-  E: { x: -23, z: 18, name: '後排中間' }, F: { x: -26.5, z: 14.8, name: '中間左' },
-  G: { x: -23, z: 14.8, name: '正中間' }, H: { x: -19.5, z: 14.8, name: '中間右' },
+  A: { x: -30.5, z: 25, name: '後排左' }, B: { x: -23.5, z: 25, name: '後排右' },
+  C: { x: -30.5, z: 18.6, name: '前排左' }, D: { x: -23.5, z: 18.6, name: '前排右' },
+  E: { x: -27, z: 25, name: '後排中間' }, F: { x: -30.5, z: 21.8, name: '中間左' },
+  G: { x: -27, z: 21.8, name: '正中間' }, H: { x: -23.5, z: 21.8, name: '中間右' },
 };
 const SLOT_ORDER = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 // where an animal stands when it uses its piece (relative to the spot), and how high

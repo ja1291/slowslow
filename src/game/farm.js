@@ -35,12 +35,16 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom,
     const W = (x, z) => [l.x + x * Math.cos(rot) + z * Math.sin(rot), l.z - x * Math.sin(rot) + z * Math.cos(rot)];
     return { l, rot, W };
   }
+  // the 擴建菜圃 behind the grocery: plot centres, and its fence (x 27.5..41.5, z 6.5..21)
+  const HOME_EXT = { x: 34.5, zs: [9, 13.5, 18] };
   function geomOf(st, i) {
     const site = st.site || 'home';
     const k = st.k ?? i;
     if (site === 'home') {
       if (k < 3) return basePlots[k];
-      const [x, z] = homeFrame.at(33, homeFrame.front + [2.5, 7.5, 12.5][k - 3]);
+      // (James 2026-12-05: the first version sat on top of the 巷口居家雜貨 next door, which covers
+      // x 29..43 up to z 5. The extension now sits behind the shop: x 27.5..41.5, z 6.5..21)
+      const [x, z] = homeFrame.at(HOME_EXT.x, homeFrame.front + HOME_EXT.zs[k - 3]);
       return { x, z, w: 9, d: 3.6, angle: angleHome };
     }
     const fr = lotFrame(site);
@@ -76,8 +80,10 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom,
   function fencesFor(site) {
     if (site === 'home') {
       const A = (x, z) => homeFrame.at(x, homeFrame.front + z);
-      // the old fence ends at x 27.5: the new bit goes out to 38.5 (the old right side stays, as a divider)
-      fence([A(31, -1), A(38.5, -1), A(38.5, 16), A(27.5, 16)]); // (a gap at the front to walk in)
+      // behind the grocery (James 2026-12-05): the old fence's right side (x 27.5) stays as a divider; the new
+      // bit runs out to x 41.5 and back to z 21, open at its front-right corner to walk in from beside the shop
+      fence([A(37.5, 6.5), A(27.5, 6.5)]);
+      fence([A(41.5, 10), A(41.5, 21), A(27.5, 21), A(27.5, 16)]);
       return;
     }
     const fr = lotFrame(site);
@@ -355,10 +361,10 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom,
     draw();
   }
   const costLine = (kind) => `小魚乾 ${EXPAND[kind].fish}、${Object.entries(EXPAND[kind].mats).map(([k, n]) => `${MAT_NAME[k]} ${n}`).join('、')}`;
-  const [hx, hz] = homeFrame ? homeFrame.at(33, homeFrame.front + 7.5) : [0, 0];
+  const [hx, hz] = homeFrame ? homeFrame.at(HOME_EXT.x, homeFrame.front + 13.5) : [0, 0];
   const expandHome = {
     name: 'farmExpand', x: hx, z: hz, y: 0, r: 0,
-    test: (p) => !sites().home && Math.hypot(p.x - hx, p.z - hz) < 6 && p.y < 1.5,
+    test: (p) => !sites().home && Math.hypot(p.x - hx, p.z - hz) < 7.5 && p.y < 1.5,
     get label() { return `${EXPAND.home.label}・${costLine('home')}`; },
     run: () => { if (pay('home')) { addPlots('home', [3, 4, 5]); game.say('菜圃擴建好了！多了 3 塊地，竹籬笆也圍好了。'); } },
   };

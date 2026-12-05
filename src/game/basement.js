@@ -114,6 +114,9 @@ export function createBasement(scene, { world, city, save, game, thoughts, realt
   world.places.stairTop = { pos: new THREE.Vector3(H + sx - 3.2, 0, sz + 2.4), heading: Math.PI / 2 };
 
   // ---- the ramp outside, on the left of the 三合院 ----
+  // (James 2026-12-05: centred at x -19.2, not -21, so its walls (x -23.9..-14.5) clear the shop row at x -24 and the 護龍 at -14;
+  // the 動物區 behind it moved back to start at z 15.5)
+  const RX = -19.2;
   const fr = world.homeFrame;
   const outside = new THREE.Group();
   scene.add(outside);
@@ -125,8 +128,8 @@ export function createBasement(scene, { world, city, save, game, thoughts, realt
     const busy = B().busy;
     const show = B().garage || busy?.kind === 'garage';
     if (!show) return;
-    const [ax, az] = fr.at(-21, fr.front + 2);
-    const [bx, bz] = fr.at(-21, fr.front + 14);
+    const [ax, az] = fr.at(RX, fr.front + 2);
+    const [bx, bz] = fr.at(RX, fr.front + 14);
     const ang = Math.atan2(bx - ax, bz - az);
     const g = new THREE.Group();
     g.position.set((ax + bx) / 2, 0, (az + bz) / 2);
@@ -135,8 +138,8 @@ export function createBasement(scene, { world, city, save, game, thoughts, realt
     if (busy && !B().garage) {
       // a construction fence round the hole while they dig
       const fence = toon('#f2c230');
-      for (const [x, z, w, d] of [[-5, 0, 0.3, 12], [5, 0, 0.3, 12], [0, -6, 10, 0.3], [0, 6, 10, 0.3]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.6, d), fence); m.position.set(x, 0.8, z); g.add(m); }
-      const pit = new THREE.Mesh(new THREE.PlaneGeometry(9.4, 11.4).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#6b5a44' }));
+      for (const [x, z, w, d] of [[-4.5, 0, 0.3, 12], [4.5, 0, 0.3, 12], [0, -6, 9, 0.3], [0, 6, 9, 0.3]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.6, d), fence); m.position.set(x, 0.8, z); g.add(m); }
+      const pit = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 11.4).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#6b5a44' }));
       pit.position.y = 0.04;
       g.add(pit);
       return;
@@ -155,7 +158,7 @@ export function createBasement(scene, { world, city, save, game, thoughts, realt
     door.rotation.y = Math.PI;
     g.add(door);
     rampTop = new THREE.Vector3(ax, 0, az);
-    const [ox, oz] = fr.at(-21, fr.front - 12);
+    const [ox, oz] = fr.at(RX, fr.front - 12);
     rampOut = { pos: new THREE.Vector3(ox, 0, oz), heading: ang + Math.PI };
   }
 

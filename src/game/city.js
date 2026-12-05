@@ -921,6 +921,18 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
   }));
   // extra: may use the later districts' streets too (everything placed before them doesn't, so it
   // stays where it was)
+  function lotClear(cx, cz, ux, uz, nx, nz, w, d, own) {
+    for (let a = -w / 2 + 0.5; a <= w / 2 - 0.4; a += 1.5) {
+      for (let q = -d / 2 + 0.5; q <= d / 2 - 0.4; q += 1.5) {
+        const x = cx + ux * a + nx * q;
+        const z = cz + uz * a + nz * q;
+        if (inWater(x, z) || inPark(x, z)) return false;
+        const h = roadAt(x, z, 0);
+        if (h && h.road !== own) return false;
+      }
+    }
+    return true;
+  }
   function findLot(tx, tz, w, d, { search = 260, purpose = '', clearOf = 0, late = false, extra = false } = {}) {
     let best = null;
     let bd = Infinity;
@@ -955,6 +967,11 @@ export function createCity(scene, { colliders, rand = mulberry(7) } = {}) {
             if (clearOf && nearElevated(cx, cz, clearOf)) continue;
             if (lmSolids.some((l) => cx > l.b[0] - rad && cx < l.b[1] + rad && cz > l.b[2] - rad && cz < l.b[3] + rad && pointInPoly(cx, cz, l.poly))) continue;
             const dd = Math.hypot(x - tx, z - tz);
+            if (dd >= bd) continue;
+            // (James 2026-12-05, "其他地方會有同樣狀況嗎": the checks above only look at the lot's centre, so a
+            // lot could still hang over the river, a park or another road, e.g. a 加油站 half in the water, a
+            // house with a park's trees through it, empty land on a bridge. Now the whole rectangle has to be clear)
+            if (!lotClear(cx, cz, ux, uz, nx, nz, w, d, r)) continue;
             if (dd < bd) { bd = dd; best = { x: cx, z: cz, ux, uz, nx, nz, w, d, r: rad, road: r.name, roadHalf: r.half, kerb: [x + nx * (r.half + 1), z + nz * (r.half + 1)], purpose, ...(late ? { late } : {}) }; }
           }
         }
