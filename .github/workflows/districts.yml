@@ -1,0 +1,35 @@
+name: Build later districts map data from OpenStreetMap
+
+# Re-fetches src/data/districts.json whenever the fetch script changes (or by hand), and commits it.
+on:
+  push:
+    branches: [main]
+    paths: [tools/fetch-districts.mjs]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: osm-districts
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/fetch-districts.mjs
+      - name: Commit map data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
+          git add src/data/districts.json
+          git diff --cached --quiet && exit 0
+          git commit -m "更新新區地圖資料（OpenStreetMap）"
+          git pull --rebase
+          git push

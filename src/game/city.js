@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toon } from '../parts.js';
 import { Grid, pointInPoly, closestOnSeg } from './collide.js';
-import MAP from '../data/map.json';
+import BASE_MAP from '../data/map.json';
+import DISTRICT_MAP from '../data/districts.json';
 import { buildCampus, inCampus } from './campus.js';
 
 // The real map (板橋, 新莊 and the commute to 東吳大學外雙溪校區), built from OpenStreetMap data
@@ -10,6 +11,19 @@ import { buildCampus, inCampus } from './campus.js';
 // so the commute is a few minutes' drive, while things you touch (roads, cars, the cat, ordinary
 // buildings) stay at toy scale. Landmarks keep their real footprint shape at map scale.
 
+// the later districts' streets (tools/fetch-districts.mjs, James 2026-12-05 中期規劃書) on top of
+// map.json; a way already in map.json is left as it is
+const MAP = (() => {
+  const ids = new Set(BASE_MAP.roads.map((r) => r.id));
+  const names = new Set(BASE_MAP.landmarks.map((l) => l.n));
+  return {
+    ...BASE_MAP,
+    roads: [...BASE_MAP.roads, ...(DISTRICT_MAP.roads || []).filter((r) => !ids.has(r.id))],
+    parks: [...BASE_MAP.parks, ...(DISTRICT_MAP.parks || [])],
+    landmarks: [...BASE_MAP.landmarks, ...(DISTRICT_MAP.landmarks || []).filter((l) => !names.has(l.n))],
+  };
+})();
+export const DISTRICT_AREAS = DISTRICT_MAP.areas || {};
 export const GEO = 0.4;
 const LANE = 5.2;
 const SIDEWALK = 3.2;

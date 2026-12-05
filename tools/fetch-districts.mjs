@@ -1,0 +1,154 @@
+// Fetches the streets of the later districts of the 中期 city (James 2026-12-05 中期規劃書: 士林,
+// 蘆洲) from OpenStreetMap (© OpenStreetMap contributors, ODbL) and writes src/data/districts.json in
+// the same projection and format as map.json. city.js adds them to map.json's roads (ways already
+// in map.json are skipped there). Runs in GitHub Actions (.github/workflows/districts.yml); the game
+// never calls OSM itself.
+import { writeFileSync, mkdirSync } from 'node:fs';
+
+const LAT0 = 25.03;
+const LON0 = 121.47;
+const KX = 111320 * Math.cos((LAT0 * Math.PI) / 180);
+const KY = 110540;
+const proj = (lat, lon) => [Math.round((lon - LON0) * KX), Math.round(-(lat - LAT0) * KY)];
+
+// south, west, north, east
+const AREAS = {
+  shilin: '25.079,121.505,25.106,121.545', // 士林: 百齡橋 to 芝山岩, 士林夜市, 中正路
+  luzhou: '25.074,121.452,25.098,121.492', // 蘆洲: 三民路, 中正路, 湧蓮寺, 李宅, 淡水河邊
+};
+
+const ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function overpass(label, q) {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const ep = ENDPOINTS[attempt % ENDPOINTS.length];
+    try {
+      const r = await fetch(ep, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'slowslow-game-map-builder (github.com/ja1291/slowslow)' },
+        body: 'data=' + encodeURIComponent(q),
+      });
+      const t = await r.text();
+      if (r.ok && t.startsWith('{')) {
+        const j = JSON.parse(t);
+        console.log(`${label}: ${j.elements.length} elements from ${ep}`);
+        return j.elements;
+      }
+      console.log(`${label}: ${ep} -> ${r.status} ${t.slice(0, 80).replace(/\s+/g, ' ')}`);
+    } catch (e) {
+      console.log(`${label}: ${ep} -> ${e}`);
+    }
+    await sleep(5000 + attempt * 5000);
+  }
+  throw new Error(`overpass failed: ${label}`);
+}
+function simplify(pts, eps) {
+  if (pts.length < 3) return pts;
+  const f = pts[0];
+  const l = pts[pts.length - 1];
+  if (pts.length > 4 && f[0] === l[0] && f[1] === l[1]) {
+    const m = Math.floor(pts.length / 2);
+    return simplify(pts.slice(0, m + 1), eps).slice(0, -1).concat(simplify(pts.slice(m), eps));
+  }
+  const [a, b] = [pts[0], pts[pts.length - 1]];
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  let dmax = 0;
+  let idx = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const d = Math.abs((b[0] - a[0]) * (a[1] - pts[i][1]) - (a[0] - pts[i][0]) * (b[1] - a[1])) / L;
+    if (d > dmax) { dmax = d; idx = i; }
+  }
+  if (dmax <= eps) return [a, b];
+  return simplify(pts.slice(0, idx + 1), eps).slice(0, -1).concat(simplify(pts.slice(idx), eps));
+}
+const line = (geom, eps) => simplify(geom.map((g) => proj(g.lat, g.lon)), eps);
+function area(ring) {
+  let s = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [x1, z1] = ring[i];
+    const [x2, z2] = ring[(i + 1) % ring.length];
+    s += x1 * z2 - x2 * z1;
+  }
+  return Math.abs(s / 2);
+}
+function rings(el, eps) {
+  if (el.type === 'way') return el.geometry ? [line(el.geometry, eps)] : [];
+  const parts = (el.members || []).filter((m) => m.type === 'way' && m.role !== 'inner' && m.geometry).map((m) => m.geometry.map((g) => proj(g.lat, g.lon)));
+  const out = [];
+  const key = (p) => p[0] + ',' + p[1];
+  while (parts.length) {
+    let ring = parts.shift();
+    let grew = true;
+    while (grew && key(ring[0]) !== key(ring[ring.length - 1])) {
+      grew = false;
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        const end = key(ring[ring.length - 1]);
+        if (key(p[0]) === end) ring = ring.concat(p.slice(1));
+        else if (key(p[p.length - 1]) === end) ring = ring.concat(p.slice(0, -1).reverse());
+        else continue;
+        parts.splice(i, 1);
+        grew = true;
+        break;
+      }
+    }
+    if (ring.length > 3) out.push(simplify(ring, eps));
+  }
+  return out;
+}
+const ROAD_KINDS = { motorway: 'motorway', trunk: 'trunk', primary: 'primary', secondary: 'secondary', tertiary: 'tertiary', motorway_link: 'link', trunk_link: 'link', primary_link: 'link', residential: 'local' };
+// the old streets each district's places are on (the lanes that make it feel like that place)
+const STREETS = {
+  shilin: ['大東路', '大南路', '大西路', '大北路', '文林路', '基河路', '小北街', '至誠路一段', '雨聲街', '福德路', '芝玉路一段'],
+  luzhou: ['得勝街', '中正路', '三民路', '民族路', '中山一路', '中山二路', '長安街', '光華路', '成功路', '集賢路', '復興路'],
+};
+
+async function main() {
+  const out = { about: 'Projected from OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0). Metres from 25.03N 121.47E, x east, z south.', built: new Date().toISOString().slice(0, 10), areas: {}, roads: [], parks: [], landmarks: [] };
+  const seen = new Set();
+  for (const [key, box] of Object.entries(AREAS)) {
+    const [s, w, n, e] = box.split(',').map(Number);
+    out.areas[key] = [proj(n, w), proj(s, e)]; // [min corner, max corner] in projected metres
+    const els = await overpass(`roads ${key}`, `[out:json][timeout:240];(
+      way["highway"~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link)$"](${box});
+      ${STREETS[key].map((nm) => `way["highway"]["name"="${nm}"](${box});`).join('\n')}
+    );out geom;`);
+    for (const w2 of els) {
+      if (seen.has(w2.id) || !w2.geometry || w2.geometry.length < 2) continue;
+      seen.add(w2.id);
+      const t = w2.tags || {};
+      const kind = ROAD_KINDS[t.highway] || 'local';
+      const lanes = Number(t.lanes) || ({ motorway: 3, trunk: 3, primary: 2, secondary: 2, tertiary: 1, link: 1, local: 1 })[kind];
+      out.roads.push({
+        id: w2.id, n: t.name || '', k: kind, l: lanes, ow: t.oneway === 'yes' ? 1 : 0,
+        b: t.bridge && t.bridge !== 'no' ? 1 : 0, lv: Number(t.layer) || 0,
+        p: line(w2.geometry, 4), e: [w2.nodes[0], w2.nodes[w2.nodes.length - 1]], d: key,
+      });
+    }
+    await sleep(4000);
+    const parkEls = await overpass(`parks ${key}`, `[out:json][timeout:240];(way["leisure"="park"](${box});relation["leisure"="park"](${box}););out geom;`);
+    for (const el of parkEls) for (const r of rings(el, 8)) if (area(r) > 15000) out.parks.push({ n: el.tags?.name || '', p: r });
+    await sleep(4000);
+  }
+  const NAMES = ['士林夜市', '芝山岩', '士林官邸', '士林區公所', '士林市場', '湧蓮寺', '蘆洲李宅古蹟', '蘆洲李宅', '蘆洲區公所', '蘆洲國小'];
+  const lmEls = await overpass('landmarks', `[out:json][timeout:240];(${NAMES.map((n) => `nwr["name"="${n}"](25.07,121.45,25.11,121.55);`).join('')});out geom;`);
+  for (const el of lmEls) {
+    const t = el.tags || {};
+    const kind = t.shop || t.amenity || t.leisure || t.building || t.tourism || t.historic || t.landuse || '';
+    let poly = null;
+    let at = null;
+    if (el.type === 'node') at = proj(el.lat, el.lon);
+    else { const rs = rings(el, 4).sort((a, b) => area(b) - area(a)); if (rs.length) poly = rs[0]; }
+    if (!poly && !at) continue;
+    out.landmarks.push({ n: t.name, k: kind, h: Number(t.height) || Number(t['building:levels']) * 3.3 || 0, p: poly, at });
+  }
+  mkdirSync('src/data', { recursive: true });
+  writeFileSync('src/data/districts.json', JSON.stringify(out));
+  console.log(`roads ${out.roads.length}, parks ${out.parks.length}, landmarks ${out.landmarks.length}`);
+}
+main().catch((e) => { console.error(e); process.exit(1); });
