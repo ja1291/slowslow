@@ -203,7 +203,7 @@ export function sell(S, id, n) {
   h.n -= n;
   const left = !h.n ? Math.round(h.pend || 0) : 0; // 配息 still waiting to be reinvested
   if (!h.n) delete S.hold[id];
-  return { n, fish: got - fee + left, fee, gain: Math.round(got - fee - part) };
+  return { n, fish: got - fee + left, fee, gain: Math.round(got - fee - part + left) };
 }
 
 // ---- the menu box ----
