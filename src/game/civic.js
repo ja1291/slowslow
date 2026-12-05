@@ -816,7 +816,7 @@ function styleSample(key) {
   return g;
 }
 
-export function createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity = null, phone = null, explore = null, fishing = null, realty = null, panel, onChange = () => {} }) {
+export function createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity = null, phone = null, mail = null, explore = null, fishing = null, realty = null, panel, onChange = () => {} }) {
   const root = new THREE.Group();
   scene.add(root);
   const CV = () => {
@@ -1155,6 +1155,35 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     }
   };
 
+  // ---- 店面分紅 (James 2026-12-05: "建設本身也回本，例如店面每週用信件分一點營收給小咪"): a shop in
+  // a storefront the cat paid for sends a letter every 7 days with a share of its takings
+  // (30–50 條, so the 350 comes back in about two months)
+  const SHOP_LINES = {
+    civicBakery: ['這禮拜的菠蘿麵包每天都賣光，早上七點就有人排隊。', '有個小朋友每天放學都來買紅豆麵包，說是要給阿公吃。'],
+    civicCafe: ['這禮拜好多上班族來買美式，拉花的貓臉大家都拍照。', '下雨天大家都躲進來喝拿鐵，座位全滿。'],
+    civicSweets: ['貓掌餅乾變成人氣伴手禮了！', '草莓蛋糕上的草莓這禮拜特別甜，客人都說好吃。'],
+  };
+  function payShops() {
+    if (!mail) return;
+    for (const lot of LOTS) {
+      if (!lot.shop) continue;
+      const r = R(lot.id);
+      if (!r?.built || stateOf(lot.id) === 'busy') continue;
+      if (r.since == null) { r.since = clock.day; persist(); continue; } // built before this came in: from today
+      const weeks = Math.floor((clock.day - r.since) / 7);
+      if (weeks < 1 || (r.paidWeeks || 0) >= weeks) continue;
+      r.paidWeeks = weeks;
+      const sh = SHOP_POOL[r.built];
+      const n = 30 + Math.floor(Math.random() * 21);
+      persist();
+      mail.post({
+        id: `civicShop-${lot.id}-${weeks}`, title: `${sh?.name || '新店'}的分紅（第 ${weeks} 週）`, from: `${sh?.name || '新店'}老闆`, date: `第 ${clock.day} 天`,
+        body: `林慢慢你好：\n\n${pickOne(SHOP_LINES[r.built] || ['這禮拜生意不錯。'])}店面是你捐的，這禮拜的營收分你一點，謝謝你！\n\n（${lot.name}）`,
+        gifts: [{ kind: 'fish', n }],
+      });
+    }
+  }
+
   // ---- money ----
   function donate(id, n) {
     const lot = LOT[id];
@@ -1205,6 +1234,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     }
     const first = !r.built;
     r.built = r.opt;
+    if (first) r.since = clock.day;
     r.due = null;
     r.paid = 0;
     persist();
@@ -1654,6 +1684,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     }
     invite();
     showTasks();
+    payShops();
     for (const lot of LOTS) {
       if (!lot.opener) continue;
       const on = lotOpen(lot);
