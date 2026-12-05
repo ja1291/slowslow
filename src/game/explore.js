@@ -649,7 +649,10 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       const H = 7.2;
       box(g, 12, H, 10, 0, 0, -1.5, def.wall || '#d8cbb4');
       box(g, 12.4, 0.4, 10.4, 0, H, -1.5, '#9aa3ab');
-      solid(g, 0, -1.5, 12, H + 0.4, 10);
+      // the house's collider as 2×2 blocks: one box round a turned house is an axis-aligned square much
+      // bigger than the house, and it swallowed the crate and the AC beside it (James 2026-12-05:
+      // 「第二個箱子跳不上去」)
+      for (let bx = -5; bx <= 5; bx += 2) for (let bz = -5.5; bz <= 2.5; bz += 2) solid(g, bx, bz, 2, H + 0.4, 2);
       for (const [x, y] of [[-3.5, 2.5], [3.5, 2.5], [-3.5, 5.3], [3.5, 5.3]]) {
         const win = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.6), new THREE.MeshBasicMaterial({ color: '#9fb8c4' }));
         win.position.set(x, y, 3.52);
@@ -662,15 +665,17 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       // side with nothing tall next door (James 2026-12-05: some crates couldn't be climbed).
       // (The AC's solid used to run from 3.1 up to 7.9, above the roof, so it couldn't be stood on.)
       const sideFree = (sx) => {
-        const q = new THREE.Vector3(7.4 * sx, 0, 1.4).applyMatrix4(g.matrixWorld);
+        const q = new THREE.Vector3(8.3 * sx, 0, 1.7).applyMatrix4(g.matrixWorld);
         return !city.solids.query(q.x - 2.5, q.z - 2.5, q.x + 2.5, q.z + 2.5, []).some((o) => o.enabled && o.max.y > 2.5 && q.x > o.min.x - 2 && q.x < o.max.x + 2 && q.z > o.min.z - 2 && q.z < o.max.z + 2);
       };
       const sx = sideFree(1) || !sideFree(-1) ? 1 : -1;
-      box(g, 2.2, 2.4, 2.2, 7.4 * sx, 0, 2.6, '#b88a5a');
-      solid(g, 7.4 * sx, 2.6, 2.2, 2.4, 2.2);
-      box(g, 2.4, 0.3, 2.2, 7.4 * sx, 4.5, 0.2, '#6f6a64');
-      box(g, 2.2, 1.7, 1.8, 7.4 * sx, 3.1, 0.2, '#e8eaea');
-      solid(g, 7.4 * sx, 0.2, 2.4, 1.7, 2.2, 3.1);
+      // (a little way off the wall and apart from each other, so their colliders never overlap however the lot is turned)
+      box(g, 2.2, 2.4, 2.2, 8.2 * sx, 0, 3.4, '#b88a5a');
+      solid(g, 8.2 * sx, 3.4, 2.2, 2.4, 2.2);
+      box(g, 1.8, 0.15, 0.15, 7.1 * sx, 4.4, 0, '#6f6a64');
+      box(g, 2.4, 0.3, 2.2, 8.4 * sx, 4.5, 0, '#6f6a64');
+      box(g, 2.2, 1.7, 1.8, 8.4 * sx, 3.1, 0, '#e8eaea');
+      solid(g, 8.4 * sx, 0, 2.4, 1.7, 2.2, 3.1);
       // on the roof: a water tank, potted plants, a washing line
       const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 2.2, 14), toon('#e0e4e6'));
       tank.position.set(-3.6, H + 0.4 + 1.1, -4.4);
@@ -688,7 +693,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       for (const [x, c] of [[2.8, '#e3a7b7'], [3.6, '#7d93b4'], [4.3, '#f2efe6']]) box(g, 0.6, 0.8, 0.05, x, H + 1.9, -4.5, c, false);
       const roofY = H + 0.4;
       const c = new THREE.Vector3(0, 0, -1.5).applyMatrix4(g.matrixWorld);
-      sp.entry = (() => { const p = new THREE.Vector3(7.4 * sx, 0, 5).applyMatrix4(g.matrixWorld); return { x: p.x, z: p.z, r: 3 }; })();
+      sp.entry = (() => { const p = new THREE.Vector3(8.2 * sx, 0, 5.8).applyMatrix4(g.matrixWorld); return { x: p.x, z: p.z, r: 3 }; })();
       // the front door opens too: up the stairwell to the roof (James 2026-12-05: 「門也打不開」)
       {
         const dp = new THREE.Vector3(0, 0, 4.6).applyMatrix4(g.matrixWorld);
@@ -966,18 +971,37 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
   const leadFollow = {
     get active() { return !!lf.c; },
     get name() { return lf.c?.def.name || ''; },
-    stop() { lf.c = null; lf.crumbs = []; },
+    stop() { lf.c = null; lf.crumbs = []; lf.stuckT = 0; lf.best = Infinity; lf.skipped = false; },
     steer(dt, pos) {
       const c = lf.c;
       if (!c || c.state !== 'lead') { leadFollow.stop(); return null; }
       while (lf.crumbs.length > 1 && Math.hypot(lf.crumbs[0].x - pos.x, lf.crumbs[0].z - pos.z) < 1.6) lf.crumbs.shift();
       const dC = Math.hypot(c.x - pos.x, c.z - pos.z);
-      if (dC < 3.2) return { x: 0, y: 0, run: false };
+      if (dC < 3.2) { lf.stuckT = 0; return { x: 0, y: 0, run: false }; }
+      // blocked (a parked car, a scooter, someone in the way) — James 2026-12-05 「被汽車擋住就會卡死」:
+      // not moving while pushing → first edge sideways round it, then skip ahead along the track,
+      // and if still stuck squeeze past to just behind the friend
+      // (stuck = falling behind and not getting any closer; normally 小咪 keeps ~6 behind)
+      if (dC < 9 || dC < (lf.best ?? Infinity) - 0.4) { lf.best = dC; lf.stuckT = 0; } else lf.stuckT = (lf.stuckT || 0) + dt;
+      if (lf.stuckT > 4) {
+        lf.stuckT = 0;
+        const back = c.heading + Math.PI;
+        player.teleport(new THREE.Vector3(c.x + Math.sin(back) * 3, pos.y, c.z + Math.cos(back) * 3), c.heading);
+        lf.crumbs = [{ x: c.x, z: c.z }];
+        lf.best = Infinity;
+        thoughts.say('前面被擋住了……從旁邊的縫鑽過去！');
+        return { x: 0, y: 0, run: false };
+      }
+      if (lf.stuckT > 2 && lf.crumbs.length > 2 && !lf.skipped) { lf.crumbs.splice(0, Math.min(3, lf.crumbs.length - 1)); lf.skipped = true; }
+      if (lf.stuckT === 0) lf.skipped = false;
       const q = lf.crumbs[0] || c;
-      const dx = q.x - pos.x;
-      const dz = q.z - pos.z;
+      let dx = q.x - pos.x;
+      let dz = q.z - pos.z;
       const d = Math.hypot(dx, dz) || 1;
-      return { x: dx / d, y: -dz / d, run: dC > 9 };
+      dx /= d;
+      dz /= d;
+      if (lf.stuckT > 0.8) { const sd = Math.floor(lf.stuckT / 0.9) % 2 ? 1 : -1; const nx = dx + -dz * sd * 1.4; const nz = dz + dx * sd * 1.4; const L = Math.hypot(nx, nz); dx = nx / L; dz = nz / L; }
+      return { x: dx, y: -dz, run: dC > 9 };
     },
   };
 
