@@ -41,6 +41,7 @@
     <div id="view-pop" class="view-pop">
       <div class="view-row"><span>近</span><input id="view-zoom" type="range" min="0" max="100" step="1" value="30" aria-label="縮放"><span>遠</span></div>
       <label class="view-row"><input id="view-fpp" type="checkbox"><b>FPP</b><small>室外貼在小咪背後看</small></label>
+      <label class="view-row"><input id="view-pixel" type="checkbox"><b>像素</b><small>開＝比較順，關＝畫面比較細</small></label>
       <!-- 介面大小 (James 2026-12-06): on top of the automatic size from the window (uiscale.js) -->
       <div class="view-row"><span>介面</span><input id="ui-size" type="range" min="80" max="150" step="5" value="100" aria-label="介面大小"><small id="ui-size-v" class="ui-size-v">100%</small></div>
     </div>
@@ -110,7 +111,8 @@
         <button id="btn-install" class="chip tile"><span class="ic">📲</span><span class="lb">加主畫面</span></button>
         <div id="install-help" class="work-pick install-help"></div>
         <button id="btn-sound" class="chip tile"><span class="ic">🔊</span><span class="lb">音效開</span></button>
-        <button id="btn-pixel" class="chip tile"><span class="ic">👾</span><span class="lb">像素開</span></button>
+        <!-- 午後休憩 (James 2026-12-06): the activities that make the afternoon pass; the 像素 switch moved to 視野 -->
+        <button id="btn-afternoon" class="chip tile"><span class="ic">☕</span><span class="lb">午後休憩</span></button>
         <button id="btn-view-reset" class="chip tile"><span class="ic">🧭</span><span class="lb">視角回正</span></button>
         <button id="btn-update-check" class="chip tile"><span class="ic">✨</span><span class="lb">檢查更新</span></button>
         <button id="btn-unstuck" class="chip tile"><span class="ic">🏠</span><span class="lb">卡點回歸</span></button>

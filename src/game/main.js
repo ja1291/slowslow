@@ -2338,6 +2338,47 @@ extraPlaces.push(...createBathShop(scene, { city, world }).places());
 // ---- 慢慢手作工坊 (James 2026-12-06, craft.js): afternoon classes in a real shop near home ----
 const craft = createCraft(scene, { city, world, save, clock, thoughts, needs, give: (g) => giveGift(g), onChange: () => hud() });
 extraPlaces.push(...craft.places());
+// ---- 午後休憩 (James 2026-12-06): the menu tile for the things that make the afternoon pass (it took
+// the 像素 tile's place). Each row says when it is on and where; picking one sends 小咪 there
+// (「選定後將會前往目的地」: walk when close, drive on autopilot when far, via goToLot). New
+// time-passing activities get a row here.
+const aftEl = document.createElement('div');
+aftEl.className = 'craft aft';
+document.body.appendChild(aftEl);
+function openAfternoon() {
+  $('menu').classList.remove('show');
+  const hm = clock.dayMin;
+  const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const p = player.pos;
+  const ex = save.data.explore || {};
+  // the nearest street friend out in the open (its patch, if it's off somewhere)
+  const friend = explore.cats.filter((c) => ex.cats?.[c.def.id]?.friend && c.m?.group.visible !== false).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]
+    || explore.cats.filter((c) => ex.cats?.[c.def.id]?.friend).sort((a, b) => Math.hypot(a.hx - p.x, a.hz - p.z) - Math.hypot(b.hx - p.x, b.hz - p.z))[0];
+  const shop = craft.places().slice().sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+  const cs = save.data.craft || {};
+  const kilnReady = (cs.kiln || []).filter((k) => clock.day >= k.ready).length;
+  const left = 2 - (cs.day === clock.day ? cs.done || 0 : 0);
+  const napOn = hm >= 720 && hm < 900;
+  const craftOn = hm >= 720 && hm < 1080;
+  const rows = [
+    { k: 'nap', icon: '💤', name: '陪街貓街犬睡午覺', when: '12:00～15:00', on: napOn,
+      sub: friend ? `最近的朋友：${friend.def.name}。走到牠旁邊點牠，選「一起午睡」，可以睡 1、2 小時或睡到 18:00。` : '還沒有街貓街犬朋友：在路上遇到牠們，餵三天就會變成朋友。',
+      more: `午睡圖鑑 ${(ex.naps || []).length}/11`, ok: !!friend,
+      go: () => friend && goToLot({ name: friend.def.name, x: friend.x, z: friend.z }) },
+    { k: 'craft', icon: '🏺', name: '慢慢手作工坊', when: '12:00～18:00', on: craftOn,
+      sub: '陶藝杯、羊毛氈小貓、香氛蠟燭、押花相框。每堂 1 小時，材料費 20 條，隔天回來領作品。',
+      more: kilnReady ? `🎁 有 ${kilnReady} 件作品可以領` : `今天還能上 ${Math.max(0, left)} 堂${(cs.kiln || []).length ? `・窯裡 ${(cs.kiln || []).length} 件` : ''}`, ok: !!shop,
+      go: () => shop && goToLot({ name: '慢慢手作工坊', x: shop.x, z: shop.z }) },
+  ];
+  aftEl.innerHTML = `<div class="card"><h3><span>☕ 午後休憩</span><button class="chip" data-x>關閉</button></h3>
+    <div class="sub">現在 ${hhmm(Math.floor(hm))}。中午到傍晚可以做的事，選一個就會帶你過去。</div>
+    ${rows.map((r) => `<button class="aft-row${r.on ? '' : ' off'}" data-k="${r.k}" ${r.ok ? '' : 'disabled'}><span class="ai">${r.icon}</span><span class="at"><b>${r.name}</b><small class="aw">${r.when}${r.on ? '・現在開放' : '・現在不是時間，可以先過去'}</small><small>${r.sub}</small><small class="am">${r.more}</small></span><span class="ag">前往 ›</span></button>`).join('')}
+    <div class="sub" style="text-align:center;margin-top:8px">之後會有更多讓時間過得快一點的活動。</div></div>`;
+  aftEl.querySelector('[data-x]').onclick = () => aftEl.classList.remove('show');
+  aftEl.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { aftEl.classList.remove('show'); rows.find((r) => r.k === b.dataset.k)?.go(); }; });
+  aftEl.classList.add('show');
+}
+$('btn-afternoon').onclick = () => openAfternoon();
 const parks = createParks(scene, { city, world, home: world.carSpot.pos });
 // 探索 (James 2026-12-05): secret places, street cats, each day's little happenings
 const explore = createExplore(scene, { city, world, save, clock, game, player, needs, bubbles, thoughts, sfx, home: world.carSpot.pos, give: (g) => giveGift(g) });
@@ -2459,11 +2500,12 @@ $('btn-park').onclick = () => { const box = $('park-pick'); const on = !box.clas
 }
 
 // ---- settings ------------------------------------------------------------------
-const pixelBtn = $('btn-pixel');
+// (James 2026-12-06: the 像素 switch moved from the menu into 視野, a checkbox like FPP)
+const pixelBox = $('view-pixel');
 if (!q.has('pixel') && typeof save.data.settings?.pixel === 'boolean') settings.pixel = save.data.settings.pixel;
-function syncPixel() { pixelBtn.querySelector('.lb').textContent = settings.pixel ? '像素開' : '像素關'; pixelBtn.classList.toggle('off', !settings.pixel); }
-pixelBtn.onclick = () => {
-  settings.pixel = !settings.pixel;
+function syncPixel() { pixelBox.checked = !!settings.pixel; }
+pixelBox.onchange = () => {
+  settings.pixel = pixelBox.checked;
   save.update({ settings: { ...(save.data.settings || {}), pixel: settings.pixel } });
   resize();
   syncPixel();

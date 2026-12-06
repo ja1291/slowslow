@@ -210,6 +210,17 @@ const css = `
 .craft .big { display: block; margin: 12px auto 0; min-width: 160px; min-height: 48px; font-size: 17px; }
 .craft .reveal { text-align: center; }
 .craft .reveal img { width: 128px; height: 128px; }
+.craft .aft-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; border-radius: 16px; background: #f7e8e0; padding: 10px 12px; margin-top: 8px; font: inherit; color: inherit; cursor: pointer; }
+.craft .aft-row.off { background: #f1ece6; }
+.craft .aft-row:disabled { opacity: 0.5; cursor: default; }
+.craft .aft-row .ai { font-size: 30px; }
+.craft .aft-row .at { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.craft .aft-row b { font-size: 16px; }
+.craft .aft-row small { font-size: 12px; opacity: 0.75; line-height: 1.35; }
+.craft .aft-row .aw { color: #c0604a; opacity: 1; }
+.craft .aft-row.off .aw { color: #8a7466; }
+.craft .aft-row .am { color: #6a8a4a; opacity: 1; }
+.craft .aft-row .ag { font-size: 13px; color: #d9778e; white-space: nowrap; }
 `;
 
 export function createCraft(scene, { city, world, save, clock, thoughts, needs, give, onChange }) {

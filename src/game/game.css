@@ -853,6 +853,7 @@ button, input, select, textarea { font-family: inherit; }
 .view-row input[type="range"] { flex: 1; min-width: 0; height: 28px; accent-color: #e0a528; touch-action: none; }
 .view-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: #e0a528; margin: 0; }
 .view-row small { opacity: 0.65; font-size: 11px; }
+.view-row b { white-space: nowrap; }
 .view-row .ui-size-v { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
 .view-row.off { opacity: 0.45; }
 body.editing .view-pop, body.building .view-pop { display: none; }
