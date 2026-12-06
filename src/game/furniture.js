@@ -1237,6 +1237,10 @@ export const SHOPS = {
   civicBakery: { funded: true, name: '慢慢麵包坊', greet: '老闆：剛出爐的！菠蘿麵包還燙燙的喔。', stall: true },
   civicCafe: { funded: true, name: '轉角咖啡', greet: '店員：今天的豆子是淺焙，貓咪要喝牛奶嗎？', stall: true },
   civicSweets: { funded: true, name: '貓掌甜點', greet: '店員：每一塊蛋糕上面都有一個貓掌印喔～', stall: true },
+  // (James 2026-12-06: three more, six to choose from)
+  civicDouhua: { funded: true, name: '慢慢豆花', greet: '阿姨：豆花要冰的還是熱的？芋圓今天早上剛搓的喔。', stall: true },
+  civicEggcake: { funded: true, name: '貓咪雞蛋糕', greet: '老闆：剛烤好的貓咪雞蛋糕，小心燙！耳朵最脆喔。', stall: true },
+  civicJuice: { funded: true, name: '鮮果汁吧', greet: '店員：今天的木瓜很甜！要少冰還是去冰？', stall: true },
   // 三重 (James 2026-12-05 中期規劃書): open once 三重 is (civic.js)
   sanStall: { name: '三重古早味', greet: '阿姨：滷肉飯大碗小碗？豬血湯加不加韭菜？', stall: true },
   // 士林 (James 2026-12-05 中期規劃書)
@@ -1351,6 +1355,16 @@ export const LALA_FOOD = {
   bambooRice: { name: '竹筒飯', price: 2, sold: ['shenkengStall'], fill: 35, desc: '裝在竹筒裡蒸的油飯，打開有竹子的香味。' },
   mangoIce: { name: '芒果冰', price: 2, sold: ['daanStall'], fill: 15, desc: '永康街的芒果冰，芒果堆得像一座小山。' },
   pawCookie: { name: '貓掌餅乾', price: 1, sold: ['civicSweets'], fill: 10, desc: '肉球形狀的餅乾，一包五片。' },
+  // (James 2026-12-06) the three new storefront shops
+  peanutDouhua: { name: '花生豆花', price: 1, sold: ['civicDouhua'], fill: 15, desc: '嫩豆花加上煮到軟綿的花生，糖水微甜。' },
+  taroGrassJelly: { name: '芋圓仙草', price: 2, sold: ['civicDouhua'], fill: 20, desc: '黑黑的仙草配上紫色、黃色的芋圓地瓜圓。' },
+  redBeanIce: { name: '紅豆剉冰', price: 2, sold: ['civicDouhua'], fill: 15, desc: '雪白的剉冰，淋上黑糖和滿滿的紅豆。' },
+  catEggCake: { name: '貓咪雞蛋糕', price: 1, sold: ['civicEggcake'], fill: 20, desc: '一袋十個，每個都是貓咪的臉。' },
+  custardWheelCake: { name: '奶油車輪餅', price: 1, sold: ['civicEggcake'], fill: 20, desc: '外皮香香的，裡面是滑滑的卡士達奶油。' },
+  chocoWheelCake: { name: '巧克力車輪餅', price: 1, sold: ['civicEggcake'], fill: 20, desc: '咬一口巧克力就流出來，小朋友最愛。' },
+  papayaMilk: { name: '木瓜牛奶', price: 2, sold: ['civicJuice'], fill: 15, desc: '現打的木瓜牛奶，濃濃的橘色。' },
+  watermelonJuice: { name: '西瓜汁', price: 1, sold: ['civicJuice'], fill: 10, desc: '一整顆西瓜打的，夏天喝最消暑。' },
+  guavaPlate: { name: '芭樂切盤', price: 1, sold: ['civicJuice'], fill: 15, desc: '脆脆的芭樂切成塊，附一包酸梅粉。' },
   dumplings: { name: '鍋貼', price: 2, sold: ['shop'], fill: 55, desc: '十顆，加一碗酸辣湯。' },
 };
 

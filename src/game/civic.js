@@ -106,6 +106,10 @@ export const SHOP_POOL = {
   civicBakery: { name: '慢慢麵包坊', color: '#d9893a', desc: '菠蘿麵包、奶酥厚片、紅豆麵包。' },
   civicCafe: { name: '轉角咖啡', color: '#5a3f2f', desc: '拿鐵、美式咖啡、鬆餅。' },
   civicSweets: { name: '貓掌甜點', color: '#e58fa6', desc: '雞蛋布丁、草莓蛋糕、貓掌餅乾。' },
+  // 從三種加到六種 (James 2026-12-06「增加城市建設的商店選項」「從三個擴增到六種」)
+  civicDouhua: { name: '慢慢豆花', color: '#c9a06a', desc: '花生豆花、芋圓仙草、紅豆剉冰。' },
+  civicEggcake: { name: '貓咪雞蛋糕', color: '#e8b040', desc: '貓咪造型雞蛋糕、奶油車輪餅、巧克力車輪餅。' },
+  civicJuice: { name: '鮮果汁吧', color: '#5aa84a', desc: '木瓜牛奶、西瓜汁、芭樂切盤。' },
 };
 
 const LAMP_OPTS = {
@@ -2121,8 +2125,9 @@ const BUILD = {
     add(g, B(1.8, 3.2, 0.1), '#7a5a3e', 2.6, 1.6, 2.42);
     for (let k = 0; k < 6; k++) { const a = add(g, B(2, 0.12, 2), k % 2 ? '#f4f2ec' : s.color, -5 + k * 2, 3.9, 3.2); a.rotation.x = -0.32; }
     board(g, [s.name], 0, 5.3, 2.45, 7.6, 1.4, { bg: s.color, fg: '#ffffff', w: 380, h: 70, font: 40 });
-    // something in the window
-    for (let k = 0; k < 3; k++) add(g, new THREE.SphereGeometry(0.35, 8, 6), ['#e8b04a', '#c98a4a', '#e58fa6'][k], -4.4 + k * 1.2, 1.2, 1.9);
+    // something in the window, in the shop's own colours (James 2026-12-06: six shops now)
+    const WIN = { civicDouhua: ['#f4ecd8', '#6a4a2a', '#b8504a'], civicEggcake: ['#e8b04a', '#d8a050', '#7a4a2a'], civicJuice: ['#f2a050', '#e04a4a', '#9ac85a'] };
+    for (let k = 0; k < 3; k++) add(g, new THREE.SphereGeometry(0.35, 8, 6), (WIN[opt] || ['#e8b04a', '#c98a4a', '#e58fa6'])[k], -4.4 + k * 1.2, 1.2, 1.9);
     add(g, B(4.4, 0.8, 0.8), '#a0764a', -3.2, 0.4, 1.9);
   },
 };
@@ -2755,6 +2760,9 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     civicBakery: { base: 110, ticket: 1.6, good: ['早上七點就有人排隊，菠蘿麵包全部賣光。', '附近國小校外教學，小朋友一人一個紅豆麵包。'], bad: ['下雨天，客人少了一點。', '烤箱下午出了點狀況，提早收攤。'] },
     civicCafe: { base: 90, ticket: 2, good: ['上班族一早排隊買美式，拉花的貓臉大家都在拍照。', '有人在網路上推薦了我們的鬆餅。'], bad: ['今天很熱，大家都去喝手搖了。', '咖啡機保養，下午才開門。'] },
     civicSweets: { base: 80, ticket: 2.2, good: ['貓掌餅乾變成人氣伴手禮了！', '有人一次訂了三個草莓蛋糕辦生日。'], bad: ['平日下午，客人比較少。', '下雨天，外送單比較多，來店的人少。'] },
+    civicDouhua: { base: 95, ticket: 1.8, good: ['天氣好熱，紅豆剉冰一碗接一碗。', '放學時間，國中生一人一碗芋圓仙草。'], bad: ['寒流來，大家都去吃熱的了。', '芋圓下午就賣完，提早收攤。'] },
+    civicEggcake: { base: 120, ticket: 1.4, good: ['貓咪雞蛋糕上了網路，排隊排到轉角。', '幼兒園老師一次訂了五十個。'], bad: ['下雨天，路過的人少了。', '烤模壞了一個，做得比較慢。'] },
+    civicJuice: { base: 85, ticket: 2.1, good: ['大熱天，西瓜汁打到西瓜不夠用。', '健身房的客人都來買芭樂。'], bad: ['天氣涼，果汁賣得慢。', '水果批發晚到，中午才開門。'] },
   };
   const SHOP_SHARE = 0.03;
   function dayTake(key, day) {
