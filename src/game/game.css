@@ -954,6 +954,27 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .civic-bar { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.12); overflow: hidden; vertical-align: middle; margin: 0 6px; }
 .civic-bar i { display: block; height: 100%; background: #e2a23a; border-radius: 3px; }
 #civic .shop-item .btns { flex-direction: column; align-items: stretch; gap: 6px; }
+/* 城市建設 overview + district pages (James 2026-12-06, plan A) */
+#civic .tabs.civic-seg { flex-wrap: nowrap; gap: 4px; padding: 3px; background: rgba(43, 45, 51, 0.07); border-radius: 12px; }
+#civic .tabs.civic-seg .tab { box-shadow: none; flex: 1 1 0; min-width: 0; padding: 7px 4px; border: 0; background: transparent; font-weight: 700; color: #6b6157; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#civic .tabs.civic-seg .tab.on { background: #fffdf8; color: #2b2d33; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
+#civic .civic-h { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: #8a7d6e; padding: 10px 2px 4px; }
+#civic .civic-h:empty, #civic .civic-h span:empty { display: none; }
+#civic .civic-fold { list-style: none; background: rgba(176, 138, 90, 0.13); border-radius: 10px; padding: 9px 10px; margin: 6px 0; font-size: 13px; font-weight: 700; color: #5d5247; cursor: pointer; }
+#civic .civic-fold .fold-caret { display: inline-block; width: 1em; color: #b08a5a; }
+#civic .civic-cards { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 2px 0 4px; }
+#civic .civic-card { position: relative; text-align: left; background: #fffdf8; border: 1px solid rgba(43, 45, 51, 0.12); border-radius: 12px; padding: 8px 10px; min-width: 0; }
+#civic .civic-card b { display: block; font-size: 15px; }
+#civic .civic-card small { display: block; font-size: 11px; opacity: 0.7; margin: 1px 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#civic .civic-card .civic-bar { width: 100%; margin: 0; }
+#civic .civic-card .civic-bar i, #civic .civic-head .civic-bar i { background: #7bb36a; }
+#civic .civic-card.locked { background: rgba(255, 253, 248, 0.55); }
+#civic .civic-card.locked b { opacity: 0.75; }
+#civic .civic-card .dot { position: absolute; top: 6px; right: 7px; font-style: normal; font-size: 11px; font-weight: 800; color: #fff; background: #e8603a; border-radius: 9px; padding: 0 6px; line-height: 17px; }
+#civic .civic-now > div { cursor: pointer; }
+#civic .civic-head b { font-size: 18px; }
+#civic .civic-head .civic-sub { display: inline; font-size: 12px; font-weight: 400; }
+#civic .civic-head .civic-bar { width: 120px; margin: 4px 0; display: block; }
 /* 遊戲說明 (James 2026-12-05) */
 .guide-card { width: min(380px, calc(92vw / var(--vz, 1))); gap: 8px; }
 .guide-lead { margin: 0; font-size: 12px; opacity: 0.7; }

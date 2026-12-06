@@ -3569,8 +3569,9 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   // ---- the panel ----
   let view = null; // null: every lot; 'style'; or a lot id
   let notice = '';
-  let lastDistrict = 'home';
-  let district = 'home'; // which district the panel shows // why the last button did nothing, shown at the top of the panel
+  let tab = 'city'; // the top segment: 'city', 'mrt' or an added tab 'x:<key>'
+  let cityD = null; // the district the 城市 segment was on (null: the overview)
+  let district = null; // which district the panel shows (null: the 城市 overview) the panel shows // why the last button did nothing, shown at the top of the panel
   const tell = (t) => { notice = t; say(t); render(); };
   const list = panel.querySelector('.list');
   const tabsEl = panel.querySelector('.tabs');
@@ -3650,31 +3651,33 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   }
   function render() {
     if (!panel.classList.contains('show')) return;
-    const tabs = Object.keys(DISTRICTS).map((k) => [`d:${k}`, `${foreignD(k) ? '👥' : districtOpen(k) ? '' : '🔒'}${DISTRICTS[k].name} ${builtIn(k).length}/${LOTS.filter((l) => l.district === k).length}`, k === district && view !== 'style' && !String(view).startsWith('x:')]);
-    // (🚇 捷運: the route map needs the room, so the other districts' tabs fold into one button)
-    if (district === 'mrt') { const mine = tabs.find((q) => q[0] === 'd:mrt'); tabs.length = 0; tabs.push([`d:${lastDistrict}`, '◀ 各區', false], mine); }
-    else lastDistrict = district;
-    tabs.push(['style', district === 'mrt' ? '站內主題' : `${DISTRICTS[district].name}風格`, view === 'style']);
-    for (const t of extTabs) { const lb = t.label(); if (lb) tabs.push([`x:${t.key}`, lb, view === `x:${t.key}`]); }
-    tabsEl.innerHTML = tabs.map(([k, n, on]) => `<button class="chip tab${on ? ' on' : ''}" data-k="${k}">${n}</button>`).join('');
+    // 城市建設介面 (James 2026-12-06「整理城市建設內的介面…區域變多時使用者的體驗也是操作簡單明瞭」, he
+    // picked plan A): the top row is a fixed few segments (城市 / 縫合 / 捷運) however many districts
+    // there are. 城市 opens on an overview (what is going on, my districts as cards, the next one to
+    // open); a district card opens that district's page, and its street style lives on that page.
+    const segs = [['city', '🏙 城市', tab === 'city']];
+    for (const t of extTabs) { const lb = t.label(); if (lb) segs.push([`x:${t.key}`, lb, tab === `x:${t.key}`]); }
+    segs.push(['mrt', `${districtOpen('mrt') ? '' : '🔒'}${DISTRICTS.mrt.name}`, tab === 'mrt']);
+    tabsEl.classList.add('civic-seg');
+    tabsEl.innerHTML = segs.map(([k, n, on]) => `<button class="chip tab${on ? ' on' : ''}" data-k="${k}">${n}</button>`).join('');
     tabsEl.querySelectorAll('button').forEach((b) => {
-      b.onclick = () => { const k = b.dataset.k; notice = ''; if (k === 'style' || k.startsWith('x:')) view = k; else { district = k.slice(2); view = null; } render(); };
+      b.onclick = () => { const k = b.dataset.k; notice = ''; openKey = null; if (k === tab && k === 'city') { district = null; view = null; } else goTab(k); render(); list.scrollTop = 0; };
     });
     list.innerHTML = '';
     if (notice) row(`⚠️ ${notice}`, '', [['知道了', () => { notice = ''; render(); }, false]]);
-    const ext = String(view).startsWith('x:') && extTabs.find((t) => `x:${t.key}` === view);
+    const ext = tab.startsWith('x:') && extTabs.find((t) => `x:${t.key}` === tab);
     if (ext) {
       ext.render({ row, tell, rerender: render, go: (d) => { close(); go?.(d); } });
       if (foot) foot.textContent = ext.foot || '';
       return;
     }
+    if (district == null) { renderOverview(); return; }
     if (foreignD(district) && !(view && LOT[view] && personal(view))) {
       if (view === 'style') { row(`${DISTRICTS[district].name}的街道風格由${ownerName(district)}決定`, `現在是「${STREET_STYLES[styleOf(district)]?.name || '紅磚老街'}」。`, [['返回', () => { view = null; render(); }, false]]); return; }
       renderForeign();
       return;
     }
-    if (starterD(district)) row(`🌱 ${DISTRICTS[district].name}是你的起始區`, '一開始就開放，建設都是半價。', []);
-    if (!districtOpen(district)) row(`🔒 ${DISTRICTS[district].full}還沒開放`, `開放條件：${needParts(district).map((q) => `${q.ok ? '✅' : '⬜'} ${q.text}`).join('<br>')}<br>現在可以先看看每塊地有哪些樣子。`, []);
+    if (district === 'mrt' && !districtOpen('mrt') && view == null) row(`🔒 ${DISTRICTS.mrt.full}還沒開放`, `開放條件：${needParts('mrt').map((q) => `${q.ok ? '✅' : '⬜'} ${q.text}`).join('<br>')}<br>現在可以先看看每一站有哪些樣子。`, []);
     const st = styleOf(district);
     if (view === 'style' && district === 'mrt') {
       row(`現在：${MRT_THEMES[st].name}`, `每一座我蓋的車站出入口都是這個主題。換主題要 ${MRT_THEME_COST} 條，馬上換好。`, [['返回', () => { view = null; render(); }, false]], themePic(st));
@@ -3688,7 +3691,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (view === 'style') {
       const s = CV().style[district] || {};
       const wait = s.key ? (s.since || 0) + STYLE_EVERY - clock.day : 0;
-      row(st ? `現在：${STREET_STYLES[st].name}` : '還沒選風格', s.next ? `🚧 第 ${dayOfDue(s.next.due)} 天早上 7 點換成「${STREET_STYLES[s.next.key].name}」` : st ? `換風格要 ${styleCost(district)} 條（已完成建設總價的 20%），工期 ${STYLE_DAYS} 天，${wait > 0 ? `還要 ${wait} 天才能再換` : '30 天能換一次'}。` : '第一次選免費。整區的鋪面、路燈和顏色都會照這個風格。', []);
+      row(st ? `現在：${STREET_STYLES[st].name}` : '還沒選風格', s.next ? `🚧 第 ${dayOfDue(s.next.due)} 天早上 7 點換成「${STREET_STYLES[s.next.key].name}」` : st ? `換風格要 ${styleCost(district)} 條（已完成建設總價的 20%），工期 ${STYLE_DAYS} 天，${wait > 0 ? `還要 ${wait} 天才能再換` : '30 天能換一次'}。` : '第一次選免費。整區的鋪面、路燈和顏色都會照這個風格。', [['返回', () => { view = null; render(); }, false]]);
       for (const [k, S] of Object.entries(STREET_STYLES)) {
         const using = st === k;
         if (using) { row(`✅ ${S.name}`, S.desc, [], stylePic(k)); continue; }
@@ -3698,6 +3701,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
         ], stylePic(k));
       }
       if (!builtIn(district).length) row('', '「在現場看看」要等這一區有蓋好的地方才看得出來。', []);
+      if (foot) foot.textContent = '整區的鋪面、路燈和顏色都照街道風格。第一次選免費，之後換要花小魚乾。';
       return;
     }
     if (view && LOT[view] && isM(LOT[view]) && foreignLot(view)) {
@@ -3772,11 +3776,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       if (foot) foot.textContent = '每一站可以挑出入口的樣子，捐滿就開工；同一條線上相鄰的兩站都蓋好，那一段隔天早上 7 點通車。完工會發 10% 紅包。';
       return;
     }
-    for (const lot of LOTS.filter((l) => l.district === district)) {
-      const r = R(lot.id);
-      row(lot.name, status(lot.id) + (afterOf(lot.id) ? `<br>${afterText(lot.id)}` : ''), [...goBtn(lot.id), ...(stateOf(lot.id) === 'busy' ? [[`🔨 趕工 ${rushCost(lot.id)} 條`, () => rush(lot.id), false]] : []), ['看看', () => { view = lot.id; render(); }, true]], r?.built ? optPic(lot.id, r.built) : r?.opt ? optPic(lot.id, r.opt) : optPic(lot.id, Object.keys(lot.opts)[0]));
-    }
-    if (foot) foot.textContent = '每塊地可以挑想要的樣子，捐滿就開工；同一區可以同時蓋兩塊，300 條以下當天晚上就好，也可以付錢趕工。完工會發 10% 紅包。';
+    renderDistrict();
   }
   // ---- 共享世界 (shared.js) ----
   // what this player has standing (or being built) in the given districts, for the world record
@@ -3834,10 +3834,136 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     });
     return true;
   }
+
+  // ---- 城市總覽 / 區域頁 (James 2026-12-06, plan A) ----
+  const TAIPEI = ['shilin', 'datong', 'zhongshan', 'wanhua', 'beitou', 'xinyi', 'zhongzheng', 'daan', 'jingmei', 'muzha'];
+  const realDs = () => Object.keys(DISTRICTS).filter((d) => d !== 'mrt');
+  const lotsIn = (d) => LOTS.filter((l) => l.district === d);
+  const goingOn = (id) => {
+    if (foreignLot(id)) return false;
+    const s = stateOf(id);
+    if (s === 'busy' || s === 'queued' || s === 'funding' || s === 'rebuildFund' || afterOf(id)) return true;
+    const r = R(id);
+    return !!(r?.built && nextLevel(id) && (r.upPaid || 0) > 0);
+  };
+  const shortState = (id) => {
+    const r = R(id);
+    const s = stateOf(id);
+    if (s === 'busy') return `🚧 ${r.upgrading ? '擴建中' : `施工中：${optName(id, r.opt)}`}，${whenDone(r.due)}完工`;
+    if (s === 'queued') return `⏳ 募滿了，等這一區前面的工程做完就開工`;
+    if (s === 'funding' || s === 'rebuildFund') return `${s === 'rebuildFund' ? '改建' : phaseText(id)}募資中：${optName(id, r.opt)} ${barHtml(r.paid, priceOf(id))}${r.paid} / ${priceOf(id)} 條`;
+    if (afterOf(id)) return afterText(id);
+    if (r?.built && nextLevel(id)) return `擴建募資中 ${barHtml(r.upPaid || 0, nextLevel(id).fish)}${r.upPaid || 0} / ${nextLevel(id).fish} 條`;
+    return '';
+  };
+  const openLot = (id) => { if (isM(LOT[id])) goTab('mrt'); else { tab = 'city'; district = LOT[id].district; } view = id; openKey = null; render(); list.scrollTop = 0; };
+  const openD = (d) => { district = d; cityD = d; view = null; openKey = null; render(); list.scrollTop = 0; };
+  function goTab(k) {
+    if (tab === 'city') cityD = district;
+    tab = k;
+    view = null;
+    district = k === 'city' ? cityD : k === 'mrt' ? 'mrt' : district;
+  }
+  function heading(text, right = '') {
+    const li = document.createElement('li');
+    li.className = 'civic-h';
+    li.innerHTML = `<span>${text}</span><span>${right}</span>`;
+    list.appendChild(li);
+  }
+  function foldHead(key, text, n) {
+    const on = openKey === key;
+    const li = document.createElement('li');
+    li.className = 'civic-fold';
+    li.innerHTML = `<span><span class="fold-caret">${on ? '▾' : '▸'}</span> ${text}（${n}）</span>`;
+    li.onclick = () => { openKey = on ? null : key; render(); };
+    list.appendChild(li);
+    return on;
+  }
+  // a district as a small card: name, how much is built, its street style, a red dot for what is going on
+  function cards(ds) {
+    const li = document.createElement('li');
+    li.className = 'civic-cards';
+    for (const d of ds) {
+      const all = lotsIn(d).filter((l) => !personal(l.id));
+      const done = all.filter((l) => V(l.id)?.built).length;
+      const dot = all.filter((l) => goingOn(l.id)).length;
+      const open = districtOpen(d);
+      const st = styleOf(d);
+      const sub = foreignD(d) ? `${ownerName(d)}的區` : !open ? `🔒 ${needParts(d).filter((q) => q.ok).length} / ${needParts(d).length} 個條件` : done === all.length && all.length ? '全部完成 🎉' : st ? STREET_STYLES[st]?.name || '' : '還沒選風格';
+      const b = document.createElement('button');
+      b.className = `civic-card${open ? '' : ' locked'}`;
+      b.innerHTML = `${dot ? `<i class="dot">${dot}</i>` : ''}<b>${starterD(d) ? '🌱' : foreignD(d) ? '👥' : ''}${DISTRICTS[d].name}</b><small>${done} / ${all.length}・${sub}</small>${barHtml(done, all.length)}`;
+      b.onclick = () => openD(d);
+      li.appendChild(b);
+    }
+    list.appendChild(li);
+  }
+  function renderOverview() {
+    // what is going on: building, raising money, a 完工任務 waiting, each with its button
+    const now = LOTS.filter((l) => goingOn(l.id));
+    heading('正在進行', now.length ? String(now.length) : '');
+    if (!now.length) row('現在沒有在蓋的東西', '點下面的區域，挑一塊地開始捐吧。', []);
+    for (const l of now) {
+      const id = l.id;
+      const s = stateOf(id);
+      const r = R(id);
+      const where = isM(l) ? '🚇 ' : `${DISTRICTS[l.district].name}・`;
+      const btn = s === 'busy' ? [[`🔨 趕工 ${rushCost(id)}`, () => rush(id), false]] : afterOf(id) ? goBtn(id) : (s === 'funding' || s === 'rebuildFund') ? [['捐款', () => openLot(id), true]] : r?.built && nextLevel(id) ? [['捐款', () => openLot(id), true]] : [];
+      const li = row(`${where}${l.name}`, shortState(id), btn, optPic(id, r?.opt || r?.built || Object.keys(l.opts)[0]));
+      li.classList.add('civic-now');
+      li.querySelector('div').onclick = () => openLot(id);
+    }
+    const mine = realDs().filter((d) => !foreignD(d) && districtOpen(d));
+    const groups = [['新北市', mine.filter((d) => !TAIPEI.includes(d))], ['台北市', mine.filter((d) => TAIPEI.includes(d))]].filter((g) => g[1].length);
+    groups.forEach(([name, ds], i) => { heading(i ? '' : '我的區域', name); cards(ds); });
+    // the next districts to open: the closest ones (most conditions met) stay out, the rest fold away
+    const shut = realDs().filter((d) => !foreignD(d) && !districtOpen(d));
+    const score = (d) => { const q = needParts(d); return q.filter((x) => x.ok).length / Math.max(1, q.length); };
+    const next = shut.filter((d) => !guardedOut(d)).sort((a, b) => score(b) - score(a)).slice(0, 2);
+    if (next.length) {
+      heading('快開放了');
+      for (const d of next) {
+        const q = needParts(d);
+        const left = q.filter((x) => !x.ok);
+        const li = row(`🔒 ${DISTRICTS[d].name}`, `${barHtml(q.length - left.length, q.length)}${q.length - left.length} / ${q.length} 個條件・還差：${left.map((x) => x.text).join('、')}`, [['看看', () => openD(d), false]]);
+        li.classList.add('civic-now');
+      }
+    }
+    const rest = shut.filter((d) => !next.includes(d));
+    if (rest.length && foldHead('ov:shut', '🔒 還沒開放的區', rest.length)) cards(rest);
+    const theirs = realDs().filter((d) => foreignD(d));
+    if (theirs.length && foldHead('ov:theirs', `👥 ${shared?.partner?.name || '朋友'}的區`, theirs.length)) cards(theirs);
+    if (foot) foot.textContent = '每塊地可以挑想要的樣子，捐滿就開工；同一區可以同時蓋兩塊，300 條以下當天晚上就好，也可以付錢趕工。完工會發 10% 紅包。';
+  }
+  const backBtn = () => ['‹ 城市', () => { district = null; cityD = null; view = null; openKey = null; render(); list.scrollTop = 0; }, false];
+  function renderDistrict() {
+    const all = lotsIn(district);
+    const done = all.filter((l) => !personal(l.id) && V(l.id)?.built).length;
+    const total = all.filter((l) => !personal(l.id)).length;
+    const st = styleOf(district);
+    const open = districtOpen(district);
+    const head = row(`${DISTRICTS[district].name} <small class="civic-sub">${DISTRICTS[district].full !== DISTRICTS[district].name ? DISTRICTS[district].full.replace(DISTRICTS[district].name, '').replace(/[（）]/g, '') + '・' : ''}${done} / ${total}</small>`, `${barHtml(done, total)}${starterD(district) ? '🌱 起始區：一開始就開放，建設都是半價。' : ''}`, [backBtn()]);
+    head.classList.add('civic-head');
+    if (!open) row('🔒 還沒開放', `開放條件：<br>${needParts(district).map((q) => `${q.ok ? '✅' : '⬜'} ${q.text}`).join('<br>')}<br>現在可以先看看每塊地有哪些樣子。`, []);
+    else row(`🧱 街道風格：${st ? STREET_STYLES[st].name : '還沒選'}`, st ? '整區的鋪面和路燈都照這個風格。' : '第一次選免費，選好才能開始捐。', [[st ? '換風格' : '去選', () => { view = 'style'; openKey = null; render(); list.scrollTop = 0; }, !st]], st ? stylePic(st) : null).classList.add('civic-style');
+    const lotRow = (lot, extra = '') => {
+      const r = R(lot.id);
+      return row(lot.name, status(lot.id) + (afterOf(lot.id) ? `<br>${afterText(lot.id)}` : '') + extra, [...goBtn(lot.id), ...(stateOf(lot.id) === 'busy' ? [[`🔨 趕工 ${rushCost(lot.id)} 條`, () => rush(lot.id), false]] : []), ['看看', () => { view = lot.id; openKey = null; render(); list.scrollTop = 0; }, true]], r?.built ? optPic(lot.id, r.built) : r?.opt ? optPic(lot.id, r.opt) : optPic(lot.id, Object.keys(lot.opts)[0]));
+    };
+    const going = all.filter((l) => goingOn(l.id));
+    const built = all.filter((l) => !going.includes(l) && stateOf(l.id) === 'built');
+    const free = all.filter((l) => !going.includes(l) && !built.includes(l) && (!open || lotOpen(l)));
+    const later = all.filter((l) => !going.includes(l) && !built.includes(l) && !free.includes(l));
+    if (going.length) { heading('進行中'); going.forEach((l) => lotRow(l)); }
+    if (free.length) { heading(open ? '可以蓋' : '這一區的地'); free.forEach((l) => lotRow(l)); }
+    if (later.length) { heading('之後才能蓋'); later.forEach((l) => lotRow(l)); }
+    if (built.length && foldHead(`built:${district}`, '✅ 已經蓋好', built.length)) built.forEach((l) => lotRow(l));
+    if (foot) foot.textContent = '每塊地可以挑想要的樣子，捐滿就開工；同一區可以同時蓋兩塊，300 條以下當天晚上就好，也可以付錢趕工。完工會發 10% 紅包。';
+  }
   // a district of the other player's in the panel: what stands there, nothing to pay for
   function renderForeign() {
     const who = ownerName(district);
-    row(`👥 ${DISTRICTS[district].full}是${who}的區`, `${who}蓋好的地方都可以去逛、去用；這一區只有${who}能蓋。${shared.online() ? `${who}現在在線上。` : `${who}不在線上時，工程會暫停（屋主休息中）。`}`, []);
+    row(`👥 ${DISTRICTS[district].full}是${who}的區`, `${who}蓋好的地方都可以去逛、去用；這一區只有${who}能蓋。${shared.online() ? `${who}現在在線上。` : `${who}不在線上時，工程會暫停（屋主休息中）。`}`, [backBtn()]);
     for (const lot of LOTS.filter((l) => l.district === district)) {
       if (personal(lot.id)) continue;
       const v = V(lot.id);
@@ -3847,7 +3973,8 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     }
     if (foot) foot.textContent = `共享世界：每一區只屬於一個人，誰先在那一區捐款就是誰的。`;
   }
-  function open(id = null) { endTry(); view = id; notice = ''; openKey = null; if (id && LOT[id]) district = LOT[id].district; panel.classList.add('show'); render(); }
+  // (opened from the menu it starts on the 城市 overview; opened for a lot, on that lot's page)
+  function open(id = null) { endTry(); notice = ''; openKey = null; panel.classList.add('show'); if (id && LOT[id]) { openLot(id); return; } tab = 'city'; district = null; cityD = null; view = null; render(); list.scrollTop = 0; }
   function close() { panel.classList.remove('show'); }
 
   // ---- every second: finish work, start the next, lamps at night ----
