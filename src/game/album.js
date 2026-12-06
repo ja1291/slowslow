@@ -18,6 +18,7 @@ import { FISH } from './fishing.js';
 import { MRT_STAMPS, drawStamp } from './mrt.js';
 import { NAP_SPOTS, napSpotOf, napProp } from './nap.js';
 import { CRAFT_ITEMS } from './craft.js';
+import { FORTUNES, fortuneName, slipPic, TEMPLE_COUNT } from './temple.js';
 import { MRT_STATIONS, MRT_LINES } from './mrt-data.js';
 
 // 圖鑑與成就 (James 2026-12-04): a record of everything the cat has had in its paws, and the
@@ -190,6 +191,11 @@ function buildPages() {
     id, name: CATALOG[id].name, item: id, desc: CATALOG[id].desc, pic: () => thumbOf('item', id), flag: (ex, d) => (d?.craft?.made || []).includes(id),
     hint: look[3] ? `${cls.name}課的稀有花樣。選「？隨機」才有機會做出來，星星越多機會越大。` : `慢慢手作工坊的${cls.name}課（12:00～18:00），選「${look[1]}」。`,
   }));
+  // 籤詩 (James 2026-12-06, temple.js): the verses drawn at the 福德宮
+  const fortunes = FORTUNES.map((f, i) => ({
+    id: `fortune_${i}`, name: fortuneName(i), desc: f[1].join('，') + '。', pic: () => slipPic(i), flag: (ex, d) => (d?.temple?.seen || []).includes(i),
+    hint: '到任何一間福德宮（06:00～21:00）添香油錢求籤，一天一支。香油錢越多，好籤越多。',
+  }));
   return [
     { key: 'civic', name: '城市建設', list: civic },
     { key: 'mrt', name: '捷運集章', list: mrt },
@@ -202,6 +208,7 @@ function buildPages() {
     { key: 'dog', name: '街犬朋友', list: dogs },
     { key: 'nap', name: '午睡地點', list: naps },
     { key: 'craft', name: '手作作品', list: crafts },
+    { key: 'fortune', name: '籤詩', list: fortunes },
     { key: 'crop', name: '作物', list: crops },
     { key: 'dish', name: '料理', list: dishes },
     { key: 'food', name: '小吃', list: foods },
@@ -371,6 +378,10 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give, o
     ['craftRare', '窯變驚喜', '做出一件稀有花樣的手作作品', 30, () => [CRAFT_ITEMS.filter((c) => c.look[3] && seenOf('craft').includes(c.id)).length, 1]],
     ['nap1', '一起睡午覺', '第一次陪街貓或街犬朋友睡午覺', 10, () => [countSeen('nap'), 1]],
     ['nap5', '午睡專家', '在 5 種不同的地方睡過午覺', 40, () => [countSeen('nap'), 5]],
+    ['fortune1', '第一支籤', '在福德宮求到第一支籤', 10, () => [save.data.temple?.draws || 0, 1]],
+    ['fortuneTop', '上上大吉', '求到一支上上籤', 30, () => [save.data.temple?.top || 0, 1]],
+    ['temple5', '拜拜走透透', '在 5 間不同的福德宮拜過拜', 40, () => [(save.data.temple?.visited || []).length, 5]],
+    ['templeAll', '土地公都認識我', `${TEMPLE_COUNT} 間福德宮全部拜過`, 150, () => [(save.data.temple?.visited || []).length, TEMPLE_COUNT]],
     ['buskerAll', '街頭藝術的朋友', '4 種街頭藝人的回禮都收到了', 40, () => [countSeen('busker'), total('busker')]],
   ];
   // 圖鑑徽章 (James 2026-12-05: 圖鑑收集的獎勵加好一點，吸引玩家去蒐集；徽章可以放在收藏室). Every page of
@@ -407,7 +418,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give, o
     ['work', '工作', /^(firstPay|work|promo|talk)/],
     ['home', '家與布置', /^(firstWall|likeHome|comfort|homeLv|set|furn|landlord|basement|craft)/],
     ['farm', '種田料理', /^(crops|cook|food|bento)/],
-    ['explore', '探索旅行', /^(spot|find|busker|trip)/],
+    ['explore', '探索旅行', /^(spot|find|busker|trip|fortune|temple)/],
     ['animal', '街貓街犬', /^(stray|dog|nap)/],
     ['fish', '釣魚', /^fish/],
     ['mrt', '捷運', /^mrt/],

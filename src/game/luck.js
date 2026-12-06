@@ -1,3 +1,4 @@
+import { buffOn } from './buffs.js';
 import { ui } from './uiscale.js';
 // 幸運彩券 (James 2026-12-04): its own corner of the menu, 刮刮樂 and 樂透. Small daily fun, never a
 // way to earn a living: both about break even on average (James: not a loss) and both are capped.
@@ -15,7 +16,9 @@ import { play } from './sfx.js';
 import { EASE } from './ui.js';
 
 const SCRATCH_COST = 5;
-const SCRATCH_PER_DAY = 2; // James 2026-12-04: two a day
+const SCRATCH_BASE = 2; // James 2026-12-04: two a day
+// 籤：財運 (James 2026-12-06, temple.js): one more card on a lucky day
+const perDay = () => SCRATCH_BASE + (buffOn('luckScratch') ? 1 : 0);
 // James 2026-12-04: wins more often (about 60%) and more prize tiers; still under the 5 it costs on average
 // James 2026-12-04 (later): not a small loss — at least break even. Average payout ≈ 5.06 per 5 spent.
 // James 2026-12-05: win more often still — about 74%, average ≈ 5.33 per 5 spent
@@ -53,7 +56,7 @@ export function createLuck({ save, clock, thoughts, onChange }) {
   function render(el) {
     box = el;
     const l = L();
-    const sLeft = SCRATCH_PER_DAY - scratchedToday();
+    const sLeft = perDay() - scratchedToday();
     const tLeft = LOTTO_PER_WEEK - ticketsThisWeek();
     const fish = save.data.fish;
     const mine = l.tickets.filter((t) => t.week === week());
@@ -89,7 +92,7 @@ export function createLuck({ save, clock, thoughts, onChange }) {
 
   // ---- 刮刮樂 ----
   function scratch() {
-    if (scratchedToday() >= SCRATCH_PER_DAY || save.data.fish < SCRATCH_COST) return;
+    if (scratchedToday() >= perDay() || save.data.fish < SCRATCH_COST) return;
     const l = L();
     if (l.day !== clock.day) { l.day = clock.day; l.scratched = 0; }
     l.scratched++;

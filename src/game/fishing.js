@@ -1,3 +1,4 @@
+import { buffOn } from './buffs.js';
 import * as THREE from 'three';
 
 // 河堤釣魚 (James 2026-12-05): at the three riverbank secret places (explore.js) 小咪 can sit on
@@ -166,7 +167,11 @@ export function createFishing({ explore, world, save, clock, game, player, needs
     if (g.stage === 'bite') {
       // what is it? rubbish now and then, otherwise a fish of this water
       const fishHere = FISH.filter((f) => f.where.includes(g.place));
-      g.catch = Math.random() < 0.08 ? { junk: pickBy(JUNK) } : { fish: pickBy(fishHere) };
+      // 籤：漁獲 (James 2026-12-06, temple.js): no rubbish, the rarer fish (w ≤ 4) twice as likely
+      const lucky = buffOn('luckFish');
+      const pool = lucky ? fishHere.map((f) => (f.w <= 4 ? { ...f, w: f.w * 2, base: f } : f)) : fishHere;
+      const pf = pickBy(pool);
+      g.catch = !lucky && Math.random() < 0.08 ? { junk: pickBy(JUNK) } : { fish: pf.base || pf };
       const hard = g.catch.fish?.hard || 1;
       g.stage = 'reel';
       g.pos = 0;

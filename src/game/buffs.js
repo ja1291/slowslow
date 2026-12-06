@@ -7,6 +7,10 @@
 export const BUFFS = {
   outdoorSpeed: { icon: '🏃', name: '身體健康', text: '室外移動速度 ×2' },
   familyHunger: { icon: '🤫', name: '家人別吵', text: '家人肚子餓的速度減半' },
+  // 求籤 (James 2026-12-06, temple.js): a good fortune lasts until midnight that day
+  luckFish: { icon: '🎣', name: '籤：漁獲', text: '稀有魚上鉤的機會 ×2，不會釣到垃圾' },
+  luckScratch: { icon: '🎫', name: '籤：財運', text: '今天刮刮樂可以多刮一張' },
+  luckHeart: { icon: '💕', name: '籤：家和', text: '拉拉、高市長的好感多加五成（不算每日上限）' },
 };
 
 let save = null;
@@ -25,6 +29,14 @@ export function grantBuff(key, days) {
   if (!save || !clock || !BUFFS[key]) return;
   const b = save.data.buffs || (save.data.buffs = {});
   b[key] = Math.max(b[key] || 0, clock.total) + days * 1440;
+  save.update({ buffs: b });
+}
+
+// until a given game minute (a same-day buff ends at midnight: clock.day * 1440)
+export function grantBuffUntil(key, end) {
+  if (!save || !clock || !BUFFS[key]) return;
+  const b = save.data.buffs || (save.data.buffs = {});
+  b[key] = Math.max(b[key] || 0, end);
   save.update({ buffs: b });
 }
 

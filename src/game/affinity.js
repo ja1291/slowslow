@@ -1,3 +1,4 @@
+import { buffOn } from './buffs.js';
 import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { CATALOG, DISHES } from './furniture.js';
@@ -128,11 +129,14 @@ export function createAffinity({ save, clock, needs, thoughts, mail, give }) {
     const before = heartsOf(s.p);
     s.p += got;
     if (!free) s.today += got;
+    // 籤：家和 (James 2026-12-06, temple.js): half as much again, outside the daily cap
+    let extra = 0;
+    if (!free && buffOn('luckHeart')) { extra = Math.ceil(got / 2); s.p += extra; }
     const after = heartsOf(s.p);
     for (let lv = before + 1; lv <= after; lv++) levelUp(who, lv);
     persist();
-    onChange?.(who, got);
-    return got;
+    onChange?.(who, got + extra);
+    return got + extra;
   }
   // (James 2026-12-06, the cheaper ♥1–♥3 above) once per save: a heart the new lines already give
   // but the old ones didn't gets its letter now (only those: a letter already sent isn't sent again)

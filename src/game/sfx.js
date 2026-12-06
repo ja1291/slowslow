@@ -584,6 +584,18 @@ export function createSfx({ enabled = true } = {}) {
       strike({ t: 1.45, f: 2093, partials: MAT.marimba, vol: 0.03, tick: 0 });
       strike({ t: 1.62, f: 2093, partials: MAT.marimba, vol: 0.03, tick: 0 });
     },
+    // 福德宮 (James 2026-12-06, temple.js): the bronze bell by the altar (one low, long stroke),
+    // the 籤筒 shaken (a rattle of bamboo sticks) and the two 筊 landing on the stone floor
+    templeBell() { if (!ok('templeBell', 1500)) return; strike({ f: 196, partials: MAT.tubular, vol: 0.07, tick: 0.15, tickF: 900 }); strike({ t: 0.01, f: 392.5, partials: MAT.tubular, vol: 0.025, tick: 0 }); },
+    sticks() {
+      if (!ok('sticks', 900)) return;
+      for (let i = 0; i < 16; i++) strike({ t: i * 0.045 + rnd(0, 0.02), f: rnd(1500, 2300), partials: MAT.wood, vol: 0.03 * rnd(0.5, 1), tick: 0.6, pan: rnd(-0.2, 0.2) });
+      strike({ t: 0.85, f: 1300, partials: MAT.wood, vol: 0.05, tick: 0.8 }); // the one that falls out
+    },
+    jiao() {
+      if (!ok('jiao', 600)) return;
+      [[0, 900], [0.06, 820], [0.18, 950], [0.24, 860], [0.33, 900]].forEach(([t, f], i) => strike({ t, f, partials: MAT.wood, vol: 0.07 / (1 + i * 0.4), tick: 0.7, pan: i % 2 ? 0.15 : -0.15 }));
+    },
     // trouble in class: two low bells, falling, not a beeping alarm
     alarm() { if (!ok('alarm', 4000)) return; strike({ f: 523, partials: MAT.tubular, vol: 0.05 }); strike({ t: 0.5, f: 415, partials: MAT.tubular, vol: 0.05 }); },
     // the lift arriving

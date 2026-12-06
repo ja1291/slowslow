@@ -2506,6 +2506,27 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       }
     }
   }
+  // 福德宮 (James 2026-12-06, temple.js: 添香油錢・求籤): a small temple in every district, between its
+  // two gas stations (they sit on opposite sides of the centre), found after everything else so
+  // nothing older moves.
+  {
+    const o = { late: true, extra: true, gen5: true, post: true };
+    const mine = [];
+    const areas = [...new Set(lots.filter((q) => /^gas_[a-z]+_\d$/.test(q.purpose)).map((q) => q.purpose.split('_')[1]))];
+    for (const area of areas) {
+      const g = [0, 1].map((i) => lots.find((q) => q.purpose === `gas_${area}_${i}`)).filter(Boolean);
+      const cx = g.reduce((a, q) => a + q.x, 0) / g.length;
+      const cz = g.reduce((a, q) => a + q.z, 0) / g.length;
+      const got = findLot(cx + 70, cz + 50, 14, 12, { ...o, purpose: `temple_${area}`, search: 260 }) || findLot(cx + 70, cz + 50, 14, 12, { ...o, purpose: `temple_${area}`, search: 480 });
+      if (got) mine.push(got);
+    }
+    if (!(cacheOk && fromCache)) {
+      for (const b of bldgs) {
+        if (b.dead) continue;
+        for (const k of mine) if (Math.abs(b.x - k.x) < 40 && Math.hypot(b.x - k.x, b.z - k.z) < k.r + b.r + 1) { b.dead = 1; mrtCleared++; break; }
+      }
+    }
+  }
   rec.bldgs = bldgs;
   rec.nRand = fromCache ? cache.nRand : nRand;
   const TINTS = ['#e6dfd2', '#d9d4ca', '#cfc7b8', '#e9e3d6', '#c3c8ca', '#ddd1bd', '#cdc3b3', '#e3d7c3', '#d3d6d2'].map((c) => new THREE.Color(c));
