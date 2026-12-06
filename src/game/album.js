@@ -16,6 +16,7 @@ import { snap } from './thumbs.js';
 import { swatchOf } from './icons.js';
 import { FISH } from './fishing.js';
 import { MRT_STAMPS, drawStamp } from './mrt.js';
+import { NAP_SPOTS, napSpotOf, napProp } from './nap.js';
 import { MRT_STATIONS, MRT_LINES } from './mrt-data.js';
 
 // 圖鑑與成就 (James 2026-12-04): a record of everything the cat has had in its paws, and the
@@ -176,6 +177,13 @@ function buildPages() {
     pic: () => swatchOf('mrtStamp:' + k, (g, n) => drawStamp(g, n, k)),
     hint: `搭慢慢捷運到${MRT_STATIONS[k].name}站，出站就會蓋章。`,
   }));
+  // 午睡地點 (James 2026-12-06): where 小咪 has napped with a street friend (explore.js 一起午睡)
+  const napFans = (sp) => [...STRAYS, ...STRAY_DOGS].filter((d) => napSpotOf(d, d.dog ? STRAY_DOGS : STRAYS).id === sp.id).slice(0, 3).map((d) => d.name).join('、');
+  const naps = NAP_SPOTS.map((sp) => ({
+    id: `nap_${sp.id}`, name: sp.name, desc: sp.desc, flag: (ex) => (ex.naps || []).includes(sp.id),
+    pic: () => snap(`nap:${sp.id}`, () => napProp(sp.id).group, { angle: 0.7, tilt: 0.45, pad: 1.15 }),
+    hint: `中午 12:00～15:00，跟喜歡睡在這裡的${sp.dog ? '街犬' : '街貓'}朋友一起午睡（像是${napFans(sp)}）。`,
+  }));
   return [
     { key: 'civic', name: '城市建設', list: civic },
     { key: 'mrt', name: '捷運集章', list: mrt },
@@ -186,6 +194,7 @@ function buildPages() {
     { key: 'busker', name: '藝人回禮', list: busker },
     { key: 'stray', name: '街貓朋友', list: strays },
     { key: 'dog', name: '街犬朋友', list: dogs },
+    { key: 'nap', name: '午睡地點', list: naps },
     { key: 'crop', name: '作物', list: crops },
     { key: 'dish', name: '料理', list: dishes },
     { key: 'food', name: '小吃', list: foods },
@@ -351,6 +360,8 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give, o
     ['dresser', '衣櫃滿滿', '擁有 6 件衣服', 20, () => [(save.data.wardrobe?.owned || []).length, 6]],
     ['saver', '小富翁', '身上有 500 條小魚乾', 20, () => [Math.floor(save.data.fish || 0), 500]],
     ['busker1', '捧場的觀眾', '打賞街頭藝人，收到第一份回禮', 10, () => [countSeen('busker'), 1]],
+    ['nap1', '一起睡午覺', '第一次陪街貓或街犬朋友睡午覺', 10, () => [countSeen('nap'), 1]],
+    ['nap5', '午睡專家', '在 5 種不同的地方睡過午覺', 40, () => [countSeen('nap'), 5]],
     ['buskerAll', '街頭藝術的朋友', '4 種街頭藝人的回禮都收到了', 40, () => [countSeen('busker'), total('busker')]],
   ];
   // 圖鑑徽章 (James 2026-12-05: 圖鑑收集的獎勵加好一點，吸引玩家去蒐集；徽章可以放在收藏室). Every page of
@@ -388,7 +399,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give, o
     ['home', '家與布置', /^(firstWall|likeHome|comfort|homeLv|set|furn|landlord|basement)/],
     ['farm', '種田料理', /^(crops|cook|food|bento)/],
     ['explore', '探索旅行', /^(spot|find|busker|trip)/],
-    ['animal', '街貓街犬', /^(stray|dog)/],
+    ['animal', '街貓街犬', /^(stray|dog|nap)/],
     ['fish', '釣魚', /^fish/],
     ['mrt', '捷運', /^mrt/],
     ['civic', '城市建設', /^(civic|shelter|rescue|adopt)/],

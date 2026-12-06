@@ -5,6 +5,7 @@ import { makePerson } from './npc.js';
 import { gridPlan } from './walkpilot.js';
 import { seedName, CATALOG } from './furniture.js';
 import { CLOTHES, CAT_WEAR } from './wardrobe.js';
+import { NAP_SPOTS, napSpotOf, napProp, DREAMS } from './nap.js';
 
 // 探索 (James 2026-12-05): three things to find on foot.
 //
@@ -1405,7 +1406,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       get r() { return satisfied(c) ? 1.3 : 2.8; }, // the ones done for today don't crowd the button
       get x() { return c.x; },
       get z() { return c.z; },
-      enabled: () => !['lead', 'fetch', 'pounce', 'sitwith'].includes(c.state) && !!c.m?.group.visible,
+      enabled: () => !['lead', 'fetch', 'pounce', 'sitwith', 'napwith'].includes(c.state) && !!c.m?.group.visible,
       get label() {
         const s = catSave(c);
         if (s.friend) return `陪${c.def.name}（摸摸・玩・散步${undiscovered(c).length ? '・帶路' : ''}）`;
@@ -1567,6 +1568,8 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       ['treat', '🍖 給點心', f || '背包沒有'],
     ];
     if (undiscovered(c).length) opts.push(['lead', '🗺️ 帶我去', '牠知道祕密的地方']);
+    // 午睡 (James 2026-12-06): 12:00–15:00, first in the list
+    if (napTime()) opts.unshift(['nap', '💤 一起午睡', `牠想睡在${napSpotOf(c.def, dog ? STRAY_DOGS : STRAYS).name}`]);
     pel.innerHTML = `<div class="who">${c.def.name}</div><div class="sub">好感 <b>${hearts}</b></div>
       <div class="grid">${opts.map(([k, l, sub]) => `<button class="chip" data-a="${k}"${k === 'treat' && !f ? ' disabled' : ''}>${l}<small>${sub}</small></button>`).join('')}</div>
       <button class="chip" data-a="x">先這樣</button>`;
@@ -1619,6 +1622,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     const first = (k) => { if (s[k] === clock.day) return false; s[k] = clock.day; persist(); return true; };
     face(c, player.pos.x, player.pos.z);
     if (a === 'lead') { const todo = undiscovered(c); if (todo.length) startLead(c, todo[0]); return; }
+    if (a === 'nap') { askNap(c); return; }
     if (a === 'brush') {
       const f1 = first('brushDay');
       c.state = 'brush';
@@ -1740,6 +1744,130 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     sfx?.woof?.(2);
     bubbles.show(c.sp, '汪！', bh(c), 1.4);
     thoughts.say(`球丟出去囉！${c.def.name}衝了出去。`);
+  }
+
+  // ---- 一起午睡 (James 2026-12-06: 中午到下午太長，選了「街貓午睡＋陪睡快轉」) ----
+  // 12:00–15:00 a friend can be asked to nap together. It curls up on its favourite spot (nap.js), 小咪
+  // lies down beside it and time runs 40× (like the night) to the hour picked: an hour, two, or
+  // 18:00 when the evening side jobs open. Getting up early (moving) ends it there. The first nap
+  // with each spot fills a page of the 圖鑑 (午睡地點); on waking a dream, and now and then a
+  // small thank-you left by the friend.
+  const NAP_FROM = 12 * 60;
+  const NAP_TO = 15 * 60;
+  const napTime = () => clock.dayMin >= NAP_FROM && clock.dayMin < NAP_TO && !nap;
+  let nap = null; // { c, spot, prop, from, to }
+  const hhmm = (m) => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0')}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
+  const napBar = document.createElement('div');
+  napBar.className = 'napbar';
+  const ncss = document.createElement('style');
+  ncss.textContent = `
+  .napbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom)); background: rgba(255,253,248,0.95); border-radius: 16px; padding: 8px 10px 8px 14px; z-index: 39; display: none; align-items: center; gap: 10px; box-shadow: 0 6px 20px rgba(43,45,51,0.18); font-size: 14px; }
+  .napbar.show { display: flex; }
+  .napbar b { font-size: 15px; }
+  .napbar small { display: block; opacity: 0.65; font-size: 12px; }
+  .napbar .chip { min-height: 36px; padding: 4px 12px; }
+  `;
+  document.head.appendChild(ncss);
+  document.body.appendChild(napBar);
+  function askNap(c) {
+    const now = clock.total;
+    const day0 = now - clock.dayMin;
+    const spot = napSpotOf(c.def, c.def.dog ? STRAY_DOGS : STRAYS);
+    const opts = [['1', '睡 1 小時', `到 ${hhmm(now + 60)}`, now + 60], ['2', '睡 2 小時', `到 ${hhmm(now + 120)}`, now + 120]];
+    // it waits while she decides (else a friend already seen today wanders off and the menu closes)
+    c.state = 'sitwith';
+    c.t = 30;
+    c.purrT = 6;
+    if (day0 + 18 * 60 - now > 150) opts.push(['18', '睡到 18:00', '晚上的兼差開始了', day0 + 18 * 60]);
+    pel.innerHTML = `<div class="who">💤 和${c.def.name}一起午睡</div><div class="sub">牠想睡在${spot.name}。睡多久？（中途想起來，動一下就醒了）</div>
+      <div class="grid">${opts.map(([k, l, sub]) => `<button class="chip" data-k="${k}">${l}<small>${sub}</small></button>`).join('')}</div>
+      <button class="chip" data-k="x">先不要</button>`;
+    pel.querySelectorAll('button').forEach((bt) => {
+      bt.onclick = () => {
+        const o = opts.find((q) => q[0] === bt.dataset.k);
+        closePet();
+        if (o) startNap(c, o[3]);
+        else { c.state = 'idle'; c.t = 2; }
+      };
+    });
+    petOf = c;
+    pel.classList.add('show');
+  }
+  function startNap(c, to) {
+    if (nap) return;
+    const spot = napSpotOf(c.def, c.def.dog ? STRAY_DOGS : STRAYS);
+    if (c.walk) endWalk(c, 'asked');
+    const pr = napProp(spot.id);
+    pr.group.position.set(c.x, 0, c.z);
+    pr.group.rotation.y = c.heading;
+    root.add(pr.group);
+    // 小咪 lies on the ground beside it (beside the prop's edge, wherever there is room)
+    const h = c.heading;
+    let at = null;
+    for (const side of [1, -1]) for (const d of [1.8, 2.4]) {
+      if (at) break;
+      const x = c.x + Math.cos(h) * d * side;
+      const z = c.z - Math.sin(h) * d * side;
+      if (freeAt(x, z, 0.5)) at = [x, z];
+    }
+    at = at || [player.pos.x, player.pos.z];
+    c.state = 'napwith';
+    c.napLift = pr.top;
+    c.purrT = 4;
+    nap = { c, spot, prop: pr.group, from: clock.total, to, t0: performance.now() };
+    player.rest({ x: at[0], y: player.pos.y, z: at[1], action: 'loaf', mood: 'asleep', face: h, kind: 'sleep', line: `${c.def.name}${c.def.dog ? '趴' : '窩'}在${spot.name}，我在旁邊躺下。${spot.line}` });
+    clock.fastTo(to, 40);
+    if (!c.def.dog) sfx?.purr?.(4);
+    napBar.innerHTML = `<span>💤</span><span><b>和${c.def.name}睡午覺</b><small class="nt"></small></span><button class="chip" data-x>醒來</button>`;
+    napBar.querySelector('[data-x]').onclick = () => endNap(true);
+    napBar.classList.add('show');
+  }
+  function napTick() {
+    if (!nap) return;
+    const t0 = napBar.querySelector('.nt');
+    if (t0) t0.textContent = `${hhmm(clock.total)} → ${hhmm(nap.to)}`;
+    const k = player.restKind();
+    if (k === 'sleep') nap.lay = true;
+    if (clock.total >= nap.to - 0.01) endNap(true);
+    else if (nap.lay ? k !== 'sleep' : performance.now() - nap.t0 > 4000) endNap(false); // got up (moved)
+  }
+  function endNap(wake) {
+    const n = nap;
+    if (!n) return;
+    nap = null;
+    clock.stopFast();
+    napBar.classList.remove('show');
+    root.remove(n.prop);
+    const c = n.c;
+    c.napLift = 0;
+    c.state = 'idle';
+    c.t = 4;
+    if (wake && player.restKind()) player.teleport(player.pos.clone());
+    const slept = clock.total - n.from;
+    if (slept < 20) { thoughts.say(`才躺下就起來了，${c.def.name}看了我一眼，又繼續睡。`); return; }
+    const s = catSave(c);
+    const f1 = s.napDay !== clock.day;
+    s.napDay = clock.day;
+    const e = E();
+    e.naps = e.naps || [];
+    const isNew = !e.naps.includes(n.spot.id);
+    if (isNew) e.naps.push(n.spot.id);
+    e.napCount = (e.napCount || 0) + 1;
+    persist();
+    needs?.bump('energy', Math.min(30, Math.round(slept / 60 * 10)));
+    needs?.bump('fun', f1 ? 8 : 3);
+    player.setMood('smile', 4);
+    bubbles.show(c.sp, c.def.dog ? '（伸了個大懶腰）' : '喵～（伸懶腰）', bh(c), 2.5);
+    thoughts.say(`睡醒了。${pick(Math.random, DREAMS)}`);
+    if (isNew) setTimeout(() => thoughts.say(`午睡圖鑑多了一個地方：「${n.spot.name}」。（${e.naps.length}/${NAP_SPOTS.length}）`), 2800);
+    // a thank-you now and then (only after a real nap)
+    if (slept >= 50 && Math.random() < (f1 ? 0.35 : 0.15)) {
+      const g = Math.random() < 0.6 ? { kind: 'fish', n: 8 + Math.floor(Math.random() * 8) } : { kind: 'item', key: '罐罐', n: 1 };
+      setTimeout(() => {
+        give?.(g);
+        thoughts.say(`${c.def.name}${c.def.dog ? '叼來' : '推過來'}${g.kind === 'fish' ? `${g.n} 條小魚乾` : '一個罐罐'}，好像是謝謝我陪牠睡覺。`);
+      }, isNew ? 5600 : 2800);
+    }
   }
 
   // roaming (James 2026-12-05: 「讓他們的遊走範圍加大」): from its corner it strolls a few legs along
@@ -2132,6 +2260,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     if (E().drops?.day !== clock.day) rollLoot();
     lastIndoors = indoors;
     doorstepUpdate(dt);
+    napTick();
     root.visible = !indoors;
     if (indoors) {
       if (petOf) closePet();
@@ -2304,6 +2433,11 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
           thoughts.say(`${c.def.name}把球叼回來，放在我腳邊，尾巴搖得好用力。`);
         }
       }
+    } else if (c.state === 'napwith') {
+      c.pose = 'low';
+      c.purrT -= dt;
+      if (c.purrT <= 0) { c.purrT = 9 + Math.random() * 6; bubbles.show(c.sp, c.def.dog ? '（呼……呼……）' : '呼嚕……zzZ', bh(c), 2); }
+      if (!nap || nap.c !== c) { c.state = 'idle'; c.t = 2; }
     } else if (c.state === 'sitwith') {
       c.pose = 'low';
       c.purrT -= dt;
@@ -2402,7 +2536,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     const low = c.pose === 'low';
     c.lowK += ((low ? 1 : 0) - c.lowK) * Math.min(1, dt * 4);
     const g = c.m.group;
-    g.position.set(c.x, -0.32 * c.lowK + c.hop, c.z);
+    g.position.set(c.x, -0.32 * c.lowK + c.hop + (c.napLift || 0), c.z);
     g.rotation.y = c.heading;
     c.sp.x = c.x;
     c.sp.z = c.z;
@@ -2416,11 +2550,11 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       : c.pose === 'sniff' ? 0.7 + Math.sin(t * 6) * 0.08
       : c.pose === 'brush' ? -0.35 + Math.sin(t * 3) * 0.05
       : c.pose === 'crouch' ? -0.2
-      : c.state === 'nap' ? 0.45 : 0;
+      : c.state === 'nap' || c.state === 'napwith' ? 0.45 : 0;
     c.m.head.rotation.x += (hx - c.m.head.rotation.x) * Math.min(1, dt * 8);
     c.m.head.rotation.y = c.pose === 'groom' ? Math.sin(t * 2.5) * 0.6 : c.pose === 'brush' ? Math.sin(t * 1.7) * 0.25 : 0;
     c.m.body.position.y = c.pose === 'crouch' ? 0.62 : c.state === 'idle' && c.speed < 0.2 ? 0.68 : 0.75;
-    c.m.body.scale.y = c.state === 'nap' ? 0.75 * (1 + Math.sin(t * 1.6) * 0.03) : 0.75;
+    c.m.body.scale.y = c.state === 'nap' || c.state === 'napwith' ? 0.75 * (1 + Math.sin(t * 1.6) * 0.03) : 0.75;
   }
 
   return {
@@ -2436,6 +2570,8 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       tp: (id) => { const s = spotById(id); return s ? { ...s.entry, inside: s.def.kind } : null; },
       feed: (id, n = 3) => { const c = cats.find((q) => q.def.id === id); const s = catSave(c); s.fed = n; s.friend = n >= feedsNeeded(); s.day = 0; persist(); return c; },
       cat: (id) => cats.find((q) => q.def.id === id),
+      nap: () => (nap ? { id: nap.c.def.id, spot: nap.spot.id, to: nap.to } : null),
+      napWith: (id, to) => startNap(cats.find((q) => q.def.id === id), to),
       events: () => events.map((e) => ({ id: e.id, kind: e.kind, name: e.name, x: e.x, z: e.z })),
       newDay: () => makeEvents(clock.day),
       deliver: (away) => deliver(away ? 'away' : true),

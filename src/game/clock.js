@@ -36,13 +36,17 @@ export function createClock({ save }) {
   const C = () => save.data.clock;
   const listeners = [];
   let lastHour = Math.floor(C().min / 60);
+  // 陪睡快轉 (James 2026-12-06, 午後陪街貓睡午覺): while set, time runs `speed`× until game minute `to`
+  let ff = null;
   return {
     // dt real seconds; `sleeping`: the cat is asleep (fast-forward through the night)
     update(dt, { sleeping = false } = {}) {
       const h = this.hour;
       const night = h >= 21 || h < 7;
-      const speed = sleeping && night ? 40 : 1;
+      if (ff && C().min >= ff.to) ff = null;
+      const speed = ff ? ff.speed : sleeping && night ? 40 : 1;
       C().min += (dt / SEC_PER_MIN) * speed;
+      if (ff && C().min > ff.to) C().min = ff.to;
       const hr = Math.floor(C().min / 60);
       if (hr !== lastHour) {
         lastHour = hr;
@@ -50,6 +54,9 @@ export function createClock({ save }) {
       }
     },
     onHour(f) { listeners.push(f); },
+    fastTo(to, speed = 40) { ff = to > C().min ? { to, speed } : null; },
+    stopFast() { ff = null; },
+    get fast() { return !!ff; },
     get total() { return C().min; }, // game minutes since the start
     get day() { return Math.floor(C().min / 1440) + 1; }, // 1, 2, 3…
     get hour() { return Math.floor((C().min % 1440) / 60); },
