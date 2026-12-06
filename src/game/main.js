@@ -1799,6 +1799,8 @@ let saidShortLegs = false;
 let camFree = 1;
 const editLookTarget = new THREE.Vector3();
 let driveMul = 1;
+let deckT = 0; // (> 0: a viaduct is, or just was, between the cat and the camera)
+const DECK_ZOOM_MIN = 0.4; // (never closer than this under a deck, however low it is)
 // walls between the cat and where the camera wants to be (indoors): how far along the line it can go
 const rayO = new THREE.Vector3();
 const rayD = new THREE.Vector3();
@@ -1957,8 +1959,22 @@ function placeCamera(dt, snap = false) {
   driveMul += (speedPull - driveMul) * (snap ? 1 : 1 - Math.exp(-dt * 1.5));
   // 討摸摸: the camera comes in close for a while
   if (focusT > 0) focusT -= dt;
-  const want = focusT > 0 ? 0.42 : Math.min(zoom * driveMul, Math.max(5.5, maxZ));
-  zoomShown += (want - zoomShown) * (snap ? 1 : 1 - Math.exp(-dt * 8));
+  let want = focusT > 0 ? 0.42 : Math.min(zoom * driveMul, Math.max(5.5, maxZ));
+  // Under a viaduct (James 2026-12-06「走平面到高架下方時 視野距離自動拉近到高架下方以最遠狀態能
+  // 顯現玩家的角色為主 離開高架時自動拉回原先的視野距離」): when a deck is between the cat and where
+  // the camera would be, the camera comes in to the furthest place that still sees the cat, just
+  // under the deck; the distance the player chose (zoom) is not touched, so it goes back by itself
+  // once the deck is out of the way. Both ways gently (deckT keeps the slow pace a moment after).
+  if (!indoors && !home.editing && focusT <= 0 && fppT < 1) {
+    const cp = Math.cos(view.pitchShown);
+    rayD.set(Math.sin(view.yawShown) * cp, Math.sin(view.pitchShown), Math.cos(view.yawShown) * cp);
+    rayO.copy(pivotSet && !snap ? pivot : player.pos);
+    rayO.y += 1;
+    const room = city.sightRoom(rayO, rayD, CAM_DIST * want);
+    if (room < Infinity) { want = Math.min(want, Math.max(DECK_ZOOM_MIN, (room - 1.6) / CAM_DIST)); deckT = 1.2; }
+  }
+  if (deckT > 0) deckT -= Math.max(0, dt);
+  zoomShown += (want - zoomShown) * (snap ? 1 : 1 - Math.exp(-dt * (deckT > 0 ? 3 : 8)));
   if (view.easing || snap) {
     const kv = snap ? 1 : 1 - Math.exp(-dt * 8);
     view.yawShown += (view.yaw - view.yawShown) * kv;

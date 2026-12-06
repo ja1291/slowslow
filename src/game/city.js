@@ -704,6 +704,43 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       for (const k of ['walk', 'road', 'white', 'yellow']) addMerged(G[k], roadMats[k]);
     }
   }
+  // Decks overhead that can come between the cat and the camera (James 2026-12-06「走平面到高架下方時
+  // 視野距離自動拉近」, placeCamera in main.js). Whatever draws a raised deck (the road viaducts
+  // below, the 捷運 viaducts) hands over each piece of it: addSightDeck(a, b, halfWidth, thick, rail)
+  // with a and b = { x, z, h } on its centre line, h the height of its top; thick = how far the
+  // slab goes down from there, rail = how far a parapet goes up.
+  const ROAD_DECK = 24; // height of a road viaduct's top (layer 1; + 7 a layer above that)
+  const sightGrid = new Grid(40);
+  let sightN = 0;
+  function addSightDeck(a, b, w, thick = 1.6, rail = 1) {
+    sightN += 1;
+    sightGrid.add({ a: { x: a.x, z: a.z, h: a.h }, b: { x: b.x, z: b.z, h: b.h }, w, thick, rail }, Math.min(a.x, b.x) - w - 1, Math.min(a.z, b.z) - w - 1, Math.max(a.x, b.x) + w + 1, Math.max(a.z, b.z) + w + 1);
+  }
+  // How far along a line of sight (from the cat at o, unit direction d, rising) before a deck is
+  // in the way: the first point inside a deck's slab (its underside to the parapet top). Infinity
+  // when nothing is.
+  const tmpS = [];
+  function sightRoom(o, d, len) {
+    if (!sightN || !(d.y > 0.02)) return Infinity;
+    // (a deck lower than 5 is the foot of a ramp: nothing walks under it, it never counts)
+    for (let t = Math.max(0, (3 - o.y) / d.y); t <= len; t += 1) {
+      const x = o.x + d.x * t;
+      const y = o.y + d.y * t;
+      const z = o.z + d.z * t;
+      for (const g of sightGrid.query(x, z, x, z, tmpS)) {
+        const { a, b } = g;
+        const L2 = (b.x - a.x) ** 2 + (b.z - a.z) ** 2 || 1;
+        const u = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / L2));
+        const qx = a.x + (b.x - a.x) * u;
+        const qz = a.z + (b.z - a.z) * u;
+        if ((x - qx) ** 2 + (z - qz) ** 2 > (g.w + 0.4) ** 2) continue;
+        const top = a.h + (b.h - a.h) * u;
+        if (top < 5) continue;
+        if (y > top - g.thick - 0.6 && y < top + g.rail + 0.3) return t;
+      }
+    }
+    return Infinity;
+  }
   // elevated expressways (國道, 台64 and friends) on pillars. Not drivable (the cat's car stays on
   // the streets), so this is only what you see. Redone (James 2026-12-06「路面和高架、橋樑…斷裂、
   // 不合理破圖以及閃爍」): the deck used to be a box per 20-unit piece, so bends left wedge gaps and
@@ -713,12 +750,15 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   // deck per road (asphalt top with lane lines, concrete sides and parapets), its height from the
   // OSM layer, matched at every joint (end to end or onto the middle of another viaduct), ramps
   // down to the street or tunnel mouth it meets, no parapet across another deck it overlaps.
+  // Raised (James 2026-12-06「高架…可留 但再架高一點」): 13 → 24 (and 5 → 7 a layer), ramps longer
+  // to keep their slope, so that from the street below the camera has room under the deck (see
+  // sightRoom, and placeCamera in main.js). Only heights: where the decks and pillars stand is as before.
   {
-    const DECK = 13;
-    const RAMP = 70; // ground to deck height over this distance
+    const DECK = ROAD_DECK;
+    const RAMP = 120; // ground to deck height over this distance
     const THICK = 1.6;
     const PAR = 1.0; // parapet height
-    const targetOf = (r) => DECK + 5 * Math.min(3, Math.max(0, (r.lv || 0) - 1));
+    const targetOf = (r) => DECK + 7 * Math.min(3, Math.max(0, (r.lv || 0) - 1));
     const ek = (p) => Math.round(p[0] / 3) + ',' + Math.round(p[1] / 3);
     const ends = new Map();
     const highs = roads.filter((r) => r.elevated && !(r.lv < 0)); // (layer < 0: a tunnel, not drawn)
@@ -750,11 +790,12 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       }
     }
     const tmpH = [];
+    const down = new Set(); // (viaduct pieces that end up at street level: flat ones and stubs, see below)
     const nearHigh = (x, z, self, reach) => {
       let best = null;
       let bd = reach;
       for (const s of hiGrid.query(x - reach, z - reach, x + reach, z + reach, tmpH)) {
-        if (s.r === self) continue;
+        if (s.r === self || down.has(s.r)) continue;
         const [qx, qz] = closestOnSeg(x, z, s.ax, s.az, s.bx, s.bz);
         const d = Math.hypot(qx - x, qz - z);
         if (d >= bd) continue;
@@ -765,18 +806,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     };
     // what each end of a viaduct meets: kind 'ground' (ramp down), 'node' (other viaducts end there
     // too: all share one height), 'join' (lands on another viaduct partway), 'free' (map edge)
-    for (const r of highs) {
-      r.deckEnd = [r.pts[0], r.pts[r.pts.length - 1]].map((p) => {
-        const e = ends.get(ek(p));
-        if (e.up.length > 1) return { kind: 'node', key: ek(p) };
-        const j = nearHigh(p[0], p[1], r, 3);
-        if (j) return { kind: 'join', to: j.r, s: j.s };
-        if (e.ground || e.tunnel || roadAt(p[0], p[1], 1)) return { kind: 'ground' };
-        return { kind: 'free' };
-      });
-    }
     const nodeH = new Map();
-    for (const [k, e] of ends) if (e.up.length > 1) nodeH.set(k, e.up.reduce((a, r) => a + r.deckT, 0) / e.up.length);
     // height along a road from its end heights: up (or down) to its own layer's height at the
     // ramp slope, level in between; a piece too short for that just runs straight across
     const profile = (r, h0, h1) => {
@@ -804,25 +834,85 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       if (e.kind === 'join') return e.to.height ? e.to.height(e.s) : e.to.deckT;
       return r.deckT;
     };
-    // a few rounds so ramps that join ramps settle
-    for (let round = 0; round < 4; round++) {
-      for (const r of highs) {
-        const h = profile(r, endH(r, 0), endH(r, 1));
-        r.height = (s) => Math.max(0.05, h(Math.max(0, Math.min(r.deckLen, s))));
-      }
-    }
     // a short raised bit of a bridge with the street on both ends (重新橋): drawn flat, like the
     // rest of that bridge, instead of a hump
-    const flat = new Set(highs.filter((r) => r.deckEnd[0].kind === 'ground' && r.deckEnd[1].kind === 'ground' && r.deckLen < 2 * RAMP + 30));
+    const flat = new Set();
     // the raised end of a slip road that climbs from the street to the viaduct in a few metres (the
     // rest of it is a street at ground level in the map): a wall-steep stub, so it is left out and
     // the street runs in under the viaduct
+    const stub = new Set();
     const steep = (r) => {
       const [a, b] = r.deckEnd.map((e) => e.kind === 'ground');
       if (a === b) return false;
-      return r.height(a ? r.deckLen : 0) / Math.max(1, r.deckLen) > 0.45;
+      return r.height(a ? r.deckLen : 0) / Math.max(1, r.deckLen) > 0.45 * (DECK / 13); // (13: the deck height this was first tuned at)
     };
-    const decks = highs.filter((r) => !flat.has(r) && !steep(r));
+    // two viaducts that stop a few metres short of each other, end facing end, with nothing else
+    // there (the map cut one road in two): one joint, one height, and both drawn to the middle of the gap
+    {
+      const lone = [];
+      for (const r of highs) for (const i of [0, 1]) {
+        const n = r.pts.length - 1;
+        const p = r.pts[i ? n : 0];
+        const q = r.pts[i ? n - 1 : 1];
+        const e = ends.get(ek(p));
+        const L = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
+        if (e.up.length === 1 && !e.ground && !e.tunnel) lone.push({ r, i, p, e, ux: (p[0] - q[0]) / L, uz: (p[1] - q[1]) / L });
+      }
+      for (const a of lone) for (const b of lone) {
+        if (a.r === b.r || a.pair || b.pair) continue;
+        const dx = b.p[0] - a.p[0];
+        const dz = b.p[1] - a.p[1];
+        const d = Math.hypot(dx, dz);
+        if (d > 12 || a.ux * b.ux + a.uz * b.uz > -0.8 || (d > 0.5 && (a.ux * dx + a.uz * dz) / d < 0.8)) continue;
+        a.pair = b.pair = true;
+        b.e.up.push(a.r);
+        ends.set(ek(a.p), b.e);
+        const mid = [(a.p[0] + b.p[0]) / 2, (a.p[1] + b.p[1]) / 2];
+        (a.r.deckSnap ||= [])[a.i] = mid;
+        (b.r.deckSnap ||= [])[b.i] = mid;
+      }
+    }
+    // Worked out again each time a piece turns out flat or a stub (James 2026-12-06「高架還是有破圖
+    // 斷裂」): such a piece is at street level, so the deck that met it up in the air was left
+    // ending there, cut off above the street. Now what meets it counts it as the street, and
+    // ramps down to it (or, too short for that, goes flat itself, and so on along the road).
+    for (let pass = 0; pass < 60; pass++) {
+      for (const r of highs) {
+        if (down.has(r)) continue;
+        r.deckEnd = [r.pts[0], r.pts[r.pts.length - 1]].map((p) => {
+          const e = ends.get(ek(p));
+          const up = e.up.filter((o) => !down.has(o));
+          if (up.length > 1) return { kind: 'node', key: ek(p) };
+          const j = nearHigh(p[0], p[1], r, 3);
+          if (j) return { kind: 'join', to: j.r, s: j.s };
+          // (nothing there at all: the map's roads stop here, in the middle of the city as often
+          // as at its edge. The deck used to stop too, cut off in the air; it comes down to the ground)
+          return { kind: 'ground' };
+        });
+      }
+      nodeH.clear();
+      for (const [k, e] of ends) {
+        const up = e.up.filter((o) => !down.has(o));
+        if (up.length > 1) nodeH.set(k, up.reduce((a, r) => a + r.deckT, 0) / up.length);
+      }
+      for (const r of highs) r.height = null;
+      // a few rounds so ramps that join ramps settle
+      for (let round = 0; round < 4; round++) {
+        for (const r of highs) {
+          if (down.has(r)) continue;
+          const h = profile(r, endH(r, 0), endH(r, 1));
+          r.height = (s) => Math.max(0.05, h(Math.max(0, Math.min(r.deckLen, s))));
+        }
+      }
+      let more = false;
+      for (const r of highs) {
+        if (down.has(r)) continue;
+        if (r.deckEnd[0].kind === 'ground' && r.deckEnd[1].kind === 'ground' && r.deckLen < 170) { flat.add(r); down.add(r); more = true; } // (170: the same pieces as before the decks were raised)
+        else if (steep(r)) { stub.add(r); down.add(r); more = true; }
+      }
+      if (!more) break;
+    }
+    const decks = highs.filter((r) => !down.has(r));
     // dense samples along each deck: x, z, s, h and the unit normal (with a capped miter at bends)
     const STEP = 10;
     for (const r of decks) {
@@ -839,6 +929,9 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       }
       const last = r.pts[r.pts.length - 1];
       raw.push([last[0], last[1], r.deckLen]);
+      // (an end that meets another across a small gap in the map: both go to the middle of it)
+      if (r.deckSnap?.[0]) { raw[0][0] = r.deckSnap[0][0]; raw[0][1] = r.deckSnap[0][1]; }
+      if (r.deckSnap?.[1]) { raw[raw.length - 1][0] = r.deckSnap[1][0]; raw[raw.length - 1][1] = r.deckSnap[1][1]; }
       const S = raw.map(([x, z, s], i) => {
         const a = raw[Math.max(0, i - 1)];
         const b = raw[Math.min(raw.length - 1, i + 1)];
@@ -881,6 +974,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       }
       return false;
     };
+    for (const r of decks) for (let i = 0; i < r.deckS.length - 1; i++) addSightDeck(r.deckS[i], r.deckS[i + 1], r.deckW, THICK, PAR);
     const asphalt = [];
     const concrete = [];
     const paint = [];
@@ -2316,7 +2410,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     root, solids, roads, route, zones, bounds, roadAt, inWater, inPark, segGrid, updateOccluders,
     addSolid, addColliders, buildingCount: bldgs.length, landmarks: lmSolids, home, homes: { kinmen: home, ...(homeYonghe ? { yonghe: homeYonghe } : {}) }, campus,
     waterPolys: water, parkPolys: parks.map((p) => p.poly), parkNames: parks.map((p) => p.name || ''), lots, routeLen,
-    toCache, fromCache: !!cache && cacheOk && fromCache, wakeDistricts,
+    toCache, fromCache: !!cache && cacheOk && fromCache, wakeDistricts, sightRoom, addSightDeck,
   };
 }
 
