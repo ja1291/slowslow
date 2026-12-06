@@ -66,19 +66,17 @@ export function createShop({ panel, list, title, balance, close, save, home, say
 
   // 賣房子 (James 2026-12-06): a 賣出 button under the row of a place the cat owns, and a card with
   // the sum (市價, 仲介費 4%, 轉手稅 by days held, 房貸 cleared first, what comes to the cat)
+  // (James 2026-12-06「我再慢慢房屋沒看到販售按鈕」: the button sat small under the house's row in the
+  // long list of every house for sale; now the places the cat owns come first, each its own 賣出 row)
   function sellParts(p) {
-    const li = list.lastElementChild;
     const no = seller.why(p.id);
-    const b = document.createElement('button');
-    b.className = 'chip sell-btn';
-    b.textContent = selling === p.id ? '收起' : '賣出';
-    b.disabled = !!no && selling !== p.id;
-    if (no) b.title = no;
-    b.onclick = () => { selling = selling === p.id ? null : p.id; render(); };
-    li.querySelector('div')?.appendChild(b);
-    if (no) { const sm = document.createElement('small'); sm.className = 'sell-no'; sm.textContent = `（不能賣：${no}）`; li.querySelector('div')?.appendChild(sm); }
-    if (selling !== p.id || no) return;
-    const q = seller.quote(p.id);
+    const q0 = seller.quote(p.id);
+    const open = selling === p.id;
+    row(p.name, no ? `不能賣：${no}` : `市價 ${q0.value} 條・實拿約 ${q0.net} 條${q0.rate && q0.tax ? `・持有 ${q0.held} 天，轉手稅 ${Math.round(q0.rate * 100)}%` : ''}`, q0.value, !no, open ? '收起' : '賣出', () => { selling = open ? null : p.id; render(); });
+    const li = list.lastElementChild;
+    li.querySelector('button')?.classList.add('sell-btn');
+    if (!open || no) return;
+    const q = q0;
     const card = document.createElement('li');
     card.className = 'shop-item sell-card';
     const line = (k, v, cls = '') => `<tr class="${cls}"><th>${k}</th><td>${v}</td></tr>`;
@@ -157,6 +155,12 @@ export function createShop({ panel, list, title, balance, close, save, home, say
         const bits = ds.map((d) => { const i = headlines.index(d); const p = headlines.pendingOf(d); return `${headlines.nameOf(d)} ${i.toFixed(1)}${i > 100 ? '▲' : ''}${p ? '（快漲了）' : ''}`; });
         head(`房價指數（漲價前 2 天登在選單「今日頭條」）：${bits.join("、")}`);
       }
+      // 賣房子 (James 2026-12-06): the places the cat owns, first
+      const mineAll = seller ? realty.props.filter((p) => realty.owned(p.id)) : [];
+      if (mineAll.length) {
+        head('賣房子（照市價賣，扣仲介費 4%；賺的部分持有未滿 7 天扣 50%、7–20 天扣 25%、滿 21 天不扣；有房貸先還清；家具收進倉庫）');
+        for (const p of mineAll) sellParts(p);
+      }
       for (const type of ['house', 'apt', 'land']) {
         head(type === 'house' ? '透天厝（買了就能住，每間都有浴室）' : type === 'apt' ? '電梯大樓（房間全部蓋好，越貴越豪華）' : '空地（蓋外殼另付 200 條＋磚塊 120、水泥 80、木板 60、玻璃 12）');
         for (const p of realty.props.filter((q) => q.type === type)) {
@@ -179,7 +183,6 @@ export function createShop({ panel, list, title, balance, close, save, home, say
             const no = landlord.why(p.id);
             const state = let2 ? (landlord.ending(p.id) ? '・房客明天早上 7 點搬走' : '・出租中') : p.id === realty.family ? '・我們家' : no ? `・${no}` : '';
             row(p.name, `${what}・離家 ${dist}${state}${rent}`, p.price, !let2 && !no, let2 ? '出租中' : no ? '已購買' : '出租', () => { if (landlord.start(p.id)) render(); });
-            if (seller) sellParts(p);
             continue;
           }
           // 共享世界: the other player bought it (James 2026-12-06「別人買過的房子應該也要同步」)
