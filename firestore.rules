@@ -57,7 +57,10 @@ service cloud.firestore {
       match /players/{uid} {
         allow read: if isMember(wid);
         allow create, update: if isMember(wid) && request.auth.uid == uid
-          && request.resource.data.keys().hasOnly(['name', 'lots', 'styles', 'seen', 'day'])
+          && request.resource.data.keys().hasOnly(['name', 'lots', 'styles', 'seen', 'day', 'home'])
+          && (!('home' in request.resource.data) || (request.resource.data.home.keys().hasOnly(['at', 'tier'])
+              && request.resource.data.home.at is string && request.resource.data.home.at.size() <= 12
+              && request.resource.data.home.tier is int && request.resource.data.home.tier >= 0 && request.resource.data.home.tier <= 2))
           && request.resource.data.name is string && request.resource.data.name.size() <= 12
           && request.resource.data.lots.size() <= 200;
         allow delete: if false;

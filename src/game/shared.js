@@ -26,6 +26,7 @@
 //   worlds/{wid}/gifts/{id} { from, to, fromName, key, n, note, at }  deleted once received
 //   invites/{code}          { wid, owner }
 
+import { tierOf } from './sanheyuan.js';
 export const STARTERS = ['yonghe', 'datong', 'luzhou', 'shilin', 'wanhua', 'tamsui', 'zhongshan', 'beitou', 'xinyi'];
 export const MAX_PLAYERS = 2;
 export const GIFTS_PER_DAY = 3;
@@ -160,7 +161,7 @@ export function createShared({ cloud, save, onChange = () => {} }) {
     unsubPartner = F.onSnapshot(F.doc(db, 'worlds', S().wid, 'players', p), (snap) => {
       if (!snap.exists()) return;
       const d = snap.data();
-      partner = { uid: p, name: d.name || world?.names?.[p] || '朋友', lots: d.lots || {}, styles: d.styles || {}, seen: d.seen?.toMillis?.() || 0, day: d.day || 0 };
+      partner = { uid: p, name: d.name || world?.names?.[p] || '朋友', lots: d.lots || {}, styles: d.styles || {}, seen: d.seen?.toMillis?.() || 0, day: d.day || 0, home: d.home || null };
       changed();
     }, () => {});
   }
@@ -170,13 +171,22 @@ export function createShared({ cloud, save, onChange = () => {} }) {
     clearTimeout(pubTimer);
     pubTimer = setTimeout(publish, ms);
   }
+  let noHomeKey = false;
   async function publish() {
     const a = api();
     if (!a || !S()?.wid || !me || (S().uid && S().uid !== me.uid)) return false;
     const ds = Object.keys(claims).filter((d) => claims[d] === me.uid && !d.startsWith('house_'));
     const { lots, styles } = civic?.mine(ds) || { lots: {}, styles: {} };
+    const rec = { name: S().name || '', lots, styles, seen: a.F.serverTimestamp(), day: save.data.clock ? Math.floor(save.data.clock.min / 1440) + 1 : 1 };
+    // where this player's 三合院 stands and how big (James 2026-12-06: the other player sees it there,
+    // partner-home.js). Rules published before 2026-12-06 refuse the key: then it goes without it
+    const home = { at: save.data.homeAt || 'kinmen', tier: tierOf(save.data) };
+    const doc = a.F.doc(a.db, 'worlds', S().wid, 'players', me.uid);
     try {
-      await a.F.setDoc(a.F.doc(a.db, 'worlds', S().wid, 'players', me.uid), { name: S().name || '', lots, styles, seen: a.F.serverTimestamp(), day: save.data.clock ? Math.floor(save.data.clock.min / 1440) + 1 : 1 });
+      if (!noHomeKey) {
+        try { await a.F.setDoc(doc, { ...rec, home }); return true; } catch (e) { if (e?.code !== 'permission-denied') return false; noHomeKey = true; }
+      }
+      await a.F.setDoc(doc, rec);
       return true;
     } catch { return false; }
   }
