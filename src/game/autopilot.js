@@ -99,11 +99,20 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     }
     return n;
   };
+  // (James 2026-12-06「有些縫合計畫無法自動尋路」, stuck on 淡水 漁人碼頭: 去任何地方都說找不到路) two stops a
+  // metre apart on one street are kept as one, but the dropped one is often where another street
+  // ends (a street ending right at this one's end, a few cm off): its node was thrown away with it
+  // and that street led nowhere. Joined now: the dropped stop's node gets a short way to the kept one.
+  const joins = [];
   for (const r of roads) {
     const list = stops.get(r).sort((u, v) => u.s - v.s);
     const uniq = [];
-    for (const st of list) if (!uniq.length || st.s - uniq[uniq.length - 1].s > 1) uniq.push(st);
-    r.stops = uniq.map((st) => ({ s: st.s, n: node(st.at) }));
+    for (const st of list) {
+      const last = uniq[uniq.length - 1];
+      if (!last || st.s - last.s > 1) uniq.push(st);
+      else joins.push([r, last, st]);
+    }
+    r.stops = uniq.map((st) => ({ s: st.s, n: (st.n = node(st.at)) }));
     const w = KIND_COST[r.kind] || 1.3;
     for (let i = 0; i < r.stops.length - 1; i++) {
       const A = r.stops[i];
@@ -111,16 +120,53 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
       const cost = (B.s - A.s) * w;
       nodes[A.n].out.push({ to: B.n, cost, r, s0: A.s, s1: B.s });
       if (!r.oneway) nodes[B.n].out.push({ to: A.n, cost, r, s0: B.s, s1: A.s });
+      // (James 2026-12-06, 淡水 漁人碼頭: the end of 觀海路 is a one-way loop with no one-way street back
+      // out in the map data, so nothing could be planned from there) the wrong way down a one-way
+      // street: only used when there's no other way at all (see `plan`)
+      else nodes[B.n].out.push({ to: A.n, cost: cost * 3 + 30, r, s0: B.s, s1: A.s, wrong: true });
     }
   }
 
-  // nearest place on a street to a point
-  function snap(x, z, radius = 60) {
+  for (const [r, kept, st] of joins) {
+    const a = kept.n;
+    const b = node(st.at);
+    if (a === b) continue;
+    nodes[a].out.push({ to: b, cost: 1, r, s0: kept.s, s1: kept.s });
+    nodes[b].out.push({ to: a, cost: 1, r, s0: kept.s, s1: kept.s });
+  }
+
+  // the big street network (one piece, counting wrong-way streets): little bits of street that touch
+  // nothing else (a lane on its own, a park path) are kept out of it
+  const piece = new Int32Array(nodes.length).fill(-1);
+  {
+    const back = nodes.map(() => []);
+    nodes.forEach((nd, i) => { for (const e of nd.out) back[e.to].push(i); });
+    let best = 0;
+    let bestN = -1;
+    for (let i = 0; i < nodes.length; i++) {
+      if (piece[i] >= 0) continue;
+      const q = [i];
+      piece[i] = i;
+      let n = 0;
+      while (q.length) {
+        const k = q.pop();
+        n++;
+        for (const e of nodes[k].out) if (piece[e.to] < 0) { piece[e.to] = i; q.push(e.to); }
+        for (const m of back[k]) if (piece[m] < 0) { piece[m] = i; q.push(m); }
+      }
+      if (n > best) { best = n; bestN = i; }
+    }
+    for (const r of roads) r.mainNet = !!r.stops && r.stops.some((st) => piece[st.n] === bestN);
+  }
+
+  // nearest place on a street to a point (`main`: only on the big street network)
+  function snap(x, z, radius = 60, main = false) {
     let best = null;
     let bd = Infinity;
     for (const sg of city.segGrid.query(x - radius, z - radius, x + radius, z + radius)) {
       const r = sg.road;
       if (!r.stops) continue;
+      if (main && !r.mainNet) continue;
       const [qx, qz] = closestOnSeg(x, z, sg.ax, sg.az, sg.bx, sg.bz);
       const d = Math.hypot(qx - x, qz - z);
       if (d < bd) { bd = d; best = { r, s: r.cum[sg.i] + Math.hypot(qx - sg.ax, qz - sg.az), x: qx, z: qz, d }; }
@@ -133,9 +179,15 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
   const AVOID = 900;
   const avoid = new Map(); // road -> seconds left
   const avoided = (r) => (avoid.get(r) || 0) > 0;
+  // the legal way if there is one; failing that, allowed to go the wrong way down one-way streets
+  // and when the nearest street at either end is a bit that leads nowhere (or there is none close
+  // enough), from / to the nearest street of the big network instead
   function plan(fx, fz, fheading, tx, tz, park = false) {
-    const A = snap(fx, fz);
-    const B = snap(tx, tz, 200);
+    return planOnce(fx, fz, fheading, tx, tz, park, false) || planOnce(fx, fz, fheading, tx, tz, park, true) || planOnce(fx, fz, fheading, tx, tz, park, true, true);
+  }
+  function planOnce(fx, fz, fheading, tx, tz, park, loose, main = false) {
+    const A = (main && snap(fx, fz, 300, true)) || snap(fx, fz);
+    const B = (main && snap(tx, tz, 300, true)) || snap(tx, tz, 200);
     if (!A || !B) return null;
     // virtual start node -> neighbouring stops on its street (direction rules apply)
     const dist = new Map();
@@ -157,7 +209,7 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     // a street we just got stuck on: don't go on along it the way we were facing
     const stuckHere = avoided(ra) ? AVOID : 0;
     startEdges.push({ to: ahead.n, cost: (ahead.s - A.s) * w + (along ? stuckHere : 40), r: ra, s0: A.s, s1: ahead.s });
-    if (!ra.oneway) startEdges.push({ to: behind.n, cost: (A.s - behind.s) * w + (along ? 40 : stuckHere), r: ra, s0: A.s, s1: behind.s });
+    if (!ra.oneway || loose) startEdges.push({ to: behind.n, cost: (A.s - behind.s) * w * (ra.oneway ? 3 : 1) + (along ? 40 : stuckHere), r: ra, s0: A.s, s1: behind.s });
     // goal: reachable from the stops either side of B on its street
     const rb = B.r;
     let j = 0;
@@ -166,9 +218,9 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     const gAfter = rb.stops[Math.min(j + 1, rb.stops.length - 1)];
     const goalFrom = new Map();
     goalFrom.set(gBefore.n, { cost: (B.s - gBefore.s) * (KIND_COST[rb.kind] || 1.3), r: rb, s0: gBefore.s, s1: B.s });
-    if (!rb.oneway) goalFrom.set(gAfter.n, { cost: (gAfter.s - B.s) * (KIND_COST[rb.kind] || 1.3), r: rb, s0: gAfter.s, s1: B.s });
+    if (!rb.oneway || loose) goalFrom.set(gAfter.n, { cost: (gAfter.s - B.s) * (KIND_COST[rb.kind] || 1.3), r: rb, s0: gAfter.s, s1: B.s });
     // same street, straight there
-    if (ra === rb && (B.s >= A.s || !ra.oneway)) {
+    if (ra === rb && (B.s >= A.s || !ra.oneway || loose)) {
       dist.set(GOAL, Math.abs(B.s - A.s));
       prev.set(GOAL, { from: START, e: { r: ra, s0: A.s, s1: B.s } });
     }
@@ -192,6 +244,7 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
         prev.set(GOAL, { from: n, e: g });
       }
       for (const e of nodes[n].out) {
+        if (e.wrong && !loose) continue;
         const nd = d + e.cost + (jam.get(e.r) || 0) * 45 + (avoided(e.r) ? AVOID : 0);
         if (nd < (dist.get(e.to) ?? Infinity)) {
           dist.set(e.to, nd);
@@ -604,6 +657,7 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
 
   return {
     start, stop, update, plan, hooks, dbg, nearestRoad,
+    graph: () => ({ nodes, roads, snap }),
     get active() { return !!route; },
     get vehicle() { return car; },
     get dest() { return dest; },

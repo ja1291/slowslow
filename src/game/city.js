@@ -1166,9 +1166,19 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     const cx = xs.reduce((a, b) => a + b, 0) / xs.length;
     const cz = zs.reduce((a, b) => a + b, 0) / zs.length;
     const top = Math.max(...zs);
-    const isArea = KIND.area.has(lm.k) || /大學|國小|國中|公園|園邸|花園|特區|運動場|夜市|濕地|溼地|學/.test(lm.n);
+    const isArea = KIND.area.has(lm.k) || lm.k === 'zoo' || /大學|國小|國中|公園|園邸|花園|特區|運動場|夜市|濕地|溼地|學/.test(lm.n);
     const zoneLine = LINES[lm.n] || `這裡是${lm.n}。`;
     zones.push({ name: lm.n, poly, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs), line: zoneLine, seen: false });
+    // (James 2026-12-06「有些縫合計畫無法自動尋路」) landmarks that aren't a building were stood up as
+    // 12-high blocks: 漁人碼頭 (a marina: the wharf and 觀海路's end were inside a wall the cat
+    // couldn't walk out of), 新店溪 / 景美溪 (rivers: a wall 1 km wide over the 新店溪 riverside, where
+    // 縫合 survey spots are), bridges, 仙跡岩, 貓空纜車. Now only their name and zone; the entry stays
+    // in the landmark list exactly as before, so no lot or building moves.
+    if (lm.k === 'marina' || (!lm.k && /溪|河|橋|纜車|岩|山/.test(lm.n))) {
+      lmSolids.push({ name: lm.n, poly, area: true, open: true, newd: lm.d === 'new' || lm.d === 'new2' || lm.d === 'new3' || lm.d === 'new4', gen: genOf(lm) });
+      label(lm.n, cx, 14, cz, Math.min(40, Math.max(18, lm.n.length * 4)));
+      continue;
+    }
     if (isArea) {
       const col = /大學|國小|國中|學/.test(lm.n) ? '#d8cfb8' : /運動場|球場/.test(lm.n) ? '#c96a52' : '#a9c585';
       root.add(flatPoly(poly, 0.006, new THREE.MeshLambertMaterial({ color: col })));

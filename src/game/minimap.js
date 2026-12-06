@@ -28,7 +28,7 @@ export function createMinimap(canvas, city, world) {
   // water and green from the city's own data
   city.waterPolys.forEach((w) => poly(w, '#9cc5d8'));
   city.parkPolys.forEach((p) => poly(p, '#c9dcae'));
-  city.landmarks.forEach((l) => poly(l.poly, l.area ? '#c9dcae' : '#cdb89a'));
+  city.landmarks.forEach((l) => !l.open && poly(l.poly, l.area ? '#c9dcae' : '#cdb89a'));
   const lineOf = (pts, w, color) => {
     g.beginPath();
     pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))));
@@ -219,7 +219,7 @@ export function createMinimap(canvas, city, world) {
     const fillPoly = (pts, c) => { path(pts); bx.closePath(); bx.fillStyle = c; bx.fill(); };
     city.waterPolys.forEach((p) => fillPoly(p, '#9cc5d8'));
     city.parkPolys.forEach((p) => fillPoly(p, '#c9dcae'));
-    city.landmarks.forEach((l) => fillPoly(l.poly, l.area ? '#c9dcae' : '#cdb89a'));
+    city.landmarks.forEach((l) => !l.open && fillPoly(l.poly, l.area ? '#c9dcae' : '#cdb89a'));
     bx.lineCap = 'round';
     bx.lineJoin = 'round';
     const x0 = view.x - w / 2 / k - 50;

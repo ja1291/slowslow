@@ -615,6 +615,15 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
     const nz = -Math.sin(r.heading);
     const side = Math.sign((tx - r.x) * nx + (tz - r.z) * nz) || 1;
     const off = (r.road.half || 5) + 1.3;
+    // (James 2026-12-06「有些縫合計畫無法自動尋路」) never inside something solid (a building right on
+    // the kerb): the other side of the street, or a little further along it
+    const ux = Math.sin(r.heading);
+    const uz = Math.cos(r.heading);
+    for (const [sd, along] of [[side, 0], [-side, 0], [side, 8], [side, -8], [-side, 8], [-side, -8], [side, 16], [side, -16], [-side, 16], [-side, -16]]) {
+      const x = r.x + nx * sd * off + ux * along;
+      const z = r.z + nz * sd * off + uz * along;
+      if (!solidAt(x, z) && !city.inWater(x, z)) return { x, z };
+    }
     return { x: r.x + nx * side * off, z: r.z + nz * side * off };
   }
   const spotCache = new Map();

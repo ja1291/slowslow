@@ -89,7 +89,7 @@ export function createFestCity(scene, { city, clock }) {
     // in front of each landmark: just off its south face, at the middle
     const marks = [];
     for (const lm of city.landmarks) {
-      if (!lm.poly?.length) continue;
+      if (!lm.poly?.length || lm.open) continue;
       const xs = lm.poly.map((p) => p[0]);
       const zs = lm.poly.map((p) => p[1]);
       const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
