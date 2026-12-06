@@ -71,7 +71,7 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
     const interest = (l.total - l.principal) * (used / term);
     return Math.max(0, Math.min(Math.ceil(l.owed - (l.credit || 0)), Math.ceil(l.principal + interest - (l.total - l.owed) - (l.credit || 0))));
   };
-  const blocked = () => (any() ? '有貸款的時候不能買股票和黃金（可以賣），還清就可以了。' : '');
+  const blocked = () => (any() ? '有貸款的時候不能買股票（可以賣），還清就可以了。' : '');
 
   // money going in and out without the helper taking its share
   let quiet = false;
@@ -123,7 +123,7 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
     if (any()) statement();
     mail.post({
       id: `bank-done-${b.paidOff}`, title: `阿咪銀行：${KIND[k]}還清了！`, from: '阿咪銀行', date: `第 ${clock.day} 天`,
-      body: `林慢慢你好：\n\n${line}${KIND[k]}${l.house ? `（${l.house}）` : ''}已經全部還清，謝謝你！\n\n${earned ? `你的信用星星變成 ${'★'.repeat(b.stars)}，` : `（借滿 ${BANK.starDays} 天再還清才會加信用星星。）`}下次小額信貸最多可以借 ${limit()} 條。${any() ? '' : '股票和黃金也可以再買了。'}\n\n阿咪`,
+      body: `林慢慢你好：\n\n${line}${KIND[k]}${l.house ? `（${l.house}）` : ''}已經全部還清，謝謝你！\n\n${earned ? `你的信用星星變成 ${'★'.repeat(b.stars)}，` : `（借滿 ${BANK.starDays} 天再還清才會加信用星星。）`}下次小額信貸最多可以借 ${limit()} 條。${any() ? '' : '股票也可以再買了。'}\n\n阿咪`,
     });
     save.update({ bank: b });
     save.flush();
@@ -172,7 +172,7 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
     play('coin', 3);
     mail.post({
       id: `bank-start-${kind}-${B().paidOff}-${clock.day}`, title: `阿咪銀行：${KIND[kind]}核准了`, from: '阿咪銀行', date: `第 ${clock.day} 天`,
-      body: `林慢慢你好：\n\n${KIND[kind]}${house ? `（${house}）` : ''} ${principal} 條核准了。固定利率 ${(BANK[kind].rate * 100).toFixed(1)}%，連利息一共 ${p.total} 條，從明天早上 7 點開始，每天扣 ${p.per} 條，${p.days} 天還完。\n\n有一天小魚乾不夠也沒關係，那一期會排到最後面，不罰錢。不綁約，想提早還清隨時來，利息只算借的天數（最少 3 天）。\n\n還款的這段時間，股票和黃金先不能買（可以賣）。\n\n阿咪`,
+      body: `林慢慢你好：\n\n${KIND[kind]}${house ? `（${house}）` : ''} ${principal} 條核准了。固定利率 ${(BANK[kind].rate * 100).toFixed(1)}%，連利息一共 ${p.total} 條，從明天早上 7 點開始，每天扣 ${p.per} 條，${p.days} 天還完。\n\n有一天小魚乾不夠也沒關係，那一期會排到最後面，不罰錢。不綁約，想提早還清隨時來，利息只算借的天數（最少 3 天）。\n\n還款的這段時間，股票先不能買（可以賣），黃金照常可以買賣。\n\n阿咪`,
     });
     persist();
     return true;
@@ -294,7 +294,7 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
     }
     html += loan('house') ? card('house') : '<p class="bk-note">🏠 房貸：在慢慢房屋買房子，自付 4 成、銀行出 6 成，固定利率 2.2%；每天扣房租的 52.5%，最多日薪 1.5 倍（最快 30 天還完），扣不完就多幾天。出租的話房租先拿去還款。一次一筆。</p>';
     html += `<p class="bk-soft">小魚乾不夠扣的那天不罰錢，那一期排到最後面。不綁約，隨時可以提前結清，利息只算借的天數（最少 3 天）。信貸還完才能再借下一次。</p>
-      <p class="bk-note">有貸款的時候不能買股票和黃金（可以賣）。信用星星：${stars}</p>`;
+      <p class="bk-note">有貸款的時候不能買股票（可以賣），黃金不受影響。信用星星：${stars}</p>`;
     body.innerHTML = html;
     body.querySelectorAll('[data-tab]').forEach((x) => { x.onclick = () => { tab = x.dataset.tab; render(); }; });
     body.querySelectorAll('[data-amt]').forEach((x) => { x.onclick = () => { pick = Number(x.dataset.amt); render(); }; });

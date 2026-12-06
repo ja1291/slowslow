@@ -3124,7 +3124,7 @@ shop.setBank(bank);
 landlord.setBank(bank);
 bank.setRentOf((id) => landlord.baseRentOf(id)); // (not the 台北市 +20%: 房貸 amounts stay as they were)
 stocks.setBlock(bank.blocked);
-gold.setBlock(bank.blocked);
+// James 2026-12-06 「股票有貸款不能買可以賣，黃金解除這個限制」: gold is no longer blocked by a loan
 civicRef = createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity, phone, mail, explore, fishing, realty, go: (d) => goToLot(d), gold, bank, shared, panel: $('civic'), onChange: () => hud() });
 bank.setBuilt(() => !!civicRef.built('bank')); // (the other player's 阿咪銀行 in a shared world counts too)
 // 城市建設的人流＋公車 (James 2026-12-05, visitors.js)
