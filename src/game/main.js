@@ -92,6 +92,7 @@ import { createBentoStall } from './bento-stall.js';
 import { createLuck } from './luck.js';
 import { createCinema, createGachaCounter } from './mallplus.js';
 import { createBathShop } from './bathshop.js';
+import { createCraft } from './craft.js';
 import { createAffinity } from './affinity.js';
 import { createStocks, STOCKS } from './stocks.js';
 import { createGold, sellPx as goldSellPx } from './gold.js';
@@ -2334,6 +2335,9 @@ const stalls = createStalls(scene, { city, world });
 extraPlaces.push(...stalls.places());
 // ---- 慢慢衛浴設備行 (James 2026-12-05, bathshop.js) ----
 extraPlaces.push(...createBathShop(scene, { city, world }).places());
+// ---- 慢慢手作工坊 (James 2026-12-06, craft.js): afternoon classes in a real shop near home ----
+const craft = createCraft(scene, { city, world, save, clock, thoughts, needs, give: (g) => giveGift(g), onChange: () => hud() });
+extraPlaces.push(...craft.places());
 const parks = createParks(scene, { city, world, home: world.carSpot.pos });
 // 探索 (James 2026-12-05): secret places, street cats, each day's little happenings
 const explore = createExplore(scene, { city, world, save, clock, game, player, needs, bubbles, thoughts, sfx, home: world.carSpot.pos, give: (g) => giveGift(g) });
@@ -3000,7 +3004,7 @@ presence = createPresence({
 document.querySelectorAll('#world-emotes button').forEach((b) => { b.onclick = () => presence.emote(b.dataset.k); });
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { get keeper() { return keeperRef; }, minimap, get mrt() { return mrtRef; }, shared, get presence() { return presence; }, get sharedPanel() { return sharedPanel; }, collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { craft, get keeper() { return keeperRef; }, minimap, get mrt() { return mrtRef; }, shared, get presence() { return presence; }, get sharedPanel() { return sharedPanel; }, collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');

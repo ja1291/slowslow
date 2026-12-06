@@ -17,6 +17,7 @@ import { swatchOf } from './icons.js';
 import { FISH } from './fishing.js';
 import { MRT_STAMPS, drawStamp } from './mrt.js';
 import { NAP_SPOTS, napSpotOf, napProp } from './nap.js';
+import { CRAFT_ITEMS } from './craft.js';
 import { MRT_STATIONS, MRT_LINES } from './mrt-data.js';
 
 // 圖鑑與成就 (James 2026-12-04): a record of everything the cat has had in its paws, and the
@@ -125,7 +126,7 @@ function buildPages() {
   const finds = FINDS.map((f) => ({ id: f.name, name: f.name, bag: f.name, hint: '路邊的人行道上撿得到。', pic: () => findPic(f) }));
   const souvenirs = Object.entries(CATALOG).filter(([, it]) => it.souvenir).map(([k, it]) => ({ id: k, name: it.name, item: k, pic: () => thumbOf('item', k), hint: '和拉拉、高市長去旅行帶回來的。', desc: it.desc }));
   const potIds = new Set(Object.values(CROPS).map((c) => c.pot).filter(Boolean));
-  const furniture = Object.entries(CATALOG).filter(([k, it]) => !it.souvenir && !potIds.has(k)).map(([k, it]) => ({
+  const furniture = Object.entries(CATALOG).filter(([k, it]) => !it.souvenir && !it.craft && !potIds.has(k)).map(([k, it]) => ({
     id: k, name: it.name, item: k, desc: it.desc, pic: () => thumbOf('item', k),
     hint: (it.sold || []).length ? `${shopNames(it.sold) || '大遠百的專櫃'}有賣。` : it.spot ? '限定裝飾。店裡買不到，偶爾會在祕密景點撿到。' : it.starter ? '一開始就有。' : '不是買來的，要靠別的方式得到。',
   }));
@@ -184,6 +185,11 @@ function buildPages() {
     pic: () => snap(`nap:${sp.id}`, () => napProp(sp.id).group, { angle: 0.7, tilt: 0.45, pad: 1.15 }),
     hint: `中午 12:00～15:00，跟喜歡睡在這裡的${sp.dog ? '街犬' : '街貓'}朋友一起午睡（像是${napFans(sp)}）。`,
   }));
+  // 手作作品 (James 2026-12-06): what 小咪 has made in the 慢慢手作工坊 (craft.js)
+  const crafts = CRAFT_ITEMS.map(({ cls, look, id }) => ({
+    id, name: CATALOG[id].name, item: id, desc: CATALOG[id].desc, pic: () => thumbOf('item', id), flag: (ex, d) => (d?.craft?.made || []).includes(id),
+    hint: look[3] ? `${cls.name}課的稀有花樣。選「？隨機」才有機會做出來，星星越多機會越大。` : `慢慢手作工坊的${cls.name}課（12:00～18:00），選「${look[1]}」。`,
+  }));
   return [
     { key: 'civic', name: '城市建設', list: civic },
     { key: 'mrt', name: '捷運集章', list: mrt },
@@ -195,6 +201,7 @@ function buildPages() {
     { key: 'stray', name: '街貓朋友', list: strays },
     { key: 'dog', name: '街犬朋友', list: dogs },
     { key: 'nap', name: '午睡地點', list: naps },
+    { key: 'craft', name: '手作作品', list: crafts },
     { key: 'crop', name: '作物', list: crops },
     { key: 'dish', name: '料理', list: dishes },
     { key: 'food', name: '小吃', list: foods },
@@ -360,6 +367,8 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give, o
     ['dresser', '衣櫃滿滿', '擁有 6 件衣服', 20, () => [(save.data.wardrobe?.owned || []).length, 6]],
     ['saver', '小富翁', '身上有 500 條小魚乾', 20, () => [Math.floor(save.data.fish || 0), 500]],
     ['busker1', '捧場的觀眾', '打賞街頭藝人，收到第一份回禮', 10, () => [countSeen('busker'), 1]],
+    ['craft1', '第一件手作', '在慢慢手作工坊做好第一件作品', 10, () => [countSeen('craft'), 1]],
+    ['craftRare', '窯變驚喜', '做出一件稀有花樣的手作作品', 30, () => [CRAFT_ITEMS.filter((c) => c.look[3] && seenOf('craft').includes(c.id)).length, 1]],
     ['nap1', '一起睡午覺', '第一次陪街貓或街犬朋友睡午覺', 10, () => [countSeen('nap'), 1]],
     ['nap5', '午睡專家', '在 5 種不同的地方睡過午覺', 40, () => [countSeen('nap'), 5]],
     ['buskerAll', '街頭藝術的朋友', '4 種街頭藝人的回禮都收到了', 40, () => [countSeen('busker'), total('busker')]],
@@ -396,7 +405,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give, o
   // waiting to be claimed shows a red dot with how many, the same pill as the 城市建設 overview.
   const ACH_CATS = [
     ['work', '工作', /^(firstPay|work|promo|talk)/],
-    ['home', '家與布置', /^(firstWall|likeHome|comfort|homeLv|set|furn|landlord|basement)/],
+    ['home', '家與布置', /^(firstWall|likeHome|comfort|homeLv|set|furn|landlord|basement|craft)/],
     ['farm', '種田料理', /^(crops|cook|food|bento)/],
     ['explore', '探索旅行', /^(spot|find|busker|trip)/],
     ['animal', '街貓街犬', /^(stray|dog|nap)/],
@@ -424,7 +433,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give, o
       const seen = seenOf(page.key);
       for (const e of page.list) {
         if (seen.includes(e.id)) continue;
-        if ((e.bag && bag[e.bag] > 0) || (e.item && own.has(e.item)) || (e.worn && worn.has(e.worn)) || (e.flag && e.flag(save.data.explore || {})) || (e.fished && save.data.fishing?.caught?.[e.fished] > 0) || (e.civic && save.data.civic?.lots?.[e.civic]?.built) || (e.mrt && save.data.mrt?.stamps?.includes(e.mrt)) || (e.shelter && save.data.shelter?.met?.includes(e.shelter))) { seen.push(e.id); fresh2.push(e.name); }
+        if ((e.bag && bag[e.bag] > 0) || (e.item && own.has(e.item)) || (e.worn && worn.has(e.worn)) || (e.flag && e.flag(save.data.explore || {}, save.data)) || (e.fished && save.data.fishing?.caught?.[e.fished] > 0) || (e.civic && save.data.civic?.lots?.[e.civic]?.built) || (e.mrt && save.data.mrt?.stamps?.includes(e.mrt)) || (e.shelter && save.data.shelter?.met?.includes(e.shelter))) { seen.push(e.id); fresh2.push(e.name); }
       }
     }
     // individual sessions finished (the job only keeps today's count)
