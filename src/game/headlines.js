@@ -46,7 +46,7 @@ export const MISSION_DISTRICTS = {
   ggLink: ['xindian', 'zhongzheng'], forestGreen: ['zhongzheng', 'daan'], hzBike: ['yonghe', 'wanhua'], jmBike: ['yonghe', 'jingmei'],
   xianjiWalk: ['jingmei'], mzBus: ['muzha'], skWalk: ['shenkeng'],
 };
-export const HL = { at: 7 * 60, lead: 2, step: 0.04, min: 0.01, keep: 80, hist: 30, goldOdds: 0.75, goldMin: 0.05, w: { civic: 50, stitch: 20, mrt: 30 } };
+export const HL = { at: 7 * 60, lead: 2, vary: [-0.035, 0.05], floor: 0.15, min: 0.01, keep: 80, hist: 30, goldOdds: 0.75, goldMin: 0.05, w: { civic: 50, stitch: 20, mrt: 30 } };
 const CATS = [
   { k: 'house', name: '房市', icon: '🏠' },
   { k: 'stock', name: '股市', icon: '📈' },
@@ -58,6 +58,9 @@ const pct = (v, d = 0) => `${(v * 100).toFixed(d)}%`;
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const dname = (d) => DISTRICTS[d]?.name || d;
 const capOf = (d) => DIST_CAP[d] ?? 0.15;
+// how many rises take a district from nothing to its top: +15% → 5, +30% → 9, +50% → 15
+export const riseCount = (d) => Math.round(5 + ((capOf(d) - 0.15) / 0.35) * 10);
+const hashId = (t) => { let h = 7; for (const ch of String(t)) h = (h * 31 + ch.charCodeAt(0)) % 1000003; return h; };
 
 // ---- the pictures (James: 「請設計漲跌的示意圖 以及各種新聞示意圖」). Red = up, green = down (台股). ----
 const UP = '#d0402f';
@@ -109,7 +112,9 @@ export function createHeadlines({ save, clock, civic, stitch, mrt, stocks, gold,
   let tab = 'all';
   const N = () => {
     const n = save.data.news || (save.data.news = {});
-    n.prog = n.prog || {}; // district → what it has risen by, as a share of its CAP (0–1)
+    if (n.seed == null) n.seed = (Math.random() * 2 ** 31) | 0; // this save's own luck for each house
+    n.prog = n.prog || {};
+    n.cool = n.cool || {}; // district → the first day the next rise may be announced // district → what it has risen by, as a share of its CAP (0–1)
     n.pend = n.pend || []; // [{ d, step, at, ann }]: a rise announced on day `ann`, applied at 07:00 of day `at`
     n.hist = n.hist || {}; // district → [[day, index]]
     n.parts = n.parts || {}; // district → { c, s, t } last seen (city news when they move)
@@ -152,7 +157,13 @@ export function createHeadlines({ save, clock, civic, stitch, mrt, stocks, gold,
     const area = p.type === 'apt' ? 'banqiao' : p.area || p.district || 'home';
     const prog = N().prog[d] || 0;
     if (!prog) return 0;
-    let up = (AREA_CAP[area] ?? capOf(d)) * prog;
+    // (James 2026-12-06「房屋漲幅不能全都一樣 最大值的浮動在-3.5~5之間，期間的漲幅雖然小 但要是隨機」):
+    // each place's own top rise is the area's ±(−3.5…+5) points, never under 15%; and it gets there on its
+    // own curve (prog^k, k 0.75–1.35), so two houses in one district rise by different amounts each time
+    const r1 = rnd(N().seed, hashId(p.id), 1);
+    const r2 = rnd(N().seed, hashId(p.id), 2);
+    const top = Math.max(HL.floor, (AREA_CAP[area] ?? capOf(d)) + HL.vary[0] + (HL.vary[1] - HL.vary[0]) * r1);
+    let up = top * Math.pow(prog, 0.75 + 0.6 * r2);
     // 新北 never climbs past 萬華's level before it rose (James「新北永遠不可能接近台北的價位」)
     if (!TAIPEI_AREAS.has(area) && d !== 'wanhua') up = Math.min(up, Math.max(0, WANHUA_LEVEL / (AREA_PRICE[area] || 1) - 1));
     return up;
@@ -200,7 +211,7 @@ export function createHeadlines({ save, clock, civic, stitch, mrt, stocks, gold,
       n.prog[x.d] = Math.min(1, (n.prog[x.d] || 0) + x.step);
       const after = index(x.d);
       moved.add(x.d);
-      add(n, { m, cat: 'house', sign: 1, d: x.d, title: `${dname(x.d)}房價今天起上漲 ${(after - before).toFixed(1)}%`, body: `${dname(x.d)}房價指數 ${before.toFixed(1)} → ${after.toFixed(1)}。已經買的房子，房租跟著漲；買價不變。`, quiet });
+      add(n, { m, cat: 'house', sign: 1, d: x.d, title: `${dname(x.d)}房價今天起平均上漲 ${(after - before).toFixed(1)}%`, body: `${dname(x.d)}房價指數 ${before.toFixed(1)} → ${after.toFixed(1)}。每間房子漲多少不一樣；已經買的房子，房租跟著漲，買價不變。`, quiet });
     }
     // 2. what each district is worth now; announce what is coming
     for (const d of Object.keys(DIST_CAP)) {
@@ -214,11 +225,17 @@ export function createHeadlines({ save, clock, civic, stitch, mrt, stocks, gold,
       n.parts[d] = { built: sc.p.built, runs: sc.p.runs, done: sc.p.done };
       const have = (n.prog[d] || 0) + n.pend.filter((x) => x.d === d).reduce((a, x) => a + x.step, 0);
       const gap = sc.score - have;
-      if (n.pend.some((x) => x.d === d) || gap * capOf(d) < HL.min - 1e-9) continue;
-      const stepP = Math.min(gap, HL.step / capOf(d));
+      if (n.pend.some((x) => x.d === d) || m < (n.cool[d] || 0) || gap * capOf(d) < HL.min - 1e-9) continue;
+      // (James 2026-12-06「以建設完畢的也要分5-15次漲到頂」「期間的漲幅雖然小 但要是隨機」): the way to the
+      // top is cut into 5 (a +15% district) … 15 (+50%) rises; each one is that share ×0.6–1.4 at random,
+      // and after it lands the next waits 0–2 more days, so a rise comes every 2–4 days
+      const steps = riseCount(d);
+      const size = (1 / steps) * (0.6 + 0.8 * rnd(n.seed, m, hashId(d), 7));
+      const stepP = gap - size < 0.25 / steps ? gap : size; // (no crumb left over at the end)
       n.pend.push({ d, step: stepP, at: m + HL.lead, ann: m });
+      n.cool[d] = m + HL.lead + Math.floor(rnd(n.seed, m, hashId(d), 8) * 3);
       const to = index(d, have + stepP);
-      add(n, { m, cat: 'house', sign: 1, pic: 'soon', d, pre: m + HL.lead, title: `${dname(d)}房價後天要漲 ${(to - index(d, have)).toFixed(1)}%`, body: `預告：${dayName(m + HL.lead)}早上 7 點起，${dname(d)}的房價和房租上漲，指數 ${index(d, have).toFixed(1)} → ${to.toFixed(1)}。想買${dname(d)}的房子，現在買比較便宜。`, quiet });
+      add(n, { m, cat: 'house', sign: 1, pic: 'soon', d, pre: m + HL.lead, title: `${dname(d)}房價後天平均要漲 ${(to - index(d, have)).toFixed(1)}%`, body: `預告：${dayName(m + HL.lead)}早上 7 點起，${dname(d)}的房價和房租上漲，指數 ${index(d, have).toFixed(1)} → ${to.toFixed(1)}。想買${dname(d)}的房子，現在買比較便宜。`, quiet });
     }
     // 3. the index history (for the little lines)
     for (const d of Object.keys(DIST_CAP)) {
