@@ -12,6 +12,7 @@ export function createSharedPanel({ shared, civic, save, panel, say = () => {}, 
   let notice = '';
   let busy = false;
   let leaving = false;
+  let lost; // undefined: not asked yet
   const tell = (t) => { notice = t; render(); };
   function row(title, desc, buttons = [], extra = '') {
     const li = document.createElement('li');
@@ -48,13 +49,19 @@ export function createSharedPanel({ shared, civic, save, panel, say = () => {}, 
     if (!shared.active) {
       row('兩個人、同一座城市', `每一區只屬於一個人：誰先在那一區捐款就是誰的。對方蓋好的地方你都能去逛、去用，但不能蓋。小魚乾、股票、房子、家人都各自一份。時間各走各的，離線就停。一個世界最多 ${MAX_PLAYERS} 人。`);
       if (!shared.signedIn) { row('先用 Google 登入', '共享世界要用 Google 帳號，兩個人各用自己的帳號。', [['用 Google 登入', () => login(), true]]); return; }
+      // this account is still in a world this save has lost (James 2026-12-06): one button back
+      if (lost === undefined) { lost = null; shared.lost().then((l) => { lost = l; if (l) render(); }); }
+      if (lost) row(`🔌 連回共享世界${lost.partner ? `（和${esc(lost.partner)}）` : ''}`, '這個 Google 帳號還在這個共享世界裡，只是這份存檔沒有記到。按一下就連回去，區、建設都照舊。', [['連回去', async () => {
+        const r = await run(shared.rejoin(lost.wid, lost.world));
+        if (r.ok) { lost = undefined; say(r.partner ? `連回共享世界了！又看得到${r.partner}了。` : '連回共享世界了！'); notice = ''; render(); } else tell(r.why);
+      }, true]]);
       row('建立我的世界', `拿到邀請碼傳給朋友。你的存檔不會變，你已經捐過的區都算你的。${field('world-name1', '你的名字（對方會看到）', 12, save.data.shared?.name || '')}`, [['建立，拿邀請碼', async () => {
         const r = await run(shared.create(val('world-name1'), civic.myDistricts()));
         if (r.ok) { say(`共享世界建好了！邀請碼是 ${r.code}`); notice = ''; render(); } else tell(r.why);
       }, true]]);
       row('加入朋友的世界', `要用新的存檔（新的 Google 帳號從頭開始）。你會從朋友還沒蓋的區開始，第一區一開始就開放、建設半價。${field('world-name2', '你的名字（對方會看到）', 12)}${field('world-code', '6 碼邀請碼', 8)}`, [['加入', async () => {
         const r = await run(shared.join(val('world-code'), val('world-name2'), civic.canJoin));
-        if (r.ok) { say(r.starter ? `加入共享世界了！${dName(r.starter)}是我的第一區，去看看吧。` : '加入共享世界了！'); notice = ''; render(); } else tell(r.why);
+        if (r.ok && r.back) { say('連回共享世界了！'); notice = ''; render(); } else if (r.ok) { say(r.starter ? `加入共享世界了！${dName(r.starter)}是我的第一區，去看看吧。` : '加入共享世界了！'); notice = ''; render(); } else tell(r.why);
       }, true]]);
       foot.textContent = '';
       return;
@@ -96,7 +103,7 @@ export function createSharedPanel({ shared, civic, save, panel, say = () => {}, 
     if (r.ok) { say(`把${key} ×${r.n} 寄給${shared.partner?.name || '朋友'}了。`); notice = ''; render(); } else tell(r.why);
   }
   return {
-    open() { notice = ''; leaving = false; panel.classList.add('show'); render(); },
+    open() { notice = ''; leaving = false; if (!shared.active) lost = undefined; panel.classList.add('show'); render(); },
     render,
   };
 }

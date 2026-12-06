@@ -65,7 +65,7 @@ export function createShared({ cloud, save, onChange = () => {} }) {
   const mine = (d) => !!S()?.wid && claims[d] === myUid();
   const online = () => !!partner?.seen && Date.now() - partner.seen < ONLINE_MS;
 
-  cloud.onUser((u) => { me = u; resub(); });
+  cloud.onUser((u) => { me = u; lostCheck = null; resub(); });
 
   function stop() {
     for (const f of unsub) f();
@@ -97,6 +97,59 @@ export function createShared({ cloud, save, onChange = () => {} }) {
       for (const ch of qs.docChanges()) if (ch.type === 'added') receive(ch.doc);
     }, () => {}));
     publishSoon(1000);
+    pointTo(wid);
+  }
+  // 斷線救回 (James 2026-12-06: yourulalalala's save came back without its world, the panel offered
+  // 建立／加入 again while the world still listed her): the account's save document also keeps
+  // which world it is in, outside the save itself, so a save replaced by another copy can be
+  // reconnected from the panel. Cleared by 離開共享世界.
+  let pointed = '';
+  function pointTo(wid) {
+    const a = api();
+    if (!a || !me || pointed === `${me.uid}|${wid}`) return;
+    pointed = `${me.uid}|${wid}`;
+    a.F.setDoc(a.F.doc(a.db, 'saves', me.uid), { world: wid || a.F.deleteField() }, { merge: true }).catch(() => { pointed = ''; });
+  }
+  // a world this account is a member of but this save has lost: { wid, partner } or null
+  let lostCheck = null;
+  async function findLost() {
+    const a = api();
+    if (!a || !me || S()?.wid) return null;
+    try {
+      const doc = await a.F.getDoc(a.F.doc(a.db, 'saves', me.uid));
+      const wid = doc.exists() ? doc.data().world : null;
+      if (!wid) return null;
+      const w = await a.F.getDoc(a.F.doc(a.db, 'worlds', wid));
+      if (!w.exists() || !(w.data().members || []).includes(me.uid)) return null;
+      const d = w.data();
+      const p = d.members.find((u) => u !== me.uid);
+      return { wid, world: d, partner: p ? d.names?.[p] || '朋友' : null };
+    } catch { return null; }
+  }
+  // back into a world this account already belongs to (no new claim, no welcome money again)
+  async function rejoin(wid, world0 = null) {
+    const a = api();
+    if (!a || !me) return { ok: false, why: '要先用 Google 登入。' };
+    const { F, db } = a;
+    let w = world0;
+    try { if (!w) { const g = await F.getDoc(F.doc(db, 'worlds', wid)); w = g.exists() ? g.data() : null; } } catch (e) { return { ok: false, why: `雲端沒有回應（${e.code || e}），請稍後再試。` }; }
+    if (!w || !(w.members || []).includes(me.uid)) return { ok: false, why: '這個世界裡沒有你。' };
+    let mineP = null;
+    try { const g = await F.getDoc(F.doc(db, 'worlds', wid, 'players', me.uid)); mineP = g.exists() ? g.data() : null; } catch { /* name from the world */ }
+    let starter = null;
+    try {
+      const qs = await F.getDocs(F.collection(db, 'worlds', wid, 'claims'));
+      claims = {};
+      qs.forEach((d) => { claims[d.id] = d.data().uid; });
+      if (w.owner !== me.uid) starter = STARTERS.find((d) => claims[d] === me.uid) || null;
+    } catch { /* claims arrive with the listener */ }
+    const name = mineP?.name || w.names?.[me.uid] || nameOf();
+    save.update({ shared: { wid, uid: me.uid, name, ...(w.owner === me.uid ? { code: w.code } : {}), ...(starter ? { starter } : {}), since: Date.now() } });
+    save.flush?.();
+    lostCheck = null;
+    resub();
+    changed();
+    return { ok: true, partner: (w.members || []).filter((u) => u !== me.uid).map((u) => w.names?.[u] || '朋友')[0] || null };
   }
   let partnerSub = null;
   function subPartner(p) {
@@ -157,8 +210,6 @@ export function createShared({ cloud, save, onChange = () => {} }) {
     const a = api();
     if (!a) return { ok: false, why: '要先用 Google 登入。' };
     if (S()?.wid) return { ok: false, why: '已經在共享世界裡了。' };
-    const why = canJoin();
-    if (why) return { ok: false, why };
     const { F, db } = a;
     code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (code.length !== 6) return { ok: false, why: '邀請碼是 6 個英文字母和數字。' };
@@ -168,7 +219,11 @@ export function createShared({ cloud, save, onChange = () => {} }) {
       const inv = await F.getDocFromServer(F.doc(db, 'invites', code));
       if (!inv.exists()) return { ok: false, why: '找不到這個邀請碼，再確認一次。' };
       wid = inv.data().wid;
+      // already in that world (this save lost it): just reconnect
+      try { const w = await F.getDoc(F.doc(db, 'worlds', wid)); if (w.exists() && (w.data().members || []).includes(me.uid)) return { ...(await rejoin(wid, w.data())), back: true }; } catch { /* not a member: carry on */ }
       if (inv.data().owner === me.uid) return { ok: false, why: '這是你自己的邀請碼，要給朋友用喔。' };
+      const why = canJoin();
+      if (why) return { ok: false, why };
       await F.updateDoc(F.doc(db, 'worlds', wid), { members: F.arrayUnion(me.uid), [`names.${me.uid}`]: name });
     } catch (e) {
       return { ok: false, why: e.code === 'permission-denied' ? `這個世界已經滿了（最多 ${MAX_PLAYERS} 人）。` : `雲端沒有回應（${e.code || e}），請稍後再試。` };
@@ -232,6 +287,7 @@ export function createShared({ cloud, save, onChange = () => {} }) {
     stop();
     try { localStorage.removeItem(cacheKey()); } catch { /* ignore */ }
     save.update({ shared: null });
+    pointTo(null);
     claims = {};
     partner = null;
     world = null;
@@ -280,7 +336,9 @@ export function createShared({ cloud, save, onChange = () => {} }) {
     get partner() { return partner; },
     get starter() { return S()?.starter || null; },
     get claims() { return claims; },
-    myUid, owner, foreign, mine, online, claim, create, join, leave, sendGift, publishSoon,
+    myUid, owner, foreign, mine, online, claim, create, join, rejoin, leave, sendGift, publishSoon,
+    // a lost world for the panel (asked once per sign-in; null when none)
+    lost() { if (!lostCheck) lostCheck = findLost(); return lostCheck; },
     sentToday, nameOfUid: (u) => (u === myUid() ? S()?.name || '我' : partner?.uid === u ? partner.name : world?.names?.[u] || '朋友'),
     // what the other player has built on a lot of a district of theirs: { b, lv, busy } or null
     lot: (id) => partner?.lots?.[id] || null,
