@@ -219,8 +219,12 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     const goalFrom = new Map();
     goalFrom.set(gBefore.n, { cost: (B.s - gBefore.s) * (KIND_COST[rb.kind] || 1.3), r: rb, s0: gBefore.s, s1: B.s });
     if (!rb.oneway || loose) goalFrom.set(gAfter.n, { cost: (gAfter.s - B.s) * (KIND_COST[rb.kind] || 1.3), r: rb, s0: gAfter.s, s1: B.s });
+    // parking at the door on a one-way street (永和's 環河東路二段, James 2026-12-06): just past it, a
+    // short way back against the flow beats going all the way round the block, which on two
+    // one-way carriageways could go round and round without ever coming back the right way
+    else if (park && gAfter.s - B.s < 150) goalFrom.set(gAfter.n, { cost: (gAfter.s - B.s) * (KIND_COST[rb.kind] || 1.3) * 3, r: rb, s0: gAfter.s, s1: B.s });
     // same street, straight there
-    if (ra === rb && (B.s >= A.s || !ra.oneway || loose)) {
+    if (ra === rb && (B.s >= A.s || !ra.oneway || loose || (park && A.s - B.s < 150))) {
       dist.set(GOAL, Math.abs(B.s - A.s));
       prev.set(GOAL, { from: START, e: { r: ra, s0: A.s, s1: B.s } });
     }
