@@ -2241,9 +2241,45 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
   // what a district still asks for: [{ key, text, ok }] (the task last, once the rest is done)
   const HEART_NAME = { gao: '高市長', lala: '拉拉' };
   const fetchTask = (fxId) => Object.keys(TASKS).find((k) => TASKS[k].fixture === fxId);
+  // 開區保護 (James 2026-12-06「以永和為例 我想做成 這些保護區 遊戲日20天前 開啟前置只有「永和區開發達50%」
+  // 20天後直接取消這條改為無限制」): in a shared world, the districts of a starter's own line are kept for
+  // the player who started there. For their first 20 game days (counted on that player's clock from when
+  // the starter became theirs) the only thing that opens one is their own 永和 being 50% built, and the
+  // other player can't open or claim them; after that there is no condition at all, for either player.
+  const GUARD = { yonghe: ['zhonghe', 'xindian', 'zhongzheng', 'daan', 'jingmei', 'muzha', 'shenkeng'] };
+  const GUARD_DAYS = 20;
+  const guardOf = (d) => Object.keys(GUARD).find((g) => GUARD[g].includes(d)) || null;
+  // how many days the guard has run (null: no guard: not shared, or the starter isn't anyone's starter)
+  function guardDay(g) {
+    if (!shared?.active) return null;
+    if (shared.mine(g) && starterD(g)) {
+      const c = CV();
+      if (c.guardFrom == null) { c.guardFrom = clock.day; save.update({ civic: c }); }
+      return Math.max(0, clock.day - c.guardFrom);
+    }
+    if (foreignD(g)) { const p = shared.lot('_guard'); return p && p.d === g ? p.n : null; }
+    return null;
+  }
+  const guardHalf = (g) => Math.ceil(LOTS.filter((l) => l.district === g && !l.bonus).length * 0.5);
+  // this player is kept out of district d (the other player's guard is still running)
+  const guardedOut = (d) => { const g = guardOf(d); if (!g || !foreignD(g)) return false; const k = guardDay(g); return k != null && k < GUARD_DAYS; };
   function needParts(district) {
     let n = DISTRICTS[district]?.need;
     if (!n) return [];
+    {
+      const g = guardOf(district);
+      const k = g ? guardDay(g) : null;
+      if (k != null && !foreignD(district)) {
+        if (k >= GUARD_DAYS && !(foreignD(g) && shared.mine(district))) return [];
+        if (foreignD(g) && shared.mine(district)) { /* already this player's (claimed before the guard): the usual gates */ }
+        else if (foreignD(g)) return [{ key: 'guard', text: `${DISTRICTS[g].name}玩家（${ownerName(g)}）的保護期，還有 ${GUARD_DAYS - k} 天`, ok: false }];
+        else {
+          const have = LOTS.filter((l) => l.district === g && !l.bonus && R(l.id)?.built).length;
+          const half = guardHalf(g);
+          return [{ key: 'guard', text: `${DISTRICTS[g].name}開發 ${Math.min(have, half)}/${half} 項（50%，保護期還有 ${GUARD_DAYS - k} 天，之後不用條件）`, ok: have >= half }];
+        }
+      }
+    }
     // a joining player's own first district: only its opener; 永和 for the 永和起始線 is the player's
     // 本里 (James 2026-12-05 approved plan: open at once), so its builds can start on day one
     if (starterD(district)) n = district === 'yonghe' ? {} : n.lot ? { lot: n.lot } : {};
@@ -3660,6 +3696,8 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
         lots[l.id] = { b: r.built || null, lv: r.built && l.levels ? r.level || 1 : 0, busy: r.due != null ? r.opt || r.built : null };
       }
     }
+    // (開區保護) how far this player's guard has run, for the other player's game to read
+    for (const g of Object.keys(GUARD)) if (ds.includes(g)) { const k = guardDay(g); if (k != null) lots._guard = { d: g, n: k }; }
     return { lots, styles };
   }
   // the districts this save has already put money into (the world's maker owns them from the start)
@@ -3687,6 +3725,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (!shared?.active || personal(lot.id) || shared.mine(lot.district)) return false;
     const name = DISTRICTS[lot.district].name;
     if (foreignD(lot.district)) { tell(`${name}是${ownerName(lot.district)}的區，可以逛、可以用，但不能蓋。`); return true; }
+    if (guardedOut(lot.district)) { const g = guardOf(lot.district); tell(`${name}是${DISTRICTS[g].name}玩家（${ownerName(g)}）的保護區，還有 ${GUARD_DAYS - guardDay(g)} 天才能登記。`); return true; }
     tell(`正在登記${name}……`);
     shared.claim(lot.district).then((ok) => {
       if (ok) { notice = ''; say(`${name}登記成我的區了！以後只有我能在這裡蓋。`); again(); return; }
