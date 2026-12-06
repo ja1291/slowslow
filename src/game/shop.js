@@ -38,6 +38,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
   const cost = (p) => Math.round(p * off() * 10) / 10;
   const tag = (p) => (off() < 1 ? `8折 ${cost(p)} 條（原價 ${p}）` : `售價 ${p} 條`);
   let realty = null; // set once the real estate is up (James 2026-12-04)
+  let headlines = null; // 房價指數 (James 2026-12-06, headlines.js)
   let landlord = null; // 當房東 (James 2026-12-05)
   let bank = null; // 阿咪銀行 房貸 (James 2026-12-05)
   const owned = (kind, key) => (kind === 'floor' ? save.data.styles.ownedFloor : save.data.styles.ownedWall).includes(key);
@@ -109,6 +110,12 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     }
     if (SHOPS[current].realty && realty) {
       const here = realty.homePos();
+      // 房價指數 (James 2026-12-06): each district's index, and the rises the paper has announced
+      if (headlines) {
+        const ds = headlines.openDistricts();
+        const bits = ds.map((d) => { const i = headlines.index(d); const p = headlines.pendingOf(d); return `${headlines.nameOf(d)} ${i.toFixed(1)}${i > 100 ? '▲' : ''}${p ? '（快漲了）' : ''}`; });
+        head(`房價指數（漲價前 2 天登在選單「今日頭條」）：${bits.join("、")}`);
+      }
       for (const type of ['house', 'apt', 'land']) {
         head(type === 'house' ? '透天厝（買了就能住，每間都有浴室）' : type === 'apt' ? '電梯大樓（房間全部蓋好，越貴越豪華）' : '空地（蓋外殼另付 200 條＋磚塊 120、水泥 80、木板 60、玻璃 12）');
         for (const p of realty.props.filter((q) => q.type === type)) {
@@ -118,7 +125,11 @@ export function createShop({ panel, list, title, balance, close, save, home, say
           // James 2026-12-05: 「房屋每日收租應該列在購買時的說明區，原先的說明可以再簡短一點」: one short
           // line on what the house is, one on what it brings in when let (當房東, landlord.js)
           const what = type === 'land' ? '空地' : HOUSE_GRADES[p.grade].short;
-          const dist = (far >= 1000 ? `${(far / 1000).toFixed(1)} 公里` : `${far} 公尺`) + (p.loc?.length ? `・地段：${p.loc.join('、')}` : ''); // 地段 (James 2026-12-05)
+          const hd = headlines ? headlines.districtOf(p) : null;
+          const up = realty.upOf ? realty.upOf(p) : 0;
+          const soon = hd && headlines.pendingOf(hd);
+          const dist = (far >= 1000 ? `${(far / 1000).toFixed(1)} 公里` : `${far} 公尺`) + (p.loc?.length ? `・地段：${p.loc.join('、')}` : '') // 地段 (James 2026-12-05)
+            + (up > 0.0005 ? `・<b class="up-red">發展 ▲${(up * 100).toFixed(1)}%</b>` : '') + (soon ? `・<b class="up-red">${soon.at - headlines.state.m <= 1 ? '明天' : '後天'}漲價</b>` : '');
           const rent = landlord ? `<br>${type === 'land' ? '蓋好後' : ''}日租 ${landlord.rentOf(p.id)} 條・修繕 ${landlord.repairOf(p.id).join('～')} 條` : '';
           // James 2026-12-05 「我要直接去房仲那邊出租新房子」: once bought, the house's own row turns into its
           // 出租 button, so a new house can be let on the spot without moving in or even walking in
@@ -449,7 +460,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
   close.onclick = () => { panel.classList.remove('show'); current = null; };
   save.onChange(render);
 
-  return { open, inspect, isOpen: () => !!current, setRealty: (r) => { realty = r; }, setLandlord: (l) => { landlord = l; }, setBank: (b) => { bank = b; } };
+  return { open, inspect, isOpen: () => !!current, setRealty: (r) => { realty = r; }, setLandlord: (l) => { landlord = l; }, setBank: (b) => { bank = b; }, setHeadlines: (h) => { headlines = h; } };
 }
 
 // The 布置 drawer: storage by category (put out / sell back), floors and wallpaper you own.

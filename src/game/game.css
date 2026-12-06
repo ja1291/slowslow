@@ -1191,3 +1191,59 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 #keeper .kp-seeds .chip.on { box-shadow: inset 0 0 0 2px #6fae5f; background: #eef7e8; }
 #keeper .kp-total { font-size: 13px; padding: 2px 4px; }
 #keeper .kp-log { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; background: #fdf6e6; }
+/* 音效 switch in the top bar (James 2026-12-06): a speaker, a red slash when off */
+.top .snd-btn { display: inline-flex; align-items: center; justify-content: center; padding: 4px 8px; color: #3d4a5a; }
+.top .snd-btn .snd-off { display: none; }
+.top .snd-btn.off { color: #9a8f80; }
+.top .snd-btn.off .snd-off { display: inline; }
+.top .snd-btn.off .snd-wave { opacity: 0.35; }
+/* 今日頭條 (James 2026-12-06, headlines.js): a small newspaper, one column per kind of news */
+#news { width: min(760px, calc(94vw / var(--vz, 1))); max-height: calc(88vh / var(--vz, 1)); overflow-y: auto; background: #fbf7ee; }
+#news .hl-mast { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; border-top: 3px double #2b2d33; border-bottom: 1px solid #2b2d33; padding: 6px 2px 4px; margin: 8px 0 8px; }
+#news .hl-mast b { font-size: 22px; letter-spacing: 0.25em; font-family: 'Noto Serif TC', 'PMingLiU', serif; }
+#news .hl-mast span { font-size: 11px; opacity: 0.7; text-align: right; }
+#news .hl-top .hl-item { background: #fff; border: 1px solid rgba(43, 45, 51, 0.15); }
+#news .hl-item { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: 10px; margin: 6px 0; background: rgba(255, 255, 255, 0.6); }
+#news .hl-item.big .hl-pic { width: 96px; height: 72px; }
+#news .hl-item.big b { font-size: 17px; }
+#news .hl-item.up { box-shadow: inset 3px 0 0 #d0402f; }
+#news .hl-item.down { box-shadow: inset 3px 0 0 #2f8f5b; }
+#news .hl-item.soon { opacity: 0.8; }
+#news .hl-pic { flex: none; width: 56px; height: 42px; display: block; }
+#news .hl-item b { display: block; font-size: 13.5px; line-height: 1.35; }
+#news .hl-item p { margin: 2px 0 0; font-size: 12px; line-height: 1.45; opacity: 0.85; }
+#news .hl-item small { font-size: 10.5px; opacity: 0.55; }
+#news .hl-pre { font-style: normal; font-size: 10.5px; font-weight: 800; color: #fff; background: #e8603a; border-radius: 6px; padding: 1px 6px; margin-right: 5px; vertical-align: 1px; }
+#news .hl-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 6px 0 4px; }
+#news .hl-tabs .tab { flex: 1 1 auto; padding: 6px 8px; font-size: 12px; }
+#news .hl-tabs .tab.on { background: #2b2d33; color: #fff; }
+#news .hl-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+#news .hl-col { border-top: 2px solid #2b2d33; padding-top: 4px; min-width: 0; }
+#news .hl-col h4 { margin: 2px 0 4px; font-size: 14px; letter-spacing: 0.1em; }
+#news .hl-none { font-size: 12px; opacity: 0.6; margin: 6px 0; }
+#news .hl-move { display: inline-block; font-size: 11px; font-weight: 800; border-radius: 8px; padding: 0 6px; line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#news .hl-move.up { color: #d0402f; background: rgba(208, 64, 47, 0.1); }
+#news .hl-move.down { color: #2f8f5b; background: rgba(47, 143, 91, 0.12); }
+#news .hl-move.flat { color: #8a7d6e; background: rgba(43, 45, 51, 0.06); }
+#news .hl-legend { display: flex; gap: 10px; font-size: 10.5px; opacity: 0.75; margin: 2px 0 4px; }
+#news .hl-legend i, #news .hl-bar i { display: inline-block; height: 100%; }
+#news .hl-legend i { width: 10px; height: 8px; border-radius: 2px; margin-right: 3px; vertical-align: 0; }
+#news i.c { background: #7bb36a; } #news i.s { background: #e8a040; } #news i.t { background: #3f7fd0; }
+#news .hl-dists, #news .hl-ticks { list-style: none; margin: 0; padding: 0; }
+#news .hl-dist { padding: 5px 0; border-bottom: 1px dashed rgba(43, 45, 51, 0.15); }
+#news .hl-drow { display: flex; align-items: center; gap: 6px; }
+#news .hl-drow b { font-size: 13px; min-width: 3.2em; }
+#news .hl-city { font-size: 10px; opacity: 0.55; white-space: nowrap; }
+#news .hl-idx { margin-left: auto; font-weight: 800; font-variant-numeric: tabular-nums; font-size: 13px; }
+#news .hl-bar { display: flex; height: 6px; border-radius: 3px; background: rgba(43, 45, 51, 0.08); overflow: hidden; margin: 4px 0 2px; }
+#news .hl-dist small { font-size: 10.5px; opacity: 0.7; line-height: 1.4; display: block; }
+#news .hl-soon { color: #e8603a; font-weight: 800; }
+#news .hl-ticks li { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 0; border-bottom: 1px dashed rgba(43, 45, 51, 0.12); }
+#news .hl-ticks li b { min-width: 3.5em; }
+#news .hl-ticks li span { margin-left: auto; font-variant-numeric: tabular-nums; }
+#news .hl-goldrow { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: linear-gradient(135deg, #fff6d6, #f6e2a0); font-size: 12px; }
+#news .hl-goldrow b { font-size: 18px; font-variant-numeric: tabular-nums; }
+#news .hl-spark { flex: none; }
+.shop-item .up-red { color: #d0402f; font-weight: 800; }
+/* narrow phones: the 音效 speaker made the top row one button longer (James 2026-12-06) */
+@media (max-width: 420px) { .top { gap: 4px; padding-left: 8px; padding-right: 8px; } .top .chip { padding-left: 8px; padding-right: 8px; } .top .snd-btn { padding: 3px 6px; } .top .bag-btn, .top .ev-btn { padding: 3px 7px; } }

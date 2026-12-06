@@ -45,7 +45,8 @@ export function createLandlord({ save, clock, realty, world, player, mail, thoug
     // the 三合院 enlarged: what each finished tier cost is part of what it is worth (it only ever
     // raises the rent. James 2026-12-06 三合院擴建)
     if (id === 'home') for (let t = tierOf(save.data); t >= 1; t--) v += TIERS[t]?.fish || 0;
-    return v;
+    // 房價指數 (James 2026-12-06): as the district develops after it was bought, the rent goes up with it
+    return v * (realty.growOf?.(id) || 1);
   }
   // 台北市 (士林) rents about 20% more again on top of its higher price (James 2026-12-05:
   // 「北市地段房租可以再提高約2成」); the 房貸 instalment keeps using the plain rent (baseRentOf)

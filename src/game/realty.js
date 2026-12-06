@@ -232,6 +232,23 @@ export function createRealty(scene, { city, world, save, game, home, build, play
     const cap = tp.length ? Math.min(...tp.map((p) => p.price)) : Infinity;
     for (const p of props) if (p.type === 'land' && !TAIPEI_AREAS.has(p.area || p.district) && p.price >= cap) p.price = Math.floor((cap * 0.9) / 100) * 100;
   }
+  // 房價指數 (James 2026-12-06「隨著地區 縫合 捷運的開發 該區域的房價以及房租會漲價」, headlines.js):
+  // what a district has risen by so far multiplies the list price above. `list` keeps the price before
+  // any rise; `price` is read live everywhere (signs, 慢慢房屋, 房貸), so it follows each 7AM step.
+  let upOf = () => 0; // (p) → the rise so far, 0.12 = +12% (set by headlines.js)
+  for (const p of props) {
+    p.list = p.price;
+    Object.defineProperty(p, 'price', { configurable: true, enumerable: true, get: () => priceNow(p) });
+  }
+  function priceNow(p) {
+    let v = Math.round((p.list * (1 + (upOf(p) || 0))) / 100) * 100;
+    // (still: a plot in 新北 always costs less than the cheapest one in 台北市, whatever has risen)
+    if (p.type === 'land' && !TAIPEI_AREAS.has(p.area || p.district)) {
+      const tp = props.filter((q) => q.type === 'land' && TAIPEI_AREAS.has(q.area || q.district));
+      if (tp.length) { const cap = Math.min(...tp.map((q) => priceNow(q))); if (v >= cap) v = Math.floor((cap * 0.9) / 100) * 100; }
+    }
+    return v;
+  }
   const agency = { x: 0, z: 0 };
   const homeSpot = world.carSpot.pos.clone();
   const homeHeading = world.carSpot.heading;
@@ -486,9 +503,11 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   function buy(id) {
     const p = props.find((q) => q.id === id);
     if (!p || owned(id) || save.data.fish < p.price || !forSale(p)) return false;
-    save.addFish(-p.price);
+    const cost = p.price;
+    save.addFish(-cost);
     const gr = HOUSE_GRADES[p.grade] || {};
-    R().owned[id] = p.type === 'land' ? { built: false, paid: p.price } : { built: true, paid: p.price, data: { house: gr.plan ? towerFlat(gr.plan, gr.floors.main) : readyHouse(), homeItems: [], wall: gr.wall || 'milktea' } };
+    const upAt = upOf(p) || 0; // 房價指數 when bought: the rent rises only with what comes after (James 2026-12-06)
+    R().owned[id] = p.type === 'land' ? { built: false, paid: cost, upAt } : { built: true, paid: cost, upAt, data: { house: gr.plan ? towerFlat(gr.plan, gr.floors.main) : readyHouse(), homeItems: [], wall: gr.wall || 'milktea' } };
     // the finishes a flat comes with are the cat's to use from then on
     if (gr.plan && save.data.styles) {
       const st = save.data.styles;
@@ -543,6 +562,12 @@ export function createRealty(scene, { city, world, save, game, home, build, play
 
   return {
     redraw: () => props.forEach(draw),
+    redrawWhere: (f) => props.filter(f).forEach(draw),
+    // 房價指數 (headlines.js): setUp(f) with f(p) → the rise so far; growOf(id) → how much an owned
+    // place's value (its rent) has grown since it was bought (1 = not at all)
+    setUp: (f) => { upOf = f; },
+    upOf: (p) => upOf(p) || 0,
+    growOf: (id) => { if (id === 'home') return 1 + (upOf({ id: 'home', type: 'house', district: null }) || 0); const p = props.find((q) => q.id === id); const o = R().owned[id]; return p && o ? (1 + (upOf(p) || 0)) / (1 + (o.upAt || 0)) : 1; },
     props, paidFor, oldRent, buy, forSale, gate, moveFamily, setPark, applyPark, switchTo, hooks, parkHooks, nameOf, owned, built,
     addRoom, hasRoom, houseOf, roomNames,
     // the rooms of a house (not its main one) where a piece of furniture stands: their names

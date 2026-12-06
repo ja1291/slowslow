@@ -33,6 +33,8 @@
       <button id="btn-events" class="chip ev-btn" aria-label="節慶活動">🎁<i id="events-badge" class="badge"></i></button>
       <span id="saved" class="saved">已存檔</span>
       <span class="spacer"></span>
+      <!-- 音效 (James 2026-12-06): moved here from the menu, a speaker; off = a red slash across it -->
+      <button id="btn-sound" class="chip snd-btn" aria-label="音效開關" title="音效"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9 H8 L13 5 V19 L8 15 H4 Z" fill="currentColor"/><path class="snd-wave" d="M16 9 Q18.5 12 16 15 M18.5 6.5 Q22.5 12 18.5 17.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line class="snd-off" x1="3" y1="21" x2="21" y2="3" stroke="#e0402f" stroke-width="2.6" stroke-linecap="round"/></svg></button>
       <button id="btn-view" class="chip">視野</button>
       <button id="btn-menu" class="chip">選單<i id="menu-badge" class="badge"></i></button>
     </header>
@@ -110,7 +112,8 @@
         <div id="park-pick" class="work-pick"></div>
         <button id="btn-install" class="chip tile"><span class="ic">📲</span><span class="lb">加主畫面</span></button>
         <div id="install-help" class="work-pick install-help"></div>
-        <button id="btn-sound" class="chip tile"><span class="ic">🔊</span><span class="lb">音效開</span></button>
+        <!-- 今日頭條 (James 2026-12-06): where 音效 was; 房價 rises, 股市/金價 two days ahead, later 選舉 (headlines.js) -->
+        <button id="btn-news" class="chip tile"><span class="ic">📰</span><span class="lb">今日頭條</span><i id="news-badge" class="badge"></i></button>
         <!-- 午後休憩 (James 2026-12-06): the activities that make the afternoon pass; the 像素 switch moved to 視野 -->
         <button id="btn-afternoon" class="chip tile"><span class="ic">☕</span><span class="lb">午後休憩</span></button>
         <button id="btn-view-reset" class="chip tile"><span class="ic">🧭</span><span class="lb">視角回正</span></button>
@@ -233,6 +236,10 @@
       <header><b>🌏 共享世界</b><button class="chip close">關閉</button></header>
       <ul class="list shop-list"></ul>
       <footer></footer>
+    </section>
+    <section id="news" class="panel news">
+      <header><b>📰 今日頭條</b><button class="chip close">關閉</button></header>
+      <div class="news-body"></div>
     </section>
     <section id="gold" class="panel gold">
       <header><b>🪙 貓貓金鋪</b><button class="chip close">關閉</button></header>

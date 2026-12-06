@@ -110,6 +110,7 @@ import { createCivic } from './civic.js';
 import { createVisitors } from './visitors.js';
 import { createStitch } from './stitch.js';
 import { createMrt } from './mrt.js';
+import { createHeadlines } from './headlines.js';
 import { MRT_STATIONS } from './mrt-data.js';
 const mrtName = (k) => MRT_STATIONS[k].name;
 
@@ -951,8 +952,8 @@ function giveGift(g) {
   hud();
 }
 // the 選單 button's red dot: unread mail plus 圖鑑成就 rewards waiting to be claimed (James 2026-12-06)
-const menuCount = { mail: 0, album: 0 };
-function menuBadge() { const n = menuCount.mail + menuCount.album; $('menu-badge').textContent = n ? String(n) : ''; }
+const menuCount = { mail: 0, album: 0, news: 0 };
+function menuBadge() { const n = menuCount.mail + menuCount.album + (menuCount.news || 0); $('menu-badge').textContent = n ? String(n) : ''; }
 const mail = createMail({
   save,
   clock,
@@ -2841,6 +2842,7 @@ function frame(now) {
   moneyRef?.bank?.update(dt);
   keeperRef?.update(dt);
   moneyRef?.landlord.update(dt);
+  moneyRef?.headlines?.update(dt);
   // walked away from them: the menu closes
   if (familyWho && Math.hypot(familyWho.item.x - player.pos.x, familyWho.item.z - player.pos.z) > 5) { familyPick.classList.remove('show'); familyWho = null; }
   if (home.editing && home.selected) {
@@ -3008,7 +3010,8 @@ const updater = startUpdateCheck({ toast: (t) => thoughts.say(t), banner: $('upd
 let lastUnread = 0;
 const stepState = { x: null, z: null, t: 0, crisis: false };
 setInterval(() => { const n = mail.unread(); if (n > lastUnread) sfx.mail(); lastUnread = n; }, 3000);
-function soundUi() { const b = $('btn-sound'); b.querySelector('.ic').textContent = sfx.on ? '🔊' : '🔇'; b.querySelector('.lb').textContent = sfx.on ? '音效開' : '音效關'; b.classList.toggle('off', !sfx.on); }
+// (James 2026-12-06: the switch sits next to 視野 now, a speaker with a red slash when off)
+function soundUi() { const b = $('btn-sound'); b.classList.toggle('off', !sfx.on); b.title = sfx.on ? '音效開（點一下關掉）' : '音效關（點一下打開）'; b.setAttribute('aria-pressed', String(sfx.on)); }
 $('btn-sound').onclick = () => { sfx.setOn(!sfx.on); save.update({ settings: { ...(save.data.settings || {}), sound: sfx.on } }); soundUi(); };
 soundUi();
 // ---- 打工兼差 (James 2026-12-04): the menu's side-job row, 假日兼差 on weekends ----
@@ -3155,6 +3158,13 @@ const mrtTravel = (pos, heading, min, mid) => {
   return true;
 };
 mrtRef = createMrt(scene, { city, civic: civicRef, save, clock, mail, phone, thoughts, player, world, needs, travel: mrtTravel, inVehicle: () => !!ride, panel: $('mrt-panel'), card: $('mrt-card'), previewAll: new URLSearchParams(location.search).get('mrt') === '1' });
+// ---- 今日頭條 + 房價指數 (James 2026-12-06, headlines.js): the menu tile where 音效 was ----
+const headlines = createHeadlines({ save, clock, civic: civicRef, stitch: stitchRef, mrt: mrtRef, stocks, gold, realty, thoughts, panel: $('news'), badge: $('news-badge'), onChange: () => { menuCount.news = headlines?.unread?.() || 0; menuBadge(); hud(); } });
+moneyRef.headlines = headlines;
+shop.setHeadlines?.(headlines);
+$('btn-news').onclick = () => { $('menu').classList.remove('show'); headlines.open(); menuCount.news = 0; menuBadge(); };
+menuCount.news = headlines.unread();
+menuBadge();
 visitorsRef.setStopNote((x, z) => { const s = mrtRef?.stationNear?.({ x, z }, 120); return s && mrtRef.stationRuns(s.station) ? `（捷運${mrtName(s.station)}站）` : ''; });
 shelterRef = createShelter(scene, { civic: civicRef, world, city, save, clock, needs, thoughts, player, pick: pickMenu });
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
@@ -3170,7 +3180,7 @@ presence = createPresence({
 document.querySelectorAll('#world-emotes button').forEach((b) => { b.onclick = () => presence.emote(b.dataset.k); });
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { hotel, reno, craft, temple, outing, get upkeep() { return upkeepRef; }, get keeper() { return keeperRef; }, minimap, get mrt() { return mrtRef; }, shared, get presence() { return presence; }, get sharedPanel() { return sharedPanel; }, collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { hotel, reno, craft, temple, outing, get upkeep() { return upkeepRef; }, get keeper() { return keeperRef; }, minimap, get mrt() { return mrtRef; }, shared, get presence() { return presence; }, get sharedPanel() { return sharedPanel; }, collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, headlines, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');
