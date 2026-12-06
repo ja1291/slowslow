@@ -327,6 +327,9 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     dest = d;
     idx = 0;
     stuckT = 0;
+    // (up on a viaduct: the routes run on the streets, so the trip starts on the street below;
+    // James 2026-12-06 decks became drivable)
+    if ((car.y || 0) > 0.3) { const q = sample(route.pts[0].s); car.place(q.x, q.z, Math.atan2(q.ux, q.uz)); }
     slowNear = 0;
     backUp = 0;
     car.ghostTraffic = false;

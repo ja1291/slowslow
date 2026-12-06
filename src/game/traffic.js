@@ -184,11 +184,53 @@ export function makeVehicle(type, rand, opts = {}) {
 
 export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
   // ---- road graph from shared endpoints ----
-  const roads = city.roads.filter((r) => !r.elevated && r.pts.length > 1);
+  // the drawn viaducts are driven too (James 2026-12-06「我是要真的能上快速道路的意思」): a deck
+  // road (r.deckS = samples with s and h) carries traffic at its height; it joins the streets where
+  // its ramp comes down, and other decks at its joints or partway along them (mergeOnto below)
+  // (not the few pieces in tangled interchanges that still climb too steeply to drive)
+  const steep = (r) => r.deckS.some((q, i) => i > 0 && Math.abs(q.h - r.deckS[i - 1].h) > 0.6 * Math.max(0.5, Math.hypot(q.x - r.deckS[i - 1].x, q.z - r.deckS[i - 1].z)));
+  const roads = city.roads.filter((r) => (!r.elevated || (r.deckS && !steep(r))) && r.pts.length > 1);
   for (const r of roads) {
     r.cum = [0];
     for (let i = 1; i < r.pts.length; i++) r.cum.push(r.cum[i - 1] + Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]));
     r.len = r.cum[r.cum.length - 1];
+  }
+  // height along a deck road (from its samples; a street is 0)
+  function hAt(r, s) {
+    const S = r.deckS;
+    if (!S) return 0;
+    if (s <= S[0].s) return S[0].h;
+    let lo = 0;
+    let hi = S.length - 1;
+    if (s >= S[hi].s) return S[hi].h;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m].s <= s) lo = m; else hi = m; }
+    const t = (s - S[lo].s) / (S[hi].s - S[lo].s || 1);
+    return S[lo].h + (S[hi].h - S[lo].h) * t;
+  }
+  const deckRoads = roads.filter((r) => r.elevated && r.deckS);
+  for (const r of roads) r.hEnd = [hAt(r, 0), hAt(r, r.len)];
+  // deck pieces by area, for merging and spawning
+  const DG = 60;
+  const deckCells = new Map();
+  for (const r of deckRoads) {
+    const S = r.deckS;
+    for (let i = 0; i < S.length - 1; i++) {
+      const a = S[i];
+      const b = S[i + 1];
+      const sg = { road: r, a, b };
+      for (let gx = Math.floor(Math.min(a.x, b.x) / DG); gx <= Math.floor(Math.max(a.x, b.x) / DG); gx++)
+        for (let gz = Math.floor(Math.min(a.z, b.z) / DG); gz <= Math.floor(Math.max(a.z, b.z) / DG); gz++) {
+          const k = gx + ',' + gz;
+          if (!deckCells.has(k)) deckCells.set(k, []);
+          deckCells.get(k).push(sg);
+        }
+    }
+  }
+  function decksNear(x0, z0, x1, z1) {
+    const out = new Set();
+    for (let gx = Math.floor(x0 / DG); gx <= Math.floor(x1 / DG); gx++)
+      for (let gz = Math.floor(z0 / DG); gz <= Math.floor(z1 / DG); gz++) for (const sg of deckCells.get(gx + ',' + gz) || []) out.add(sg);
+    return [...out];
   }
   const nodes = new Map(); // "x,z" rounded -> [{road, end}]
   const nkey = (p) => Math.round(p[0] / 2) + ',' + Math.round(p[1] / 2);
@@ -206,7 +248,7 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     // lights only where real main roads cross (fewer stops, like the real thing)
     const named = new Set(n.links.filter((l) => l.road.kind !== 'link').map((l) => l.road.name || l.road.id));
     const major = n.links.filter((l) => ['trunk', 'primary', 'secondary'].includes(l.road.kind)).length;
-    n.light = n.links.length >= 3 && named.size >= 2 && major >= 2;
+    n.light = n.links.length >= 3 && named.size >= 2 && major >= 2 && !n.links.some((l) => l.road.deckS);
     n.maxHalf = Math.max(...n.links.map((k) => k.road.half));
     if (n.light) {
       const l = n.links[0];
@@ -246,6 +288,8 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     const k = Math.min(v.laneIdx, perDir - 1);
     let off = r.oneway ? -r.half + LANE * (k + 0.5) : LANE * (k + 0.5);
     if (v.type === 'scooter') off = r.oneway ? r.half - 1.4 : r.half - 1.4; // scooters keep to the kerb side
+    // (a deck is a little narrower than the street it carries: the lanes close up inside its parapets)
+    if (r.deckS) off *= Math.min(1, (r.deckW - 1.6) / Math.max(1, r.half));
     return off + (v.aside || 0);
   }
 
@@ -266,8 +310,23 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     v.firstPlace = false;
     v.ux = Math.sin(v.heading);
     v.uz = Math.cos(v.heading);
-    v.mesh.position.set(v.x, 0, v.z);
+    // up on a deck: its height, and the nose tipped up or down with the slope (eased, so a ramp's
+    // curve reads smoothly)
+    const y = r.deckS ? hAt(r, v.dir > 0 ? v.s : r.len - v.s) : 0;
+    let pitch = 0;
+    if (r.deckS) {
+      const s1 = v.dir > 0 ? v.s : r.len - v.s;
+      pitch = -Math.atan(((hAt(r, s1 + 2) - hAt(r, s1 - 2)) / 4) * v.dir);
+    }
+    v.pitch = (v.pitch || 0) + (pitch - (v.pitch || 0)) * (v.firstPlace0 ? 1 : 0.2);
+    v.firstPlace0 = false;
+    v.y = y;
+    v.mesh.position.set(v.x, y, v.z);
+    v.mesh.rotation.order = 'YXZ';
     v.mesh.rotation.y = v.heading;
+    v.mesh.rotation.x = v.pitch;
+    v.min.y = y;
+    v.max.y = y + v.tall;
     // footprint for collisions
     const hl = v.len / 2;
     const hw = v.wid / 2;
@@ -281,10 +340,16 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
 
   function spawn(px, pz) {
     const segs = city.segGrid.query(px - SPAWN_MAX, pz - SPAWN_MAX, px + SPAWN_MAX, pz + SPAWN_MAX);
-    for (let tries = 0; tries < 12 && segs.length; tries++) {
-      const sg = segs[Math.floor(rand() * segs.length)];
+    const dsegs = deckRoads.length ? decksNear(px - SPAWN_MAX, pz - SPAWN_MAX, px + SPAWN_MAX, pz + SPAWN_MAX) : [];
+    for (let tries = 0; tries < 12 && (segs.length || dsegs.length); tries++) {
+      let sg;
+      // (a viaduct nearby gets its share of the cars: about one in four)
+      if (dsegs.length && (rand() < 0.25 || !segs.length)) {
+        const d = dsegs[Math.floor(rand() * dsegs.length)];
+        sg = { road: d.road, ax: d.a.x, az: d.a.z, bx: d.b.x, bz: d.b.z, s0: d.a.s };
+      } else sg = segs[Math.floor(rand() * segs.length)];
       const r = sg.road;
-      if (!r.cum || r.elevated) continue;
+      if (!r.cum || !r.hEnd) continue;
       const t = rand();
       const x = sg.ax + (sg.bx - sg.ax) * t;
       const z = sg.az + (sg.bz - sg.az) * t;
@@ -297,16 +362,16 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
       mesh.castShadow = true;
       group.add(mesh);
       const dir = r.oneway ? 1 : rand() < 0.5 ? 1 : -1;
-      const along = r.cum[sg.i] + Math.hypot(x - sg.ax, z - sg.az);
+      const along = (sg.s0 != null ? sg.s0 : r.cum[sg.i]) + Math.hypot(x - sg.ax, z - sg.az);
       const v = {
         type, mesh, road: r, dir, s: dir > 0 ? along : r.len - along, speed: m.speed * 0.6, vmax: m.speed,
         len: m.len, wid: m.wid, r: m.r, laneIdx: Math.floor(rand() * 2), heading: 0, firstPlace: true,
-        min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 3, z: 0 }, enabled: true, honk: 0, saidCat: false, angry: 0,
+        min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 3, z: 0 }, enabled: true, honk: 0, saidCat: false, angry: 0, firstPlace0: true,
       };
-      v.max.y = type === 'bus' ? 5.5 : 3.4;
+      v.tall = type === 'bus' ? 5.5 : 3.4;
       place(v);
       // don't drop it on top of another vehicle
-      if (vehicles.some((o) => Math.hypot(o.x - v.x, o.z - v.z) < 14)) {
+      if (vehicles.some((o) => Math.hypot(o.x - v.x, o.z - v.z) < 14 && Math.abs((o.y || 0) - v.y) < 4)) {
         group.remove(mesh);
         m.geo.dispose();
         continue;
@@ -327,8 +392,10 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
   function nextRoad(v) {
     const node = v.road.node[v.dir > 0 ? 1 : 0];
     if (!node) return false;
-    const options = node.links.filter((l) => l.road !== v.road && l.road.cum && !(l.road.oneway && l.end === 1));
+    const hHere = v.road.hEnd[v.dir > 0 ? 1 : 0];
+    const options = node.links.filter((l) => l.road !== v.road && l.road.cum && !(l.road.oneway && l.end === 1) && Math.abs(l.road.hEnd[l.end] - hHere) < 1.5);
     if (!options.length) {
+      if (mergeOnto(v, hHere)) return true;
       if (v.road.oneway) return false;
       v.dir = -v.dir; // dead end: turn around
       v.s = 0;
@@ -348,6 +415,50 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     v.road = l.road;
     v.dir = l.end === 0 ? 1 : -1;
     v.s = 0;
+    return true;
+  }
+
+  // a deck road whose end has no road ending at the same spot (a slip road meeting the viaduct
+  // partway, a ramp foot in the middle of a street): carry on along whatever passes there, at the
+  // same height, going the way the vehicle faces
+  function mergeOnto(v, h) {
+    const r0 = v.road;
+    if (!deckRoads.length) return false;
+    const p = r0.pts[v.dir > 0 ? r0.pts.length - 1 : 0];
+    const x = p[0];
+    const z = p[1];
+    const cand = [];
+    for (const d of decksNear(x - 8, z - 8, x + 8, z + 8)) cand.push({ road: d.road, ax: d.a.x, az: d.a.z, bx: d.b.x, bz: d.b.z, s0: d.a.s, ha: d.a.h, hb: d.b.h });
+    // (onto a street only from a deck's ramp foot)
+    if (r0.deckS && h < 1.5) for (const sg of city.segGrid.query(x - 6, z - 6, x + 6, z + 6)) if (sg.road.cum) cand.push({ road: sg.road, ax: sg.ax, az: sg.az, bx: sg.bx, bz: sg.bz, s0: sg.road.cum[sg.i], ha: 0, hb: 0 });
+    let best = null;
+    let bs = -Infinity;
+    for (const c of cand) {
+      if (c.road === r0) continue;
+      const L = Math.hypot(c.bx - c.ax, c.bz - c.az);
+      if (L < 0.01) continue;
+      const ux = (c.bx - c.ax) / L;
+      const uz = (c.bz - c.az) / L;
+      const t = Math.max(0, Math.min(L, (x - c.ax) * ux + (z - c.az) * uz));
+      const d = Math.hypot(c.ax + ux * t - x, c.az + uz * t - z);
+      if (d > Math.max(4, (c.road.deckW || c.road.half) + 1)) continue;
+      const hc = c.ha + (c.hb - c.ha) * (t / L);
+      if (Math.abs(hc - h) > 1.5) continue;
+      const al = ux * v.ux + uz * v.uz;
+      if (Math.abs(al) < 0.45) continue;
+      const dir = al > 0 ? 1 : -1;
+      if (c.road.oneway && dir < 0) continue;
+      const along = c.s0 + t;
+      const left = dir > 0 ? c.road.len - along : along;
+      if (left < 6) continue;
+      const sc = Math.abs(al) - d * 0.05;
+      if (sc > bs) { bs = sc; best = { road: c.road, dir, s: dir > 0 ? along : c.road.len - along }; }
+    }
+    if (!best) return false;
+    v.road = best.road;
+    v.dir = best.dir;
+    v.s = best.s;
+    v.merged = true;
     return true;
   }
 
@@ -473,7 +584,7 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
       let byTraffic = false;
       if (!(v.squeeze > 0)) {
         for (const o of vehicles) {
-          if (o === v) continue;
+          if (o === v || Math.abs((o.y || 0) - (v.y || 0)) > 3) continue;
           const dx = o.x - v.x;
           const dz = o.z - v.z;
           const ahead = dx * v.ux + dz * v.uz;
@@ -492,6 +603,7 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
         // (never while the cat's car is self-driving: two cars nose to nose then just drive into
         // each other; the oncoming one backs off instead, below)
         if (ob.kind === 'car' && v.squeeze > 0 && !player.yieldTo) continue;
+        if (Math.abs((ob.y || 0) - (v.y || 0)) > 3) continue; // (up on a deck / under it)
         const dx = ob.x - v.x;
         const dz = ob.z - v.z;
         const ahead = dx * v.ux + dz * v.uz;
@@ -533,8 +645,9 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
       v.s += v.speed * dt;
       if (v.s > r.len) {
         const over = v.s - r.len;
+        v.merged = false;
         if (!nextRoad(v)) { v.dead = true; continue; }
-        v.s = Math.min(over, v.road.len);
+        v.s = Math.min((v.merged ? v.s : 0) + over, v.road.len);
       }
       place(v);
       // drivers notice a cat driving next to them
@@ -591,7 +704,7 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
       const v = {
         type, mesh, road: r, dir, s: dir > 0 ? along : r.len - along, speed: 1, vmax: m.speed,
         len: m.len, wid: m.wid, r: m.r, laneIdx: k % 2, heading: 0, firstPlace: true,
-        min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 3.4, z: 0 }, enabled: true, honk: 0, saidCat: true, angry: 0, jam: 12,
+        min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 3.4, z: 0 }, enabled: true, honk: 0, saidCat: true, angry: 0, jam: 12, tall: 3.4, firstPlace0: true,
       };
       place(v);
       vehicles.push(v);

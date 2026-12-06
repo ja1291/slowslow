@@ -266,6 +266,8 @@ const env = {
     return out;
   },
   blocked: (x, z) => x > -5000 && city.inWater(x, z) && !city.roadAt(x, z, SIDEWALK),
+  // the top of a road viaduct under (x, z) near height y (James 2026-12-06 上快速道路, city.deckAt)
+  deckAt: (x, z, y, reach, edge, prefer) => city.deckAt(x, z, y, reach, edge, prefer),
 };
 
 // ---- OS bubble, input, player --------------------------------------------------
@@ -1451,8 +1453,8 @@ const S = save.data;
   if (S.moto && buried(S.moto[0], S.moto[1])) S.moto = null;
   if (S.pos && S.place === 'city' && S.pos[1] < 3 && buried(S.pos[0], S.pos[2], true)) { const o = world.places.lobbyOut; S.pos = [o.pos.x, 0, o.pos.z]; S.heading = o.heading; }
 }
-if (S.car) car.place(S.car[0], S.car[1], S.car[2]);
-if (S.moto) moto.place(S.moto[0], S.moto[1], S.moto[2]);
+if (S.car) car.place(S.car[0], S.car[1], S.car[2], S.car[3] || 0);
+if (S.moto) moto.place(S.moto[0], S.moto[1], S.moto[2], S.moto[3] || 0);
 if (S.pos && S.place === 'city') player.teleport(new THREE.Vector3(...S.pos), S.heading);
 const spawnAt = q.get('spawn');
 if (spawnAt === 'street' || spawnAt === 'car' || spawnAt === 'scooter') player.teleport(world.places.lobbyOut.pos, world.places.lobbyOut.heading);
@@ -1471,8 +1473,8 @@ function persist(now = false) {
     pos: inMall ? [out.x, 0, out.z] : indoors ? null : [player.pos.x, player.isDriving() ? 0 : player.pos.y, player.pos.z],
     heading: ride ? ride.heading : cat.object.rotation.y,
     driving: ride ? ride.name : false,
-    car: [car.object.position.x, car.object.position.z, car.heading],
-    moto: [moto.object.position.x, moto.object.position.z, moto.heading],
+    car: [car.object.position.x, car.object.position.z, car.heading, Math.round(car.y * 100) / 100], // (y: parked up on a viaduct)
+    moto: [moto.object.position.x, moto.object.position.z, moto.heading, Math.round(moto.y * 100) / 100],
     seen: zones.filter((z) => z.seen).map((z) => z.name),
   });
   if (save.flush() && now !== 'quiet') {
@@ -1889,6 +1891,7 @@ let saidShortLegs = false;
 let camFree = 1;
 const editLookTarget = new THREE.Vector3();
 let driveMul = 1;
+let zoomVel = 0;
 let deckT = 0; // (> 0: a viaduct is, or just was, between the cat and the camera)
 const DECK_ZOOM_MIN = 0.4; // (never closer than this under a deck, however low it is)
 // walls between the cat and where the camera wants to be (indoors): how far along the line it can go
@@ -1998,7 +2001,7 @@ function healView() {
   const why = [];
   if (!finite(view.yaw, view.yawShown)) { view.yaw = 0; view.yawShown = 0; bad = true; why.push('yaw'); }
   if (!finite(view.pitch, view.pitchShown)) { view.pitch = PITCH0; view.pitchShown = PITCH0; bad = true; why.push('pitch'); }
-  if (!finite(zoom, zoomShown)) { zoom = 1; zoomShown = 1; bad = true; why.push('zoom'); }
+  if (!finite(zoom, zoomShown, zoomVel)) { zoom = 1; zoomShown = 1; zoomVel = 0; bad = true; why.push('zoom'); }
   if (!finite(fppZ)) { fppZ = 1; bad = true; why.push('fpp'); }
   if (home.healEdit?.()) { bad = true; why.push('editCam'); }
   const c = camera.position;
@@ -2055,16 +2058,27 @@ function placeCamera(dt, snap = false) {
   // the camera would be, the camera comes in to the furthest place that still sees the cat, just
   // under the deck; the distance the player chose (zoom) is not touched, so it goes back by itself
   // once the deck is out of the way. Both ways gently (deckT keeps the slow pace a moment after).
+  let deckNow = false;
   if (!indoors && !home.editing && focusT <= 0 && fppT < 1) {
     const cp = Math.cos(view.pitchShown);
     rayD.set(Math.sin(view.yawShown) * cp, Math.sin(view.pitchShown), Math.cos(view.yawShown) * cp);
     rayO.copy(pivotSet && !snap ? pivot : player.pos);
     rayO.y += 1;
     const room = city.sightRoom(rayO, rayD, CAM_DIST * want);
-    if (room < Infinity) { want = Math.min(want, Math.max(DECK_ZOOM_MIN, (room - 1.6) / CAM_DIST)); deckT = 1.2; }
+    if (room < Infinity) { want = Math.min(want, Math.max(DECK_ZOOM_MIN, (room - 1.6) / CAM_DIST)); deckT = 1.2; deckNow = true; }
   }
   if (deckT > 0) deckT -= Math.max(0, dt);
-  zoomShown += (want - zoomShown) * (snap ? 1 : 1 - Math.exp(-dt * (deckT > 0 ? 3 : 8)));
+  // (a spring that starts and stops gently: on a ramp the car slips in and out under other decks,
+  // and a plain ease jumped off at full pace each time; James 2026-12-06「上下匝道需要更滑順」)
+  if (snap || !(dt > 0)) { zoomShown = snap ? want : zoomShown; zoomVel = 0; }
+  else {
+    const w = deckT > 0 ? 3.2 : 8;
+    const h = Math.min(dt, 0.1);
+    zoomVel += (w * w * (want - zoomShown) - 2 * w * zoomVel) * h;
+    zoomShown += zoomVel * h;
+    // (never further out than wanted while a deck is in the way)
+    if (deckNow && want < zoomShown) { zoomShown = Math.max(want, zoomShown + (want - zoomShown) * (1 - Math.exp(-dt * 3))); zoomVel = Math.min(0, zoomVel); }
+  }
   if (view.easing || snap) {
     const kv = snap ? 1 : 1 - Math.exp(-dt * 8);
     view.yawShown += (view.yaw - view.yawShown) * kv;
@@ -2568,7 +2582,7 @@ const reno = createReno(scene, {
   fade: (mid) => { if (fading) return false; fade(mid); return true; },
   fading: () => !!fading,
   land: (p) => { player.teleport(p.pos, p.heading); placeCamera(0, true); persist(true); },
-  look: (z, yaw) => { zoom = z; zoomShown = z; view.yaw = yaw; view.yawShown = yaw; view.easing = false; },
+  look: (z, yaw) => { zoom = z; zoomShown = z; zoomVel = 0; view.yaw = yaw; view.yawShown = yaw; view.easing = false; },
   // 「帶我去慢慢旅社」: the walk the map would lead, to the inn's own place on it
   goHotel: () => { const d = hotel.places()[0]; if (d) goByMap({ ...d, inn: true }); },
   addColliders: (list) => city.addColliders(list),
@@ -2697,9 +2711,11 @@ function frame(now) {
       if (Math.hypot(inp.x, inp.y) > 0.35) { autopilot.stop(); thoughts.say('好，換我開。'); }
       else drive = autopilot.update(dt) || inp;
     }
+    for (const v of rides) v.streetOnly = (autopilot.active && v === autopilot.vehicle) || v === summon?.v;
     for (const v of rides) v.update(dt, v === ride ? drive : v === summon?.v ? summonDrive(dt) : NO_INPUT);
     player.update(dt, NO_INPUT);
   } else {
+    for (const v of rides) v.streetOnly = v === summon?.v;
     for (const v of rides) v.update(dt, v === summon?.v ? summonDrive(dt) : NO_INPUT);
     if (collect.active) {
       if (Math.hypot(inp.x, inp.y) > 0.35 || home.editing) { collect.stop(`好，先撿到這裡。這趟撿了 ${collect.got} 個。`); input.setRun(false); } else {
@@ -2742,10 +2758,13 @@ function frame(now) {
   catState.indoors = indoors;
   catObs.x = player.pos.x;
   catObs.z = player.pos.z;
+  catObs.y = player.pos.y;
   carObs.x = car.object.position.x;
   carObs.z = car.object.position.z;
+  carObs.y = car.object.position.y;
   motoObs.x = moto.object.position.x;
   motoObs.z = moto.object.position.z;
+  motoObs.y = moto.object.position.y;
   catState.carX = (ride || car).object.position.x;
   catState.carZ = (ride || car).object.position.z;
   catState.obstacles = indoors || ride ? [carObs, motoObs] : [catObs, carObs, motoObs];

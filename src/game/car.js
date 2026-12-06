@@ -237,6 +237,7 @@ export function createCar(world, scene, opts = {}) {
   const SEAT = opts.seat ?? new THREE.Vector3(0.8, 2.5, -0.6);
   const HOOD = opts.hood ?? 2.6;
   const group = new THREE.Group();
+  group.rotation.order = 'YXZ'; // (heading, then the nose up or down on a ramp)
   const body = new THREE.Group(); // tilts a little when accelerating / turning
   group.add(body);
 
@@ -343,8 +344,8 @@ export function createCar(world, scene, opts = {}) {
     const p = group.position;
     const corner = (a, b) => [p.x + s * a + c * b, p.z + c * a - s * b];
     collider.poly = [corner(hl, hw), corner(hl, -hw), corner(-hl, -hw), corner(-hl, hw)];
-    collider.min.set(Math.min(...collider.poly.map((q) => q[0])), 0, Math.min(...collider.poly.map((q) => q[1])));
-    collider.max.set(Math.max(...collider.poly.map((q) => q[0])), HOOD, Math.max(...collider.poly.map((q) => q[1])));
+    collider.min.set(Math.min(...collider.poly.map((q) => q[0])), p.y, Math.min(...collider.poly.map((q) => q[1])));
+    collider.max.set(Math.max(...collider.poly.map((q) => q[0])), p.y + HOOD, Math.max(...collider.poly.map((q) => q[1])));
     if (registered) world.solids.remove(collider, ...registered);
     registered = [collider.min.x, collider.min.z, collider.max.x, collider.max.z];
     world.solids.add(collider, ...registered);
@@ -364,6 +365,30 @@ export function createCar(world, scene, opts = {}) {
   const fwd = new THREE.Vector3();
   const tmp = new THREE.Vector3();
 
+  // 上快速道路 (James 2026-12-06): up a slip road onto a viaduct and along it. y = the height the
+  // car runs at (0 on the street). On a deck it follows the deck's top and its parapets hold it in;
+  // on the street it gets onto a deck only at the foot of a ramp (and can't drive into a ramp's
+  // low side).
+  let deckRoad = null; // (the deck it is on: kept to where two overlap)
+  let hereRoad = null;
+  function levelAt(x, z, fx, fz) {
+    const y = group.position.y;
+    const edge = -Math.min(0.7, W / 4);
+    if (y > 0.3) {
+      if (!world.deckAt) return 0;
+      const front = world.deckAt(fx, fz, y, 4, edge, deckRoad); // (ahead on a ramp it is higher or lower)
+      const here = world.deckAt(x, z, y, 1.8, edge, deckRoad);
+      if (here && front) { hereRoad = here.r; return here.h; }
+      if (y < 0.8 && !world.deckAt(fx, fz, y, 1.8, 1)) return 0; // off the foot of the ramp
+      return null; // the parapet
+    }
+    if (!world.deckAt || api.streetOnly) return 0; // (self-driving keeps to the streets, as before)
+    const foot = world.deckAt(x, z, 0, 0.8, edge);
+    if (foot && foot.h < 0.8) return foot.h;
+    const side = world.deckAt(fx, fz, 2.5, 2.2, 0.5);
+    if (side && side.h > 0.8 && side.h < 4.6) return null; // (a ramp's low side: no driving in under it)
+    return 0;
+  }
   const probe = { x: 0, z: 0 };
   let bumped = null;
   const hooks = { onBump: null };
@@ -373,10 +398,13 @@ export function createCar(world, scene, opts = {}) {
     probe.x = cx;
     probe.z = cz;
     for (const c of world.near(cx, cz, CIRCLE_R + 1)) {
-      if (!c.enabled || c === collider || c.max.y < 1 || c.min.y > 2) continue;
+      const gy = group.position.y;
+      if (!c.enabled || c === collider || c.max.y < gy + 1 || c.min.y > gy + 2) continue;
       // on self-driving, traffic and people never hold the car up
       if (api.ghostTraffic && (c.type || c.ped)) continue;
-      if (pushOutOf(probe, CIRCLE_R, c) && c.mesh && c.type && driving) bumped = c;
+      // (up on a ramp or viaduct, the street's traffic and people are below, whatever their height)
+      if (gy > 0.3 && (c.type || c.ped || c.person) && !(c.min.y > gy - 1)) continue;
+      if (pushOutOf(probe, CIRCLE_R, c)) { if (c.mesh && c.type && driving) bumped = c; }
     }
     return [probe.x - cx, probe.z - cz];
   }
@@ -425,8 +453,42 @@ export function createCar(world, scene, opts = {}) {
       const sx = group.position.x;
       const sz = group.position.z;
       group.position.addScaledVector(fwd, (speed * dt) / steps);
-      // no driving into the river (bridges are roads, so they're fine)
-      if (world.blocked(group.position.x + fwd.x * 4, group.position.z + fwd.z * 4)) {
+      // on a viaduct or onto one: follow its top, the parapets hold the car in (scraping along them)
+      {
+        const dir = speed >= 0 ? 1 : -1;
+        const ahead = (x, z) => levelAt(x, z, x + fwd.x * dir * (CIRCLE_OFF + 1), z + fwd.z * dir * (CIRCLE_OFF + 1));
+        let ly = ahead(group.position.x, group.position.z);
+        if (ly === null && group.position.y > 0.3) {
+          // into the parapet: slide along the deck instead of stopping dead, turning in line with it
+          const d = world.deckAt(sx, sz, group.position.y, 1.8);
+          if (d) {
+            const along = (group.position.x - sx) * d.ux + (group.position.z - sz) * d.uz;
+            const sg = Math.sign(along || 1);
+            const nx = sx + d.ux * along;
+            const nz = sz + d.uz * along;
+            const lv = levelAt(nx, nz, nx + d.ux * sg * (CIRCLE_OFF + 1), nz + d.uz * sg * (CIRCLE_OFF + 1));
+            if (lv !== null) {
+              group.position.x = nx;
+              group.position.z = nz;
+              ly = lv;
+              hit = true;
+              const tan = Math.atan2(d.ux * sg * dir, d.uz * sg * dir);
+              heading += Math.max(-0.12, Math.min(0.12, angleDiff(tan, heading)));
+              fwd.set(Math.sin(heading), 0, Math.cos(heading));
+            }
+          }
+        }
+        if (ly === null) {
+          group.position.x = st ? sx : ox;
+          group.position.z = st ? sz : oz;
+          speed *= -0.2;
+          break;
+        }
+        group.position.y = ly;
+        deckRoad = ly > 0.3 ? hereRoad : null;
+      }
+      // no driving into the river (bridges are roads, so they're fine; nor from up on a viaduct)
+      if (group.position.y < 0.3 && world.blocked(group.position.x + fwd.x * 4, group.position.z + fwd.z * 4)) {
         group.position.x = st ? sx : ox;
         group.position.z = st ? sz : oz;
         speed *= -0.2;
@@ -455,6 +517,12 @@ export function createCar(world, scene, opts = {}) {
     if (hit) speed *= Math.pow(0.02, dt); // scrape along walls, lose speed
 
     group.rotation.y = heading;
+    // nose up going up a ramp, down coming down
+    {
+      const d = group.position.y > 0.3 && world.deckAt ? world.deckAt(group.position.x, group.position.z, group.position.y, 1.8, 1, deckRoad) : null;
+      const want = d ? -Math.atan(d.slope * (fwd.x * d.ux + fwd.z * d.uz)) : 0;
+      group.rotation.x += (want - group.rotation.x) * (1 - Math.exp(-dt * 10));
+    }
     // body motion: nose dips when braking, leans out in turns
     const accel = throttle * Math.sign(speed || 1);
     pitch += ((driving ? -accel * 0.02 : 0) - pitch) * (1 - Math.exp(-dt * 4));
@@ -514,8 +582,12 @@ export function createCar(world, scene, opts = {}) {
       speed = 0;
       syncCollider();
     },
-    place(x, z, h) {
-      group.position.set(x, 0, z);
+    get y() { return group.position.y; },
+    place(x, z, h, y = 0) {
+      // (y: up on a viaduct, only where there still is one)
+      const d = y > 0.3 && world.deckAt ? world.deckAt(x, z, y, 3) : null;
+      group.position.set(x, d ? d.h : 0, z);
+      group.rotation.x = 0;
       heading = h;
       group.rotation.y = h;
       syncCollider();
@@ -533,7 +605,7 @@ export function createCar(world, scene, opts = {}) {
         tmp.copy(group.position).add(t);
         if (isFree(tmp)) return tmp.clone();
       }
-      return group.position.clone().add(tries[0]);
+      return group.position.y > 0.3 ? group.position.clone().addScaledVector(fwd, -(L / 2 + 1.4)) : group.position.clone().add(tries[0]);
     },
     // the seat moves with the body's tilt (a scooter leans into turns, the rider with it)
     seat(out) {
@@ -546,7 +618,7 @@ export function createCar(world, scene, opts = {}) {
       tmp.copy(p).sub(group.position).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -heading);
       const dx = Math.max(0, Math.abs(tmp.x) - W / 2);
       const dz = Math.max(0, Math.abs(tmp.z) - L / 2);
-      return Math.hypot(dx, dz) < r && p.y < 2.5;
+      return Math.hypot(dx, dz) < r && p.y < group.position.y + 2.5 && p.y > group.position.y - 1.5;
     },
   };
   return api;

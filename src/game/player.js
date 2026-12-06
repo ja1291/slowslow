@@ -75,6 +75,7 @@ export function createPlayer(cat, world, hooks) {
 
   // nearby solids come from the world's spatial grid (plus traffic), refreshed once per step
   let cands = [];
+  let onDeck = false; // (standing on a road viaduct, see groundHeight)
   function groundHeight(x, y, z) {
     let gy = 0;
     const r = RADIUS * 0.6;
@@ -84,8 +85,13 @@ export function createPlayer(cat, world, hooks) {
       if (!overFootprint(x, z, r, c)) continue;
       if (c.max.y > gy) gy = c.max.y;
     }
+    // a road viaduct's top (James 2026-12-06 上快速道路): the cat walks on it like on the ground
+    const d = world.deckAt?.(x, z, y - 1.5, 4, 0);
+    if (d && d.h <= y + STEP && d.h > gy) gy = d.h;
     return gy;
   }
+  // up on a viaduct the parapets keep her in: a step that leaves the deck is undone
+  const offDeck = (x, z) => !world.deckAt(x, z, pos.y - 1.5, 4, 0);
 
   // Things that stand still (walls, furniture, buildings) always push the cat out. People on
   // their feet only nudge it aside where there is room: someone walking into the cat used to
@@ -184,11 +190,13 @@ export function createPlayer(cat, world, hooks) {
       pos.x += vel.x * h;
       pos.z += vel.z * h;
       pushOut();
-      // the river: cats don't swim (bridges are fine)
-      if (world.blocked(pos.x, pos.z)) { pos.x = ox; pos.z = oz; }
+      // the river: cats don't swim (bridges are fine; nor up on a viaduct over it)
+      if (pos.y < 1 && world.blocked(pos.x, pos.z)) { pos.x = ox; pos.z = oz; }
+      if (onDeck && offDeck(pos.x, pos.z)) { pos.x = ox; pos.z = oz; }
       vy -= (vy > 0 ? GRAVITY : FALL_GRAVITY) * h;
       pos.y += vy * h;
       const gy = groundHeight(pos.x, pos.y, pos.z);
+      onDeck = pos.y > 0.6 && !!world.deckAt?.(pos.x, pos.z, gy, 0.05, 0.3);
       if (pos.y <= gy) {
         pos.y = gy;
         vy = 0;
@@ -302,9 +310,10 @@ export function createPlayer(cat, world, hooks) {
     isDriving: () => !!drive,
     // is there room for the cat to stand here?
     isFree(p) {
-      if (world.blocked(p.x, p.z)) return false;
+      // (getting out up on a viaduct: only onto the deck, inside its parapets)
+      if (p.y > 0.6 ? !world.deckAt?.(p.x, p.z, p.y, 1.5, -0.3) : world.blocked(p.x, p.z)) return false;
       for (const c of world.near(p.x, p.z, 3)) {
-        if (!c.enabled || c.max.y <= STEP || c.min.y > HEIGHT) continue;
+        if (!c.enabled || c.max.y <= p.y + STEP || c.min.y > p.y + HEIGHT) continue;
         if (overFootprint(p.x, p.z, RADIUS, c)) return false;
       }
       return true;
