@@ -21,7 +21,8 @@ import { rnd } from './stocks.js';
 // (James 2026-12-05 「漲幅太小，要賺錢等待太久」, chose 「漲幅 4.5 倍＋價差 0.5%」: rises ×4.5, falls
 // still ×3, spread 1.5% → 0.5%. Sim: 1000 for a week ≈ +169 (was 53), losing weeks 18% (was 36%),
 // 3000 held ≈ 66 條 a day.) Then 「上限是5000」: cap 3000 → 5000, full ≈ 111 條 a day.
-export const GOLD = { cap: 5000, spread: 0.005, mult: 3, up: 4.5, limit: 0.3, start: 100 };
+// James 2026-12-06 「黃金儲蓄擴增到一萬」: cap 5000 → 10000, full ≈ 222 條 a day; other rules unchanged.
+export const GOLD = { cap: 10000, spread: 0.005, mult: 3, up: 4.5, limit: 0.3, start: 100 };
 const round1 = (v) => Math.round(v * 10) / 10;
 
 export function freshGold(seed, m) {
