@@ -3,7 +3,8 @@ import { makePerson } from './npc.js';
 import { mulberry } from './city.js';
 import { toon } from '../parts.js';
 import { play } from './sfx.js';
-import { LOTS } from './civic.js';
+import { LOTS, DISTRICTS } from './civic.js';
+import { MRT_THEMES, MRT_STATIONS } from './mrt.js';
 
 // 縫合計畫・市長幕僚 (James 2026-12-05: "我想融入各區的縫合計畫，公車就是一個不錯的例子" and "可以做成高市長
 // 任命小咪當幕僚的一種任務，然後酬勞豐厚"; he chose the appointment plus the first three lines).
@@ -372,6 +373,31 @@ export const MISSIONS = [
     opts: LANE_OPTS,
     done: '新店溪接到景美溪的自行車道通了！兩端各有一個 YouBike 站，可以一路騎到景美橋下。',
   },
+  // 捷運路網規劃 (James 2026-12-06「我接下來想做開通捷運的計畫」, 企劃書 3.1): the mission that opens the
+  // 慢慢捷運. 高市長 phones one evening once 2 missions are done and 4 districts are this player's own
+  // and open. The three plans are the stations' look (站內外觀主題, civic.js setMrtTheme); done, the
+  // 🚇 捷運 tab of the 城市建設 opens and every open district's stations can be paid for.
+  {
+    id: 'mrt', name: '捷運路網規劃', reward: 900, days: 2,
+    brief: '市府想蓋「慢慢捷運」，把各區用地下的捷運接起來。去三個預定的車站位置看看，聽聽大家怎麼說，再幫捷運局選一種車站的樣子。',
+    need: (x) => { const n = x.S().done.length; const d = x.ownDistricts(); return n >= 2 && d >= 4 ? (x.mrtPoints().length >= 3 ? null : '（找不到三個車站預定地）') : `要先完成 2 項縫合計畫（現在 ${Math.min(n, 2)} 項）、自己開放 4 個區（現在 ${Math.min(d, 4)} 區）`; },
+    points: (x) => x.mrtPoints(),
+    look: [
+      ['公車站牌前面排了好長的隊', '人行道很寬，放得下一個出入口', '路口的機車多到停到紅線上'],
+      ['這裡離最近的公車站要走十分鐘', '騎樓下有人在躲雨等車', '地上畫著「捷運出入口預定地」的噴漆'],
+      ['大馬路上的車塞成一排', '轉角有一塊空地，圍著施工圍籬', '附近的住戶把窗戶關得緊緊的'],
+    ],
+    people: [
+      { who: '撐傘等公車的阿姨', say: '下雨天等公車好久，鞋子都濕了。', ask: '你最希望捷運有什麼？', ans: '出入口要有屋頂啦，下雨天一路走下去都淋不到。', quiz: ['阿姨最希望捷運出入口有什麼？', '有屋頂，淋不到雨', '有溜滑梯', '有游泳池'] },
+      { who: '趕時間的上班族', say: '我去台北上班要轉兩次車，每天都在跑。', ask: '你最想要哪裡可以轉車？', ans: '在大站轉一次就到，不要出站再走一大段。', quiz: ['上班族希望怎麼轉車？', '在大站轉一次就到', '每一站都要下車走路', '最好不要有轉乘站'] },
+      { who: '推娃娃車的爸爸', say: '樓梯那麼多，娃娃車要怎麼下去？', ask: '車站一定要有什麼？', ans: '電梯啊！每一站都要有，推車和輪椅才進得去。', quiz: ['爸爸說每一站一定要有什麼？', '電梯', '販賣機', '旋轉門'] },
+      { who: '住在大馬路旁的奶奶', say: '聽說捷運要蓋在地下？', ask: '蓋在地下你覺得怎麼樣？', ans: '地下比較安靜，不會吵到我們睡覺，我贊成。' },
+      { who: '轉角的早餐店老闆', say: '施工的時候圍籬會不會擋到我的店？', ask: '施工的時候最怕什麼？', ans: '怕客人走不進來。圍籬留一條路，我就沒意見。' },
+      { who: '放學的小學生', say: '捷運站可以畫貓咪嗎？', ask: '你想要車站長什麼樣子？', ans: '要漂亮的！灰灰的我不喜歡，有顏色、有植物都可以。' },
+    ],
+    opts: Object.fromEntries(Object.entries(MRT_THEMES).map(([k, T]) => [k, { name: T.name, desc: `${T.desc}（之後在城市建設的捷運分頁花 300 條可以換）` }])),
+    done: '捷運局照你的規劃定案了！城市建設多了「🚇 捷運」分頁，已經開放的區都可以捐建車站；同一條線上相鄰兩站都蓋好，那一段隔天早上就通車。',
+  },
 ];
 // questions that get nothing useful (小咪 has to pick the right one); each resident gets two
 const SMALLTALK = [
@@ -511,6 +537,14 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
   const missionPoints = (m) => {
     const pts = m.points(x) || [];
     return pts.map((p) => (typeof p === 'string' ? ptOf(p) : p)).filter(Boolean);
+  };
+  // (捷運路網規劃) how many districts are this player's own and open; three station lots to look at,
+  // this player's own districts first
+  x.ownDistricts = () => Object.keys(DISTRICTS).filter((d) => d !== 'mrt' && civic.ownOpen(d)).length;
+  x.mrtPoints = () => {
+    const ks = Object.keys(MRT_STATIONS).filter((k) => civic.sites[`mrt_${k}`]);
+    const mine = ks.filter((k) => MRT_STATIONS[k].areas.some((a) => civic.ownOpen(a)));
+    return [...mine, ...ks.filter((k) => !mine.includes(k))].slice(0, 3).map((k) => ptOf(`mrt_${k}`, `${MRT_STATIONS[k].name}站預定地`));
   };
   x.corridorPoints = corridorPoints;
   x.getCorridor = getCorridor;
@@ -1259,6 +1293,15 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
       gifts: [{ kind: 'fish', n: paid }],
     });
     say(`${m.name}完工了！高市長寄了酬勞來。`);
+    if (m.id === 'mrt') {
+      // the stations take the look that was proposed, and the 捷運局's letter opens the 🚇 捷運 tab
+      civic.setMrtTheme?.(s.picked.mrt, true);
+      mail?.post({
+        id: 'mrtCommission', title: '捷運局委託書', from: '慢慢捷運局', date: `第 ${clock.day} 天`,
+        body: `林慢慢幕僚你好：\n\n「捷運路網規劃」通過了，車站的樣子照你選的「${m.opts[s.picked.mrt]?.name || ''}」。\n\n從今天起，選單「城市建設」多了「🚇 捷運」分頁：\n・每一區有自己的車站預定地，那一區開放了就能捐建（一般站 500 條、轉乘站 800 條、台北車站分三期共 1500 條）。\n・同一條線上相鄰的兩站都蓋好，中間那一段隔天早上 7 點通車。\n・每蓋兩站就有一段能搭，不用等全部蓋完。\n\n整條線都在地下，地面上只看得到出入口。期待第一班車！`,
+      });
+      civic.render?.();
+    }
   }
 
   // ---- every second ----
@@ -1269,6 +1312,8 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
       tick = 1;
       const s = S();
       if (!appointed()) offer();
+      // (捷運路網規劃: 高市長 phones the evening its conditions are met, once)
+      if (appointed() && !s.mrtCalled && !s.done.includes('mrt') && clock.hour >= 19 && !M.mrt.need(x)) { s.mrtCalled = clock.day; persist(); phone?.receive('gao', '小咪，有一件大事想拜託你：市府要蓋「慢慢捷運」了！選單「城市建設」的「📋 縫合計畫」裡多了「捷運路網規劃」，有空接一下。🚇'); say('高市長打電話來：市府要蓋捷運了！'); }
       const a = s.active;
       if (a && a.step === 4) {
         (a.inc || []).forEach((inc, i) => {

@@ -1093,3 +1093,14 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .mrt-legend i.l { display: inline-block; width: 18px; height: 0; margin-right: 3px; vertical-align: 3px; border-top: 4px solid #3f7fd0; }
 .mrt-legend i.l.off { border-top: 3px dotted #3f7fd0; opacity: 0.55; }
 .mrt-chip { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+/* 慢慢捷運: the pick-a-stop panel and the card after a ride (James 2026-12-06) */
+.mrt-here { margin: 0 0 6px; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mrt-here .chip { font-size: 12px; padding: 3px 9px; }
+.mrt-stop.dim { opacity: 0.35; }
+.mrt-go { border-bottom: none; }
+.mrt-card { position: fixed; left: 50%; top: 22%; transform: translate(-50%, -8px); width: min(86vw, 340px); background: #fffdf6; border-radius: 14px; box-shadow: 0 8px 26px rgba(43, 45, 51, 0.28); overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.3s, transform 0.3s, visibility 0.3s; z-index: 60; }
+.mrt-card.show { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0); }
+.mrt-card > i { display: block; height: 8px; }
+.mrt-card > div { display: flex; align-items: center; gap: 10px; padding: 12px 14px; flex-wrap: wrap; }
+.mrt-card p { margin: 0; flex: 1; font-size: 14px; line-height: 1.5; }
+.mrt-card small { flex-basis: 100%; font-size: 12px; opacity: 0.75; }

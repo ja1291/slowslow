@@ -71,6 +71,19 @@ function souvenirs() {
   return S;
 }
 
+// a little open-topped carriage with a cushion inside (the 慢慢捷運 cat beds, one colour per line)
+function mrtCarBed(g, color) {
+  add(g, B(3.2, 0.25, 1.8), M('#5a5f66'), 0, 0.25, 0);
+  for (const s of [-1, 1]) {
+    add(g, B(3.2, 0.9, 0.14), M('#f4f2ec'), 0, 0.82, s * 0.83);
+    add(g, B(3.2, 0.26, 0.16), M(color), 0, 0.6, s * 0.84);
+    for (const x of [-1.0, 0, 1.0]) add(g, B(0.62, 0.34, 0.17), M('#9fc7dc'), x, 1.0, s * 0.84);
+    add(g, B(0.14, 0.9, 1.52), M('#f4f2ec'), s * 1.53, 0.82, 0);
+    add(g, B(0.16, 0.26, 1.52), M(color), s * 1.54, 0.6, 0);
+  }
+  add(g, B(2.8, 0.22, 1.4), M('#f3dcd6'), 0, 0.48, 0);
+  for (const x of [-1.05, 1.05]) for (const z of [-0.7, 0.7]) { const w = add(g, new THREE.CylinderGeometry(0.2, 0.2, 0.12, 12), M('#3a3d42'), x, 0.2, z); w.rotation.x = Math.PI / 2; }
+}
 export const CATALOG = {
   box: {
     name: '紙箱窩', price: 5, sold: ['shop', 'pet'], cat: 'furniture', points: 3, w: 2.6, d: 2.2, desc: '貓的第一個家，永遠的最愛。',
@@ -355,6 +368,48 @@ export const CATALOG = {
     },
     solids: [[-1.3, 1.3, -1.0, 1.0, 0, 0.7]],
     use: { label: '清貓砂', litter: true, near: 1.3 },
+  },
+  // 慢慢捷運全線通車的紀念 (James 2026-12-06, mrt.js): only from the 全線通車 letter of its line
+  mrtBedBL: {
+    name: '藍色車廂造型貓窩', price: 0, sold: [], cat: 'furniture', points: 14, w: 3.4, d: 2.0, desc: '慢慢捷運全線通車的紀念品：一節小小的藍色車廂，裡面鋪了軟墊。',
+    build(g) { mrtCarBed(g, '#3f7fd0'); },
+    solids: [],
+    use: { label: '窩進車廂睡覺', kind: 'deepsleep', y: 0.3, action: 'loaf', mood: 'asleep', line: '下一站……夢裡。' },
+  },
+  // 慢慢捷運全線通車的紀念 (James 2026-12-06, mrt.js): only from the 全線通車 letter of its line
+  mrtBedR: {
+    name: '紅色車廂造型貓窩', price: 0, sold: [], cat: 'furniture', points: 14, w: 3.4, d: 2.0, desc: '慢慢捷運全線通車的紀念品：一節小小的紅色車廂，裡面鋪了軟墊。',
+    build(g) { mrtCarBed(g, '#d9443a'); },
+    solids: [],
+    use: { label: '窩進車廂睡覺', kind: 'deepsleep', y: 0.3, action: 'loaf', mood: 'asleep', line: '下一站……夢裡。' },
+  },
+  // 慢慢捷運全線通車的紀念 (James 2026-12-06, mrt.js): only from the 全線通車 letter of its line
+  mrtBedO: {
+    name: '橘色車廂造型貓窩', price: 0, sold: [], cat: 'furniture', points: 14, w: 3.4, d: 2.0, desc: '慢慢捷運全線通車的紀念品：一節小小的橘色車廂，裡面鋪了軟墊。',
+    build(g) { mrtCarBed(g, '#e8962e'); },
+    solids: [],
+    use: { label: '窩進車廂睡覺', kind: 'deepsleep', y: 0.3, action: 'loaf', mood: 'asleep', line: '下一站……夢裡。' },
+  },
+  // 慢慢捷運全線通車的紀念 (James 2026-12-06, mrt.js): only from the 全線通車 letter of its line
+  mrtBedG: {
+    name: '綠色車廂造型貓窩', price: 0, sold: [], cat: 'furniture', points: 14, w: 3.4, d: 2.0, desc: '慢慢捷運全線通車的紀念品：一節小小的綠色車廂，裡面鋪了軟墊。',
+    build(g) { mrtCarBed(g, '#2f9a5a'); },
+    solids: [],
+    use: { label: '窩進車廂睡覺', kind: 'deepsleep', y: 0.3, action: 'loaf', mood: 'asleep', line: '下一站……夢裡。' },
+  },
+  // 慢慢捷運全線通車的紀念 (James 2026-12-06, mrt.js): only from the 全線通車 letter of its line
+  mrtBedBR: {
+    name: '棕色車廂造型貓窩', price: 0, sold: [], cat: 'furniture', points: 14, w: 3.4, d: 2.0, desc: '慢慢捷運全線通車的紀念品：一節小小的棕色車廂，裡面鋪了軟墊。',
+    build(g) { mrtCarBed(g, '#a0703a'); },
+    solids: [],
+    use: { label: '窩進車廂睡覺', kind: 'deepsleep', y: 0.3, action: 'loaf', mood: 'asleep', line: '下一站……夢裡。' },
+  },
+  // 慢慢捷運全線通車的紀念 (James 2026-12-06, mrt.js): only from the 全線通車 letter of its line
+  mrtBedY: {
+    name: '黃色車廂造型貓窩', price: 0, sold: [], cat: 'furniture', points: 14, w: 3.4, d: 2.0, desc: '慢慢捷運全線通車的紀念品：一節小小的黃色車廂，裡面鋪了軟墊。',
+    build(g) { mrtCarBed(g, '#e8c22e'); },
+    solids: [],
+    use: { label: '窩進車廂睡覺', kind: 'deepsleep', y: 0.3, action: 'loaf', mood: 'asleep', line: '下一站……夢裡。' },
   },
   petbed: {
     name: '貓窩墊', price: 12, sold: ['textile', 'pet'], cat: 'furniture', points: 5, w: 2.4, d: 2.4, desc: '軟綿綿的圓窩，睡在這裡恢復得最快。',

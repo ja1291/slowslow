@@ -15,6 +15,8 @@ import { toon } from '../parts.js';
 import { snap } from './thumbs.js';
 import { swatchOf } from './icons.js';
 import { FISH } from './fishing.js';
+import { MRT_STAMPS, drawStamp } from './mrt.js';
+import { MRT_STATIONS, MRT_LINES } from './mrt-data.js';
 
 // 圖鑑與成就 (James 2026-12-04): a record of everything the cat has had in its paws, and the
 // milestones it has reached. Nothing else in the game has to report here: the album looks at the
@@ -168,8 +170,15 @@ function buildPages() {
     pic: () => snap(`star:${st.id}`, () => starModel(st).group, { angle: 0.7, tilt: 0.3, pad: 1.2 }),
     hint: `${CIVIC_DISTRICTS[st.district].name}動物之家擴建成醫療站之後會住進來。`,
   }));
+  // 捷運集章 (James 2026-12-06): one stamp a station, pressed when 小咪 comes out there (mrt.js)
+  const mrt = Object.keys(MRT_STATIONS).map((k) => ({
+    id: `mrt_${k}`, name: `${MRT_STATIONS[k].name}站`, mrt: k, desc: `${MRT_STAMPS[k]?.[1] || ''}（${MRT_STATIONS[k].lines.map((l) => MRT_LINES[l].name).join('、')}）`,
+    pic: () => swatchOf('mrtStamp:' + k, (g, n) => drawStamp(g, n, k)),
+    hint: `搭慢慢捷運到${MRT_STATIONS[k].name}站，出站就會蓋章。`,
+  }));
   return [
     { key: 'civic', name: '城市建設', list: civic },
+    { key: 'mrt', name: '捷運集章', list: mrt },
     { key: 'shelter', name: '動物之家', list: shelter },
     { key: 'spot', name: '祕密景點', list: spots },
     { key: 'loot', name: '祕密寶物', list: loot },
@@ -297,6 +306,13 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     ['bento10', '開張大吉', '便當小舖賣出 10 份', 0, () => [save.data.bento?.sold || 0, 10], [crop('tomato', 4), crop('cabbage', 2), seed('pumpkin', 3)]],
     ['bento80', '慢慢家的便當', '便當小舖賣出 80 份', 0, () => [save.data.bento?.sold || 0, 80], [crop('pumpkin', 3), crop('watermelon', 2), seed('strawberry', 4), item(FERTILIZER.name, 5)]],
     ['bentoRegs', '老主顧', '有 5 位熟客來過 10 次以上', 0, () => [Object.values(save.data.bento?.regs || {}).filter((n) => n >= 10).length, 5], [crop('corn', 4), crop('strawberry', 3), seed('watermelon', 4)]],
+    // 慢慢捷運 (James 2026-12-06)
+    ['mrtRide1', '第一次搭捷運', '搭一次慢慢捷運', 10, () => [Math.min(save.data.mrt?.rides || 0, 1), 1]],
+    ['mrtOpen1', '第一段通車', '有一段慢慢捷運通車了', 30, () => [Math.min(Object.keys(save.data.mrt?.open || {}).length, 1), 1]],
+    ...Object.entries(MRT_LINES).map(([ln, L]) => [`mrtLine_${ln}`, `${L.name}全線通車`, `${L.name}每一站都蓋好、全線通車`, 80, () => [Object.keys(save.data.mrt?.open || {}).filter((k) => k.startsWith(ln + ':')).length, L.stops.length - 1], [mat('cement', 30), mat('glass', 15)]]),
+    ['mrtDay10', '捷運通勤族', '同一天搭 10 次慢慢捷運', 30, () => [Math.min(save.data.mrt?.best || 0, 10), 10]],
+    ['mrtEnd', '坐到底站', '搭到任何一條線的終點站', 15, () => [Math.min(save.data.mrt?.end || 0, 1), 1]],
+    ['mrtStampAll', '集章達人', '捷運集章本每一站都蓋到了', 200, () => [countSeen('mrt'), total('mrt')]],
     // 城市建設 (James 2026-12-05): rewards are building materials, like the other building ones
     ['civic1', '一點心意', '捐錢蓋好第一個城市建設', 20, () => [countSeen('civic'), 1]],
     ['civic3', '熱心里民', '蓋好 3 個城市建設', 0, () => [countSeen('civic'), 3], [mat('brick', 15), mat('wood', 15)]],
@@ -375,7 +391,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
       const seen = seenOf(page.key);
       for (const e of page.list) {
         if (seen.includes(e.id)) continue;
-        if ((e.bag && bag[e.bag] > 0) || (e.item && own.has(e.item)) || (e.worn && worn.has(e.worn)) || (e.flag && e.flag(save.data.explore || {})) || (e.fished && save.data.fishing?.caught?.[e.fished] > 0) || (e.civic && save.data.civic?.lots?.[e.civic]?.built) || (e.shelter && save.data.shelter?.met?.includes(e.shelter))) { seen.push(e.id); fresh2.push(e.name); }
+        if ((e.bag && bag[e.bag] > 0) || (e.item && own.has(e.item)) || (e.worn && worn.has(e.worn)) || (e.flag && e.flag(save.data.explore || {})) || (e.fished && save.data.fishing?.caught?.[e.fished] > 0) || (e.civic && save.data.civic?.lots?.[e.civic]?.built) || (e.mrt && save.data.mrt?.stamps?.includes(e.mrt)) || (e.shelter && save.data.shelter?.met?.includes(e.shelter))) { seen.push(e.id); fresh2.push(e.name); }
       }
     }
     // individual sessions finished (the job only keeps today's count)

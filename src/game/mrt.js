@@ -11,7 +11,9 @@
 // come with a station besides its 預定地, which stretches run, and the ride. Tables: mrt-data.js.
 import * as THREE from 'three';
 import { toon } from '../parts.js';
-import { MRT_LINES, MRT_STATIONS, entrancesOf, entranceLot } from './mrt-data.js';
+import { MRT_LINES, MRT_STATIONS, entrancesOf, entranceLot, stationAt } from './mrt-data.js';
+import { play as sfx } from './sfx.js';
+import { makePerson } from './npc.js';
 
 export { MRT_LINES, MRT_STATIONS };
 
@@ -350,7 +352,7 @@ export function mapSvg({ state, running, can = () => true, note = () => '' }) {
 const READY_AT = 7 * 60;
 const NEAR_STATION = 120; // 捷運沿線: this player's own places this near a running station pay 0.5% more
 
-export function createMrt(scene, { city, civic = null, save = null, clock = null, mail = null, phone = null, thoughts = null, player = null, previewAll = false }) {
+export function createMrt(scene, { city, civic = null, save = null, clock = null, mail = null, phone = null, thoughts = null, player = null, world = null, needs = null, travel = null, inVehicle = () => false, panel = null, card = null, previewAll = false }) {
   const root = new THREE.Group();
   scene.add(root);
   // where every entrance stands: { station, i, L (the city lot), g }
@@ -526,6 +528,248 @@ export function createMrt(scene, { city, civic = null, save = null, clock = null
     }
   });
 
+  // ---- riding: a teleport (James 2026-12-06「移動方式為傳送」) ----
+  const GEO = 0.4; // (city.js: map metres → game units)
+  const metresOf = (k) => { const a = stationAt(k); if (a) return a; const e = mainOf(k); return e ? [e.x / GEO, e.z / GEO] : [0, 0]; };
+  const kmBetween = (a, b) => { const p = metresOf(a); const q = metresOf(b); return Math.hypot(p[0] - q[0], p[1] - q[1]) / 1000; };
+  // the quickest way from a to b over the stretches that run: minutes = distance ÷ 650 m a minute,
+  // + 1 for every stop passed, + 4 for every change of line, + 3 to get in and out (企劃書 5.2)
+  function route(a, b) {
+    if (a === b) return null;
+    const segs = segments();
+    const key = (k, ln) => `${k}|${ln}`;
+    const dist = new Map();
+    const prev = new Map();
+    const todo = [];
+    for (const ln of MRT_STATIONS[a].lines) { dist.set(key(a, ln), 0); todo.push([a, ln]); }
+    while (todo.length) {
+      todo.sort((p, q) => dist.get(key(...p)) - dist.get(key(...q)));
+      const [k, ln] = todo.shift();
+      const d = dist.get(key(k, ln));
+      const step = (k2, ln2, w) => { const kk = key(k2, ln2); if (d + w < (dist.get(kk) ?? Infinity)) { dist.set(kk, d + w); prev.set(kk, [k, ln]); if (!todo.some((q) => q[0] === k2 && q[1] === ln2)) todo.push([k2, ln2]); } };
+      for (const [sl, sa, sb] of segs) {
+        if (sl !== ln) continue;
+        if (sa === k) step(sb, ln, (kmBetween(sa, sb) * 1000) / 650 + 1);
+        else if (sb === k) step(sa, ln, (kmBetween(sa, sb) * 1000) / 650 + 1);
+      }
+      for (const l2 of MRT_STATIONS[k].lines) if (l2 !== ln) step(k, l2, 4);
+    }
+    let best = null;
+    for (const ln of MRT_STATIONS[b].lines) { const d = dist.get(key(b, ln)); if (d != null && (!best || d < best.d)) best = { d, ln }; }
+    if (!best) return null;
+    // walk back: the legs (one for each line ridden)
+    const legs = [];
+    let cur = [b, best.ln];
+    let km = 0;
+    while (cur) {
+      const p = prev.get(key(...cur));
+      if (!p) break;
+      if (p[1] === cur[1]) { km += kmBetween(p[0], cur[0]); if (legs[0]?.ln === cur[1]) legs[0].from = p[0]; else legs.unshift({ ln: cur[1], from: p[0], to: cur[0] }); }
+      cur = p;
+    }
+    if (!legs.length) return null;
+    const min = Math.max(2, Math.round(best.d - 1 + 3)); // (the stop you get off at isn't one you pass)
+    return { to: b, min, km, legs, transfers: legs.length - 1, fare: Math.min(6, 2 + Math.floor(km / 5)) };
+  }
+  const reachable = (a) => Object.keys(MRT_STATIONS).filter((k) => k !== a).map((k) => route(a, k)).filter(Boolean);
+  const routeText = (r) => r.legs.map((l, i) => (i ? `在${MRT_STATIONS[l.from].name}轉${MRT_LINES[l.ln].name}` : MRT_LINES[l.ln].name)).join('，');
+  const TERMINALS = new Set(Object.values(MRT_LINES).flatMap((L) => [L.stops[0], L.stops[L.stops.length - 1]]));
+  // what happens in the carriage, now and then (小咪's own thoughts)
+  const ASIDES = [
+    '旁邊的阿姨一直偷摸我的頭……算了，讓她摸。', '有個小朋友問媽媽：「貓咪也要買票嗎？」', '車廂好涼，差點睡過站。', '對面的叔叔在打瞌睡，頭一點一點的。',
+    '有人讓位給我……我是貓耶，不過謝謝。', '車門的提示聲好好聽，想學起來。', '玻璃上有我的倒影，鬍鬚有點亂。', '隔壁的姐姐在看貓咪影片，我偷看了三站。',
+    '背書包的學生一直看我，我假裝沒發現。', '剛剛那一站上來好多人，尾巴要收好。', '站務員跟我揮手，我也搖了搖尾巴。', '車廂裡有人帶了鹽酥雞，好香……',
+    '我抓著拉環……其實搆不到，只是站在下面。', '地下的風從隧道吹過來，耳朵涼涼的。',
+  ];
+  let asideAt = Math.floor(Math.random() * ASIDES.length);
+
+  // where 小咪 comes out: in front of the station's first entrance, looking at the street
+  function exitOf(k) {
+    const e = mainOf(k);
+    if (!e) return null;
+    const out = e.L.d / 2 + 2.6;
+    return { x: e.x - e.L.nx * out, z: e.z - e.L.nz * out, heading: Math.atan2(-e.L.nx, -e.L.nz) };
+  }
+  // the card after the ride: the line's colour, what was ridden, where it is now (tap to close)
+  let cardT = null;
+  function showCard(r, stamp) {
+    if (!card) return;
+    const L = MRT_LINES[r.legs[r.legs.length - 1].ln];
+    const via = r.legs.slice(1).map((l) => `在${MRT_STATIONS[l.from].name}轉${MRT_LINES[l.ln].name}`).join('、');
+    card.innerHTML = `<i style="background:linear-gradient(90deg, ${r.legs.map((l) => MRT_LINES[l.ln].color).join(', ')}${r.legs.length === 1 ? `, ${L.color}` : ''})"></i><div>${markSvg(30)}<p>搭了 ${r.min} 分鐘${MRT_LINES[r.legs[0].ln].name}${via ? `，${via}` : ''}，<b>到${MRT_STATIONS[r.to].name}了。</b></p>${stamp ? `<small>📮 集章本蓋了「${MRT_STATIONS[r.to].name}站」的章</small>` : ''}</div>`;
+    card.classList.add('show');
+    clearTimeout(cardT);
+    cardT = setTimeout(() => card.classList.remove('show'), stamp ? 2600 : 1800);
+  }
+  if (card) card.onclick = () => card.classList.remove('show');
+
+  let going = false;
+  function ride(from, r, then = null) {
+    if (going) return;
+    const fish = Math.floor(save.data.fish || 0);
+    if (fish < r.fare) { thoughts?.say(`票價 ${r.fare} 條，身上只有 ${fish} 條……先去賺一點再來搭。`); return; }
+    const out = exitOf(r.to);
+    if (!out) return;
+    const m = MR();
+    m.going = { to: r.to, fare: r.fare };
+    persist();
+    sfx('gate');
+    going = true;
+    const ok = travel?.(out, out.heading, r.min, () => {
+      going = false;
+      arrive(r);
+      then?.();
+    });
+    if (ok === false) { going = false; delete m.going; persist(); }
+    void from;
+  }
+  function arrive(r) {
+    const m = MR();
+    delete m.going;
+    save.addFish(-r.fare);
+    needs?.bump('energy', 5); // (a nap on the way, 企劃書 5.2)
+    m.rides = (m.rides || 0) + 1;
+    if (m.day?.d !== clock.day) m.day = { d: clock.day, n: 0 };
+    m.day.n += 1;
+    m.best = Math.max(m.best || 0, m.day.n);
+    if (TERMINALS.has(r.to)) m.end = (m.end || 0) + 1;
+    m.stamps = m.stamps || [];
+    const stamp = !m.stamps.includes(r.to);
+    if (stamp) m.stamps.push(r.to);
+    m.recent = [r.to, ...(m.recent || []).filter((k) => k !== r.to)].slice(0, 3);
+    persist();
+    sfx('arrive');
+    showCard(r, stamp);
+    if (Math.random() < 0.25) { const t = ASIDES[asideAt++ % ASIDES.length]; setTimeout(() => thoughts?.say(t), 2400); }
+  }
+  // the big map (企劃書 5.3): tapping somewhere far, is walking to a running stop, riding and walking out
+  // shorter than going all the way on foot? → { a, b, r, from (where to walk to), min }
+  function planTo(p, d) {
+    const direct = Math.hypot(d.x - p.x, d.z - p.z);
+    if (direct < 700) return null;
+    const stops = Object.keys(MRT_STATIONS).filter((k) => stationRuns(k)).map((k) => ({ k, out: exitOf(k) })).filter((x) => x.out);
+    const nearest = (q) => stops.reduce((best, x) => { const dd = Math.hypot(x.out.x - q.x, x.out.z - q.z); return !best || dd < best.d ? { ...x, d: dd } : best; }, null);
+    const A = nearest(p);
+    const B = nearest(d);
+    if (!A || !B || A.k === B.k || A.d + B.d > direct * 0.6) return null;
+    const r = route(A.k, B.k);
+    if (!r) return null;
+    return { a: A.k, b: B.k, r, from: A.out, min: Math.round(r.min + (A.d + B.d) / 70) };
+  }
+  // (walked up to the stop on the way somewhere: straight through the gate, no panel)
+  function rideTo(plan, then) {
+    if (!MR().card) { MR().card = clock.day; persist(); }
+    const r = route(plan.a, plan.b);
+    if (!r) return false;
+    ride(plan.a, r, then);
+    return true;
+  }
+  // closed in the middle of a ride (the fade is a third of a second): come out at the stop that was picked
+  if (MR().going) {
+    const g = MR().going;
+    delete MR().going;
+    persist();
+    setTimeout(() => { const out = exitOf(g.to); if (out && built(g.to) && world && !world.isIndoors(player.pos)) travel?.(out, out.heading, 0, () => {}); }, 1500);
+  }
+
+  // ---- the pick-a-stop panel: the route map, only the stops that can be reached light up ----
+  const list = panel?.querySelector('.list');
+  const foot = panel?.querySelector('footer');
+  if (panel) panel.querySelector('.close').onclick = () => panel.classList.remove('show');
+  let here = null;
+  let chosen = null;
+  function renderRide() {
+    if (!panel || !here) return;
+    const rs = reachable(here);
+    const byTo = Object.fromEntries(rs.map((r) => [r.to, r]));
+    const m = MR();
+    list.innerHTML = '';
+    const top = document.createElement('li');
+    top.className = 'mrt-map-row';
+    const recent = (m.recent || []).filter((k) => byTo[k]);
+    top.innerHTML = `<p class="mrt-here">現在在 <b>${MRT_STATIONS[here].name}站</b>${recent.length ? '　最近去過：' : ''}${recent.map((k) => `<button class="chip" data-k="${k}">${MRT_STATIONS[k].name}</button>`).join('')}</p>`
+      + mapSvg({ state: (k) => (k === here ? 'here' : byTo[k] ? 'built' : built(k) ? 'open' : 'locked'), running, can: (k) => !!byTo[k], note: (k) => (byTo[k] ? `${byTo[k].min}分` : '') });
+    list.appendChild(top);
+    top.querySelectorAll('.mrt-stop').forEach((el) => { if (!byTo[el.dataset.k] && el.dataset.k !== here) el.classList.add('dim'); el.onclick = () => { if (byTo[el.dataset.k]) { chosen = el.dataset.k; renderRide(); } }; });
+    top.querySelectorAll('button[data-k]').forEach((b) => { b.onclick = () => { chosen = b.dataset.k; renderRide(); }; });
+    const r = chosen && byTo[chosen];
+    const li = document.createElement('li');
+    li.className = 'shop-item mrt-go';
+    if (r) {
+      li.innerHTML = `<div><b>到 ${MRT_STATIONS[r.to].name}站</b><small>約 ${r.min} 分鐘・${r.transfers ? `轉乘 ${r.transfers} 次` : '直達'}・票價 ${r.fare} 條<br>${routeText(r)}</small></div><span class="btns"><button class="chip buy">刷卡進站</button></span>`;
+      li.querySelector('button').onclick = () => { panel.classList.remove('show'); ride(here, r); };
+    } else li.innerHTML = `<div><b>要坐到哪一站？</b><small>${rs.length ? '點路線圖上亮著的車站。站名旁邊是大約幾分鐘。' : '這一站的線還沒接通，再蓋一站就能搭了。'}</small></div>`;
+    list.insertBefore(li, top); // (above the map: on a phone the map fills the panel and the button must not hide under it)
+    if (foot) foot.textContent = '慢慢卡不用儲值，出站直接扣小魚乾：2 條起，每 5 公里多 1 條，最多 6 條。車上打個盹，精神 +5。';
+  }
+  function openRide(k) {
+    if (inVehicle()) { thoughts?.say('先下車才能搭捷運。'); return; }
+    if (!stationRuns(k)) { thoughts?.say('這站的線還沒接通，再蓋一站就能搭了。'); return; }
+    const m = MR();
+    const go = () => { here = k; chosen = null; panel?.classList.add('show'); renderRide(); };
+    if (!m.card) {
+      // the first time: the 站務員 by the entrance hands over the 集章本 and the 慢慢卡
+      m.card = clock.day;
+      m.stamps = m.stamps || [];
+      if (!m.stamps.includes(k)) m.stamps.push(k);
+      persist();
+      sfx('paper');
+      thoughts?.say('站務員：「第一次搭慢慢捷運嗎？這張慢慢卡和集章本送你，每一站出站都可以蓋一個章喔！」');
+      setTimeout(go, 600);
+      return;
+    }
+    go();
+  }
+  // every built entrance can be walked up to
+  if (world) {
+    for (const e of entrances) {
+      const out = e.L.d / 2 + 1.2;
+      world.interactables.push({
+        name: `mrtRide_${e.station}_${e.i}`, x: e.x - e.L.nx * out, z: e.z - e.L.nz * out, y: 0, r: 3.6,
+        enabled: () => !!built(e.station) && (e.i === 0 || !!e.g),
+        get label() { return stationRuns(e.station) ? `🚇 搭捷運（${MRT_STATIONS[e.station].name}站）` : `🚇 ${MRT_STATIONS[e.station].name}站（還沒通車）`; },
+        run: () => openRide(e.station),
+      });
+    }
+  }
+  // the 站務員 beside each built station's first entrance
+  const rand = (() => { let a = 20261206; return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; })();
+  const staff = {};
+  function drawStaff() {
+    for (const e of entrances) {
+      if (e.i) continue;
+      const on = !!built(e.station);
+      if (on === !!staff[e.station]) continue;
+      if (!on) { root.remove(staff[e.station].group); staff[e.station].dispose(); delete staff[e.station]; continue; }
+      const p = makePerson(rand, true);
+      const side = e.L.w / 2 - 1.6;
+      const out = e.L.d / 2 - 0.3;
+      p.group.position.set(e.x - e.L.ux * side - e.L.nx * out, 0, e.z - e.L.uz * side - e.L.nz * out);
+      p.group.rotation.y = Math.atan2(-e.L.nx, -e.L.nz);
+      p.group.scale.setScalar(0.5);
+      root.add(p.group);
+      staff[e.station] = p;
+    }
+  }
+
+  // ---- 全線通車: a letter with that line's own cat bed (once a line) ----
+  function fullLines() {
+    const m = MR();
+    m.full = m.full || {};
+    for (const [ln, L] of Object.entries(MRT_LINES)) {
+      if (m.full[ln] || !L.stops.slice(0, -1).every((a, i) => running(ln, a, L.stops[i + 1]))) continue;
+      m.full[ln] = clock.day;
+      persist();
+      const mineN = L.stops.filter((k) => civic.ownBuilt(lotId(k))).length;
+      mail?.post({
+        id: `mrt-full-${ln}`, title: `${L.name}全線通車！`, from: '高市長', date: `第 ${clock.day} 天`,
+        body: `林慢慢你好：\n\n慢慢捷運${L.name}全線通車了！從${MRT_STATIONS[L.stops[0]].name}到${MRT_STATIONS[L.stops[L.stops.length - 1]].name}，${L.stops.length} 站一路到底${mineN ? `，其中 ${mineN} 站是你捐建的` : ''}。\n\n捷運局做了一個紀念品送你：一節小小的車廂，聽說貓咪很喜歡窩在裡面。`,
+        gifts: [{ kind: 'furniture', key: `mrtBed${ln}`, n: 1 }],
+      });
+      phone?.receive('gao', `${L.name}全線通車了！捷運局寄了紀念品給你，記得去信箱收。🚇🎉`);
+    }
+  }
+
   let tick = 0;
   function update(dt, { indoors = false } = {}) {
     root.visible = !indoors;
@@ -533,15 +777,78 @@ export function createMrt(scene, { city, civic = null, save = null, clock = null
     if (tick > 0) return;
     tick = 1;
     drawSeconds();
+    drawStaff();
     checkOpen();
+    fullLines();
   }
-  void player;
   return {
-    entrances, mainOf, place, update, segments, running, stationNear, stationRuns, built, stateOfStop,
+    entrances, mainOf, place, update, segments, running, stationNear, stationRuns, built, stateOfStop, route, reachable, openRide, exitOf, planTo, rideTo,
+    // (the big map: a stop that runs within reach of a place, and where to walk to for it)
     debug: {
       // build stations at once (a test): civic records as if paid and finished today
       build: (...ks) => { for (const k of ks) { const c = save.data.civic; c.lots[lotId(k)] = { opt: 'glass', paid: 0, due: null, built: 'glass', queued: false, since: clock.day }; civic.debug.show(lotId(k)); } save.update({ civic: save.data.civic }); tick = 0; },
       openNow: () => { const m = MR(); for (const k of Object.keys(m.wait)) m.wait[k] = clock.total; tick = 0; update(0); },
+      ride, arrive,
     },
   };
+}
+
+// ---- 捷運集章 (圖鑑): every station's stamp has its own little picture (drawn here, the game's own) ----
+export const MRT_STAMPS = {
+  xikun: ['home', '金門街的三合院'], banqiao: ['tower', '車站大樓'], longshan: ['temple', '龍山寺屋簷'], tpe: ['hall', '車站大廳'], zxfx: ['bags', '百貨逛街'], cityhall: ['flag', '市政府廣場'],
+  tamsui: ['sunset', '淡水夕陽'], beitou: ['steam', '溫泉煙'], shilin: ['lantern', '夜市燈籠'], yuanshan: ['flower', '花博公園'], minquan: ['bridge', '轉乘大站'],
+  cks: ['arch', '牌樓'], daanpark: ['tree', '森林公園'], t101: ['spire', '高高的大樓'], nanshijiao: ['bowl', '華新街小吃'], dingxi: ['soy', '永和豆漿'],
+  guting: ['book', '舊書街'], daqiaotou: ['sail', '大稻埕碼頭'], sanchong: ['hoop', '三重公園'], luzhou: ['house', '蘆洲古厝'],
+  xindian: ['boat', '碧潭小船'], dapinglin: ['bridge', '轉乘大站'], jingmei: ['lantern', '景美夜市'], ximen: ['star', '西門町街頭'], beimen: ['gate', '北門城門'],
+  zoo: ['panda', '動物園熊貓'], techbuilding: ['chip', '科技大樓'], xinbeiind: ['gear', '產業園區'], zhonghe: ['mount', '烘爐地'],
+};
+// draws station k's stamp on a square canvas of n pixels (icons.js swatchOf)
+export function drawStamp(g, n, k) {
+  const S = MRT_STATIONS[k];
+  const col = MRT_LINES[S.lines[0]].color;
+  const r = (v) => v * n;
+  g.fillStyle = '#fbf6ea';
+  g.fillRect(0, 0, n, n);
+  g.strokeStyle = col;
+  g.fillStyle = col;
+  g.lineWidth = r(0.035);
+  g.beginPath(); g.arc(r(0.5), r(0.5), r(0.44), 0, 7); g.stroke();
+  g.lineWidth = r(0.012);
+  g.beginPath(); g.arc(r(0.5), r(0.5), r(0.39), 0, 7); g.stroke();
+  const P = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(r(x), r(y)) : g.moveTo(r(x), r(y)))); g.closePath(); g.fill(); };
+  const R = (x, y, w, h) => g.fillRect(r(x), r(y), r(w), r(h));
+  const O = (x, y, rad) => { g.beginPath(); g.arc(r(x), r(y), r(rad), 0, 7); g.fill(); };
+  const L = (pts, w = 0.03) => { g.lineWidth = r(w); g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(r(x), r(y)) : g.moveTo(r(x), r(y)))); g.stroke(); };
+  const m = MRT_STAMPS[k]?.[0];
+  if (m === 'home' || m === 'house') { P([[0.24, 0.42], [0.5, 0.26], [0.76, 0.42]]); R(0.28, 0.42, 0.44, 0.2); g.fillStyle = '#fbf6ea'; R(0.45, 0.48, 0.1, 0.14); if (m === 'house') { g.fillStyle = col; L([[0.2, 0.42], [0.14, 0.36]]); L([[0.8, 0.42], [0.86, 0.36]]); } }
+  else if (m === 'tower') { R(0.34, 0.24, 0.14, 0.4); R(0.52, 0.32, 0.14, 0.32); g.fillStyle = '#fbf6ea'; for (let y = 0.28; y < 0.6; y += 0.08) { R(0.37, y, 0.03, 0.04); R(0.42, y, 0.03, 0.04); R(0.55, y + 0.08, 0.03, 0.04); } }
+  else if (m === 'temple') { L([[0.2, 0.4], [0.3, 0.36], [0.7, 0.36], [0.8, 0.4]], 0.05); L([[0.2, 0.4], [0.16, 0.33]]); L([[0.8, 0.4], [0.84, 0.33]]); R(0.3, 0.42, 0.4, 0.05); R(0.33, 0.47, 0.05, 0.17); R(0.62, 0.47, 0.05, 0.17); R(0.46, 0.5, 0.08, 0.14); }
+  else if (m === 'hall') { P([[0.22, 0.4], [0.5, 0.26], [0.78, 0.4]]); R(0.24, 0.42, 0.52, 0.22); g.fillStyle = '#fbf6ea'; for (const x of [0.3, 0.41, 0.52, 0.63]) R(x, 0.47, 0.06, 0.17); }
+  else if (m === 'bags') { R(0.28, 0.4, 0.2, 0.24); R(0.52, 0.34, 0.2, 0.3); L([[0.33, 0.4], [0.33, 0.33], [0.43, 0.33], [0.43, 0.4]], 0.02); L([[0.57, 0.34], [0.57, 0.27], [0.67, 0.27], [0.67, 0.34]], 0.02); }
+  else if (m === 'flag') { L([[0.36, 0.26], [0.36, 0.66]], 0.035); P([[0.38, 0.27], [0.68, 0.33], [0.38, 0.42]]); R(0.26, 0.64, 0.3, 0.035); }
+  else if (m === 'sunset') { g.beginPath(); g.arc(r(0.5), r(0.5), r(0.16), Math.PI, 0); g.fill(); for (const a of [-2.6, -2.1, -1.57, -1.04, -0.54]) L([[0.5 + Math.cos(a) * 0.2, 0.5 + Math.sin(a) * 0.2], [0.5 + Math.cos(a) * 0.27, 0.5 + Math.sin(a) * 0.27]], 0.022); L([[0.24, 0.55], [0.76, 0.55]], 0.025); L([[0.3, 0.61], [0.5, 0.61]], 0.02); L([[0.56, 0.61], [0.7, 0.61]], 0.02); }
+  else if (m === 'steam') { g.beginPath(); g.ellipse(r(0.5), r(0.58), r(0.2), r(0.07), 0, 0, 7); g.fill(); for (const x of [0.4, 0.5, 0.6]) L([[x, 0.48], [x + 0.03, 0.42], [x - 0.03, 0.36], [x, 0.3]], 0.022); }
+  else if (m === 'lantern') { L([[0.5, 0.24], [0.5, 0.3]], 0.02); g.beginPath(); g.ellipse(r(0.5), r(0.45), r(0.15), r(0.16), 0, 0, 7); g.fill(); R(0.44, 0.28, 0.12, 0.03); R(0.44, 0.6, 0.12, 0.03); L([[0.5, 0.63], [0.5, 0.69]], 0.02); }
+  else if (m === 'flower') { for (let i = 0; i < 6; i++) O(0.5 + Math.cos(i * 1.047) * 0.11, 0.42 + Math.sin(i * 1.047) * 0.11, 0.07); g.fillStyle = '#fbf6ea'; O(0.5, 0.42, 0.05); g.fillStyle = col; L([[0.5, 0.52], [0.5, 0.68]], 0.025); }
+  else if (m === 'bridge') { L([[0.22, 0.56], [0.78, 0.56]], 0.04); L([[0.24, 0.56], [0.5, 0.34], [0.76, 0.56]], 0.03); for (const x of [0.37, 0.5, 0.63]) L([[x, 0.56], [x, x === 0.5 ? 0.34 : 0.45]], 0.015); }
+  else if (m === 'arch' || m === 'gate') { R(0.26, m === 'gate' ? 0.44 : 0.36, 0.48, 0.06); R(0.28, 0.42, 0.07, 0.24); R(0.65, 0.42, 0.07, 0.24); if (m === 'gate') { P([[0.24, 0.44], [0.5, 0.3], [0.76, 0.44]]); R(0.35, 0.5, 0.3, 0.16); g.fillStyle = '#fbf6ea'; g.beginPath(); g.arc(r(0.5), r(0.66), r(0.07), Math.PI, 0); g.fill(); } else { L([[0.22, 0.34], [0.78, 0.34]], 0.035); R(0.46, 0.42, 0.08, 0.24); } }
+  else if (m === 'tree') { O(0.5, 0.38, 0.14); O(0.4, 0.45, 0.1); O(0.6, 0.45, 0.1); R(0.47, 0.5, 0.06, 0.16); }
+  else if (m === 'spire') { for (let i = 0; i < 5; i++) P([[0.44 - i * 0.004, 0.62 - i * 0.07], [0.56 + i * 0.004, 0.62 - i * 0.07], [0.54, 0.56 - i * 0.07], [0.46, 0.56 - i * 0.07]]); L([[0.5, 0.28], [0.5, 0.2]], 0.018); R(0.42, 0.62, 0.16, 0.05); }
+  else if (m === 'bowl' || m === 'soy') { g.beginPath(); g.arc(r(0.5), r(0.46), r(0.17), 0, Math.PI); g.fill(); R(0.43, 0.62, 0.14, 0.03); if (m === 'bowl') { L([[0.42, 0.3], [0.52, 0.44]], 0.02); L([[0.48, 0.28], [0.58, 0.44]], 0.02); } else for (const x of [0.43, 0.5, 0.57]) L([[x, 0.4], [x + 0.02, 0.35], [x - 0.02, 0.3]], 0.018); }
+  else if (m === 'book') { P([[0.26, 0.36], [0.49, 0.4], [0.49, 0.64], [0.26, 0.6]]); P([[0.74, 0.36], [0.51, 0.4], [0.51, 0.64], [0.74, 0.6]]); }
+  else if (m === 'sail' || m === 'boat') { P([[0.28, 0.56], [0.72, 0.56], [0.64, 0.65], [0.36, 0.65]]); if (m === 'sail') { P([[0.5, 0.26], [0.5, 0.52], [0.68, 0.52]]); P([[0.47, 0.32], [0.47, 0.52], [0.34, 0.52]]); } else { L([[0.5, 0.56], [0.5, 0.36]], 0.02); g.beginPath(); g.arc(r(0.5), r(0.44), r(0.12), Math.PI, 0); g.fill(); } }
+  else if (m === 'hoop') { L([[0.62, 0.3], [0.62, 0.68]], 0.03); R(0.42, 0.3, 0.2, 0.14); g.beginPath(); g.ellipse(r(0.46), r(0.47), r(0.07), r(0.02), 0, 0, 7); g.lineWidth = r(0.018); g.stroke(); O(0.36, 0.6, 0.06); }
+  else if (m === 'star') { const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5; const q = i % 2 ? 0.08 : 0.19; pts.push([0.5 + Math.cos(a) * q, 0.46 + Math.sin(a) * q]); } P(pts); }
+  else if (m === 'panda') { O(0.5, 0.46, 0.16); O(0.37, 0.33, 0.06); O(0.63, 0.33, 0.06); g.fillStyle = '#fbf6ea'; O(0.5, 0.47, 0.13); g.fillStyle = col; g.beginPath(); g.ellipse(r(0.44), r(0.45), r(0.035), r(0.045), -0.4, 0, 7); g.fill(); g.beginPath(); g.ellipse(r(0.56), r(0.45), r(0.035), r(0.045), 0.4, 0, 7); g.fill(); O(0.5, 0.52, 0.018); }
+  else if (m === 'chip') { R(0.36, 0.32, 0.28, 0.28); g.fillStyle = '#fbf6ea'; R(0.43, 0.39, 0.14, 0.14); g.fillStyle = col; for (const t of [0.4, 0.5, 0.6]) { L([[t, 0.32], [t, 0.26]], 0.02); L([[t, 0.6], [t, 0.66]], 0.02); L([[0.36, t - 0.04], [0.3, t - 0.04]], 0.02); L([[0.64, t - 0.04], [0.7, t - 0.04]], 0.02); } }
+  else if (m === 'gear') { for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; L([[0.5 + Math.cos(a) * 0.13, 0.46 + Math.sin(a) * 0.13], [0.5 + Math.cos(a) * 0.2, 0.46 + Math.sin(a) * 0.2]], 0.05); } O(0.5, 0.46, 0.14); g.fillStyle = '#fbf6ea'; O(0.5, 0.46, 0.06); }
+  else if (m === 'mount') { P([[0.22, 0.64], [0.42, 0.32], [0.56, 0.52], [0.64, 0.42], [0.78, 0.64]]); g.fillStyle = '#fbf6ea'; P([[0.42, 0.32], [0.37, 0.4], [0.47, 0.4]]); }
+  else drawMark(g, r(0.5), r(0.47), r(0.14), col, '#fbf6ea');
+  // the station's name round the bottom
+  g.fillStyle = col;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const name = `${S.name}站`;
+  g.font = `bold ${Math.round(r(name.length > 5 ? 0.075 : 0.095))}px ${FONT}`;
+  g.fillText(name, r(0.5), r(0.78));
 }

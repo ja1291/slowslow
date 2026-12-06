@@ -587,6 +587,9 @@ export function createSfx({ enabled = true } = {}) {
     // trouble in class: two low bells, falling, not a beeping alarm
     alarm() { if (!ok('alarm', 4000)) return; strike({ f: 523, partials: MAT.tubular, vol: 0.05 }); strike({ t: 0.5, f: 415, partials: MAT.tubular, vol: 0.05 }); },
     // the lift arriving
+    // 慢慢捷運 (James 2026-12-06): the card on the gate (one soft glassy tap), and the three notes on arriving
+    gate() { if (!ok('gate', 300)) return; strike({ f: 1568, partials: MAT.celesta, vol: 0.055, tick: 0 }); strike({ t: 0.07, f: 2093, partials: MAT.celesta, vol: 0.035, tick: 0 }); },
+    arrive() { if (!ok('arrive', 1500)) return; [659, 784, 988].forEach((f, i) => strike({ t: i * 0.22, f, partials: MAT.marimba, vol: 0.06, tick: 0.05 })); },
     elevator() { if (!ok('elevator', 1000)) return; strike({ f: 1319, partials: MAT.celesta, vol: 0.05, tick: 0 }); },
   };
   // sounds were turned on in a hurry once; keep the old name "pop" (fishing called it) meaning a bite

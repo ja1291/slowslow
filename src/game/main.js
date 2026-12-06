@@ -101,6 +101,8 @@ import { createCivic } from './civic.js';
 import { createVisitors } from './visitors.js';
 import { createStitch } from './stitch.js';
 import { createMrt } from './mrt.js';
+import { MRT_STATIONS } from './mrt-data.js';
+const mrtName = (k) => MRT_STATIONS[k].name;
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -1275,9 +1277,13 @@ const collect = createCollect({ city, planner: summonPilot, player, pickups, far
 collectRef = collect;
 const collectBtn = $('btn-collect');
 collectBtn.onclick = () => { if (walkPilot.active) walkPilot.stop(); collect.start(); };
-walkPilot.hooks.onArrive = (d) => { thoughts.say(`走到了，${d.name}！`); player.setMood('smile', 2.5); input.setRun(false); };
+walkPilot.hooks.onArrive = (d) => {
+  // (on the way somewhere by 捷運: through the gate, and walk on from the other end)
+  if (d.mrt && mrtRef?.rideTo(d.mrt.plan, () => setTimeout(() => goByMap(d.mrt.then, true), 2800))) return;
+  thoughts.say(`走到了，${d.name}！`); player.setMood('smile', 2.5); input.setRun(false);
+};
 walkPilot.hooks.onFail = () => thoughts.say('這裡走不過去耶……');
-function goByMap(d) {
+function goByMap(d, viaMrt = false) {
   const dest = { id: 'map', name: d.name, desc: '', x: d.x, z: d.z, park: true };
   const begin = () => {
     if (ride) {
@@ -1287,6 +1293,19 @@ function goByMap(d) {
       return;
     }
     if (Math.hypot(d.x - player.pos.x, d.z - player.pos.z) < 6) { thoughts.say('已經在這裡了啦。'); return; }
+    // 慢慢捷運 (James 2026-12-06): far, and a running stop at both ends → 走路去 or 搭捷運
+    const plan = !viaMrt && mrtRef?.planTo(player.pos, d);
+    if (plan) {
+      pickMenu(`去${d.name}`, [
+        { label: `🚇 搭捷運（約 ${plan.min} 分）`, run: () => {
+          const stop = { id: 'mrtStop', name: `捷運${mrtName(plan.a)}站`, desc: '', x: plan.from.x, z: plan.from.z, park: true, mrt: { plan, then: d } };
+          if (Math.hypot(stop.x - player.pos.x, stop.z - player.pos.z) < 5) mrtRef.rideTo(plan, () => setTimeout(() => goByMap(d, true), 2800));
+          else if (walkPilot.start(stop, player.pos, cat.object.rotation.y)) thoughts.say(`先走到捷運${mrtName(plan.a)}站，坐到${mrtName(plan.b)}站。`);
+        } },
+        { label: '🐾 走路去', run: () => goByMap(d, true) },
+      ]);
+      return;
+    }
     if (walkPilot.start(dest, player.pos, cat.object.rotation.y)) {
       const far = walkPilot.path() ? walkPilot.path().reduce((a, p, i, arr) => a + (i ? Math.hypot(p.x - arr[i - 1].x, p.z - arr[i - 1].z) : 0), 0) : 0;
       thoughts.say(far > 1500 ? `走路去${d.name}……有點遠喔，要不要騎車？（推一下搖桿就停）` : `走路去${d.name}。`);
@@ -2939,7 +2958,21 @@ visitorsRef = createVisitors(scene, {
 // 縫合計畫・市長幕僚 (James 2026-12-05, stitch.js)
 stitchRef = createStitch(scene, { civic: civicRef, city, save, clock, mail, affinity, player, world, visitors: visitorsRef, planner: autopilot, thoughts, bubbles, pick: pickMenu, travel: (...a) => visitorsTravel(...a), phone, gao: gaoRef });
 // 慢慢捷運 (James 2026-12-06, mrt.js). ?mrt=1 draws every entrance as if built (to look at where they are)
-mrtRef = createMrt(scene, { city, civic: civicRef, save, clock, mail, phone, thoughts, player, previewAll: new URLSearchParams(location.search).get('mrt') === '1' });
+// a ride is a teleport like the bus (visitorsTravel): fade, come out at the stop, the clock moves on (James 2026-12-06 「移動方式為傳送」)
+const mrtTravel = (pos, heading, min, mid) => {
+  if (fading || ride) return false;
+  walkPilotRef?.stop?.();
+  city.wakeDistricts(pos.x, pos.z);
+  fade(() => {
+    player.teleport(new THREE.Vector3(pos.x, 0, pos.z), heading);
+    city.wakeDistricts(pos.x, pos.z);
+    placeCamera(0, true);
+    if (min > 0) { const m = clock.total + min; clock.set(Math.floor(m / 1440) + 1, Math.floor((m % 1440) / 60), Math.floor(m % 60)); }
+    mid?.();
+  });
+  return true;
+};
+mrtRef = createMrt(scene, { city, civic: civicRef, save, clock, mail, phone, thoughts, player, world, needs, travel: mrtTravel, inVehicle: () => !!ride, panel: $('mrt-panel'), card: $('mrt-card'), previewAll: new URLSearchParams(location.search).get('mrt') === '1' });
 shelterRef = createShelter(scene, { civic: civicRef, world, city, save, clock, needs, thoughts, player, pick: pickMenu });
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 shared.attach({ civic: civicRef, mail });
