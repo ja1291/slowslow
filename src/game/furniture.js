@@ -1424,6 +1424,15 @@ export function footprint(id, q) {
   const it = CATALOG[id];
   return q % 2 ? [it.d, it.w] : [it.w, it.d];
 }
+// What the 三合院's migration needs to know about a piece (James 2026-12-06 三合院擴建): half its
+// footprint after turning, and whether it hangs on a wall or lies flat like a rug. null for an id
+// that is not in the catalog (a piece from a newer build). sanheyuan.js imports nothing, so this is
+// handed to it as `fp`.
+export function footprintOf(id, q) {
+  if (!CATALOG[id]) return null;
+  const [w, d] = footprint(id, q || 0);
+  return { hw: w / 2, hd: d / 2, wall: !!CATALOG[id].wall, flat: !!CATALOG[id].flat };
+}
 
 // 祕密景點的限定寶物 (James 2026-12-05: 「解鎖秘密基地的好處是裡面會隨機刷出一些好東西 好的獎勵有特殊裝飾品」):
 // not sold anywhere; they turn up now and then in a secret place already found (explore.js SPOT_LOOT)

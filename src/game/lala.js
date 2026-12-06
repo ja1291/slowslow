@@ -5,6 +5,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { toon, outlineMat, markOutline } from '../parts.js';
 import { HOME } from './world.js';
 import { LALA_FOOD, CATALOG, MATERIALS, rotPoint, BED_LIE, BED_TOP } from './furniture.js';
+import { G, PAD, NAV0, navOf, gridFor, cellOf, freeCell, findPath, pathOut, flood } from './navgrid.js';
+import { shellOf } from './build.js';
 
 // 拉拉: 林慢慢's human (James 2026-12-04). She lives in the flat and keeps to her own day:
 // asleep in bed at night, otherwise watching TV from the beanbag, scrolling her phone, working at
@@ -1374,15 +1376,20 @@ export function drawPc(s, t) {
 }
 
 // ------------------------------------------------------------------ walking about
-export const G = 0.5; // path grid
-// how far her path keeps from furniture and walls (James 2026-12-04: people walked into walls and
-// through furniture indoors). Her skirt is 0.8 across from the middle, so the squares she walks on
-// stay that far from anything solid; a doorway still leaves its middle line free.
-export const PAD = { furniture: 0.8, wall: 0.6 };
-export const X0 = -13.5;
-export const Z0 = -9.5;
-export const NX = 55;
-export const NZ = 39;
+// The path grid (half-unit squares), how far a path keeps from furniture and walls, and the search
+// itself live in navgrid.js now (James 2026-12-06 三合院擴建: the room can be 44 × 30, so the grid is
+// made from the layout that is showing instead of being 55 × 39 squares written in here).
+export { G, PAD, findPath, pathOut, freeCell, navOf };
+// The grid of the layout in the save, shared by 拉拉 and 高市長 (see navgrid.js gridFor). A layout
+// that is not enlarged keeps the grid there always was (55 × 39 from -13.5, -9.5), whatever its room.
+export function familyGrid(house, furn, walls) { return gridFor(house?.size ? navOf(shellOf(house)) : NAV0, furn, walls); }
+// Where they potter about, [x0, x1, z0, z1] in flat-local units: the numbers there always were in
+// a 28 × 20 layout, and the same margins from the walls in an enlarged one.
+export function wanderBox(house, who, wallX) {
+  const sh = house?.size ? shellOf(house) : null;
+  if (who === 'gao') return sh ? [(wallX ?? sh.x0) + 2, sh.x1 - 2, sh.z0 + 6, sh.z1 - 2] : [-2, 12, -4, 8]; // (his side of the 正身's wall: the 客廳)
+  return sh ? [sh.x0 + 4, sh.x1 - 4, sh.z0 + 9, sh.z1 - 2] : [-10, 10, -1, 8];
+}
 // is there floor to stand on there? (inside the room, nothing on it)
 // Where someone can climb onto the big bed from, in the bed's own frame, nearest their place
 // first: their own side, the foot of the bed, then round the other side. (James 2026-12-05: the
@@ -1392,69 +1399,6 @@ export const bedEntries = (seatX) => {
   // (her own side: right beside where her hips will be, so it is only a short shuffle over)
   return [[own * 6.2, -1.9], [own * 6.2, 2.8], [seatX, 5.8], [-seatX, 5.8], [-own * 6.2, 2.8]];
 };
-export function freeCell(blocked, x, z) {
-  const i = Math.round((x - X0) / G);
-  const j = Math.round((z - Z0) / G);
-  return i >= 0 && j >= 0 && i < NX && j < NZ && !blocked[j * NX + i];
-}
-export function findPath(blocked, sx, sz, tx, tz) {
-  const ci = (x, z) => [Math.round((x - X0) / G), Math.round((z - Z0) / G)];
-  let [ax, az] = ci(sx, sz);
-  const [bx, bz] = ci(tx, tz);
-  const ok = (i, j) => i >= 0 && j >= 0 && i < NX && j < NZ && !blocked[j * NX + i];
-  if (!ok(bx, bz)) return null;
-  // starting inside furniture (getting off the bed, a chair, something put down on her):
-  // step out to the nearest free square first
-  if (!ok(ax, az)) {
-    let found = null;
-    for (let r = 1; r < 14 && !found; r++) {
-      for (let dj = -r; dj <= r && !found; dj++) for (let di = -r; di <= r; di++) {
-        if (Math.max(Math.abs(di), Math.abs(dj)) !== r || !ok(ax + di, az + dj)) continue;
-        found = [ax + di, az + dj];
-        break;
-      }
-    }
-    if (!found) return null;
-    [ax, az] = found;
-  }
-  const key = (i, j) => j * NX + i;
-  const gS = new Float32Array(NX * NZ).fill(Infinity);
-  const from = new Int32Array(NX * NZ).fill(-1);
-  const open = [[0, ax, az]];
-  gS[key(ax, az)] = 0;
-  const dirs = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
-  while (open.length) {
-    let bi = 0;
-    for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i;
-    const [, i, j] = open.splice(bi, 1)[0];
-    if (i === bx && j === bz) break;
-    for (const [di, dj, c] of dirs) {
-      const ni = i + di;
-      const nj = j + dj;
-      if (!ok(ni, nj) || (di && dj && (!ok(i + di, j) || !ok(i, j + dj)))) continue;
-      const g = gS[key(i, j)] + c;
-      if (g < gS[key(ni, nj)]) {
-        gS[key(ni, nj)] = g;
-        from[key(ni, nj)] = key(i, j);
-        open.push([g + Math.hypot(bx - ni, bz - nj), ni, nj]);
-      }
-    }
-  }
-  if (gS[key(bx, bz)] === Infinity) return null;
-  const pts = [];
-  for (let k = key(bx, bz); k !== -1; k = from[k]) pts.push([X0 + (k % NX) * G, Z0 + Math.floor(k / NX) * G]);
-  pts.reverse();
-  // keep only the turns
-  const out = [pts[0]];
-  for (let i = 1; i < pts.length - 1; i++) {
-    const [a, b, c] = [out[out.length - 1], pts[i], pts[i + 1]];
-    if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) !== 0) out.push(b);
-  }
-  out.push(pts[pts.length - 1]);
-  out.push([tx, tz]);
-  return out;
-}
-
 const LINES = {
   tv: ['小咪要一起看嗎？', '這集好好笑。', '小咪不要擋電視啦～'],
   pc: ['我在工作，等一下陪你玩～', '小咪不要踩鍵盤喔。', '再一下下就好。'],
@@ -1558,22 +1502,8 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     return (state.kind === 'do' && FACE_FOR[act]) || 'neutral';
   }
 
-  function blockedGrid() {
-    const b = new Uint8Array(NX * NZ);
-    // furniture with room to pass, and the walls (closer: doorways are narrow)
-    const rects = [...home.floorRects().map((r) => [...r, PAD.furniture]), ...walls().map((r) => [...r, PAD.wall])];
-    for (const [x0, x1, z0, z1, pad] of rects) {
-      for (let j = 0; j < NZ; j++) {
-        const z = Z0 + j * G;
-        if (z < z0 - pad || z > z1 + pad) continue;
-        for (let i = 0; i < NX; i++) {
-          const x = X0 + i * G;
-          if (x >= x0 - pad && x <= x1 + pad) b[j * NX + i] = 1;
-        }
-      }
-    }
-    return b;
-  }
+  // furniture with room to pass, and the walls (closer: doorways are narrow)
+  const blockedGrid = () => familyGrid(save.data.house, home.floorRects(), walls());
 
   // bedtime by the game clock: 23:30 to 07:30
   function sleepTime() {
@@ -1596,6 +1526,8 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     return 'tv';
   }
   const lx = () => pos.x - H; // flat-local position
+  // somewhere to potter over to
+  function wanderTarget() { const [x0, x1, z0, z1] = wanderBox(save.data.house, 'lala'); return [x0 + Math.random() * (x1 - x0), z0 + Math.random() * (z1 - z0)]; }
 
   // ---- where each activity happens: from the furniture that's out ----
   // -> { at: [x, z] to walk to, x, y, z, face, pose, screen?, cuddle? } in flat-local coords
@@ -1622,19 +1554,27 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     save.update({ lala: st });
   }
   let bedShut = 0; // no way to the bed until then (performance.now()): she sleeps on the floor
+  let reachBuf = null;
   function freeFloorSpot() {
     const grid = blockedGrid();
+    const nav = grid.nav;
     const free = (x, z) => {
       for (let zz = z - 2.5; zz <= z + 2.5; zz += G) for (let xx = x - 1; xx <= x + 1; xx += G) {
-        const i = Math.round((xx - X0) / G);
-        const j = Math.round((zz - Z0) / G);
-        if (i < 0 || j < 0 || i >= NX || j >= NZ || grid[j * NX + i]) return false;
+        const k = cellOf(nav, xx, zz);
+        if (k < 0 || grid[k]) return false;
       }
       return true;
     };
+    // (James 2026-12-06 三合院擴建: every square she can walk to, worked out once, instead of a
+    // path search for each of the three hundred candidates; and the whole of an enlarged room)
+    const reach = (reachBuf = flood(grid, lx(), pos.z, reachBuf));
+    const sh = save.data.house?.size ? shellOf(save.data.house) : null;
+    const [x0, x1, z0, z1] = sh ? [sh.x0 + 2, sh.x1 - 4, sh.z0 + 4, sh.z1 - 3] : [-12, 10, -6, 7];
     let best = null;
-    for (let z = -6; z <= 7; z += 1) for (let x = -12; x <= 10; x += 1) {
-      if (!free(x, z) || !findPath(grid, lx(), pos.z, x + 1.8, z)) continue;
+    for (let z = z0; z <= z1; z += 1) for (let x = x0; x <= x1; x += 1) {
+      if (!free(x, z)) continue;
+      const k = cellOf(nav, x + 1.8, z);
+      if (k < 0 || !reach[k]) continue;
       const d = Math.hypot(x - lx(), z - pos.z);
       if (!best || d < best.d) best = { x, z, d };
     }
@@ -1728,8 +1668,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     if (act === 'wander') {
       const grid = blockedGrid();
       for (let tries = 0; tries < 30; tries++) {
-        const tx = -10 + Math.random() * 20;
-        const tz = -1 + Math.random() * 9;
+        const [tx, tz] = wanderTarget();
         const path = findPath(grid, lx(), pos.z, tx, tz);
         if (path) { state = { kind: 'walk', path, i: 0, act, then: { kind: 'do', act, t: 0, dur: 6 + Math.random() * 6 } }; return; }
       }
@@ -2427,14 +2366,16 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
   }
   function behave() { /* her routine still ticks via hungerUpdate; nothing to animate */ }
   // back: what she says coming in (a trip's own lines when not given; 便當攤 has its own)
-  function setTrip(t, back = null) {
+  // `now`: already gone (the game opens during a trip: nobody saw her leave, so she does not walk out
+  // of the house again. James 2026-12-06 三合院擴建)
+  function setTrip(t, back = null, now = false) {
     if (t && !trip) {
       trip = t;
       screenOffAll();
       // seen leaving if she's here: walk to the front door
-      const seen = present && L.group.visible;
+      const seen = !now && present && L.group.visible;
       const out = () => {
-        const path = seen ? findPath(blockedGrid(), lx(), pos.z, 1.2, -8.2) : null;
+        const path = seen ? pathOut(blockedGrid(), lx(), pos.z, 1.2, -8.2) : null; // (pathOut: also from a seat that is boxed in. James 2026-12-06 三合院擴建)
         pos.y = 0;
         state = path ? { kind: 'walk', path, i: 0, then: { kind: 'door', t: 0 } } : { kind: 'gone' };
       };
@@ -2443,10 +2384,18 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     }
     if (!t && trip) {
       trip = null;
-      door?.open();
-      pos.set(H + 1.2, 0, -8.2);
-      heading = 0;
-      state = { kind: 'do', act: 'wander', t: 0, dur: 6, spot: { pose: 'stand' } };
+      // (still in the house on her way out, in sight: she stays where she is instead of jumping to
+      // the door. James 2026-12-06 三合院擴建)
+      const inside = L.group.visible && state.kind !== 'gone';
+      if (!inside) {
+        door?.open();
+        pos.set(H + 1.2, 0, -8.2);
+        heading = 0;
+      }
+      const home = () => go(choose());
+      if (inside && state.kind === 'getup') state.next = home; // (off the bed first, then her day again)
+      else if (inside && state.kind === 'settle') state.after = home;
+      else { pos.y = 0; state = { kind: 'do', act: 'wander', t: 0, dur: 6, spot: { pose: 'stand' } }; }
       target = P.stand;
       if (isHome()) bubbles.show(speaker, back || pick(['我們回來了！小咪～想不想我？', '到家了！有帶禮物喔🎁', '呼，還是家裡最好。']), headY() + 1.6, 3);
       react('happy', 3);
@@ -2512,6 +2461,8 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     notice,
     // for testing: jump straight to something
     rig: L, debugGo: (a, instant, keep) => { hold = keep ? a : null; go(a, instant); },
+    debugWander: wanderTarget, debugGrid: blockedGrid, // (for tests)
+    debugAt: (x, z) => { pos.set(H + x, 0, z); floorBed = null; heading = 0; target = P.stand; Object.assign(cur, JSON.parse(JSON.stringify(target))); state = { kind: 'do', act: 'wander', t: 0, dur: 1, spot: { pose: 'stand' } }; }, // (for tests: standing there, on her / his feet)
     get debugState() { return { kind: state.kind, act: state.act, lie: cur.lie, cover: cur.cover, phoneK: cur.phoneK, y: L.group.position.y, x: L.group.position.x, z: L.group.position.z }; },
   };
 }

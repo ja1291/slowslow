@@ -1,5 +1,6 @@
 import { freeFurniture } from './audit.js';
 import { dressLook } from './wardrobe.js';
+import { jobOf } from './sanheyuan.js';
 
 // Trips (James 2026-12-04, after 旅行青蛙): now and then 拉拉 and 高市長 go off somewhere — a day
 // out in Taiwan, or abroad for a few days to one of 30 places. While they're gone the house is
@@ -7,6 +8,14 @@ import { dressLook } from './wardrobe.js';
 // whatever the cat dressed them in) and chat about the trip. When they come home they bring a
 // souvenir — a piece of decor you can't buy anywhere — and sometimes a snack.
 // Smaller outings too: 夜市, 看電影, 爬山 … a few hours, back the same day.
+//
+// 三合院擴建 (James 2026-12-06 三合院擴建): while the crew enlarges the 三合院 the two of them are away
+// on a trip like any other, marked `active.reno`: startReno(job) sends them off the moment the crew
+// is paid (state only, so it is written in one go with the payment: reno.js), endReno({ seen })
+// brings them back once the cat has been in the new house for a few seconds, or at 20:00 (reno.js
+// decides from the save, never from a one-off event). Everything that already asks "are they on a
+// trip?" behaves as on any trip. `end` is a number far ahead and never Infinity (that is written to
+// the save as null, and `clock.total >= null` is true: they would be home at the next start).
 
 // ---- the places ----
 // land: the sight in the photo; food: what they eat there; gift: the souvenir's CATALOG id
@@ -63,7 +72,7 @@ const OUTINGS = [
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHome, game, booked = () => 0 }) {
+export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHome, game, booked = () => 0, wishes = () => null, festivals = () => null }) {
   const S = () => {
     if (!save.data.trips) save.data.trips = { last: -9999, rolled: 0, history: [], active: null, plan: null };
     return save.data.trips;
@@ -85,7 +94,7 @@ export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHo
   function photo(from, key, caption, variant = 0) {
     const seed = Math.floor(Math.random() * 1e6);
     const h = clock.hour;
-    phone.receive(from, caption, [{ text: '好漂亮！', then: pick(['對吧！下次一起來', '你也要來啦～', '拍了好多張，回去給你看']) }, { text: '我也想去😿', then: pick(['下次帶你！（如果你能上飛機）', '有買禮物給你喔', '乖乖在家，很快就回去了']) }], { card: { k: key, s: seed, v: variant, n: h >= 18 || h < 6 ? 1 : 0, f: figures() }, caption: `${PLACES[key]?.name || ''}・${PLACES[key]?.land || ''}` });
+    phone.receive(from, caption, [{ text: '好漂亮！', then: pick(['對吧！下次一起來', '你也要來啦～', '拍了好多張，回去給你看']) }, { text: '我也想去😿', then: pick(['下次帶你！（如果你能上飛機）', '有買禮物給你喔', S().active?.reno ? '乖乖住旅社，很快就回去了' : '乖乖在家，很快就回去了']) }], { card: { k: key, s: seed, v: variant, n: h >= 18 || h < 6 ? 1 : 0, f: figures() }, caption: `${PLACES[key]?.name || ''}・${PLACES[key]?.land || ''}` });
   }
 
   // ---- deciding to go ----
@@ -94,6 +103,7 @@ export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHo
     const m = clock.dayMin;
     const weekend = ((clock.day - 1) % 7) >= 5;
     if (st.active || st.plan) return;
+    if (jobOf(save.data)) return; // (James 2026-12-06 三合院擴建: the crew is at the house, nobody plans anything new)
     if (st.rolled === clock.day) return;
     if (m < 455 || m > 560) return;
     st.rolled = clock.day;
@@ -185,12 +195,127 @@ export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHo
     persist();
   }
 
+  // ======================================================================== 三合院擴建
+  // (James 2026-12-06 三合院擴建) The words that ask after home ask after the inn instead; once the
+  // crew is done (the job is gone, they are on their way back) they ask about the new house.
+  function renoAsk(gao = false) {
+    if (!jobOf(save.data)) return gao ? '新家驗收過了嗎？回去市長要親自看看。' : '聽說完工了！新家漂不漂亮？我們快到家了～';
+    return gao ? pick(['師傅有沒有準時來？', '旅社的沙發不要抓喔。']) : pick(['旅社住得習慣嗎？', '師傅有沒有準時來？', '旅社的沙發不要抓喔。']);
+  }
+  // They leave because of the work, the moment the crew is paid. Only the save and the two walkers
+  // are touched before the lines are sent, and no line can stop it: reno.js writes the save right
+  // after this returns, in one go with the payment.
+  //   where to   the trip announced this morning (「我們今天要去東京」 stays true); else a place one
+  //              of them wished for (the wish comes true); else somewhere two days abroad they have
+  //              not been to lately. Always a place with photos: a half-day outing has none.
+  //   away already (abroad, or out for the evening): the same trip goes on, now for the work
+  function startReno(job) {
+    const st = S();
+    const a = st.active;
+    const end = job.done + 30 * 1440; // (far ahead, and a number: see the top of the file)
+    let how = 'go';
+    let granted = null;
+    if (a) {
+      how = 'stay';
+      if (a.outing) {
+        // an outing has no place and no photos, and coming back from one hands over its own little
+        // thing: the same object (拉拉 and 高市長 hold it) becomes a trip to a place
+        delete a.outing;
+        a.key = pickPlace(st);
+        a.day = clock.day;
+        a.today = 0;
+        a.photos = 0;
+        a.next = clock.total + 240;
+      }
+      a.reno = true;
+      a.end = Math.max(Number.isFinite(a.end) ? a.end : 0, end);
+    } else {
+      let key = st.plan?.key && PLACES[st.plan.key] ? st.plan.key : null;
+      if (!key) {
+        const w = wishes();
+        const who = ['lala', 'gao'].find((k) => { const x = w?.state?.[k]?.w; return x?.kind === 'trip' && PLACES[x.key]; });
+        if (who) { key = w.state[who].w.key; granted = who; }
+      }
+      if (!key) key = pickPlace(st);
+      st.active = { key, reno: true, start: clock.total, end, photos: 0, next: clock.total + 240, day: clock.day, today: 0 };
+      const late = clock.hour >= 21 || clock.hour < 5 || lala.asleep || gao.asleep;
+      if (late) how = 'late';
+    }
+    st.plan = null;
+    const seen = isHome() && !lala.away && lala.group.visible; // (asked before they start for the door)
+    if (how !== 'stay') { lala.setTrip(st.active); gao.setTrip(st.active); }
+    persist();
+    // ---- from here on only words ----
+    try {
+      const P = PLACES[st.active.key];
+      if (granted) wishes()?.grant?.(granted, P.name);
+      if (how === 'stay') {
+        phone.receive('lala', '家裡要施工？那我們多玩兩天再回去～小咪這兩天住屋後的慢慢旅社喔，繞過屋子旁邊就到了。');
+        phone.receive('gao', '施工期間，家裡交給師傅。旅社一晚 100 條，不夠的話大廳沙發可以躺。');
+      } else if (how === 'late') {
+        phone.receive('lala', `家裡要施工，這麼晚了，我們先去住溫泉旅館，明天再出發去${P.name}～小咪這兩天住屋後的慢慢旅社喔，繞過屋子旁邊就到了。`);
+        phone.receive('gao', '施工期間，家裡交給師傅。旅社一晚 100 條，不夠的話大廳沙發可以躺。');
+        if (seen) bubbles.show(lala.item, '這麼晚了，我們先去住溫泉旅館，明天再出發～', 5.2, 4);
+      } else {
+        phone.receive('lala', `家裡要施工兩天，我跟市長去${P.name}走走～小咪這兩天住屋後的慢慢旅社喔，繞過屋子旁邊就到了。`);
+        phone.receive('gao', '施工期間，家裡交給師傅。旅社一晚 100 條，不夠的話大廳沙發可以躺。照片會傳給你。');
+        if (seen) bubbles.show(lala.item, '家裡要施工，我們出門走走～小咪記得去旅社住喔！', 5.2, 4);
+      }
+    } catch { /* a line that could not be sent changes nothing: they are away, and it is saved */ }
+    return st.active;
+  }
+  function pickPlace(st) {
+    const two = ABROAD.filter((k) => PLACES[k].days === 2);
+    const fresh = two.filter((k) => !st.history.includes(k));
+    return pick(fresh.length ? fresh : two);
+  }
+  // Home again after the work: comeHome() with three differences. What she says walking in is about
+  // the house (`line` when the caller knows better); away under three game hours (the crew was paid
+  // to finish at once) there is no souvenir, only a joke; `seen: false` = the cat is not there to
+  // see them walk in, so it is the usual message on the phone.
+  function endReno({ seen = false, line = null } = {}) {
+    const st = S();
+    const a = st.active;
+    if (!a?.reno) return false;
+    st.active = null;
+    st.last = clock.total;
+    const short = clock.total - a.start < 180;
+    const P = PLACES[a.key];
+    const JOKE = '才剛到機場師傅就說好了……下次再去啦。';
+    lala.setTrip(null, short ? JOKE : line || '哇，家變好大！');
+    gao.setTrip(null);
+    if (short || !P) {
+      if (!seen) phone.receive('lala', `我們回來了！${JOKE}`);
+    } else {
+      st.history.push(a.key);
+      st.history = st.history.slice(-20);
+      save.data.storage[P.gift] = (save.data.storage[P.gift] || 0) + 1;
+      freeFurniture(P.gift);
+      save.update({ storage: save.data.storage });
+      const got = (st.collected = st.collected || []);
+      if (!got.includes(a.key)) got.push(a.key);
+      phone.receive('lala', seen
+        ? pick([`${P.name}的紀念品放在倉庫囉，去「布置」看看🎁 新家要怎麼擺，一起想～`, `有${P.name}的伴手禮喔，在倉庫裡！擺在新家哪裡好呢🎁`])
+        : pick([`我們回來了！帶了${P.name}的紀念品給你，放在倉庫，去「布置」看看🎁 快回來看新家～`, `到家了～哇，家變好大！${P.name}的禮物在倉庫裡，擺出來吧！`]));
+      if (Math.random() < 0.6) { save.addItem('肉泥', 1); setTimeout(() => phone.receive('gao', '另外，機場買了肉泥。給你的，不是給拉拉的。'), 4000); }
+    }
+    // a wish they made before the work has a whole day left, a festival's job that had to wait is today's
+    try { wishes()?.floor?.(); } catch { /* (their wishes are not what brings them home) */ }
+    try { festivals()?.returned?.(); } catch { /* likewise */ }
+    persist();
+    return true;
+  }
+
   // ---- while they're away: photos and a word now and then ----
   function away() {
     const st = S();
     const a = st.active;
     const m = clock.dayMin;
-    if (clock.total >= a.end) { comeHome(); return; }
+    // (三合院擴建: a trip for the work ends when reno.js says so; its far-off `end` is only a last net)
+    // (while the job is still in the save, finished or not, the house is closed: the net waits a day
+    // more, and reno.js brings them home after the door. James 2026-12-06 三合院擴建)
+    if (clock.total >= a.end && a.reno && jobOf(save.data)) { a.end = clock.total + 1440; persist(); return; }
+    if (clock.total >= a.end) { if (a.reno) endReno({ seen: false }); else comeHome(); return; }
     if (a.outing) {
       const o = outing();
       if (o?.photo && !a.photos && clock.total >= a.next) { a.photos = 1; photo('lala', 'hike', '山頂！你看市長喘成這樣😂'); persist(); }
@@ -208,7 +333,7 @@ export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHo
         ? [`我們在${P.land}！`, `${P.land}本人好漂亮😍`, `合照！背景是${P.land}`, `市長說要擺帥，結果眼睛閉起來了😂`, `今天天氣超好，${P.land}超美`]
         : [`${P.land}。已到。`, `與${P.land}合影，市長出訪紀錄。`, `拉拉拍了一百張，這張最好。`, `${P.land}，比照片上大。`];
       photo(from, a.key, pick(lines), a.photos);
-      if (Math.random() < 0.5) setTimeout(() => phone.receive(from === 'lala' ? 'gao' : 'lala', from === 'lala' ? pick([`這裡的${P.food}很好吃。幫你吃了一份。`, `剛吃了${P.food}，市長給五顆星。`]) : pick([`我們剛吃了${P.food}！好想讓你也吃吃看🥹`, `${P.food}好好吃～你在家有乖乖吃飯嗎？`])), 6000);
+      if (Math.random() < 0.5) setTimeout(() => phone.receive(from === 'lala' ? 'gao' : 'lala', from === 'lala' ? pick([`這裡的${P.food}很好吃。幫你吃了一份。`, `剛吃了${P.food}，市長給五顆星。`]) : pick([`我們剛吃了${P.food}！好想讓你也吃吃看🥹`, a.reno ? `${P.food}好好吃～${renoAsk()}` : `${P.food}好好吃～你在家有乖乖吃飯嗎？`])), 6000);
       persist();
     }
   }
@@ -225,13 +350,13 @@ export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHo
         what: [`在${P.land}附近散步～`, `在吃${P.food}！`, '在逛紀念品店，在想要買什麼給你', '在飯店休息，腳好痠', '在等市長拍照，他好慢'],
         eat: [`吃了${P.food}！`, `剛吃完${P.food}，好飽`, '還沒～市長在找餐廳'],
         miss: ['好想你😭 這裡什麼都好，就是沒有小咪', `我也想你！${P.name}很漂亮，但少了你`, '每天都在看你的照片🥹'],
-        any: ['好好玩喔！', `${P.name}好漂亮～`, '有好好吃飯嗎？', '家裡還好嗎？', '我們很快就回去了💕'],
+        any: a.reno ? ['好好玩喔！', `${P.name}好漂亮～`, renoAsk(), '我們很快就回去了💕'] : ['好好玩喔！', `${P.name}好漂亮～`, '有好好吃飯嗎？', '家裡還好嗎？', '我們很快就回去了💕'],
       },
       gao: {
         what: [`在${P.land}，人很多。`, `在吃${P.food}。`, '在幫拉拉提購物袋。', '在研究地圖，沒有迷路（有一點）。'],
         eat: [`吃了。${P.food}，五顆星。`, '吃了，拉拉吃了兩份。'],
         miss: ['嗯。我也是。', '再忍一下，很快回去。', '拉拉一直在說想你。'],
-        any: ['收到。', '玩得很好，報告完畢。', '家裡一切正常嗎？', '記得鎖門。'],
+        any: a.reno ? ['收到。', '玩得很好，報告完畢。', renoAsk(true)] : ['收到。', '玩得很好，報告完畢。', '家裡一切正常嗎？', '記得鎖門。'],
       },
     }[who];
     const pool = L[kind] || L.any;
@@ -250,10 +375,10 @@ export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHo
   }
 
   // restore after a reload
-  if (S().active) { lala.setTrip(S().active); gao.setTrip(S().active); }
+  if (S().active) { lala.setTrip(S().active, null, true); gao.setTrip(S().active, true); } // (gone already: nobody walks out again. James 2026-12-06 三合院擴建)
 
   return {
-    update, reply,
+    update, reply, startReno, endReno,
     get active() { return S().active; },
     get place() { return place(); },
     debugPlan: (key, outingKey) => { const st = S(); st.plan = outingKey ? { outing: outingKey, at: clock.total, kind: 'outing' } : { key, at: clock.total, kind: 'trip' }; persist(); leave(); },

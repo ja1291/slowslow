@@ -22,6 +22,7 @@
 import { EXPANSIONS } from './expand.js';
 import { HOUSE_GRADES } from './realty.js';
 import { rnd } from './stocks.js';
+import { TIERS, tierOf, jobOf } from './sanheyuan.js';
 
 // (James 2026-12-05 later: 「房租是改為房價的1.8%」, then 「房租改為1.6好了」: about 65 days to pay back after repairs)
 export const RENT = { rate: 0.016, homeValue: 3000, shell: 1200, repairChance: 0.1, repair: [0.003, 0.009], at: 7 * 60 };
@@ -41,6 +42,9 @@ export function createLandlord({ save, clock, realty, world, player, mail, thoug
     const came = p ? HOUSE_GRADES[p.grade]?.rooms || [] : [];
     let v = p ? (realty.paidFor?.(id) ?? p.price) + (p.type === 'land' ? RENT.shell : 0) : RENT.homeValue; // (an owned place: what it cost, James 「已購屋的不被影響」)
     for (const [k, x] of Object.entries(EXPANSIONS[id] || {})) if (realty.hasRoom(id, k) && !came.includes(k)) v += x.fish;
+    // the 三合院 enlarged: what each finished tier cost is part of what it is worth (it only ever
+    // raises the rent. James 2026-12-06 三合院擴建)
+    if (id === 'home') for (let t = tierOf(save.data); t >= 1; t--) v += TIERS[t]?.fish || 0;
     return v;
   }
   // 台北市 (士林) rents about 20% more again on top of its higher price (James 2026-12-05:
@@ -57,7 +61,9 @@ export function createLandlord({ save, clock, realty, world, player, mail, thoug
   // straight from 慢慢房屋. realty.base stays on the last house the cat walked into after she has left
   // it, so it only counts while she is really indoors.
   const indoors = () => (player ? world.isFlat(player.pos) : true);
-  const why = (id) => (!realty.built(id) ? '還沒蓋好' : id === R().family ? '家人住在這裡，要先請他們搬到別間' : realty.base === id && indoors() ? '小咪還在屋裡' : '');
+  // (the 三合院 while the crew is enlarging it, = reno.busy(): one job at a time, and the family is
+  // only away for the work. James 2026-12-06 三合院擴建)
+  const why = (id) => (!realty.built(id) ? '還沒蓋好' : id === 'home' && jobOf(save.data) ? '施工中，等完工再出租' : id === R().family ? '家人住在這裡，要先請他們搬到別間' : realty.base === id && indoors() ? '小咪還在屋裡' : '');
   function persist() { save.update({ realty: R() }); save.flush(); onChange?.(); }
   function start(id) {
     if (isLet(id) || why(id)) return false;

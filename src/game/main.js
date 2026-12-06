@@ -53,6 +53,7 @@ import { createFishing } from './fishing.js';
 import { createRealty } from './realty.js';
 import { createBasement } from './basement.js';
 import { createExpand } from './expand.js';
+import { createReno } from './reno.js';
 import { CLOTHES, CAT_WEAR, PERSON_SLOTS, CAT_SLOTS, SLOT_NAMES, STYLE_NAMES, catWear, putOn } from './wardrobe.js';
 import { thumbOf } from './shop.js';
 import { LALA_FOOD, MATERIALS, STYLES } from './furniture.js';
@@ -74,7 +75,8 @@ import { createFestCity, decoFor, festIndex } from './festcity.js';
 import { createEventsBoard } from './events-board.js';
 import { createOffice } from './office.js';
 import { inCampus } from './campus.js';
-import { CATALOG } from './furniture.js';
+import { CATALOG, footprintOf } from './furniture.js';
+import { applySanheyuan, wantsApply } from './sanheyuan.js';
 const CATALOG_NAME = (id) => CATALOG[id].name;
 import { createAutopilot } from './autopilot.js';
 import { createShop, createDrawer } from './shop.js';
@@ -96,6 +98,8 @@ import { createCraft } from './craft.js';
 import { createTemple } from './temple.js';
 import { createUpkeep } from './upkeep.js';
 import { createOuting } from './outing.js';
+import { createHotel } from './hotel.js';
+import { createHotelStay } from './hotel-stay.js';
 import { createAffinity } from './affinity.js';
 import { createStocks, STOCKS } from './stocks.js';
 import { createGold, sellPx as goldSellPx } from './gold.js';
@@ -159,6 +163,27 @@ const save = createSave();
 const cloud = createCloud({ save, onStatus: () => cloudUi() });
 // 共享世界 (James 2026-12-05): see shared.js
 const shared = createShared({ cloud, save, onChange: () => { sharedPanel?.render(); syncHouses(); } });
+// 三合院擴建 (James 2026-12-06, sanheyuan.js): which size the house is, read once, here. A finished
+// job the player has opened the door on (job.apply), or an enlarged house with a room still in the
+// old size, is applied now: every room and everything in them moved into the bigger rooms on a
+// copy, then written in one go, or nothing is written at all and the game starts as it was.
+// AFTER createCloud (it has noted when this save was last written, so this fix-up cannot make an
+// old save look newer than the account's copy) and BEFORE the city, the world, home and build are
+// made (they read the house as they start). A save without the key: nothing happens here.
+function bootSanheyuan() {
+  // (only on the first try, and without the door's apply flag: a failed door pressed again must not
+  // push the six 重要 slots out, and going back to this copy must give the old house with the ribbon
+  // up, not enlarge it again. James 2026-12-06 三合院擴建)
+  if (wantsApply(save.data) === 'apply' && !save.data.sanheyuan.fail) {
+    const pre = JSON.parse(JSON.stringify(save.data));
+    delete pre.sanheyuan.job.apply;
+    save.snapshot('mark', '三合院擴建前（完工未入住）', pre);
+  }
+  const r = applySanheyuan(save.data, { fp: footprintOf, now: save.data.clock?.min ?? 0 });
+  if (r.patch) { save.update(r.patch); save.flush(); } // (update first: flush alone writes nothing)
+  return r; // { tier, applied?, healed?, failed? }
+}
+const sanheyuanBoot = bootSanheyuan();
 let sharedPanel = null;
 let syncHouses = () => {}; // 共享世界: whose the houses are (set up with the real estate below)
 let presence = null; // 線上看到對方 (presence.js), set up further down
@@ -177,7 +202,7 @@ if (city.toCache) setTimeout(() => saveCityCache(city.toCache), 5000);
 // at 金門街 (板橋) or on a street in 永和 (city.homes), as the save says (save.data.homeAt)
 const HOME_AT = city.homes?.[save.data.homeAt] ? save.data.homeAt : 'kinmen';
 if (HOME_AT !== 'kinmen') city.home = city.homes[HOME_AT];
-const world = createWorld(scene, city.home);
+const world = createWorld(scene, city.home, { tier: sanheyuanBoot.tier });
 // moved house (起始地 changed): the cat, the car and the scooter start at the new home
 // (homeSpot: the 永和 street itself moved once, James 2026-12-06, off the second carriageway of 環河東路二段)
 const HOME_SPOT = `${Math.round(city.home.x)},${Math.round(city.home.z)}`;
@@ -199,6 +224,7 @@ let lala = null; // 拉拉 (created once the home is set up)
 let gaoRef = null; // 高市長
 let extraPlaces = []; // more named map places added by other systems (stalls, gas stations)
 let realtyRef = null;
+let renoRef = null; // 三合院整體擴建 (James 2026-12-06 三合院擴建, reno.js), made with the crews further down
 let officeRef = null;
 let walkPilotRef = null;
 let collectRef = null;
@@ -294,6 +320,7 @@ const game = {
   rest: (opts) => player.rest(opts),
   focus: (sec) => { focusT = sec; sfx.purr(sec); },
   travel(place, line) {
+    if (renoRef?.closing) return; // (三合院擴建: reno.js moves her itself)
     const p = world.places[place];
     // a door in the way opens first (James 2026-12-04)
     const door = doorFor(place);
@@ -627,7 +654,7 @@ $('btn-dress').onclick = () => { $('menu').classList.remove('show'); openDress('
 $('dress-close').onclick = () => $('dress').classList.remove('show');
 // trips (James 2026-12-04): 拉拉 and 高市長 go away now and then, send photos, bring souvenirs
 phone.setPhotoRenderer(drawPhoto);
-const trips = createTrips({ save, clock, phone, lala, gao, home, bubbles, isHome: () => world.isFlat(player.pos) && atFamilyHome(), game, booked: () => save.data.bento?.book || 0 });
+const trips = createTrips({ save, clock, phone, lala, gao, home, bubbles, isHome: () => world.isFlat(player.pos) && atFamilyHome(), game, booked: () => save.data.bento?.book || 0, wishes: () => wishesRef, festivals: () => festivals }); // (wishes, festivals: made further down, asked when the family leaves for / comes back from 三合院擴建)
 let bentoRef = null; // 便當小舖 (bento.js), made further down
 let bentoStall = null; // its stall in front of the 三合院 (bento-stall.js)
 // 便當攤 (James 2026-12-05): out at the stall she still answers, from there
@@ -759,10 +786,12 @@ function dateBlock() {
 function statusPanel() {
   const N = needs.state;
   const tips = [];
-  if (N.food < 50) tips.push('肚子餓：回家在碗那邊吃飯（背包要有乾乾、罐罐或肉泥）。');
-  if (N.energy < 50) tips.push('想睡：去床、紙箱、沙發或貓窩墊睡一下。');
+  // (James 2026-12-06 三合院擴建: while the crew has the house, home is 慢慢旅社 behind it)
+  const inn = !!renoRef?.busy();
+  if (N.food < 50) tips.push(inn ? '肚子餓：旅社大廳有碗可以吃飯（背包沒有食物也有一點免費乾乾）。' : '肚子餓：回家在碗那邊吃飯（背包要有乾乾、罐罐或肉泥）。');
+  if (N.energy < 50) tips.push(inn ? '想睡：到屋後的慢慢旅社住一晚（100 條，住到隔天中午），或在大廳沙發免費瞇一下。' : '想睡：去床、紙箱、沙發或貓窩墊睡一下。');
   if (N.fun < 50) tips.push('無聊：玩毛線球、貓抓板、爬貓跳台、看魚缸，或出門逛逛。');
-  if (N.clean < 60 || N.poops) tips.push(`要清理：${home.has('litter') ? '貓砂盆' : '地上的便便（買個貓砂盆比較方便）'}。`);
+  if (N.clean < 60 || N.poops) tips.push(inn ? '要清理：旅社大廳有貓砂可以借用。' : `要清理：${home.has('litter') ? '貓砂盆' : '地上的便便（買個貓砂盆比較方便）'}。`);
   const next = needs.nextLevel();
   $('status-body').innerHTML = dateBlock() + NEED_KEYS.map((k) => `<div class="row"><span>${NEED_NAMES[k]}</span><b><em style="width:${N[k].toFixed(0)}%;background:${N[k] < 25 ? '#e5675b' : N[k] < 50 ? '#e8c46a' : '#7fb07a'}"></em></b><small>${N[k].toFixed(0)}</small></div>`).join('')
     + `<div class="meta">親密度 ${N.love}${next ? ` / ${next}` : ''}・${needs.title()}<br>來家裡第 ${needs.ageDays() + 1} 天</div>`
@@ -777,6 +806,7 @@ needsHud();
 const decoBtn = $('btn-deco');
 const selBar = $('sel-bar');
 function setEditing(on) {
+  if (on && renoRef?.closing) return; // (the crew has just started on the whole house: out first)
   if (!on && build.drafting) {
     // a 施工預覽 still open: settle it first
     confirmCard('施工預覽還沒確認。要現在施工，還是放棄這次的預覽？', () => { if (build.confirmDraft()) setEditing(false); }, () => { build.cancelDraft(); setEditing(false); }, { yes: '確認施工', no: '放棄預覽' });
@@ -1135,6 +1165,7 @@ summonBtn.onclick = () => summonPanel.classList.toggle('show');
 
 // ---- 上班: one tap from the menu, by car or scooter, straight to the classroom door ----
 function goToWork(v) {
+  if (renoRef?.closing) return; // (三合院擴建: she is on her way out of the house)
   $('menu').classList.remove('show');
   $('work-pick').classList.remove('show');
   if (classroom.inside(player.pos) || office.inside(player.pos)) { thoughts.say('已經在上班的地方了。'); return; }
@@ -1291,10 +1322,13 @@ walkPilot.hooks.onArrive = (d) => {
   // (on the way somewhere by 捷運: through the gate, and walk on from the other end)
   if (d.mrt && mrtRef?.rideTo(d.mrt.plan, () => setTimeout(() => goByMap(d.mrt.then, true), 2800))) return;
   thoughts.say(`走到了，${d.name}！`); player.setMood('smile', 2.5); input.setRun(false);
+  // (at 慢慢旅社: the camera turns round to the inn's front, the sign first. James 2026-12-06 三合院擴建)
+  if (d.inn) { const F = world.homeFrame; const a = Math.atan2(-F.n[0], -F.n[1]); view.yaw = view.yawShown + Math.atan2(Math.sin(a - view.yawShown), Math.cos(a - view.yawShown)); view.easing = true; }
 };
 walkPilot.hooks.onFail = () => thoughts.say('這裡走不過去耶……');
 function goByMap(d, viaMrt = false) {
-  const dest = { id: 'map', name: d.name, desc: '', x: d.x, z: d.z, park: true };
+  if (renoRef?.closing) return; // (三合院擴建: she is on her way out of the house)
+  const dest = { id: 'map', name: d.name, desc: '', x: d.x, z: d.z, park: true, inn: !!d.inn };
   const begin = () => {
     if (ride) {
       if (Math.hypot(d.x - ride.object.position.x, d.z - ride.object.position.z) < 25) { thoughts.say('已經在這裡了啦。'); return; }
@@ -1331,6 +1365,7 @@ function goByMap(d, viaMrt = false) {
 // harder to use): close by, walk; further than ~1 km on foot, get in the car (or the scooter
 // already underneath) and drive on autopilot, which shows the usual 跳過車程 button.
 function goToLot(d) {
+  if (renoRef?.closing) return;
   $('menu')?.classList.remove('show');
   const near = !ride && !world.isIndoors(player.pos) && Math.hypot(d.x - player.pos.x, d.z - player.pos.z) < 400;
   if (ride || near) { goByMap(d); return; }
@@ -1393,6 +1428,25 @@ function updateLights() {
 
 // ---- restore the save ------------------------------------------------------------
 const S = save.data;
+// 三合院擴建 (James 2026-12-06): a saved position that now lies inside something that was not there
+// when it was saved goes back to the door / the parking spots. Any boot: inside 慢慢旅社 (new for
+// every save; its open porch is fine for the cat) or inside a hall's walls. The first boot after
+// the enlargement was applied (sanheyuanBoot.applied): also anywhere in the bigger
+// compound's outline (the 埕's trees and pond moved too) and in the moved 菜圃.
+{
+  const hf = world.homeFrame;
+  const reveal = !!sanheyuanBoot.applied; // (this boot applied a tier)
+  const buried = (x, z, cat) => {
+    if (hf.reserved(x, z, { farm: false, lobby: !cat })) return true;
+    if (!reveal) return false;
+    const [lx, lz] = hf.toLocal(x, z);
+    const [x0, x1, z0, z1] = hf.dims.need.compound;
+    return (lx > x0 && lx < x1 && lz > z0 && lz < z1) || hf.reserved(x, z);
+  };
+  if (S.car && buried(S.car[0], S.car[1])) S.car = null; // (null = at its parking spot)
+  if (S.moto && buried(S.moto[0], S.moto[1])) S.moto = null;
+  if (S.pos && S.place === 'city' && S.pos[1] < 3 && buried(S.pos[0], S.pos[2], true)) { const o = world.places.lobbyOut; S.pos = [o.pos.x, 0, o.pos.z]; S.heading = o.heading; }
+}
 if (S.car) car.place(S.car[0], S.car[1], S.car[2]);
 if (S.moto) moto.place(S.moto[0], S.moto[1], S.moto[2]);
 if (S.pos && S.place === 'city') player.teleport(new THREE.Vector3(...S.pos), S.heading);
@@ -1821,6 +1875,7 @@ const camTarget = new THREE.Vector3();
 const look = new THREE.Vector3();
 const offset = new THREE.Vector3();
 const lead = new THREE.Vector3();
+const sunAt = new THREE.Vector3(); // where the sun's shadow box is centred
 const editLook = new THREE.Vector3();
 const pivot = new THREE.Vector3();
 let pivotSet = false;
@@ -2093,15 +2148,21 @@ function placeCamera(dt, snap = false) {
   const fov = 40 + 12 * fppEase(); // (close behind the cat a wider lens shows more of the street)
   if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   const sc = sun.shadow.camera;
-  const ext = Math.max(Math.min(24 * zoomShown, 90), 50 * classCamT); // (the whole classroom in class)
+  let ext = Math.max(Math.min(24 * zoomShown, 90), 50 * classCamT); // (the whole classroom in class)
+  // 三合院擴建 (James 2026-12-06): the box is 24 either side of the cat, made for the 28 × 20 room.
+  // In an enlarged layout it is set on the middle of the room and reaches every wall, wherever the
+  // cat stands (also in 布置, looking down on all of it).
+  const bigRoom = save.data.house?.size && world.isFlat(player.pos) ? home.bounds() : null;
+  if (bigRoom) ext = Math.max(ext, Math.hypot(bigRoom.x1 - bigRoom.x0, bigRoom.z1 - bigRoom.z0, 9) / 2 + 1);
   scene.fog.near = 110 + 40 * zoomShown + 200 * classCamT;
   scene.fog.far = 300 + 70 * zoomShown + 300 * classCamT;
   if (Math.abs(sc.right - ext) > 1) {
     Object.assign(sc, { left: -ext, right: ext, top: ext, bottom: -ext, far: 120 + 40 * zoomShown });
     sc.updateProjectionMatrix();
   }
-  sun.position.copy(player.pos).add(lead).add(new THREE.Vector3(-8, 20, 10).multiplyScalar(Math.max(1.5, zoomShown)));
-  sun.target.position.copy(player.pos).add(lead);
+  if (bigRoom) sunAt.set(HOME.x + (bigRoom.x0 + bigRoom.x1) / 2, 0, HOME.z + (bigRoom.z0 + bigRoom.z1) / 2); else sunAt.copy(player.pos).add(lead);
+  sun.position.copy(sunAt).add(new THREE.Vector3(-8, 20, 10).multiplyScalar(Math.max(1.5, zoomShown)));
+  sun.target.position.copy(sunAt);
 }
 // ---- FPP: where the eyes are, and the move between the two views ----
 // 走路: the cat's own eyes, a little ahead of its face; the view turns with a drag, the stick
@@ -2280,6 +2341,7 @@ function nearestInteractable() {
     return workExit && workExit.test(ride.object.position) ? workExit : exitItem;
   }
   if (home.editing) return null;
+  if (renoRef?.closing) return null; // 三合院擴建: nothing to press in the seconds between paying the crew and standing outside
   if (player.isBusy() || !player.isGrounded()) return null;
   let best = null;
   let bestD = Infinity;
@@ -2386,6 +2448,19 @@ function openAfternoon() {
   aftEl.classList.add('show');
 }
 $('btn-afternoon').onclick = () => openAfternoon();
+// ---- 慢慢旅社 (James 2026-12-06 三合院擴建, hotel.js): the inn behind the 三合院. Made before 探索 so
+// its solids are in the way when street cats, parcels and secret places look for free ground ----
+const hotel = createHotel(scene, { city, world, clock });
+extraPlaces.push(...hotel.places());
+// (hotel-stay.js: the 老闆娘, a night's stay while the 三合院 is being enlarged, the free sofa, the bowl and the tray)
+const hotelStay = createHotelStay({
+  hotel, world, save, clock, game, player, cat, needs, bubbles,
+  dom: { panel: $('basement-pick') },
+  fade: (mid) => { if (fading) return false; fade(mid); return true; },
+  land: (p) => { player.teleport(p.pos, p.heading); placeCamera(0, true); persist(true); },
+  look: (z, yaw) => { zoom = z; view.yaw = view.yawShown + Math.atan2(Math.sin(yaw - view.yawShown), Math.cos(yaw - view.yawShown)); view.easing = true; }, // (turns the short way round)
+});
+needs.setOutMult(() => hotelStay.restMult());
 const parks = createParks(scene, { city, world, home: world.carSpot.pos });
 // 探索 (James 2026-12-05): secret places, street cats, each day's little happenings
 const explore = createExplore(scene, { city, world, save, clock, game, player, needs, bubbles, thoughts, sfx, home: world.carSpot.pos, give: (g) => giveGift(g) });
@@ -2455,7 +2530,7 @@ world.interactables.push({
   name: 'moveFamily', x: HOME.x + 4, z: -8.6, y: 0, r: 2.6,
   get label() { return `請拉拉和高市長搬來${realty.nameOf(realty.active)}住`; },
   enabled: () => world.isFlat(player.pos) && realty.active !== realty.family && realty.active !== 'basement' && !realty.room,
-  run: () => { if (!realty.moveFamily(realty.active)) { thoughts.say('這間房子出租中，要先到慢慢房屋收回來，家人才能搬進來。'); return; } thoughts.say(home.has('bigBed') ? '拉拉和高市長搬過來了！' : '拉拉和高市長搬過來了！……這個家還沒有床，要擺一張雙人床（倉庫，或大遠百 1F 家具館）。'); setTimeout(() => phone.receive('lala', pick2(['新家好漂亮！謝謝小咪❤️', '搬家完成～我們的新家！', '市長說他要睡靠窗那邊😂'])), 2500); },
+  run: () => { if (!realty.moveFamily(realty.active)) { thoughts.say(realty.active === 'home' && renoRef?.busy() ? '等三合院完工再搬。' : '這間房子出租中，要先到慢慢房屋收回來，家人才能搬進來。'); return; } thoughts.say(home.has('bigBed') ? '拉拉和高市長搬過來了！' : '拉拉和高市長搬過來了！……這個家還沒有床，要擺一張雙人床（倉庫，或大遠百 1F 家具館）。'); setTimeout(() => phone.receive('lala', pick2(['新家好漂亮！謝謝小咪❤️', '搬家完成～我們的新家！', '市長說他要睡靠窗那邊😂'])), 2500); },
 });
 const pick2 = (a) => a[Math.floor(Math.random() * a.length)];
 // where the vehicles park
@@ -2463,7 +2538,10 @@ realty.parkHooks.onPark = (id, spot) => {
   const d = destinations.find((x) => x.id === 'home');
   if (d) { d.x = spot.car.pos.x; d.z = spot.car.pos.z; d.name = id === 'home' ? '家' : `家（${realty.nameOf(id)}）`; d.desc = '車停在家門口'; }
   // the garage is underground: the autopilot drives to the top of the ramp
-  if (d && id === 'garage' && basementRef?.rampTop) { d.x = basementRef.rampTop.x; d.z = basementRef.rampTop.z; d.desc = '開到地下停車場的車道口'; }
+  // (James 2026-12-06 三合院擴建: beside the enlarged house the ramp is too tight to steer into, so
+  // the autopilot stops on the apron in front of it, basement.rampGate, and the fade down is offered there)
+  const top = basementRef?.rampGate || basementRef?.rampTop;
+  if (d && id === 'garage' && top) { d.x = top.x; d.z = top.z; d.desc = '開到地下停車場的車道口'; }
 };
 // ---- the basement (James 2026-12-04): a crew digs a room or a garage under the 三合院 ----
 const basement = createBasement(scene, { world, city, save, game, thoughts, realty, home, build, player, clock, dom: { panel: $('basement-pick') } });
@@ -2471,6 +2549,28 @@ basementRef = basement;
 // ---- rooms added to a house (James 2026-12-04): the 護龍 wings, paid for in 小魚乾 ----
 const expansion = createExpand(scene, { world, save, game, thoughts, realty, home, build, player, clock, dom: { panel: $('basement-pick') }, album: () => album, mail });
 expandRef = expansion;
+// ---- 三合院整體擴建 (James 2026-12-06 三合院擴建, reno.js): the job on the whole house: the crew's
+// card, the days the house is closed, the ribbon, 「看看新家」 and what she sees after the reload.
+// After the two crews (its card heads both their quotes, and they ask it whether it is busy) and
+// before landlord.js wraps the house door ----
+const reno = createReno(scene, {
+  world, save, clock, game, thoughts, phone, mail, audit, realty, home, build, player, expand: expansion, basement, trips, hotel, car, moto, lala, gao,
+  wishes: () => wishesRef, landlord: () => landlord, bento: () => bento, // (made further down; asked only when the player does something)
+  isFamilyHome: () => world.isFlat(player.pos) && atFamilyHome(),
+  dom: { panel: $('basement-pick') },
+  setEditing,
+  fade: (mid) => { if (fading) return false; fade(mid); return true; },
+  fading: () => !!fading,
+  land: (p) => { player.teleport(p.pos, p.heading); placeCamera(0, true); persist(true); },
+  look: (z, yaw) => { zoom = z; zoomShown = z; view.yaw = yaw; view.yawShown = yaw; view.easing = false; },
+  // 「帶我去慢慢旅社」: the walk the map would lead, to the inn's own place on it
+  goHotel: () => { const d = hotel.places()[0]; if (d) goByMap({ ...d, inn: true }); },
+  addColliders: (list) => city.addColliders(list),
+  report: (e) => reporter.error(e, 'sanheyuan'),
+});
+renoRef = reno;
+expansion.setReno(reno);
+basement.setReno(reno);
 // (a reload inside a room: the usual indoor spot is behind the back wall of the smaller rooms, and
 // the way out was labelled before the rooms were known)
 if (realty.room && world.isFlat(player.pos)) player.teleport(world.places.flat.pos, world.places.flat.heading);
@@ -2501,7 +2601,7 @@ $('btn-park').onclick = () => { const box = $('park-pick'); const on = !box.clas
   ].filter(([, p]) => p).map(([name, p, kind = 'shop', major = false]) => ({ name, x: p.x, z: p.z, kind, major }));
   for (const d of destinations) if (d.id === 'mall') fixed.push({ name: '大遠百', x: d.x, z: d.z, kind: 'shop', major: true });
   fixed.push({ name: '東吳大學 愛徒樓（上班）', x: city.campus.door.x, z: city.campus.door.z, kind: 'work', major: true });
-  minimap.setPlaces(() => [...fixed, ...farm.packetParks(), ...(extraPlaces || []), ...(realtyRef ? realtyRef.places() : []), ...explore.places(), ...(civicRef ? civicRef.places() : []), ...(stitchRef ? stitchRef.places() : [])]);
+  minimap.setPlaces(() => [...fixed, ...farm.packetParks(), ...(extraPlaces || []), ...(realtyRef ? realtyRef.places() : []), ...(renoRef ? renoRef.places() : []), ...explore.places(), ...(civicRef ? civicRef.places() : []), ...(stitchRef ? stitchRef.places() : [])]);
   // 釣魚點 on the big map (James 2026-12-06): found riverbank spots + the decks the player built
   minimap.setFishSpots(() => [...fishing.mapSpots(), ...(civicRef ? civicRef.fishSpots().map((d) => ({ name: fishing.placeName(d.place), x: d.x, z: d.z })) : [])]);
 }
@@ -2547,7 +2647,9 @@ const motoObs = { x: 0, z: 0, r: 1.0, kind: 'car' };
 const timer = new THREE.Timer();
 function frame(now) {
   timer.update(now);
-  const dt = Math.min(timer.getDelta(), 1 / 20);
+  // (never below 0: the first frame's time stamp can be from before the timer was made, after a long
+  // start such as the bigger 三合院's, and a negative step throws every eased pose far off. James 2026-12-06 三合院擴建)
+  const dt = Math.max(0, Math.min(timer.getDelta(), 1 / 20));
   const t = timer.getElapsed();
   const inp = input.poll();
   // a broken number from a touch never reaches the view or the cat (James 2026-12-05, see healView)
@@ -2733,6 +2835,7 @@ function frame(now) {
   stalls.update(dt, catState);
   basement.update(dt);
   expansion.update(dt);
+  reno.update(dt);
   moneyRef?.stocks.update(dt);
   moneyRef?.gold?.update(dt);
   moneyRef?.bank?.update(dt);
@@ -2754,6 +2857,8 @@ function frame(now) {
   farm.update(dt);
   courtyard?.update(dt, t);
   festivals.update(dt);
+  hotel.update(dt);
+  hotelStay.update(dt);
   festCity.update(dt);
   nian.update(dt);
   needs.update(dt, { running: inp.run && Math.hypot(inp.x, inp.y) > 0.3 && !ride, driving: !!ride, outside: !indoors });
@@ -2796,7 +2901,7 @@ function frame(now) {
   placeCamera(dt);
   ghostWalls(home.editing);
   if (home.editing) { /* (the walls are see-through instead, see ghostWalls) */ } else if (indoors) { updateFlatOccluders(); if (farT > 0.3) openFront(view.yawShown); }
-  else city.updateOccluders(player.pos, camera.position);
+  else { city.updateOccluders(player.pos, camera.position); hotel.view?.(player.pos, camera.position); }
   // where the car and the scooter are (not the one the cat is on)
   {
     const vs = [];
@@ -3065,7 +3170,7 @@ presence = createPresence({
 document.querySelectorAll('#world-emotes button').forEach((b) => { b.onclick = () => presence.emote(b.dataset.k); });
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { craft, temple, outing, get upkeep() { return upkeepRef; }, get keeper() { return keeperRef; }, minimap, get mrt() { return mrtRef; }, shared, get presence() { return presence; }, get sharedPanel() { return sharedPanel; }, collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { hotel, reno, craft, temple, outing, get upkeep() { return upkeepRef; }, get keeper() { return keeperRef; }, minimap, get mrt() { return mrtRef; }, shared, get presence() { return presence; }, get sharedPanel() { return sharedPanel; }, collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');

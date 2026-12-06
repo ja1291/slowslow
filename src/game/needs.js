@@ -1,7 +1,8 @@
 import { buffOn } from './buffs.js';
 import { play } from './sfx.js';
 import * as THREE from 'three';
-import { FOOD } from './furniture.js';
+import { FOOD, rotPoint } from './furniture.js';
+import { homeP, jobOf } from './sanheyuan.js';
 
 // 林慢慢's daily needs, tamagotchi style. Four meters run down in real time, also while the game
 // is closed (gently: they never drop below a floor while you're away, and nothing bad ever
@@ -46,21 +47,28 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
   const poopItems = [];
   const poopGeo = new THREE.SphereGeometry(0.28, 8, 6);
   const poopMat = new THREE.MeshLambertMaterial({ color: '#7a5a3e' });
-  const SPOTS = [[6, 7], [-2, 8], [12, 2]];
+  // (James 2026-12-06 三合院擴建) the same three spots in the enlarged 正身: where the room's own
+  // move puts them, worked out once. Every other layout keeps the numbers it always had.
+  const SPOTS0 = [[6, 7], [-2, 8], [12, 2]];
+  const SPOTS1 = SPOTS0.map(([x, z]) => homeP(x, z));
+  const bigHome = () => save.data.house?.size?.nx === 22;
+  const spotsNow = () => (bigHome() ? SPOTS1 : SPOTS0);
+  let SPOTS = spotsNow();
   function syncPoops() {
     const onFloor = home.has('litter') ? 0 : N.poops;
     home.setLitter(home.has('litter') ? N.poops : 0);
+    SPOTS = spotsNow();
     for (let i = 0; i < 3; i++) {
       if (!poopMeshes[i]) {
         const m = new THREE.Mesh(poopGeo, poopMat);
         m.scale.set(1, 0.7, 1.3);
-        m.position.set(H + SPOTS[i][0], 0.18, SPOTS[i][1]);
         scene.add(m);
         poopMeshes[i] = m;
-        const it = { name: 'poop', label: '清掉便便', x: H + SPOTS[i][0], z: SPOTS[i][1], y: 0, r: 2, enabled: () => i < (home.has('litter') ? 0 : N.poops), run: () => cleanLitter() };
+        const it = { name: 'poop', label: '清掉便便', get x() { return H + SPOTS[i][0]; }, get z() { return SPOTS[i][1]; }, y: 0, r: 2, enabled: () => i < (home.has('litter') ? 0 : N.poops), run: () => cleanLitter() };
         poopItems.push(it);
         world.interactables.push(it);
       }
+      poopMeshes[i].position.set(H + SPOTS[i][0], 0.18, SPOTS[i][1]);
       poopMeshes[i].visible = i < onFloor;
     }
   }
@@ -78,12 +86,25 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
   }
 
   // ---- care actions ----
-  function feed() {
+  // Where she settles to eat. Always the old spot (11.5, 4.6), in front of where the bowl first
+  // stood, in a layout that is not enlarged. In an enlarged one (James 2026-12-06 三合院擴建: the
+  // bowl moved with the room, the old spot would be twelve units from it) 1.9 in front of the bowl
+  // itself, whichever way it is turned. `at` = somewhere else altogether (the hotel's bowl).
+  function eatSpot(at) {
+    if (at) return { x: at.x, z: at.z, face: at.face ?? 0 };
+    if (!save.data.house?.size) return { x: H + 11.5, z: 4.6, face: 0 };
+    const bowl = home.placedOf('catBowl')[0]?.rec;
+    if (bowl) { const [ox, oz] = rotPoint(0, -1.9, bowl.q || 0); return { x: H + bowl.x + ox, z: bowl.z + oz, face: Math.atan2(-ox, -oz) }; }
+    if (bigHome()) { const [x, z] = homeP(11.5, 4.6); return { x: H + x, z, face: 0 }; }
+    return { x: player.pos.x, z: player.pos.z, face: 0 };
+  }
+  function feed({ at = null } = {}) {
+    const spot = eatSpot(at);
     const key = ['can', 'treat', 'kibble'].find((k) => (d.bag[FOOD[k].name] || 0) > 0);
     if (!key && N.food < 60) {
       // 免費乾乾 (James 2026-12-05): never stuck hungry with an empty backpack and no money
       N.food = clamp(N.food + 15);
-      game.rest({ x: H + 11.5, y: 0, z: 4.6, action: 'loaf', mood: 'curious', line: '碗底還有一點點乾乾……吃了，飽一點點。（背包的乾乾、罐罐吃起來比較飽）', face: 0, kind: 'eat' });
+      game.rest({ x: spot.x, y: 0, z: spot.z, action: 'loaf', mood: 'curious', line: '碗底還有一點點乾乾……吃了，飽一點點。（背包的乾乾、罐罐吃起來比較飽）', face: spot.face, kind: 'eat' });
       persist();
       return true;
     }
@@ -102,16 +123,24 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
     N.poopClock += 0.6; // what goes in ...
     love(f.love || 1);
     play(key === 'treat' ? 'lick' : 'eat');
-    game.rest({ x: H + 11.5, y: 0, z: 4.6, action: 'loaf', mood: 'smile', line: { kibble: '喀滋喀滋。今天也是乾乾。', can: '罐罐！！（狼吞虎嚥）', treat: '肉泥……人生的意義。' }[key], face: 0, kind: 'eat' });
+    game.rest({ x: spot.x, y: 0, z: spot.z, action: 'loaf', mood: 'smile', line: { kibble: '喀滋喀滋。今天也是乾乾。', can: '罐罐！！（狼吞虎嚥）', treat: '肉泥……人生的意義。' }[key], face: spot.face, kind: 'eat' });
     persist();
     return true;
   }
-  function cleanLitter() {
+  // `line`: said instead of the words about the litter at home (慢慢旅社's tray, James 2026-12-06 三合院擴建)
+  function cleanLitter({ line = '' } = {}) {
     if (!N.poops) { game.say('已經很乾淨了。'); return; }
     N.poops = 0;
     N.clean = clamp(N.clean + 45);
     love(2);
-    game.say(home.has('litter') ? '貓砂清好了，神清氣爽。' : '清乾淨了……下次要記得買貓砂盆。');
+    game.say(line || (home.has('litter') ? '貓砂清好了，神清氣爽。' : '清乾淨了……下次要記得買貓砂盆。'));
+    syncPoops();
+    persist();
+  }
+  // a night paid for at 慢慢旅社 (James 2026-12-06 三合院擴建): a cleaned room, nothing to clear up
+  function freshen() {
+    N.poops = 0;
+    N.clean = clamp(N.clean + 45);
     syncPoops();
     persist();
   }
@@ -122,6 +151,7 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
   let nagT = 30;
   let lastKind = null;
   let sleepMult = () => 1; // 家的等級 (James 2026-12-05, homelevel.js): a nicer home, a better sleep
+  let outMult = () => 1; // away from home (James 2026-12-06 三合院擴建, hotel-stay.js): 1 as always, half on 慢慢旅社's free sofa
   function update(dt, { running, driving, outside }) {
     const h = dt / 3600;
     N.food = clamp(N.food - PER_HOUR.food * h * (running ? 3 : 1));
@@ -130,7 +160,7 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
     if (kind === 'sleep' || kind === 'deepsleep' || kind === 'cuddle') {
       const was = N.energy;
       // curled up against 拉拉 under her blanket is the best sleep there is
-      N.energy = clamp(N.energy + (kind === 'cuddle' ? 3.4 : kind === 'deepsleep' ? 2.2 : 1.3) * dt * (isHome?.() ? sleepMult() : 1));
+      N.energy = clamp(N.energy + (kind === 'cuddle' ? 3.4 : kind === 'deepsleep' ? 2.2 : 1.3) * dt * (isHome?.() ? sleepMult() : outMult()));
       if (kind === 'cuddle' && lastKind !== 'cuddle') love(2);
       if (was < 100 && N.energy >= 100) game.say('睡飽了！');
     } else {
@@ -151,6 +181,7 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
       syncPoops();
     }
     N.clean = clamp(N.clean - N.poops * 6 * h + (N.poops ? 0 : 3 * h));
+    if (spotsNow() !== SPOTS) syncPoops(); // (another layout is showing: its own spots)
 
     // what it does to her
     // 很餓 (James 2026-12-05): no running and a little slower under 10
@@ -160,7 +191,9 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
     nagT -= dt;
     if (nagT <= 0) {
       nagT = 45 + Math.random() * 30;
-      const low = [['food', 30, ['肚子好餓……', '好想吃罐罐。', '咕嚕咕嚕（肚子在叫）', '有點餓了，回家碗裡應該還有乾乾。']], ['energy', 20, ['好睏……', '想找個紙箱睡一下。']], ['fun', 25, ['好無聊喔。', '想玩毛線球。']], ['clean', 35, ['家裡有點臭……', '貓砂該清了。']]]
+      // (James 2026-12-06 三合院擴建: while the crew has the house, home is 慢慢旅社: its bowl, its sofa, its tray)
+      const inn = !!jobOf(save.data);
+      const low = [['food', 30, ['肚子好餓……', '好想吃罐罐。', '咕嚕咕嚕（肚子在叫）', inn ? '有點餓了，旅社大廳有碗可以吃飯。' : '有點餓了，回家碗裡應該還有乾乾。']], ['energy', 20, inn ? ['好睏……', '想回旅社睡一下。'] : ['好睏……', '想找個紙箱睡一下。']], ['fun', 25, ['好無聊喔。', '想玩毛線球。']], ['clean', 35, inn ? ['身上有點臭……', '旅社大廳有貓砂可以借用。'] : ['家裡有點臭……', '貓砂該清了。']]]
         .filter(([k, lim]) => N[k] < lim);
       if (low.length) {
         const [, , lines] = low[Math.floor(Math.random() * low.length)];
@@ -175,7 +208,8 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
 
   syncPoops();
   return {
-    update, feed, cleanLitter, bump, love, syncPoops, setSleepMult: (f) => { sleepMult = f; },
+    update, feed, cleanLitter, freshen, bump, love, syncPoops, setSleepMult: (f) => { sleepMult = f; }, setOutMult: (f) => { outMult = f; },
+    debugNag: () => { nagT = 0; }, // (for tests: the next frame says what she is short of)
     get state() { return N; },
     title: () => TITLES[N.level - 1],
     nextLevel: () => LEVELS[N.level] ?? null,

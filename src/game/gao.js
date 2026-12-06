@@ -2,7 +2,7 @@ import { buffOn } from './buffs.js';
 import * as THREE from 'three';
 import { HOME } from './world.js';
 import { CATALOG, LALA_FOOD, rotPoint, BED_LIE, BED_TOP } from './furniture.js';
-import { buildPerson, dresser, setFace, findPath, freeCell, G, X0, Z0, NX, NZ, PAD, drawTv, screenOff, animateProps, bedMove, bedTime, SIT_EDGE, SIT_BED, bedEntries, pickNew, hungerPangs, BED_DOWN } from './lala.js';
+import { buildPerson, dresser, setFace, findPath, pathOut, freeCell, familyGrid, wanderBox, drawTv, screenOff, animateProps, bedMove, bedTime, SIT_EDGE, SIT_BED, bedEntries, pickNew, hungerPangs, BED_DOWN } from './lala.js';
 
 // 高市長 (James 2026-12-04): 拉拉's husband, the cat's other human. Same chunky style as 拉拉,
 // from his photos: short thick messy black hair, clear-framed glasses, a loose light grey tee,
@@ -102,19 +102,12 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     return (state.kind === 'do' && FACE_FOR[act]) || 'neutral';
   }
 
-  function blockedGrid() {
-    const b = new Uint8Array(NX * NZ);
-    const rects = [...home.floorRects().map((r) => [...r, PAD.furniture]), ...walls().map((r) => [...r, PAD.wall])];
-    for (const [x0, x1, z0, z1, pad] of rects) {
-      for (let j = 0; j < NZ; j++) {
-        const z = Z0 + j * G;
-        if (z < z0 - pad || z > z1 + pad) continue;
-        for (let i = 0; i < NX; i++) { const x = X0 + i * G; if (x >= x0 - pad && x <= x1 + pad) b[j * NX + i] = 1; }
-      }
-    }
-    return b;
-  }
+  // (the same grid as 拉拉's, of the layout that is showing: lala.js familyGrid. He keeps ticking
+  // while he is out of sight in another of the cat's houses, so it is asked for every time.)
+  const blockedGrid = () => familyGrid(save.data.house, home.floorRects(), walls());
   const lx = () => pos.x - H;
+  // somewhere to potter over to (the 客廳 side of the 正身's wall)
+  function wanderTarget() { const [x0, x1, z0, z1] = wanderBox(save.data.house, 'gao', home.wallX); return [x0 + Math.random() * (x1 - x0), z0 + Math.random() * (z1 - z0)]; }
   const first = (id) => home.placedOf(id)[0] || null;
   function place(p, spot, pose) {
     const r = p.rec;
@@ -224,8 +217,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     if (act === 'wander' || act === 'stretch') {
       const grid = blockedGrid();
       for (let k = 0; k < 30; k++) {
-        const tx = -2 + Math.random() * 14;
-        const tz = -4 + Math.random() * 12;
+        const [tx, tz] = wanderTarget();
         const path = findPath(grid, lx(), pos.z, tx, tz);
         if (path) { state = { kind: 'walk', path, i: 0, then: { kind: 'do', act, t: 0, dur: durFor(act), spot: { pose: act === 'stretch' ? 'stretch' : 'stand' } } }; return; }
       }
@@ -292,7 +284,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
   }
   function leaveNow() {
     const grid = blockedGrid();
-    const path = findPath(grid, lx(), pos.z, 0, -8.2);
+    const path = pathOut(grid, lx(), pos.z, 0, -8.2); // (pathOut: also from a seat that is boxed in. James 2026-12-06 三合院擴建)
     // out through the front door: it opens, then he's gone
     state = path ? { kind: 'walk', path, i: 0, then: { kind: 'door', t: 0 } } : { kind: 'door', t: 0 };
     target = P.stand;
@@ -318,7 +310,8 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
       if (!weekday && isWorkday(clock.day)) continue;
       // 家人別吵!! (James 2026-12-05, buffs.js): half the meals, so no weekend lunch request
       if (name !== '晚餐' && buffOn('familyHunger')) continue;
-      if (m >= at && m < at + 180 && !g.meals.done.includes(name) && !g.want && state.kind !== 'away') {
+      // (!trip: the first moments after the game opens during a trip he is not "away" yet. James 2026-12-06 三合院擴建)
+      if (m >= at && m < at + 180 && !g.meals.done.includes(name) && !g.want && state.kind !== 'away' && !trip) {
         const keys = Object.keys(LALA_FOOD).filter((k) => LALA_FOOD[k].fill >= 35 && !LALA_FOOD[k].home && !LALA_FOOD[k].festival);
         g.want = keys[Math.floor(Math.random() * keys.length)];
         g.meal = name;
@@ -701,7 +694,7 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     // a face for a moment: 'happy', 'surprised' … (the names in FACES, lala.js). main.js calls it
     // when his 好感度 goes up (happy) or down (grumpy)
     react,
-    setTrip: (t) => { if (!t && trip) justBack = true; trip = t; },
+    setTrip: (t, now = false) => { if (!t && trip) justBack = true; trip = t; if (t && now && state.kind !== 'away') state = { kind: 'away' }; }, // (now: the game opens during a trip, he is gone already. James 2026-12-06 三合院擴建)
     setTripReply: (f) => { tripReply = f; },
     setPresent: (on) => { if (on && !present && state.kind !== 'away') go(choose(), true); present = on; },
     get activity() { return state.kind === 'do' ? state.act : state.kind; },
@@ -710,6 +703,8 @@ export function createGao(scene, { door = null, home, bubbles, needs, player, ga
     get hunger() { return S().hunger ?? 80; },
     get wants() { return S().want; },
     rig: L, debugGo: (a, instant) => go(a, instant),
+    debugWander: wanderTarget, debugGrid: blockedGrid, // (for tests)
+    debugAt: (x, z) => { pos.set(H + x, 0, z); heading = 0; target = P.stand; Object.assign(cur, JSON.parse(JSON.stringify(target))); state = { kind: 'do', act: 'wander', t: 0, dur: 1, spot: { pose: 'stand' } }; }, // (for tests: standing there, on her / his feet)
     get debugState() { return { kind: state.kind, act: state.act, lie: cur.lie, cover: cur.cover, phoneK: cur.phoneK, y: L.group.position.y, x: L.group.position.x, z: L.group.position.z }; },
     debugLeave: leave,
     debugArrive: arrive,

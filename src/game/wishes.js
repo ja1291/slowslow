@@ -6,6 +6,12 @@
 //   想要家具  → buy it and put it out at home (checked by itself)
 //   想看電影  → watch a film with 拉拉 at 慢慢影城 (checked by itself)
 //   想去哪裡  → 「🌟 好啊，去吧！」 in their menu: they set off (now, or the next morning)
+//
+// 三合院擴建 (James 2026-12-06 三合院擴建): while the crew enlarges the house nobody is home and a wish
+// cannot be met (no furniture can be put out, nothing can be handed over). hold(days) gives every
+// open wish the days of the work back, no wish runs out while they are away for the work, and when
+// they are home again floor() makes sure each still has one whole day. A wish for a place they
+// then go to because of the work comes true by itself: grant(who).
 import { CATALOG, LALA_FOOD, SHOPS, CROPS } from './furniture.js';
 import { PLACES } from './trips.js';
 
@@ -160,7 +166,7 @@ export function createWishes({ save, clock, affinity, thoughts, bubbles, phone, 
       if (w) {
         if (w.kind === 'furniture' && familyHouse() && home.placedOf(w.key).length) { done(who); continue; }
         if (w.kind === 'cinema' && (save.data.cinema?.seen || 0) > (w.seen0 || 0)) { done(who); continue; }
-        if (clock.day > w.until) {
+        if (clock.day > w.until && !trips.active?.reno) { // (三合院擴建: not while they are away for the work)
           st.w = null;
           st.next = clock.day + 1;
           persist();
@@ -173,6 +179,29 @@ export function createWishes({ save, clock, affinity, thoughts, bubbles, phone, 
     }
   }, 4000);
 
+  // ---- 三合院擴建 (James 2026-12-06 三合院擴建): see the top of the file ----
+  function hold(days) {
+    const all = S();
+    let n = 0;
+    for (const who of ['lala', 'gao']) { const w = all[who].w; if (w) { w.until += days; n++; } }
+    if (n) persist();
+    return n;
+  }
+  function floor() {
+    const all = S();
+    let n = 0;
+    for (const who of ['lala', 'gao']) { const w = all[who].w; if (w && w.until < clock.day + 1) { w.until = clock.day + 1; n++; } }
+    if (n) persist();
+    return n;
+  }
+  // they are going where one of them wished to go (trips.js startReno)
+  function grant(who, name = '') {
+    const w = S()[who]?.w;
+    if (!w) return false;
+    done(who, name ? `，要去${name}了` : '');
+    return true;
+  }
+
   // handing over the very food they wished for counts as the wish (any way it's given)
   function gave(who, name) {
     const w = S()[who]?.w;
@@ -180,5 +209,5 @@ export function createWishes({ save, clock, affinity, thoughts, bubbles, phone, 
   }
   lala.setOnGive?.((name) => gave('lala', name));
   gao.setOnGive?.((name) => gave('gao', name));
-  return { options, text, make, done, gave, whereToGet, get state() { return S(); } };
+  return { options, text, make, done, gave, whereToGet, hold, floor, grant, get state() { return S(); } };
 }

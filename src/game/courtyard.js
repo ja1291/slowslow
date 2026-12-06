@@ -15,6 +15,8 @@ import { swatchOf } from './icons.js';
 //
 // Coordinates are the compound's own frame (world.homeFrame): x along the street, z from the front
 // of the 埕 (0) toward the 正身 (12). The open 埕 is x -8..8 between the two 護龍.
+// (James 2026-12-06 三合院擴建: once the house is enlarged everything here is ×1.3 about that origin,
+// F.dims.f; the numbers written below are the original house's.)
 
 export const PAVES = {
   brick: { name: '紅磚埕', desc: '原本的紅磚地，曬穀子、曬棉被都在這。', cost: {}, fish: 0 },
@@ -35,7 +37,7 @@ export const YARD_ITEMS = {
 };
 
 // (names are filled in once the frame is known: left and right as seen from the street)
-const SLOTS = {
+const SLOTS0 = {
   L1: { x: -5.6, z: 2.6, spot: 'side', name: '前' },
   R1: { x: 5.6, z: 2.6, spot: 'side', name: '前' },
   L2: { x: -5.6, z: 5.9, spot: 'side', name: '中間' },
@@ -153,11 +155,11 @@ const BUILD = {
   },
 };
 
-function paveTexture(key) {
+function paveTexture(key, f = 1) {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d');
-  let rep = [4, 3];
+  let rep = [4, 3]; // (how often the pattern repeats over the original 16 × 12 埕)
   if (key === 'terrazzo') {
     g.fillStyle = '#c9c6bd'; g.fillRect(0, 0, 128, 128);
     for (let k = 0; k < 900; k++) { g.fillStyle = ['#e9e6de', '#9e9a90', '#b5ada0', '#7d7870'][k % 4]; g.fillRect((k * 37) % 128, (k * 53 + (k >> 3)) % 128, 2 + (k % 2), 2); }
@@ -174,7 +176,7 @@ function paveTexture(key) {
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(rep[0], rep[1]);
+  t.repeat.set(rep[0] * f, rep[1] * f); // (a bigger 埕 gets more bricks, not bigger ones)
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.NearestFilter;
   return t;
@@ -183,6 +185,10 @@ function paveTexture(key) {
 export function createCourtyard(scene, { world, city, save, game, clock, interactables, panel, player = null }) {
   const F = world.homeFrame;
   if (!F) return null;
+  // the spots follow the size of the house (James 2026-12-06 三合院擴建)
+  const f = F.dims?.f || 1;
+  const sc = (v) => (f === 1 ? v : Math.round(v * f * 1000) / 1000);
+  const SLOTS = Object.fromEntries(Object.entries(SLOTS0).map(([k, S]) => [k, { ...S, x: sc(S.x), z: sc(S.z) }]));
   const Y = () => {
     const y = save.data.yard || (save.data.yard = {});
     y.pave = y.pave || 'brick';
@@ -206,13 +212,13 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
   for (const [k, S] of Object.entries(SLOTS)) NAMES[k] = S.spot === 'arch' ? S.name : `${(S.x > 0) === plusRight ? '右' : '左'}邊${S.name === '前' ? '前面' : '中間'}`;
 
   // ---- paving: a layer over the 埕 between the wings ----
-  const paveMesh = new THREE.Mesh(new THREE.PlaneGeometry(16, 12).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#ffffff' }));
-  paveMesh.position.set(0, 0.045, 6);
+  const paveMesh = new THREE.Mesh(new THREE.PlaneGeometry(sc(16), sc(12)).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#ffffff' }));
+  paveMesh.position.set(0, 0.045, sc(6));
   paveMesh.receiveShadow = true;
   root.add(paveMesh);
   // the slate path to the front door, on its own
-  const pathMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 12).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#9c968a' }));
-  pathMesh.position.set(0, 0.055, 6);
+  const pathMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.6, sc(12)).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#9c968a' }));
+  pathMesh.position.set(0, 0.055, sc(6));
   pathMesh.receiveShadow = true;
   root.add(pathMesh);
   const pathTex = (() => {
@@ -232,7 +238,7 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
     paveMesh.visible = key !== 'brick';
     pathMesh.visible = key === 'slate' || key === 'lawn';
     if (paveMesh.visible) {
-      paveMesh.material.map = texCache[key] || (texCache[key] = paveTexture(key));
+      paveMesh.material.map = texCache[key] || (texCache[key] = paveTexture(key, f));
       paveMesh.material.needsUpdate = true;
     }
   }
@@ -392,7 +398,7 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
       for (let y = 0; y < 6; y++) { g.fillRect(0, y * r, size, 2); for (let k = 0; k < 4; k++) g.fillRect(((k * size) / 3 + (y % 2) * (size / 6)) % size, y * r, 2, r); }
       return;
     }
-    const t = texCache[key] || (texCache[key] = paveTexture(key));
+    const t = texCache[key] || (texCache[key] = paveTexture(key, f));
     g.drawImage(t.image, 0, 0, size, size);
     if (key === 'slate') { g.fillStyle = '#9c968a'; g.fillRect(size * 0.38, 0, size * 0.24, size); g.fillStyle = '#b3ad9f'; for (let k = 0; k < 4; k++) g.fillRect(size * 0.4, k * size / 4 + 3, size * 0.2, size / 4 - 6); }
   });
@@ -461,13 +467,13 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
 
   // the broom against the left wing: where 整理庭院 starts
   const broom = new THREE.Group();
-  broom.position.set(-7.6, 0, 1.2);
+  broom.position.set(sc(-7.6), 0, sc(1.2));
   broom.rotation.z = 0.25;
   root.add(broom);
   add(broom, new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6), M('#c9a46a'), 0, 1.5, 0);
   const bristle = add(broom, new THREE.ConeGeometry(0.35, 0.8, 8), M('#b89a52'), 0, 0.35, 0);
   bristle.scale.z = 0.4;
-  const [bx, bz] = W(-6.6, 1.6);
+  const [bx, bz] = W(sc(-6.6), sc(1.6));
   interactables.push({ name: 'courtyard', x: bx, z: bz, y: 0, r: 2.4, label: '整理庭院', run: open });
 
   // koi swim, the lantern lights up after dark

@@ -2,6 +2,7 @@ import { offerErrand } from './errand.js';
 import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { freshHouse } from './build.js';
+import { jobOf } from './sanheyuan.js';
 import BASE_MAP from '../data/map.json';
 
 // Real estate (James 2026-12-04): houses and empty land for sale round the city, sold at 慢慢房屋
@@ -503,6 +504,7 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   // ---- the family moves; the vehicles park ----
   function moveFamily(id) {
     if (!built(id)) return false;
+    if (id === 'home' && jobOf(save.data)) return false; // 三合院 being enlarged (= reno.busy()): 「等三合院完工再搬」 (James 2026-12-06 三合院擴建)
     if (R().rent?.[id]) return false; // let to a tenant: take it back at 慢慢房屋 first (James 2026-12-05)
     R().family = id;
     save.update({ realty: R() });
@@ -563,7 +565,7 @@ export function createRealty(scene, { city, world, save, game, home, build, play
     // (main.js) who else owns what; redraw the signs whenever that changes
     setTaken(f) { takenBy = f; },
     syncTaken() { for (const p of props) { const k = owned(p.id) ? '' : takenBy(p.id) || ''; if (p.takenKey !== k) { p.takenKey = k; draw(p); } } },
-    extraSpots,
+    extraSpots, spotsOf,
     // the 三合院's layout, wherever it is right now (in the interior, or put away)
     homeHouse: () => (R().active === 'home' ? save.data.house : R().homeData?.house),
     places: () => [

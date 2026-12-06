@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { CATALOG, STYLES, COMFORT_REWARDS, STARTER, SETS, rotPoint, footprint } from './furniture.js';
 import { HOME } from './world.js';
 import { onTouchReset } from './input.js';
-import { ENTRY, WINDOWS, freshHouse, FIXED_WALLS, FIXED_DOORS, windowSpec, shellOf, exitRect, EXIT_HALF, floorGrid } from './build.js';
+import { ENTRY, WINDOWS, freshHouse, fixedOf, gridOf, stairRects, windowSpec, shellOf, exitRect, EXIT_HALF, floorGrid } from './build.js';
 
 // Decorating the flat, the way home-design games do it (Animal Crossing, The Sims build mode,
 // Unpacking): 布置 switches to an overhead room view with a grid; you tap a piece to pick it,
@@ -19,11 +19,45 @@ const BOUNDS = { x0: -15, x1: 15, z0: -11, z1: 11.2 };
 let bounds = BOUNDS;
 // nothing is built in any more (the flat starts as a bare shell, James 2026-12-04): only the
 // space by the door has to stay clear
-// the 正身's own wall between the 大房間 and the 客廳 (a doorway in it): x = -4
-const WALL_X = -4;
-const FIXED_3HY = [ENTRY, ...FIXED_WALLS.filter((k) => !FIXED_DOORS.includes(k)).map((k) => { const j = +k.split(',')[2]; return [WALL_X - 0.3, WALL_X + 0.3, -10 + j * 2 - 0.3, -10 + j * 2 + 2.3]; }), ...FIXED_DOORS.flatMap((k) => { const j = +k.split(',')[2]; return [[WALL_X - 0.3, WALL_X + 0.3, -10 + j * 2 - 0.3, -10 + j * 2 + 0.2], [WALL_X - 0.3, WALL_X + 0.3, -10 + j * 2 + 1.8, -10 + j * 2 + 2.3]]; })];
+// the 正身's own wall between the 大房間 and the 客廳 (a doorway in it): x = -4, and x = -6 in the
+// enlarged 正身 (James 2026-12-06 三合院擴建: which line it stands on comes from the house, build.js
+// fixedOf). null in a house that has none.
+let WALL_X = -4;
+const wallXOf = (h) => { const f = fixedOf(h); return f.walls.length ? gridOf(h).x0 + 2 * +f.walls[0].split(',')[1] : null; };
+function fixedRects(h) {
+  const f = fixedOf(h);
+  const X = wallXOf(h);
+  const row = (k) => +k.split(',')[2];
+  return [...f.walls.filter((k) => !f.doors.includes(k)).map((k) => { const j = row(k); return [X - 0.3, X + 0.3, -10 + j * 2 - 0.3, -10 + j * 2 + 2.3]; }), ...f.doors.flatMap((k) => { const j = row(k); return [[X - 0.3, X + 0.3, -10 + j * 2 - 0.3, -10 + j * 2 + 0.2], [X - 0.3, X + 0.3, -10 + j * 2 + 1.8, -10 + j * 2 + 2.3]]; })];
+}
 // the 三合院's old wall only applies to the 三合院 (real estate: other houses have none)
-let FIXED = FIXED_3HY;
+let FIXED = [ENTRY, ...fixedRects(null)];
+// how much bigger than the 28 × 20 room the layout is (1 for every layout that is not enlarged): the
+// overhead cameras stand that much further back; and how far the overhead view slides
+let CAM_K = 1;
+const PAN = { x0: -14, x1: 14, z0: -10, z1: 10 };
+// 布置 and 施工 in an enlarged room open with the WHOLE room in the picture, on a phone too (James
+// 2026-12-06 三合院擴建; 2026-12-04: every corner of the house has to be visible from above). From
+// how far back the room's four floor corners fit a screen of this shape, for the overhead camera of
+// cameraFor() (0.92 up and 0.42 back for each 1 of distance, the game's 40° lens) looking at
+// (cx, cz), with a little room at the sides and the bars at the top and bottom left clear. 0 for a
+// room that is not enlarged: that one opens as it always has.
+let BIG = false;
+let CAM_FIT = 0; // the furthest such distance asked for so far: zooming out reaches at least that
+function fitDist(aspect, cx, cz) {
+  if (!BIG) return 0;
+  const t = Math.tan((40 * Math.PI) / 360);
+  const L = Math.hypot(0.92, 0.42);
+  let d = 0;
+  for (let i = 0; i < 4; i++) {
+    const x = i & 1 ? PAN.x1 : PAN.x0;
+    const dz = (i & 2 ? PAN.z1 : PAN.z0) - cz;
+    const depth = Math.max(Math.abs(x - cx) / (t * aspect * 0.95), (0.92 * Math.abs(dz)) / (L * t * 0.7));
+    d = Math.max(d, (depth + (0.42 * dz) / L) / L);
+  }
+  CAM_FIT = Math.max(CAM_FIT, d);
+  return d;
+}
 const win = (k) => [[WINDOWS[k][0] - 0.4, WINDOWS[k][1] + 0.4]];
 // wall spans for hanging things: north (door and window cut out), west, east (windows cut out)
 const WALLS = {
@@ -36,12 +70,18 @@ const WALLS = {
 // the outline for the camera all follow it.
 function applyRoom(h) {
   const sh = shellOf(h);
+  WALL_X = wallXOf(h);
+  FIXED = [ENTRY, ...fixedRects(h)];
+  CAM_K = h?.size ? Math.max(1, (sh.x1 - sh.x0) / 28, (sh.z1 - sh.z0) / 20) : 1;
+  BIG = !!h?.size;
+  CAM_FIT = 0;
+  Object.assign(PAN, h?.size ? sh : { x0: -14, x1: 14, z0: -10, z1: 10 });
   Object.assign(ROOM, { x0: sh.x0 + 0.1, x1: sh.x1 - 0.1, z0: sh.z0 + 0.1, z1: sh.z1 - 0.1 });
   const ws = windowSpec(h);
   const cut = (k) => [...(ws[k] ? [[ws[k][0] - 0.4, ws[k][1] + 0.4]] : []), ...(h?.exits || []).filter((e) => e.wall === k).map((e) => [e.at - EXIT_HALF, e.at + EXIT_HALF])];
   Object.assign(WALLS.n, { min: sh.x0 + 0.2, max: sh.x1 - 0.2, blocked: [[-2.8, 2.8], ...cut('n')] });
-  Object.assign(WALLS.w, { at: sh.x0, max: sh.z1 - 0.2, blocked: cut('w') });
-  Object.assign(WALLS.e, { at: sh.x1, max: sh.z1 - 0.2, blocked: cut('e') });
+  Object.assign(WALLS.w, { at: sh.x0, min: sh.z0 + 0.2, max: sh.z1 - 0.2, blocked: cut('w') });
+  Object.assign(WALLS.e, { at: sh.x1, min: sh.z0 + 0.2, max: sh.z1 - 0.2, blocked: cut('e') });
   bounds = h?.room ? { x0: sh.x0 - 1, x1: sh.x1 + 1, z0: -11, z1: sh.z1 + 1.2 } : BOUNDS;
 }
 // the bare concrete of a shell's walls, before they're painted
@@ -186,7 +226,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     }
     return res;
   }
-  function resolveAt(id, x, z, q, ignore) {
+  function resolveAt(id, x, z, q, ignore, exact = false) {
     const it = CATALOG[id];
     const skip = (p) => p === ignore || (ignore && p.rec.parent === ignore.rec.uid);
     // (James 2026-12-05 家具抓蟲: a bought piece set on a 試擺 cabinet was lost with it when the
@@ -228,8 +268,10 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       defsCache = null;
       return out;
     }
-    x = (fine ? fineSnap : snap)(x);
-    z = (fine ? fineSnap : snap)(z);
+    if (!exact) { // (exact: a test asking about a piece just where it stands)
+      x = (fine ? fineSnap : snap)(x);
+      z = (fine ? fineSnap : snap)(z);
+    }
     const r = rectOf(id, x, z, q);
     // on top of furniture (James 2026-12-05): 小 things go on any 檯面; 中 things (TV, fish tank,
     // flower pots, the gas stove …) only on cabinets (矮櫃、高櫃、流理台、大理石邊桌); big
@@ -264,7 +306,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     if (ok && !it.flat) {
       if (overlap(r, ENTRY)) { ok = false; why = '大門口要留一塊空地進出（地上有斜線的範圍）'; }
       else if (FIXED.some((f) => overlap(r, f))) { ok = false; why = '那裡是牆'; }
-      if (save.data.house?.stair && overlap(r, save.data.house.stair)) { ok = false; why = '樓梯口要留空'; }
+      if (stairRects(save.data.house).some((st) => overlap(r, st))) { ok = false; why = '樓梯口要留空'; }
       if ((save.data.house?.exits || []).some((e) => overlap(r, exitRect(save.data.house, e)))) { ok = false; why = '通往別間的門口要留空'; }
       if (ok && blockers && blockers(r)) { ok = false; why = '被隔間牆擋住了'; }
       if (ok) for (const p of placed) {
@@ -396,8 +438,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   }
   // a different house's layout is in the save now (real estate): rebuild the furniture
   function reload() {
-    FIXED = save.data.house?.noFixed ? [ENTRY] : FIXED_3HY;
-    applyRoom(save.data.house);
+    applyRoom(save.data.house); // (the room, its walls and the 正身's fixed wall, from the house)
     fitGrid();
     select(null);
     for (const p of [...placed]) take(p);
@@ -770,6 +811,11 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     select(null);
     persist();
   }
+  // how far the search for a free spot goes: along a wall either way from the door wall's middle,
+  // and out from the middle of the view. 13 and 16 in the 28 × 20 room; in an enlarged room far
+  // enough to reach all of it (James 2026-12-06 三合院擴建).
+  const wallReach = () => (save.data.house?.size ? Math.max(13, ROOM.x1 - 0.9, ROOM.z1 - 0.9) : 13);
+  const floorReach = () => (save.data.house?.size ? Math.max(16, Math.hypot(ROOM.x1 - ROOM.x0, ROOM.z1 - ROOM.z0) / 2 + 1) : 16);
   // out of storage: appears in the first free spot near the middle of the view, selected
   function fromStorage(id) {
     if (!(save.data.storage[id] > 0)) return false;
@@ -777,7 +823,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     let res = null;
     if (it.wall) {
       outer: for (const key of ['n', 'w', 'e']) {
-        for (let v = 0; v <= 13; v += 0.5) {
+        for (let v = 0; v <= wallReach(); v += 0.5) {
           for (const sgn of [1, -1]) {
             const a = v * sgn;
             const t = resolve(id, key === 'n' ? a : WALLS[key].at, key === 'n' ? WALLS.n.at : a, 0, null);
@@ -786,7 +832,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
         }
       }
     } else {
-      outer: for (let r = 0; r < 16; r += 0.5) {
+      outer: for (let r = 0; r < floorReach(); r += 0.5) {
         for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
           const t = resolve(id, editCam.x + Math.cos(a) * r, editCam.z + Math.sin(a) * r, 0, null);
           if (t.ok && !t.parent) { res = t; break outer; }
@@ -811,9 +857,9 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     let res = null;
     placingPreview = true;
     if (it.wall) {
-      outer: for (const key of ['n', 'w', 'e']) for (let v = 0; v <= 13; v += 0.5) for (const sgn of [1, -1]) { const a = v * sgn; const t = resolve(id, key === 'n' ? a : WALLS[key].at, key === 'n' ? WALLS.n.at : a, 0, null); if (t.ok) { res = t; break outer; } }
+      outer: for (const key of ['n', 'w', 'e']) for (let v = 0; v <= wallReach(); v += 0.5) for (const sgn of [1, -1]) { const a = v * sgn; const t = resolve(id, key === 'n' ? a : WALLS[key].at, key === 'n' ? WALLS.n.at : a, 0, null); if (t.ok) { res = t; break outer; } }
     } else {
-      outer: for (let r = 0; r < 16; r += 0.5) for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) { const t = resolve(id, editCam.x + Math.cos(a) * r, editCam.z + Math.sin(a) * r, 0, null); if (t.ok && !t.parent) { res = t; break outer; } if (r === 0) break; }
+      outer: for (let r = 0; r < floorReach(); r += 0.5) for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) { const t = resolve(id, editCam.x + Math.cos(a) * r, editCam.z + Math.sin(a) * r, 0, null); if (t.ok && !t.parent) { res = t; break outer; } if (r === 0) break; }
     }
     placingPreview = false;
     if (!res) { game.say('家裡沒有空位可以試擺了。'); return false; }
@@ -880,8 +926,8 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     const dy = (py - from.py) * k;
     const c = Math.cos(editCam.yaw);
     const sn = Math.sin(editCam.yaw);
-    editCam.x = Math.min(14, Math.max(-14, from.x - (dx * c + dy * sn)));
-    editCam.z = Math.min(10, Math.max(-10, from.z - (-dx * sn + dy * c)));
+    editCam.x = Math.min(PAN.x1, Math.max(PAN.x0, from.x - (dx * c + dy * sn)));
+    editCam.z = Math.min(PAN.z1, Math.max(PAN.z0, from.z - (-dx * sn + dy * c)));
   }
   function setEditing(on) {
     editing = on;
@@ -892,7 +938,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       const aspect = dom.clientWidth / Math.max(1, dom.clientHeight);
       editCam.x = (bounds.x0 + bounds.x1) / 2;
       editCam.z = (bounds.z0 + bounds.z1) / 2 + 0.9;
-      editCam.dist = Math.min(72, Math.max(34, 29 / Math.max(0.35, aspect)));
+      editCam.dist = Math.max(CAM_K * Math.min(72, Math.max(34, 29 / Math.max(0.35, aspect))), fitDist(Math.max(0.35, aspect), editCam.x, editCam.z));
     }
     hooks.onChange?.();
   }
@@ -930,7 +976,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
   // (the 三合院, James 2026-12-04: anything standing where the 正身's fixed wall now is goes into
   // storage; the bed moves over into the 大房間. Only where that wall is: a room or a bought house
   // has none, and a reload inside one used to put away whatever stood on x = -4, James 2026-12-05)
-  FIXED = save.data.house?.noFixed ? [ENTRY] : FIXED_3HY;
+  applyRoom(save.data.house); // (FIXED: the wall of THIS house, on its own line)
   {
     const recs = withoutOrphans(save.data.homeItems);
     const moved = new Set();
@@ -938,7 +984,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       if (r.wall || r.parent || CATALOG[r.id].flat) continue;
       const rect = rectOf(r.id, r.x, r.z, r.q || 0);
       if (!FIXED.slice(1).some((f) => overlap(rect, f))) continue;
-      if (r.id === 'bigBed') Object.assign(r, { x: -9, z: -4.5, q: 3 });
+      if (r.id === 'bigBed') Object.assign(r, { x: (WALL_X ?? -4) - 5, z: -4.5, q: 3 }); // (5 into the 大房間: -9, or -11 in the enlarged 正身)
       else moved.add(r.uid);
     }
     for (const r of recs) if (r.parent && moved.has(r.parent)) moved.add(r.uid);
@@ -1003,8 +1049,8 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
         // the whole flat in view, sitting above the 施工 toolbar
         const aspect = dom.clientWidth / Math.max(1, dom.clientHeight);
         editCam.x = (bounds.x0 + bounds.x1) / 2;
-        editCam.z = (bounds.z0 + bounds.z1) / 2 - 0.1 + (aspect < 1 ? 6 : 3);
-        editCam.dist = Math.min(84, Math.max(40, 36 / Math.max(0.35, aspect)));
+        editCam.z = (bounds.z0 + bounds.z1) / 2 - 0.1 + CAM_K * (aspect < 1 ? 6 : 3);
+        editCam.dist = Math.max(CAM_K * Math.min(84, Math.max(40, 36 / Math.max(0.35, aspect))), fitDist(Math.max(0.35, aspect), editCam.x, editCam.z));
       }
       hooks.onChange?.();
     },
@@ -1042,11 +1088,18 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     // 細調 (James 2026-12-04 自由擺放): snap to a tenth of a square instead of half
     get fine() { return fine; },
     setFine(on) { fine = !!on; },
-    debug: { resolve, select: (uid) => select(placed.find((p) => p.rec.uid === uid) || null) }, // select: for scripted tests (對帳 fuzz, James 2026-12-05)
+    debug: {
+      resolve, select: (uid) => select(placed.find((p) => p.rec.uid === uid) || null), // select: for scripted tests (對帳 fuzz, James 2026-12-05)
+      // would this piece be accepted where it stands? (exact: without snapping it to the grid first)
+      resolveAt: (id, x, z, q, uid, exact = false) => resolveAt(id, x, z, q, placed.find((p) => p.rec.uid === uid) || null, exact),
+      recs: () => placed.map((p) => ({ ...p.rec })),
+    },
     // the house's outline on the ground, outside walls included (relative to the set's origin).
     // The far view, its centre and the walls it takes away all follow this, so a house that grows
     // (the 護龍 wings, a bigger house) still fits the picture (James 2026-12-04).
     bounds: () => bounds,
+    // the x of the 正身's fixed wall in the layout that is showing (null in a house without one)
+    get wallX() { return WALL_X; },
     // the house in the save changed shape without a reload (a doorway to a new room)
     applyRoom: () => applyRoom(save.data.house),
     setExtraComfort(f) { extraComfort = f; },
@@ -1082,12 +1135,12 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     healEdit() {
       if ([editCam.x, editCam.z, editCam.dist, editCam.yaw, editCam.turn].every(Number.isFinite)) return false;
       editCam.turn = 0; editCam.yaw = 0;
-      editCam.x = (bounds.x0 + bounds.x1) / 2 || 0; editCam.z = (bounds.z0 + bounds.z1) / 2 + 0.9 || 1; editCam.dist = 46;
+      editCam.x = (bounds.x0 + bounds.x1) / 2 || 0; editCam.z = (bounds.z0 + bounds.z1) / 2 + 0.9 || 1; editCam.dist = 46 * CAM_K;
       return true;
     },
     // 視角回正 while arranging: straight on, the whole room in view
-    resetEditView() { editCam.turn = 0; editCam.yaw = 0; editCam.x = (bounds.x0 + bounds.x1) / 2 || 0; editCam.z = (bounds.z0 + bounds.z1) / 2 + 0.9 || 1; editCam.dist = Math.min(72, Math.max(34, 29 / Math.max(0.35, dom.clientWidth / Math.max(1, dom.clientHeight)))); },
-    zoomEdit(d, smooth = false) { if (!Number.isFinite(d)) return; editCam.dist = Math.min(84, Math.max(18, editCam.dist * (smooth ? Math.exp(d * 0.35) : d > 0 ? 1.12 : 1 / 1.12))); },
+    resetEditView() { editCam.turn = 0; editCam.yaw = 0; editCam.x = (bounds.x0 + bounds.x1) / 2 || 0; editCam.z = (bounds.z0 + bounds.z1) / 2 + 0.9 || 1; const aspect = Math.max(0.35, dom.clientWidth / Math.max(1, dom.clientHeight)); editCam.dist = Math.max(CAM_K * Math.min(72, Math.max(34, 29 / aspect)), fitDist(aspect, editCam.x, editCam.z)); },
+    zoomEdit(d, smooth = false) { if (!Number.isFinite(d)) return; editCam.dist = Math.min(Math.max(84 * CAM_K, CAM_FIT), Math.max(18, editCam.dist * (smooth ? Math.exp(d * 0.35) : d > 0 ? 1.12 : 1 / 1.12))); },
     storage: () => save.data.storage,
     styles: () => save.data.styles,
     hooks,

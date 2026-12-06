@@ -50,6 +50,9 @@ export function createBathing({ save, clock, affinity, thoughts, bubbles, phone,
         if (here()) bubbles.show(p.item, pick(LINES[who].go), 5.2, 3);
       }
     }
+    // (James 2026-12-06 三合院擴建: away because the crew has the house, they wash where they are staying:
+    // no hint about a tub at home, no grumbling, nothing lost, until they are back)
+    if (save.data.trips?.active?.reno) return;
     if (h === 20 && !fixture() && s.hint !== clock.day) { s.hint = clock.day; persist(); say('lala', LINES.lala.none); }
     if (h === 21) for (const who of ['lala', 'gao']) {
       const d = days(who);

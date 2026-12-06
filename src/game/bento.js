@@ -208,7 +208,9 @@ export function createBento({ trips = null, save, clock, lala, bubbles, phone, m
     if (!stall) return;
     const m = clock.dayMin;
     const want = isOpen(m) && shelfCount() > 0 && !trips?.active;
-    if (atStall && trips?.active) { atStall = false; stall.setOpen(false, false); return; } // off on a trip from the stall (trips.js owns her now)
+    // (James 2026-12-06 三合院擴建: sent off because the crew starts, with the cat perhaps right there in
+    // the 埕: she walks back in through the gate as at closing time, she does not vanish)
+    if (atStall && trips?.active) { atStall = false; stall.setOpen(false, !!trips.active.reno); return; } // off on a trip from the stall (trips.js owns her now)
     if (want && !atStall && !lala.away && !lala.asleep) {
       atStall = true;
       if (isHome()) bubbles.show(lala.item, pick(['我去門口顧便當攤～', '開店囉！我在門口～', '便當攤開張！']), 5.2, 3);
@@ -295,6 +297,16 @@ export function createBento({ trips = null, save, clock, lala, bubbles, phone, m
     bubbles.show(lala.item, pick(['好呀！明天我整天在家顧店，哪裡都不去～', '沒問題，明天便當小舖交給我！', '明天不出門了，陪你賣便當😊']), 5.2, 3.5);
     thoughts.say('跟拉拉約好了：明天她在家顧便當小舖，不會出門。');
   }
+  // 三合院擴建 (James 2026-12-06 三合院擴建): the family is away for the days of the work, so a promise
+  // to mind the shop on one of those days is taken back when the crew is paid (reno.js start; it
+  // writes the save itself, in one go with the payment). true = there was one
+  function unbook(fromDay, toDay) {
+    const s = S();
+    if (!(s.book >= fromDay && s.book <= toDay)) return false;
+    s.book = 0;
+    persist();
+    return true;
+  }
   function bookOption() {
     if (lala.asleep || (lala.away && !atStall)) return [];
     if (S().book === clock.day + 1) return [{ label: '🍱 已約好明天顧店', disabled: true, run: () => {} }];
@@ -332,5 +344,5 @@ export function createBento({ trips = null, save, clock, lala, bubbles, phone, m
     el.querySelectorAll('[data-un]').forEach((b) => { b.onclick = () => unstock(b.dataset.un); });
   }
 
-  return { setStall: (st) => { stall = st; st?.setStock(shelfCount()); }, get atStall() { return atStall; }, bookOption, book, render, stock, unstock, collect, tick, level, priceOf, get state() { return S(); } };
+  return { setStall: (st) => { stall = st; st?.setStock(shelfCount()); }, get atStall() { return atStall; }, bookOption, book, unbook, render, stock, unstock, collect, tick, level, priceOf, get state() { return S(); } };
 }

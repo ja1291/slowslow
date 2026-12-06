@@ -791,7 +791,9 @@ export function createShelter(scene, { civic, world, city = null, save, clock, n
   const yard = (x, z) => { const [wx, wz] = F.at(x, F.front + z); return [wx, wz]; };
   const randYard = () => {
     if (penLevel()) return [PEN_RECT.x0 + 0.8 + Math.random() * (PEN_RECT.x1 - PEN_RECT.x0 - 1.6), PEN_RECT.z0 + 0.8 + Math.random() * (PEN_RECT.z1 - PEN_RECT.z0 - 1.6)];
-    let x = -7 + Math.random() * 14; if (Math.abs(x) < 1.6) x = Math.sign(x || 1) * (1.6 + Math.random() * 2); return [x, 1.5 + Math.random() * 9];
+    // (James 2026-12-06 三合院擴建: the 埕 they roam grows with the house, the path to the door stays clear)
+    const f = F.dims?.f || 1;
+    let x = (-7 + Math.random() * 14) * f; if (Math.abs(x) < 1.6) x = Math.sign(x || 1) * (1.6 + Math.random() * 2); return [x, (1.5 + Math.random() * 9) * f];
   };
   // ---- the 動物區 beside the house ----
   const P = () => {

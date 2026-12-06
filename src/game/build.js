@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { HOME } from './world.js';
 import { onTouchReset } from './input.js';
 import { MATERIALS, BUILD_COST, STYLES } from './furniture.js';
+import { edgeRectOf, postRectsOf } from './sanheyuan.js';
 
 // Building the flat from a bare shell (James 2026-12-04: "從無到有", like the build mode of The
 // Sims). The flat starts as a 毛胚屋: concrete floor, bare walls, empty window openings. In
@@ -19,7 +20,14 @@ import { MATERIALS, BUILD_COST, STYLES } from './furniture.js';
 
 const H = HOME.x;
 export const GRID = { x0: -14, z0: -10, cell: 2, nx: 14, nz: 10 };
-const { x0: X0, z0: Z0, nx: NX, nz: NZ } = GRID;
+// (James 2026-12-06 三合院擴建) The grid belongs to the house now: a layout that carries
+// house.size = { nx, nz } (the enlarged 三合院: 正身 22 × 15, a wing 10 × 11) has that many squares,
+// every other layout has the 14 × 10 above. Always centred on the front door and starting at the
+// door wall (z = -10), so the door, ENTRY and everything by it never move.
+export const gridOf = (h) => (h?.size ? { x0: -h.size.nx, z0: GRID.z0, cell: GRID.cell, nx: h.size.nx, nz: h.size.nz } : GRID);
+// the grid of the layout that is showing: set by useGrid() whenever a house is swapped in
+let { x0: X0, z0: Z0, nx: NX, nz: NZ } = GRID;
+function useGrid(h) { const g = gridOf(h); X0 = g.x0; Z0 = g.z0; NX = g.nx; NZ = g.nz; return g; }
 const CELL = GRID.cell;
 const WALL_H = 5;
 // the top of a doorway. It was 3.9; the family grew a neck and stand about 4.3 tall now, so their
@@ -35,6 +43,18 @@ export const FLOOR_TYPES = ['tile', 'wood', 'tatami', 'cement', 'check', 'terraz
 // 客廳 (east, with the front door), a doorway between them. These can't be taken down.
 export const FIXED_WALLS = Array.from({ length: 10 }, (_, j) => `v,5,${j}`);
 export const FIXED_DOORS = ['v,5,6'];
+// ...and of the house in front of you (James 2026-12-06 三合院擴建): the enlarged 正身 keeps its
+// wall on its own line (house.fixed = { i, doors }: x = -6, one doorway), other houses have none
+export const fixedOf = (h) => (h?.noFixed
+  ? { walls: [], doors: [] }
+  : h?.fixed
+    ? { walls: Array.from({ length: gridOf(h).nz }, (_, j) => `v,${h.fixed.i},${j}`), doors: h.fixed.doors.map((j) => `v,${h.fixed.i},${j}`) }
+    : { walls: FIXED_WALLS, doors: FIXED_DOORS });
+// stairwells in a layout's floor: the basement stair (house.stair) and, later, the stairs up
+// (house.stairs, the second floor). Nothing is built or stands there.
+export const stairRects = (h) => [...(h?.stair ? [h.stair] : []), ...(h?.stairs || [])];
+// a partition's rect and a doorway's two posts as plain arithmetic on a grid (the migration uses them)
+export { edgeRectOf, postRectsOf };
 export const MAT_KEYS = Object.keys(MATERIALS);
 // lines on the floor every `step` across a rectangle (flat-local): the grids shown while editing.
 // (The old GridHelper was a square one squashed to the room's depth, so its lines the short way
@@ -55,7 +75,7 @@ export const roomOfHouse = (h) => h?.room || null;
 // the bathroom's window is in the bathroom's part of the wing's wall)
 export const windowSpec = (h) => (h?.noWindows ? {} : h?.winSpec || (h?.room ? { w: WINDOWS.w, e: WINDOWS.e } : WINDOWS));
 // the inside edges of a house's outer walls
-export const shellOf = (h) => (h?.room ? { x0: h.room.x0, x1: h.room.x1, z0: Z0, z1: h.room.z1 } : { x0: X0, x1: X0 + NX * CELL, z0: Z0, z1: Z0 + NZ * CELL });
+export const shellOf = (h) => { const g = gridOf(h); return h?.room ? { x0: h.room.x0, x1: h.room.x1, z0: g.z0, z1: h.room.z1 } : { x0: g.x0, x1: g.x0 + g.nx * CELL, z0: g.z0, z1: g.z0 + g.nz * CELL }; };
 // Doorways in the outer walls that lead to another room of the house (house.exits = [{ wall: 'e' |
 // 'w', at }]): the floor in front stays clear and nothing hangs there.
 export const EXIT_HALF = 1.7;
@@ -64,8 +84,14 @@ export function exitRect(h, e) {
   return e.wall === 'e' ? [sh.x1 - 2.8, sh.x1, e.at - EXIT_HALF, e.at + EXIT_HALF] : [sh.x0, sh.x0 + 2.8, e.at - EXIT_HALF, e.at + EXIT_HALF];
 }
 
-export function freshHouse() {
-  return { v: 1, walls: [], doors: [], windows: [], floor: 'r'.repeat(NX * NZ), painted: false };
+// (size = { nx, nz } for a layout on a bigger grid. Without one this is ALWAYS the 14 × 10 house,
+// whatever layout is showing: a bought house, the basement or a new wing made while the cat stands
+// in the enlarged 正身 must not take its grid. James 2026-12-06 三合院擴建)
+export function freshHouse(size) {
+  const g = size ? { nx: size.nx, nz: size.nz } : GRID;
+  const h = { v: 1, walls: [], doors: [], windows: [], floor: 'r'.repeat(g.nx * g.nz), painted: false };
+  if (size) { h.size = { nx: g.nx, nz: g.nz }; h.room = { x0: -g.nx, x1: g.nx, z1: GRID.z0 + CELL * g.nz }; }
+  return h;
 }
 const FLOOR_CODE = { raw: 'r', tile: 't', wood: 'w', tatami: 'm', cement: 'c', check: 'k', terrazzo: 'z', hinoki: 'h', herring: 'e', marble: 'b' };
 const CODE_FLOOR = Object.fromEntries(Object.entries(FLOOR_CODE).map(([k, v]) => [v, k]));
@@ -194,6 +220,13 @@ function edgeEnds(k) {
   if (t === 'v') return { t, x0: X0 + i * CELL, z0: Z0 + j * CELL, x1: X0 + i * CELL, z1: Z0 + (j + 1) * CELL };
   return { t, x0: X0 + i * CELL, z0: Z0 + j * CELL, x1: X0 + (i + 1) * CELL, z1: Z0 + j * CELL };
 }
+// edges in the order they lie: line by line, and along each line (for drawing a stretch as one box)
+function byLine(p, q) {
+  const [pt, pa, pb] = p.split(',');
+  const [qt, qa, qb] = q.split(',');
+  if (pt !== qt) return pt < qt ? -1 : 1;
+  return pt === 'v' ? pa - qa || pb - qb : pb - qb || pa - qa;
+}
 function edgeRect(k, pad = T / 2) {
   const e = edgeEnds(k);
   return [Math.min(e.x0, e.x1) - pad, Math.max(e.x0, e.x1) + pad, Math.min(e.z0, e.z1) - pad, Math.max(e.z0, e.z1) + pad];
@@ -220,8 +253,9 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
   const S = () => save.data.house;
   const M = () => save.data.mats;
   // the fixed walls belong to the 三合院 only; other houses (bought, or built on land) have none
-  const FW = () => (S().noFixed ? [] : FIXED_WALLS);
-  const FD = () => (S().noFixed ? [] : FIXED_DOORS);
+  // (which line it is on comes from the house: fixedOf, James 2026-12-06 三合院擴建)
+  const FW = () => fixedOf(S()).walls;
+  const FD = () => fixedOf(S()).doors;
   // the cells of the layout's room (the whole grid, or the smaller room)
   const cells = () => { const sh = shellOf(S()); return { i0: (sh.x0 - X0) / CELL, i1: (sh.x1 - X0) / CELL, j0: 0, j1: (sh.z1 - Z0) / CELL }; };
   const inRoom = (i, j) => { const c = cells(); return i >= c.i0 && i < c.i1 && j >= c.j0 && j < c.j1; };
@@ -234,6 +268,10 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     return t === 'v' ? i > c.i0 && i < c.i1 && j >= c.j0 && j < c.j1 : j > c.j0 && j < c.j1 && i >= c.i0 && i < c.i1;
   };
   const roomCells = () => { const c = cells(); const out = []; for (let j = c.j0; j < c.j1; j++) for (let i = c.i0; i < c.i1; i++) out.push(j * NX + i); return out; };
+  // the grid of the layout in the save, before anything reads it (James 2026-12-06 三合院擴建)
+  let floorReady = false;
+  function setGrid(h) { const g = useGrid(h); if (floorReady) fitFloor(g); return g; }
+  setGrid(S());
   let fixed = new Set(FW());
   let walls = new Set([...S().walls, ...FW()]);
   let doors = new Set([...S().doors.filter((k) => !fixed.has(k)), ...FD()]);
@@ -242,7 +280,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     walls = new Set([...S().walls, ...FW()]);
     doors = new Set([...S().doors.filter((k) => !fixed.has(k)), ...FD()]);
   }
-  if (S().draftOf) { try { save.data.house = JSON.parse(S().draftOf); } catch { delete S().draftOf; } loadSets(); }
+  if (S().draftOf) { try { save.data.house = JSON.parse(S().draftOf); } catch { delete S().draftOf; } setGrid(S()); loadSets(); }
   let tool = 'look';
   let floorType = 'tile';
   const undoStack = [];
@@ -476,6 +514,15 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
       for (const { pivot, sd } of d.pivots) pivot.rotation.y = sd * d.k * 1.45;
     }
   }
+  // A wall longer than the set's own (the enlarged rooms): its wallpaper keeps the size it has on
+  // the old walls instead of being stretched over the longer box. `along` = the axis the wall runs
+  // on, k = its length over the old wall's, u0 = where the pattern starts (the two extra pieces of
+  // the front wall carry on from the set's own halves). BoxGeometry faces: +x, -x, +y, -y, +z, -z.
+  function paperScale(geo, along, k, u0 = 0) {
+    const uv = geo.attributes.uv;
+    for (const f of along === 'x' ? [4, 5] : [0, 1]) for (let v = f * 4; v < f * 4 + 4; v++) uv.setX(v, u0 + uv.getX(v) * k);
+    uv.needsUpdate = true;
+  }
   function clear() {
     leafDoors = [];
     sills = [];
@@ -485,14 +532,27 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     occluders = [];
     for (const c of [...root.children]) { root.remove(c); c.traverse?.((o) => o.geometry?.dispose()); }
   }
-  // the floor: one canvas over the whole flat
-  const floorCanvas = document.createElement('canvas');
-  floorCanvas.width = NX * PX;
-  floorCanvas.height = NZ * PX;
-  const fg = floorCanvas.getContext('2d');
-  const floorTex = new THREE.CanvasTexture(floorCanvas);
-  floorTex.colorSpace = THREE.SRGBColorSpace;
-  floorTex.magFilter = THREE.NearestFilter;
+  // the floor: one canvas over the whole flat. (James 2026-12-06 三合院擴建: made again when a
+  // layout on a different grid is swapped in, 448 × 320 px for 14 × 10 squares, 704 × 480 for the
+  // enlarged 正身; the floor plane of the set is stretched to the same grid)
+  let floorCanvas = null;
+  let fg = null;
+  let floorTex = null;
+  function fitFloor(g) {
+    if (!floorCanvas || floorCanvas.width !== g.nx * PX || floorCanvas.height !== g.nz * PX) {
+      floorTex?.dispose();
+      floorCanvas = document.createElement('canvas');
+      floorCanvas.width = g.nx * PX;
+      floorCanvas.height = g.nz * PX;
+      fg = floorCanvas.getContext('2d');
+      floorTex = new THREE.CanvasTexture(floorCanvas);
+      floorTex.colorSpace = THREE.SRGBColorSpace;
+      floorTex.magFilter = THREE.NearestFilter;
+    }
+    world.flat.fitFloor(g);
+  }
+  fitFloor(gridOf(S()));
+  floorReady = true;
   function drawFloor() {
     const f = S().floor;
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
@@ -509,15 +569,45 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     // a smaller room: its own side and back walls, as tall as the outside ones
     const rm = roomOfHouse(S());
     world.flat.setRoom(rm);
-    if (rm) {
+    if (rm && !S().size) {
       for (const r of [[rm.x0 - 1, rm.x0, Z0 - 1, rm.z1 + 1], [rm.x1, rm.x1 + 1, Z0 - 1, rm.z1 + 1], [rm.x0 - 1, rm.x1 + 1, rm.z1, rm.z1 + 1]]) {
         const m = box(r[1] - r[0], 9, r[3] - r[2], (r[0] + r[1]) / 2, 0, (r[2] + r[3]) / 2, wallMat);
         solids.push(solidOf(r, 0, 9));
         occluders.push({ min: solids.at(-1).min, max: solids.at(-1).max, occluder: true, mesh: m, enabled: false });
       }
+    } else if (rm) {
+      // An enlarged layout (James 2026-12-06 三合院擴建): the same three walls, and where the room
+      // is wider than the set's own front wall (x beyond ±14.5, see world.js setFlatRoom) the rest of
+      // that wall on either side. Each is a wall to look at (9 high, fades when it is between the
+      // camera and the cat) and a solid nobody gets over: the set's fences round the old shell are
+      // 60 high, so these are too (a cat tower by the wall must not be a way out).
+      // [rect, which way it runs, the length of the set's own wall it continues, where its wallpaper starts]
+      const pieces = [
+        [[rm.x0 - 1, rm.x0, Z0 - 1, rm.z1 + 1], 'z', 21, 0],
+        [[rm.x1, rm.x1 + 1, Z0 - 1, rm.z1 + 1], 'z', 21, 0],
+        [[rm.x0 - 1, rm.x1 + 1, rm.z1, rm.z1 + 1], 'x', 30, 0],
+      ];
+      if (rm.x0 < -14.5) pieces.push([[rm.x0, -14.5, Z0 - 1, Z0], 'x', 12, (rm.x0 + 14.5) / 12]);
+      if (rm.x1 > 14.5) pieces.push([[14.5, rm.x1, Z0 - 1, Z0], 'x', 12, 1]);
+      for (const [r, along, ref, u0] of pieces) {
+        const m = box(r[1] - r[0], 9, r[3] - r[2], (r[0] + r[1]) / 2, 0, (r[2] + r[3]) / 2, wallMat);
+        paperScale(m.geometry, along, (along === 'x' ? r[1] - r[0] : r[3] - r[2]) / ref, u0);
+        solids.push(solidOf(r, 0, 60));
+        occluders.push({ min: new THREE.Vector3(H + r[0], 0, r[2]), max: new THREE.Vector3(H + r[1], 9, r[3]), occluder: true, mesh: m, enabled: false });
+      }
     }
     // partition walls and doorways
-    for (const k of walls) {
+    // In an enlarged layout (James 2026-12-06 三合院擴建) plain stretches are drawn up to three
+    // squares at a time as one box (and one cap, one solid): the rooms have half as many squares
+    // again along every wall, the 正身's old wall 15 instead of 10, and drawn square by square that
+    // was two dozen more meshes in the picture and in the shadow pass than the same house had
+    // before. Three squares, not the whole stretch: a wall between the camera and the cat is taken
+    // away piece by piece (updateFlatOccluders), and a long wall must not vanish all at once.
+    const big = !!S().size;
+    const drawn = big ? new Set() : null;
+    const order = big ? [...walls].sort(byLine) : walls;
+    for (const k of order) {
+      if (drawn?.has(k)) continue;
       const e = edgeEnds(k);
       const cx = (e.x0 + e.x1) / 2;
       const cz = (e.z0 + e.z1) / 2;
@@ -538,6 +628,29 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
         if (!fixed.has(k)) chineseDoor(k, e, cx, cz, draft?.walls.has(k));
         continue;
       }
+      if (big && !draft?.walls.has(k)) {
+        const [t, a, b] = k.split(',');
+        let n = 1;
+        for (; n < 3; n++) {
+          const nk = t === 'v' ? `v,${a},${+b + n}` : `h,${+a + n},${b}`;
+          if (!walls.has(nk) || doors.has(nk) || draft?.walls.has(nk) || drawn.has(nk)) break;
+          drawn.add(nk);
+        }
+        if (n > 1) {
+          const v = t === 'v';
+          const len = n * CELL + T;
+          const mx = v ? cx : e.x0 + (n * CELL) / 2;
+          const mz = v ? e.z0 + (n * CELL) / 2 : cz;
+          const m = box(v ? T : len, WALL_H, v ? len : T, mx, 0, mz, wallMat);
+          paperScale(m.geometry, v ? 'z' : 'x', n); // (the wallpaper once a square, as on a single one)
+          const r = edgeRect(k);
+          if (v) r[3] += (n - 1) * CELL; else r[1] += (n - 1) * CELL;
+          solids.push(solidOf(r, 0, WALL_H));
+          occluders.push({ min: solids.at(-1).min, max: solids.at(-1).max, occluder: true, mesh: m, enabled: false });
+          box((v ? T : len) + 0.02, 0.08, (v ? len : T) + 0.02, mx, WALL_H, mz, frameMat);
+          continue;
+        }
+      }
       const m = box(along[0], WALL_H, along[1], cx, 0, cz, draft?.walls.has(k) ? draftMat : wallMat);
       solids.push(solidOf(edgeRect(k), 0, WALL_H));
       occluders.push({ min: solids.at(-1).min, max: solids.at(-1).max, occluder: true, mesh: m, enabled: false });
@@ -551,7 +664,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
       const len = b - a;
       const mid = (a + b) / 2;
       const g = new THREE.Group();
-      if (side === 'n') g.position.set(mid, 0, -10);
+      if (side === 'n') g.position.set(mid, 0, Z0);
       else if (side === 'w') { g.position.set(sh.x0, 0, mid); g.rotation.y = Math.PI / 2; } else { g.position.set(sh.x1, 0, mid); g.rotation.y = -Math.PI / 2; }
       root.add(g);
       if (done) {
@@ -602,12 +715,12 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
 
   // ---------------------------------------------------------------- rules
   // can a wall go on this edge? -> '' or why not
-  function wallProblem(k) {
+  function wallProblem(k, stored = false) { // (stored: a wall that is there, asked as if it were being built now; for tests)
     if (!okEdge(k)) return '只能蓋在屋子裡';
-    if (walls.has(k)) return '';
+    if (walls.has(k) && !stored) return '';
     const r = edgeRect(k);
     if (overlap(r, ENTRY) && !S().noDoor) return '門口要留著進出';
-    if (S().stair && overlap(r, S().stair)) return '樓梯口要留著';
+    if (stairRects(S()).some((st) => overlap(r, st))) return '樓梯口要留著';
     for (const x of S().exits || []) if (overlap(r, exitRect(S(), x))) return '通往別間的門口要留著';
     for (const f of home.footprints()) if (overlap(r, f)) return '有家具擋著';
     const l = lalaPos();
@@ -898,7 +1011,12 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     if (!p) return;
     if (tool === 'window') {
       const hs = shellOf(S());
-      const side = Math.abs(p[1] - -10) < 3 && p[0] > 4 && p[0] < 14 ? 'n' : p[0] < hs.x0 + 3 && p[1] > -9 && p[1] < 1 ? 'w' : p[0] > hs.x1 - 3 && p[1] > -9 && p[1] < 1 ? 'e' : null;
+      // (each wall's own opening and 2 either side of it; a wall that has none keeps the usual
+      // stretch, so the tap still gets its "no opening here" answer. James 2026-12-06 三合院擴建:
+      // these were the 28 × 20 room's numbers)
+      const ws = windowSpec(S());
+      const near = (k, v) => { const [a, b] = ws[k] || WINDOWS[k]; return v > a - 2 && v < b + 2; };
+      const side = Math.abs(p[1] - hs.z0) < 3 && near('n', p[0]) ? 'n' : p[0] < hs.x0 + 3 && near('w', p[1]) ? 'w' : p[0] > hs.x1 - 3 && near('e', p[1]) ? 'e' : null;
       if (side) fitWindow(side); else game.say('點外牆上灰色的窗洞。');
       return;
     }
@@ -959,7 +1077,7 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     setConfirm(f) { confirmAsk = f; },
     startDraft, confirmDraft, cancelDraft, draftInfo,
     get drafting() { return !!draft; },
-    reload() { loadSets(); undoStack.length = 0; clearGhosts(); drag = null; fitLines(); render(); hooks.onChange?.(); },
+    reload() { setGrid(S()); loadSets(); undoStack.length = 0; clearGhosts(); drag = null; fitLines(); render(); hooks.onChange?.(); },
     canUndo: () => undoStack.length > 0,
     mats: () => M(),
     has, costText,
@@ -1047,6 +1165,6 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
       return { floorPts: Math.round(pts / rc.length), floored: done, cells: rc.length, walls: S().walls.length - S().doors.length, doors: S().doors.length, windows: S().windows.length, painted: S().painted };
     },
     // for tests
-    debug: { buildWalls, makeDoor, demolish, fitWindow, paintFloor, roomOf, run, wallProblem, render },
+    debug: { buildWalls, makeDoor, demolish, fitWindow, paintFloor, roomOf, run, wallProblem, render, grid: () => ({ X0, Z0, NX, NZ }), storedProblems: () => S().walls.filter((k) => !fixed.has(k)).map((k) => [k, wallProblem(k, true)]).filter((p) => p[1]) },
   };
 }

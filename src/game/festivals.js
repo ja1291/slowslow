@@ -11,6 +11,12 @@ import { FESTIVALS } from './clock.js';
 //  - 中秋節 (8月中旬): a barbecue grill in the 埕, 月餅 and 柚子; round lanterns over the 埕
 // The street in front of the house gets a string of lanterns on 春節 and 中秋. Each thing can be
 // done once a festival (save.data.fest.done holds `${key}-${year}`).
+//
+// 三合院擴建 (James 2026-12-06 三合院擴建): while 拉拉 and 高市長 are away because the crew is enlarging
+// the house (save.data.trips.active.reno), a festival that starts gets a message from the road
+// instead of 「回家找我」, and the three things done together (大掃除, 包粽子, 烤肉) wait. The one that
+// had to wait is carried to the day they come home: save.data.fest.carry = { f, y, day } makes it
+// that day's job as well (the job only, not the decorations), once.
 
 const M = (c) => toon(c);
 function add(g, geo, mat, x, y, z) {
@@ -52,10 +58,51 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
   const done = (k) => S().done.includes(doneKey(k));
   const mark = (k) => { S().done.push(doneKey(k)); if (S().done.length > 60) S().done.splice(0, S().done.length - 60); save.update({ fest: S() }); };
   const now = () => clock.festival;
+  // ---- 三合院擴建: away for the work, and the job that waits for them (see the top of the file) ----
+  const TASKS = { sweep: '大掃除', duanwu: '包粽子', moon: '烤肉' };
+  const renoAway = () => !!save.data.trips?.active?.reno;
+  const carried = (k) => { const c = save.data.fest?.carry; /* reads only: no fest key made for a save without one */ return !!c && c.f === k && c.day === clock.day; };
+  const due = (k) => !renoAway() && ((now() === k && !done(k)) || carried(k)); // today's own, or the one carried to today
+  // done: the carried one under the year it belonged to (大掃除 is the last day of its year)
+  const finish = (k) => {
+    const c = S().carry;
+    if (carried(k) && !(now() === k && !done(k))) {
+      const key = `${k}-${c.y}`;
+      if (!S().done.includes(key)) S().done.push(key);
+      S().carry = null;
+      save.update({ fest: S() });
+      return true;
+    }
+    mark(k);
+    return false;
+  };
+  // they are home again (trips.js endReno; update() below notices it too, within 2 s)
+  function returned() {
+    const st = S();
+    const m = st.missed;
+    if (!m || renoAway()) return false;
+    st.missed = null;
+    const key = `${m.f}-${m.y}`;
+    // (still that festival's own day, or done after all: nothing to carry)
+    if (st.done.includes(key) || (now() === m.f && clock.date.year === m.y)) { save.update({ fest: st }); return false; }
+    st.carry = { f: m.f, y: m.y, day: clock.day };
+    save.update({ fest: st });
+    const line = { sweep: '說好的，大掃除今天補上！進門在門口找我～', duanwu: '說好的，端午的粽子今天補包！進門在門口找我～', moon: '說好的，中秋的烤肉今天補上！烤肉架擺在埕上了，過來找我們～' }[m.f];
+    setTimeout(() => phone.receive('lala', line), 6000);
+    show();
+    return true;
+  }
 
   // ---- the compound's own frame (as courtyard.js), for the outside decorations ----
   const out = {};
   let root = null;
+  // the house's size (James 2026-12-06 三合院擴建; without dims: the original house)
+  const FD = F?.dims;
+  const ff = FD?.f || 1;
+  const sc = (v) => (ff === 1 ? v : Math.round(v * ff * 1000) / 1000); // a spot in the 埕
+  const PX = FD ? sc(14.5) : 14.5; // the street posts: just outside the compound's width
+  const IN = FD ? FD.inner : 8; // the wings' faces on the 埕 (x = ±IN)
+  const ZF = FD ? FD.ZF : 11.9; // the main door's face
   if (F) {
     root = new THREE.Group();
     const [ox, oz] = F.at(0, F.front);
@@ -65,14 +112,17 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
     root.updateMatrixWorld(true); // (matrixAutoUpdate is off: work the world matrix out once now)
     const edge = F.front - 9; // back of the pavement, in from the street centre
     const street = -(F.front - edge) + 0.4; // just inside the pavement, local z
+    // James 2026-12-06 三合院擴建: everything hangs on the house as it stands (F.dims): the street
+    // posts at the compound's width, 福 and the firecrackers on the wings' inner faces, the bundles
+    // and the wreath on the main door's face
     // 春節: red lanterns along the pavement, 福 on the two wing doors, firecracker strings by the gate
     {
       const g = new THREE.Group();
-      for (const x of [-14.5, 14.5]) add(g, new THREE.CylinderGeometry(0.1, 0.1, 5, 6), M('#6b5040'), x, 2.5, street);
-      lanternString(g, [-14.5, street], [14.5, street], 4.9, 12, ['#d0342c'], false);
+      for (const x of [-PX, PX]) add(g, new THREE.CylinderGeometry(0.1, 0.1, 5, 6), M('#6b5040'), x, 2.5, street);
+      lanternString(g, [-PX, street], [PX, street], 4.9, 12, ['#d0342c'], false);
       for (const sd of [-1, 1]) {
         const fu = new THREE.Group();
-        fu.position.set(sd * 7.72, 3.5, 9);
+        fu.position.set(sd * (IN - 0.28), 3.5, sc(9));
         fu.rotation.y = -sd * Math.PI / 2;
         g.add(fu);
         const d = add(fu, B(0.9, 0.9, 0.04), M('#d0342c'), 0, 0, 0);
@@ -81,8 +131,8 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
         add(fu, B(0.07, 0.42, 0.05), M('#1d1d1d'), 0, -0.06, 0.02);
         add(fu, B(0.3, 0.07, 0.05), M('#1d1d1d'), 0, -0.12, 0.02);
         // firecrackers down the wing's corner
-        for (let k = 0; k < 9; k++) add(g, B(0.14, 0.28, 0.14), M(k % 2 ? '#e8463a' : '#c8332c'), sd * 7.6, 4.6 - k * 0.32, 0.4);
-        add(g, B(0.1, 0.4, 0.1), M('#e2b23a'), sd * 7.6, 1.6, 0.4);
+        for (let k = 0; k < 9; k++) add(g, B(0.14, 0.28, 0.14), M(k % 2 ? '#e8463a' : '#c8332c'), sd * (IN - 0.4), 4.6 - k * 0.32, sc(0.4));
+        add(g, B(0.1, 0.4, 0.1), M('#e2b23a'), sd * (IN - 0.4), 1.6, sc(0.4));
       }
       root.add(g);
       out.cny = g;
@@ -92,7 +142,7 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
       const g = new THREE.Group();
       for (const sd of [-1, 1]) {
         const b = new THREE.Group();
-        b.position.set(sd * 2.0, 3.2, 11.75);
+        b.position.set(sd * 2.0, 3.2, ZF - 0.15);
         b.rotation.z = sd * 0.15;
         g.add(b);
         for (let k = 0; k < 6; k++) {
@@ -108,18 +158,18 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
     // 中秋: round lanterns over the 埕 and along the street, a grill for the barbecue
     {
       const g = new THREE.Group();
-      lanternString(g, [-7.9, 7], [7.9, 7], 4.6, 10, ['#f2b134', '#e8632f', '#f6e27a', '#d6377a'], true);
-      for (const x of [-14.5, 14.5]) add(g, new THREE.CylinderGeometry(0.1, 0.1, 5, 6), M('#6b5040'), x, 2.5, street);
-      lanternString(g, [-14.5, street], [14.5, street], 4.9, 12, ['#f2b134', '#e8632f', '#f6e27a'], true);
+      lanternString(g, [-(IN - 0.1), sc(7)], [IN - 0.1, sc(7)], 4.6, 10, ['#f2b134', '#e8632f', '#f6e27a', '#d6377a'], true);
+      for (const x of [-PX, PX]) add(g, new THREE.CylinderGeometry(0.1, 0.1, 5, 6), M('#6b5040'), x, 2.5, street);
+      lanternString(g, [-PX, street], [PX, street], 4.9, 12, ['#f2b134', '#e8632f', '#f6e27a'], true);
       const grill = new THREE.Group();
-      grill.position.set(-3.4, 0, 9.4);
+      grill.position.set(sc(-3.4), 0, sc(9.4));
       g.add(grill);
       for (const [x, z] of [[-0.7, -0.35], [0.7, -0.35], [-0.7, 0.35], [0.7, 0.35]]) add(grill, B(0.08, 1.0, 0.08), M('#3a3a3a'), x, 0.5, z);
       add(grill, B(1.7, 0.35, 0.9), M('#2f3036'), 0, 1.15, 0);
       add(grill, B(1.6, 0.05, 0.8), M('#e8632f'), 0, 1.3, 0); // the coals glowing
       for (let k = -3; k <= 3; k++) add(grill, B(0.03, 0.03, 0.85), M('#9aa3ab'), k * 0.22, 1.36, 0);
       for (const [x, c] of [[-0.45, '#b5482f'], [0, '#e9c890'], [0.45, '#6fae4f']]) add(grill, B(0.3, 0.08, 0.14), M(c), x, 1.42, 0.1);
-      out.grillAt = F.at(-3.4, F.front + 8.2);
+      out.grillAt = F.at(sc(-3.4), F.front + sc(8.2));
       root.add(g);
       out.moon = g;
     }
@@ -131,11 +181,11 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
     const g = new THREE.Group();
     const edge = F.front - 9;
     const street = -(F.front - edge) + 0.4;
-    for (const x of [-14.5, 14.5]) add(g, new THREE.CylinderGeometry(0.1, 0.1, 5, 6), M('#6b5040'), x, 2.5, street);
-    lanternString(g, [-14.5, street], [14.5, street], 4.9, 16, ['#e0484c', '#3f9a5a', '#f2c94c', '#3f86d8'], true);
+    for (const x of [-PX, PX]) add(g, new THREE.CylinderGeometry(0.1, 0.1, 5, 6), M('#6b5040'), x, 2.5, street);
+    lanternString(g, [-PX, street], [PX, street], 4.9, 16, ['#e0484c', '#3f9a5a', '#f2c94c', '#3f86d8'], true);
     g.traverse((o) => { if (o.userData.lantern) o.scale.multiplyScalar(0.55); });
     const tree = new THREE.Group();
-    tree.position.set(3.4, 0, 9.0);
+    tree.position.set(sc(3.4), 0, sc(9.0));
     g.add(tree);
     add(tree, new THREE.CylinderGeometry(0.22, 0.28, 0.8, 8), M('#6b4a32'), 0, 0.4, 0);
     add(tree, new THREE.CylinderGeometry(0.6, 0.5, 0.5, 10), M('#b5482f'), 0, 0.25, 0); // the pot
@@ -152,9 +202,9 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
     }
     for (const [x, z, c] of [[0.9, 0.7, '#d0342c'], [-0.8, 0.8, '#3f86d8']]) { add(tree, B(0.5, 0.42, 0.5), M(c), x, 0.21, z); add(tree, B(0.52, 0.44, 0.08), M('#f6f1e6'), x, 0.22, z); }
     // the wreath on the main door
-    const wr = add(g, new THREE.TorusGeometry(0.5, 0.15, 6, 16), M('#2f7a45'), 0, 3.2, 11.9);
+    const wr = add(g, new THREE.TorusGeometry(0.5, 0.15, 6, 16), M('#2f7a45'), 0, 3.2, ZF);
     wr.castShadow = false;
-    add(g, B(0.4, 0.22, 0.1), M('#d0342c'), 0, 2.78, 11.95);
+    add(g, B(0.4, 0.22, 0.1), M('#d0342c'), 0, 2.78, ZF + 0.05);
     root.add(g);
     out.xmas = g;
   }
@@ -169,7 +219,8 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
 
   function show() {
     const f = now();
-    for (const [k, g] of Object.entries(out)) if (g?.isObject3D) g.visible = k === f;
+    // (三合院擴建: the barbecue carried to the day they come home needs its grill: 中秋's things are out that day too)
+    for (const [k, g] of Object.entries(out)) if (g?.isObject3D) g.visible = k === f || (k === 'moon' && carried('moon'));
     inside.visible = f === 'cny' && isFamilyHome();
     if (out.moon?.visible && clock.hour >= 17) out.moon.traverse((o) => { if (o.userData.lantern) o.material.emissive.set('#6a4a10'); });
     if (out.xmas?.visible) { const lit = clock.hour >= 17 || clock.hour < 6; out.xmas.traverse((o) => { if (o.userData.lantern) o.material.emissive.set(lit ? '#5a4020' : '#000000'); }); }
@@ -180,25 +231,25 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
   const atHome = () => world.isFlat(player.pos) && isFamilyHome();
   interactables.push({
     name: 'festSweep', x: doorIn.x, z: doorIn.z, y: 0, r: 2.6,
-    enabled: () => now() === 'sweep' && !done('sweep') && atHome(),
-    label: '和拉拉一起大掃除',
+    enabled: () => due('sweep') && atHome(),
+    get label() { return carried('sweep') && now() !== 'sweep' ? '和拉拉一起補大掃除' : '和拉拉一起大掃除'; },
     run: () => {
-      mark('sweep');
+      const late = finish('sweep');
       save.data.clock.min += 60; // an hour of sweeping
       needs.bump('clean', -30);
       needs.love(3);
       build?.give({ paint: 3, wood: 6 });
       game.setMood('smile', 3);
       game.say('掃地、擦窗、把沙發底下的毛線球全部挖出來。整個人（貓）都是灰塵，但是家裡亮晶晶。');
-      setTimeout(() => phone.receive('lala', '打掃的時候在倉庫翻到油漆 3 罐、木板 6 塊，都給你蓋房子用🧹 明天過年囉！'), 1500);
+      setTimeout(() => phone.receive('lala', late ? '打掃的時候在倉庫翻到油漆 3 罐、木板 6 塊，都給你蓋房子用🧹 晚了幾天，新家一樣亮晶晶！' : '打掃的時候在倉庫翻到油漆 3 罐、木板 6 塊，都給你蓋房子用🧹 明天過年囉！'), 1500);
     },
   });
   interactables.push({
     name: 'festZongzi', x: doorIn.x, z: doorIn.z, y: 0, r: 2.6,
-    enabled: () => now() === 'duanwu' && !done('duanwu') && atHome(),
-    label: '和拉拉一起包粽子',
+    enabled: () => due('duanwu') && atHome(),
+    get label() { return carried('duanwu') && now() !== 'duanwu' ? '和拉拉一起補包粽子' : '和拉拉一起包粽子'; },
     run: () => {
-      mark('duanwu');
+      finish('duanwu');
       save.data.clock.min += 60;
       save.addItem('粽子', 4);
       needs.love(3);
@@ -211,10 +262,10 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
     const [gx, gz] = out.grillAt;
     interactables.push({
       name: 'festGrill', x: gx, z: gz, y: 0, r: 2.6,
-      enabled: () => now() === 'moon' && !done('moon'),
-      get label() { return clock.hour >= 17 ? '一起烤肉賞月' : '一起烤肉'; },
+      enabled: () => due('moon'),
+      get label() { return carried('moon') && now() !== 'moon' ? '一起補烤肉' : clock.hour >= 17 ? '一起烤肉賞月' : '一起烤肉'; },
       run: () => {
-        mark('moon');
+        finish('moon');
         save.data.clock.min += 90;
         save.addItem('月餅', 2);
         save.addItem('柚子', 2);
@@ -248,8 +299,26 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
           moon: '中秋節快樂🥮 晚上在埕烤肉，記得回來！',
           xmas: '聖誕快樂🎄 市長在埕擺了一棵聖誕樹，晚上燈會亮喔！',
         };
-        setTimeout(() => phone.receive('lala', lines[f]), 1200);
+        // (三合院擴建: they are away for the work: a word from the road, and the job waits for them)
+        const road = {
+          sweep: '明天就過年了！我們在外面過節，回去那天再一起大掃除喔🧹',
+          cny: '新年快樂🧧 我們在外面過節，回去那天再一起好好過年喔！',
+          duanwu: '端午節快樂🐉 我們在外面過節，回去那天再一起包粽子喔！',
+          moon: '中秋節快樂🥮 我們在外面過節，回去那天再一起烤肉喔！',
+          xmas: '聖誕快樂🎄 我們在外面過節，回去那天再一起看埕上的聖誕樹喔！',
+        };
+        const away = renoAway();
+        setTimeout(() => phone.receive('lala', (away ? road : lines)[f]), 1200);
       }
+    }
+    // 三合院擴建: a festival's job that cannot be done because they are away for the work is noted,
+    // and carried to the day they are back; a carried job is that one day's only (a save without
+    // save.data.fest is left without one, as the game before the work left it)
+    if (save.data.fest || (f && TASKS[f] && renoAway())) {
+      const st = S();
+      if (f && TASKS[f] && renoAway() && !done(f) && !(st.missed?.f === f && st.missed.y === clock.date.year)) { st.missed = { f, y: clock.date.year }; save.update({ fest: st }); }
+      if (st.missed && !renoAway()) returned();
+      if (st.carry && st.carry.day !== clock.day) { st.carry = null; save.update({ fest: st }); }
     }
     show();
     if (f === 'cny' && clock.hour >= 8 && !done('redpacket')) {
@@ -261,5 +330,5 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
     }
   }
   show();
-  return { update, show, FESTIVALS, debug: out };
+  return { update, show, returned, FESTIVALS, debug: out };
 }

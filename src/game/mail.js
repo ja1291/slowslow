@@ -59,6 +59,15 @@ export function createMail({ save, clock, give, onChange, dom }) {
     announce();
     if (dom.panel.classList.contains('show')) render();
   }
+  // a letter this save gets one time only, whatever becomes of it afterwards (thrown away, pushed
+  // out by newer ones): the crew's offer to enlarge the 三合院 (James 2026-12-06 三合院擴建). true = sent
+  function postOnce(letter) {
+    const m = M();
+    if ((m.once || []).includes(letter.id)) return false;
+    m.once = [...(m.once || []), letter.id];
+    post(letter);
+    return true;
+  }
   // take the player's own letters that match out of the box (the daily rent letter replaces the one
   // before it); says which of them still had their gifts inside
   function drop(match) {
@@ -72,6 +81,7 @@ export function createMail({ save, clock, give, onChange, dom }) {
     if (ids.includes(open)) open = null;
     save.update({ mail: m });
     mails = all();
+    onChange?.(unread()); // (the red dot: James 2026-12-06 三合院擴建)
     return out;
   }
   async function fetchMail() {
@@ -283,5 +293,5 @@ export function createMail({ save, clock, give, onChange, dom }) {
   fetchMail();
   setInterval(fetchMail, 5 * 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchMail(); });
-  return { show, unread, post, drop, refresh: fetchMail, get mails() { return mails; } };
+  return { show, unread, post, postOnce, drop, refresh: fetchMail, get mails() { return mails; } };
 }

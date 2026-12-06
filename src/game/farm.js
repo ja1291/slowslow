@@ -85,6 +85,10 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom,
       // bit runs out to x 41.5 and back to z 21, open at its front-right corner to walk in from beside the shop
       fence([A(37.5, 6.5), A(27.5, 6.5)]);
       fence([A(41.5, 10), A(41.5, 21), A(27.5, 21), A(27.5, 16)]);
+      // James 2026-12-06 三合院擴建: once the house is enlarged the base 菜圃 stands behind this one, so
+      // its old fence is no longer the divider on x 27.5: close that side, with a gate (z 10..12.5)
+      // onto the passage beside the house
+      if ((homeFrame.dims?.tier || 0) >= 1) { fence([A(27.5, 6.5), A(27.5, 10)]); fence([A(27.5, 12.5), A(27.5, 16)]); }
       return;
     }
     const fr = lotFrame(site);
