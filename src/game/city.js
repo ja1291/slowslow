@@ -710,6 +710,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   // below, the 捷運 viaducts) hands over each piece of it: addSightDeck(a, b, halfWidth, thick, rail)
   // with a and b = { x, z, h } on its centre line, h the height of its top; thick = how far the
   // slab goes down from there, rail = how far a parapet goes up.
+  const roadDeckSegs = []; // [road, sample, sample] of every drawn road viaduct (for the filler buildings below)
   const ROAD_DECK = 24; // height of a road viaduct's top (layer 1; + 7 a layer above that)
   const sightGrid = new Grid(40);
   let sightN = 0;
@@ -759,7 +760,12 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     const RAMP = 120; // ground to deck height over this distance
     const THICK = 1.6;
     const PAR = 1.0; // parapet height
-    const targetOf = (r) => DECK + 7 * Math.min(3, Math.max(0, (r.lv || 0) - 1));
+    // (James 2026-12-06「不合理的快速道路以及高架」: every viaduct at one height; only where one
+    // crosses over another does it rise, by one level, see `over` below. The OSM layer numbers made
+    // whole expressways 38 or 45 high, so slip roads stood near-vertical and side-by-side decks of
+    // one road sat a few metres apart, sunk into each other)
+    const LEVEL = 7;
+    const targetOf = () => DECK;
     const ek = (p) => Math.round(p[0] / 3) + ',' + Math.round(p[1] / 3);
     const ends = new Map();
     const highs = roads.filter((r) => r.elevated && !(r.lv < 0)); // (layer < 0: a tunnel, not drawn)
@@ -827,6 +833,49 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
         return (s) => h0 + ((h1 - h0) * s) / (total || 1);
       }
       return (s) => (s < R0 ? h0 + ((T - h0) * s) / R0 : s > total - R1 ? h1 + ((T - h1) * (total - s)) / R1 : T);
+    };
+    // A slip road leaving a viaduct runs alongside it for a while before it is clear of it; it used
+    // to start down at once and so sank through the deck it was leaving (and climbed up through
+    // the one it joins). It now keeps the joint's height until it is out from beside the other
+    // deck, then ramps (James 2026-12-06「不合理的快速道路以及高架」).
+    for (const r of highs) {
+      r.deckHold = [0, 1].map((i) => {
+        const p = r.pts[i ? r.pts.length - 1 : 0];
+        const e = ends.get(ek(p));
+        const j = nearHigh(p[0], p[1], r, 3);
+        const mates = new Set([...e.up.filter((o) => o !== r), ...(j ? [j.r] : [])]);
+        if (!mates.size) return 0;
+        let held = 0;
+        for (let s2 = 0; s2 < r.deckLen * 0.45; s2 += 4) {
+          const ss = i ? r.deckLen - s2 : s2;
+          let k = 1;
+          while (k < r.deckCum.length - 1 && r.deckCum[k] < ss) k++;
+          const [ax, az] = r.pts[k - 1];
+          const [bx, bz] = r.pts[k];
+          const L = Math.hypot(bx - ax, bz - az) || 1;
+          const t = Math.max(0, Math.min(1, (ss - r.deckCum[k - 1]) / L));
+          const x = ax + (bx - ax) * t;
+          const z = az + (bz - az) * t;
+          let beside = false;
+          for (const o of hiGrid.query(x - 12, z - 12, x + 12, z + 12, tmpH)) {
+            if (!mates.has(o.r)) continue;
+            const ol = Math.hypot(o.bx - o.ax, o.bz - o.az) || 1;
+            if (Math.abs(((o.bx - o.ax) * (bx - ax) + (o.bz - o.az) * (bz - az)) / (ol * L)) < 0.8) continue;
+            const [qx, qz] = closestOnSeg(x, z, o.ax, o.az, o.bx, o.bz);
+            if (Math.hypot(qx - x, qz - z) < o.r.deckW + r.deckW - 0.5) { beside = true; break; }
+          }
+          if (!beside) break;
+          held = s2 + 4;
+        }
+        return held;
+      });
+    }
+    const held = (r, h0, h1) => {
+      const H0 = r.deckEnd[0].kind === 'ground' ? 0 : r.deckHold[0];
+      const H1 = r.deckEnd[1].kind === 'ground' ? 0 : r.deckHold[1];
+      if (!H0 && !H1) return profile(r, h0, h1);
+      const inner = profile({ deckT: r.deckT, deckLen: Math.max(1, r.deckLen - H0 - H1) }, h0, h1);
+      return (s) => (s < H0 ? h0 : s > r.deckLen - H1 ? h1 : inner(s - H0));
     };
     const endH = (r, i) => {
       const e = r.deckEnd[i];
@@ -901,7 +950,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       for (let round = 0; round < 4; round++) {
         for (const r of highs) {
           if (down.has(r)) continue;
-          const h = profile(r, endH(r, 0), endH(r, 1));
+          const h = held(r, endH(r, 0), endH(r, 1));
           r.height = (s) => Math.max(0.05, h(Math.max(0, Math.min(r.deckLen, s))));
         }
       }
@@ -914,6 +963,89 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       if (!more) break;
     }
     const decks = highs.filter((r) => !down.has(r));
+    // Where one viaduct crosses another, the one higher there already (or, level, the higher OSM
+    // layer; a slip road over a main road) goes over: it rises to a level above the other just
+    // around the crossing and comes back down either side at a gentle slope.
+    {
+      const tmpC = [];
+      const seen = new Set();
+      const hump = new Map(); // road → [{ s, need, half }]
+      for (const r of decks) {
+        for (let i = 0; i < r.pts.length - 1; i++) {
+          const [ax, az] = r.pts[i];
+          const [bx, bz] = r.pts[i + 1];
+          const L = r.deckCum[i + 1] - r.deckCum[i];
+          if (L < 0.05) continue;
+          for (const o of hiGrid.query(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), tmpC)) {
+            if (o.r === r || down.has(o.r)) continue;
+            const key = r.id < o.r.id ? `${r.id}|${i}|${o.r.id}|${o.i}` : `${o.r.id}|${o.i}|${r.id}|${i}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const dx = bx - ax;
+            const dz = bz - az;
+            const ex = o.bx - o.ax;
+            const ez = o.bz - o.az;
+            const den = dx * ez - dz * ex;
+            const ol = Math.hypot(ex, ez) || 1;
+            // (not the two directions of one road crossing over at a slant: they are one deck there)
+            if (Math.abs(den) < 1e-6 || Math.abs((dx * ex + dz * ez) / (L * ol)) > 0.7 || (r.name && r.name === o.r.name)) continue;
+            const t = ((o.ax - ax) * ez - (o.az - az) * ex) / den;
+            const u = ((o.ax - ax) * dz - (o.az - az) * dx) / den;
+            if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+            const sA = r.deckCum[i] + L * t;
+            const sB = o.r.deckCum[o.i] + ol * u;
+            const hA = r.height(sA);
+            const hB = o.r.height(sB);
+            if (Math.abs(hA - hB) >= LEVEL || (hA < 3 && hB < 3)) continue;
+            const aOver = hA > hB + 0.5 || (Math.abs(hA - hB) <= 0.5 && ((r.lv || 0) > (o.r.lv || 0) || ((r.lv || 0) === (o.r.lv || 0) && (r.kind === 'link') > (o.r.kind === 'link')) || ((r.lv || 0) === (o.r.lv || 0) && (r.kind === 'link') === (o.r.kind === 'link') && r.id > o.r.id)));
+            const [top, s0, under] = aOver ? [r, sA, hB] : [o.r, sB, hA];
+            const half = (r.deckW + o.r.deckW) / Math.sqrt(Math.max(0.1, 1 - ((dx * ex + dz * ez) / (L * ol)) ** 2));
+            if (!hump.has(top)) hump.set(top, []);
+            hump.get(top).push({ s: s0, need: under + LEVEL, half });
+          }
+        }
+      }
+      // a rise that reaches the end of its road carries on into whatever meets it there, so the
+      // joint stays level (several rounds: it can run on through short pieces)
+      const val = (hs, s) => hs.reduce((h, q) => Math.max(h, q.need - Math.max(0, Math.abs(s - q.s) - q.half) * 0.18), 0);
+      const joinsTo = new Map(); // road → roads whose end lands partway along it
+      for (const o of decks) o.deckEnd.forEach((e, i) => { if (e.kind === 'join' && !down.has(e.to)) { if (!joinsTo.has(e.to)) joinsTo.set(e.to, []); joinsTo.get(e.to).push([o, i, e.s]); } });
+      const done = new Set();
+      for (let round = 0; round < 6; round++) {
+        let more = false;
+        for (const [r, hs] of [...hump]) {
+          const add = (o, s2, need) => {
+            const k = `${o.id}|${Math.round(s2)}|${Math.round(need * 10)}`;
+            if (done.has(k) || need <= o.height(s2) + 0.05) return;
+            done.add(k);
+            if (!hump.has(o)) hump.set(o, []);
+            hump.get(o).push({ s: s2, need, half: 0 });
+            more = true;
+          };
+          for (const i of [0, 1]) {
+            const s2 = i ? r.deckLen : 0;
+            const v = val(hs, s2);
+            if (v <= r.height(s2) + 0.05) continue;
+            const e = r.deckEnd[i];
+            if (e.kind === 'node') for (const o of ends.get(e.key).up) { if (o === r || down.has(o)) continue; add(o, ek(o.pts[0]) === e.key ? 0 : o.deckLen, v); }
+            else if (e.kind === 'join' && !down.has(e.to)) add(e.to, e.s, v);
+          }
+          for (const [o, i, s2] of joinsTo.get(r) || []) {
+            const v = val(hs, s2);
+            if (v > r.height(s2) + 0.05) add(o, i ? o.deckLen : 0, v);
+          }
+        }
+        if (!more) break;
+      }
+      for (const [r, hs] of hump) {
+        const base = r.height;
+        r.height = (s) => {
+          let h = base(s);
+          for (const q of hs) h = Math.max(h, q.need - Math.max(0, Math.abs(s - q.s) - q.half) * 0.18);
+          return h;
+        };
+      }
+    }
     // dense samples along each deck: x, z, s, h and the unit normal (with a capped miter at bends)
     const STEP = 10;
     for (const r of decks) {
@@ -950,6 +1082,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
         return { x, z, s, h: r.height(s), nx: -dz * k, nz: dx * k, ux: dx, uz: dz };
       });
       r.deckS = S;
+      for (let i = 0; i < S.length - 1; i++) roadDeckSegs.push([r, S[i], S[i + 1]]);
     }
     // is (x, z) at height y on some other deck (inside its edges)?
     const deckGrid = new Grid(40);
@@ -2560,6 +2693,27 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       for (const b of bldgs) {
         if (b.dead) continue;
         for (const k of mine) if (Math.abs(b.x - k.x) < 40 && Math.hypot(b.x - k.x, b.z - k.z) < k.r + b.r + 1) { b.dead = 1; mrtCleared++; break; }
+      }
+    }
+  }
+  // A filler building tall enough to stick up through a road viaduct (193 of them, James
+  // 2026-12-06「不合理的快速道路以及高架」) comes down, like those under the 捷運 viaducts; low ones
+  // stay under the deck. Done last of all, after every lot, so nothing that was placed moves.
+  if (!(cacheOk && fromCache)) {
+    const g = new Grid(40);
+    for (const sg of roadDeckSegs) {
+      const [r, a, b] = sg;
+      g.add(sg, Math.min(a.x, b.x) - r.deckW, Math.min(a.z, b.z) - r.deckW, Math.max(a.x, b.x) + r.deckW, Math.max(a.z, b.z) + r.deckW);
+    }
+    const tmpV = [];
+    for (const b of bldgs) {
+      if (b.dead) continue;
+      const rad = Math.hypot(b.w, b.d) / 2;
+      for (const [r, a, q] of g.query(b.x - rad, b.z - rad, b.x + rad, b.z + rad, tmpV)) {
+        const L2 = (q.x - a.x) ** 2 + (q.z - a.z) ** 2 || 1;
+        const t = Math.max(0, Math.min(1, ((b.x - a.x) * (q.x - a.x) + (b.z - a.z) * (q.z - a.z)) / L2));
+        const d = Math.hypot(b.x - a.x - (q.x - a.x) * t, b.z - a.z - (q.z - a.z) * t);
+        if (d < r.deckW + rad * 0.8 && b.h > a.h + (q.h - a.h) * t - 2.2) { b.dead = 1; break; }
       }
     }
   }
