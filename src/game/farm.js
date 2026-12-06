@@ -475,10 +475,11 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom,
 
   // ---- 管家 (James 2026-12-06, keeper.js): the whole garden in one go, every morning ----
   // Ripe crops are picked into the bag (or the storeroom, for flowers), never sold. Every empty plot
-  // is planted: what grew there last time, else `crop` (picked in the 管家 panel). Seeds and 肥料
+  // is planted with a seed picked completely at random (James 2026-12-06 「沒有規則 完全隨機 這樣長期比較
+  // 均衡」): one of the kinds in the bag when there are any, else any kind the shops sell. Seeds and 肥料
   // come out of the bag first; when there are none, `buy(price)` pays the shop price from 小咪's
   // 小魚乾 (it says no when she can't). Then 肥料 on whatever has none yet, and water for all.
-  function keeper({ crop, buy }) {
+  function keeper({ buy }) {
     tick();
     const r = { got: {}, planted: 0, fert: 0, watered: 0, spent: 0, short: 0 };
     const bag = () => save.data.bag || (save.data.bag = {});
@@ -497,10 +498,11 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom,
         harvest(i, true);
       }
       if (!p.crop) {
-        const want = [p.last, crop].filter((k, j, a) => k && CROPS[k] && a.indexOf(k) === j);
-        // a seed in the bag first (either choice); then buy, but only what the shops sell (not 花市-only ones)
-        let k = want.find((q) => (bag()[seedName(q)] || 0) > 0);
-        if (!k) k = want.find((q) => !CROPS[q].rare);
+        const inBag = Object.keys(CROPS).filter((q) => (bag()[seedName(q)] || 0) > 0);
+        // (花市-only seeds are never bought; with too few 小魚乾 for the one drawn, another is drawn)
+        const pool = inBag.length ? inBag : Object.keys(CROPS).filter((q) => !CROPS[q].rare && (save.data.fish || 0) >= CROPS[q].seed);
+        const k = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+        if (!k) r.short += 1;
         if (k && take(seedName(k), CROPS[k].seed)) {
           Object.assign(p, { crop: k, last: k, grown: 0, watered: -1, fert: false, fertUsed: false });
           r.planted += 1;

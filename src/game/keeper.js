@@ -16,8 +16,6 @@
 import * as THREE from 'three';
 import { toon, withOutline } from '../parts.js';
 import { buildPerson } from './lala.js';
-import { CROPS, seedName } from './furniture.js';
-import { iconOf } from './icons.js';
 import { snap } from './thumbs.js';
 import { play } from './sfx.js';
 
@@ -31,7 +29,7 @@ export const KEEPER = {
   plus: { clean: 10, dishwasher: 2 },
 };
 const SERVICES = [
-  { k: 'farm', ic: '🌱', name: '照顧菜園', what: '收成（放進背包，不幫忙賣）、每一格都種滿、施肥、澆水。背包沒有種子或肥料時，照商店價格用小魚乾買。' },
+  { k: 'farm', ic: '🌱', name: '照顧菜園', what: '收成（放進背包，不幫忙賣）、每一格都種滿（種什麼隨機）、施肥、澆水。背包沒有種子或肥料時，照商店價格用小魚乾買。' },
   { k: 'pets', ic: '🐾', name: '摸摸街貓街犬', what: `去看家附近已經是朋友的街貓街犬（最多 ${KEEPER.maxPets} 隻），好感跟小咪自己去一樣會增加，一天一次。` },
   { k: 'clean', ic: '🧹', name: '打掃家裡', what: `拉拉、高市長好感度各 +${KEEPER.plus.clean}（不算在每天的上限裡）。順便洗碗盤；家裡有洗碗機的話，兩人再各 +${KEEPER.plus.dishwasher}。` },
 ];
@@ -53,7 +51,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 export function createKeeper(scene, { save, clock, world, player, bubbles, thoughts, mail, farm, explore, affinity, kitchen = () => null, homeAt = () => null, panel, onChange }) {
   const S = () => {
     const d = save.data;
-    if (!d.keeper) d.keeper = { on: { farm: false, pets: false, clean: false }, crop: 'bokchoy', done: { farm: -9, pets: -9, clean: -9 }, miss: -9, log: null };
+    if (!d.keeper) d.keeper = { on: { farm: false, pets: false, clean: false }, done: { farm: -9, pets: -9, clean: -9 }, miss: -9, log: null };
     return d.keeper;
   };
   const persist = () => { save.update({ keeper: S() }); onChange?.(); };
@@ -102,7 +100,7 @@ export function createKeeper(scene, { save, clock, world, player, bubbles, thoug
       if (k === 'farm') {
         const fee = feeOf('farm');
         pay(fee);
-        const r = farm.keeper({ crop: st.crop, buy: (price) => { if (fish() < price) return false; save.addFish(-price); return true; } });
+        const r = farm.keeper({ buy: (price) => { if (fish() < price) return false; save.addFish(-price); return true; } });
         log.paid += r.spent;
         const got = Object.entries(r.got).map(([n, c]) => `${n} ${c}`).join('、');
         log.lines.push(`🌱 菜園（${fee} 條）：${got ? `收成 ${got}；` : ''}種下 ${r.planted} 格、施肥 ${r.fert} 格、澆水 ${r.watered} 格${r.spent ? `；買種子和肥料 ${r.spent} 條` : ''}${r.short ? `；小魚乾不夠，${r.short} 樣沒買到` : ''}。`);
@@ -280,11 +278,7 @@ export function createKeeper(scene, { save, clock, world, player, bubbles, thoug
       const fee = s.k === 'farm' ? `${farm.plotCount()} 格 × ${KEEPER.fee.farm} 條` : s.k === 'pets' ? `${pets.length} 隻 × ${KEEPER.fee.pets} 條` : `${KEEPER.fee.clean} 條`;
       const today = st.done[s.k] === day ? '<em class="kp-done">今天做好了 ✓</em>' : on && st.miss === day ? '<em>小魚乾不夠，等夠了今天就來</em>' : on ? '<em>等早上 7 點</em>' : '';
       let extra = '';
-      if (s.k === 'farm') {
-        const bag = save.data.bag || {};
-        const keys = Object.keys(CROPS).filter((k) => !CROPS[k].rare || (bag[seedName(k)] || 0) > 0);
-        extra = `<div class="kp-crop"><small>空的菜圃（之前沒種過的）要種：</small><div class="kp-seeds">${keys.map((k) => `<button class="chip${st.crop === k ? ' on' : ''}" data-crop="${k}"><img src="${iconOf('seed', k)}" alt="">${CROPS[k].name}<small>${CROPS[k].days} 天・${CROPS[k].seed} 條</small></button>`).join('')}</div></div>`;
-      }
+      if (s.k === 'farm') extra = '<small class="kp-crop">空的菜圃隨機挑種子種：背包有種子就從背包的種子裡隨機挑，沒有才隨機買一包商店有賣的。</small>';
       return `<div class="kp-card${on ? ' on' : ''}"><div class="kp-top"><b>${s.ic} ${s.name}</b><button class="chip${on ? ' buy' : ''}" data-tog="${s.k}">${on ? '已僱用' : '僱用'}</button></div>
         <small>${s.what}</small><small class="kp-fee">每天 ${feeOf(s.k, s.k === 'pets' ? pets.length : null)} 條（${fee}${allOn() ? '，全包 9 折' : ''}）${today}</small>${extra}</div>`;
     }).join('');
@@ -293,8 +287,7 @@ export function createKeeper(scene, { save, clock, world, player, bubbles, thoug
     body.innerHTML = `<div class="kp-head"><img src="${face()}" alt=""><div><b>${KEEPER.name}</b><small>灰白頭髮、深藍制服配白圍裙，說話溫溫的、做事很俐落。每天早上 7 點來上班，按天收工錢；三樣都請有 9 折。工錢不夠那天她會留信，等小魚乾夠了當天再來。</small></div></div>
       ${rows}<div class="kp-total">每天大約 <b>${total}</b> 條${allOn() ? '（全包 9 折）' : ''}，種子、肥料不夠時另外照商店價格算。</div>${log}`;
     body.querySelectorAll('[data-tog]').forEach((b) => { b.onclick = () => { const k = b.dataset.tog; st.on[k] = !st.on[k]; persist(); render(); if (st.on[k]) setTimeout(() => work(), 400); }; });
-    body.querySelectorAll('[data-crop]').forEach((b) => { b.onclick = () => { st.crop = b.dataset.crop; persist(); render(); }; });
-  }
+      }
   function open() { panel.classList.add('show'); render(); }
   function close() { panel.classList.remove('show'); }
 
