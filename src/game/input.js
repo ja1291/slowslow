@@ -1,4 +1,5 @@
-// Input: on-screen joystick + buttons for phones, WASD / arrows / Space / E for keyboards.
+// Input: on-screen joystick + buttons for phones, WASD / arrows / Space / E / F / Esc for keyboards.
+import { closeTop, layerOpen } from './esc.js';
 // Produces a move vector in screen terms (x right, y up, length 0..1) and button edges.
 
 // Fingers on the screen are counted from pointerdown / pointerup, and a phone does not always
@@ -39,15 +40,25 @@ export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }
   const KEYMAP = {
     KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
     KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-    ShiftLeft: 'run', ShiftRight: 'run',
   };
+  // (James 2026-12-06: 單擊 Shift 是「切換」跑步, like R; it used to be hold-to-run)
   // typing in a text box (從頭開始 confirmation): the keys are for the box, not the cat
   const typing = (e) => e.isComposing || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '');
   window.addEventListener('keydown', (e) => {
+    // Esc: close the topmost open panel, one layer a press (James 2026-12-06, esc.js);
+    // in a text box it only lets go of the box
+    if (e.code === 'Escape' && !e.repeat) {
+      if (typing(e)) { e.target.blur?.(); return; }
+      if (closeTop()) e.preventDefault();
+      return;
+    }
     if (e.repeat || typing(e)) return;
     if (KEYMAP[e.code]) { keys.add(KEYMAP[e.code]); e.preventDefault(); }
     if (e.code === 'Space') { jumpEdge = true; e.preventDefault(); }
-    if (e.code === 'KeyE' || e.code === 'Enter') actEdge = true;
+    // F (and E / Enter): the on-screen action button, whatever it says now (出門, 開車, 下車, 交談…)
+    // (James 2026-12-06); not while a panel is open, so it can't reach the cat behind the panel
+    if ((e.code === 'KeyF' || e.code === 'KeyE' || e.code === 'Enter') && !layerOpen()) actEdge = true;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') setRun(!runToggle);
     if (e.code === 'KeyR') setRun(!runToggle);
     if (e.code === 'KeyC') resetEdge = true;
     if (e.code === 'KeyQ') lookX -= 0.35;
