@@ -2956,7 +2956,7 @@ homeLevelRef = createHomeLevel({ save, clock, home, realty, needs, affinity, tho
 needs.setSleepMult(() => homeLevelRef.sleepMult());
 upkeepRef = createUpkeep(scene, { city, world, save, clock, home, realty, phone, thoughts, inFamily: () => world.isFlat(player.pos) && atFamilyHome(), onComfort: () => home.recheck(), onChange: () => hud() });
 extraPlaces.push(...upkeepRef.places());
-// 慢慢食堂 (James 2026-12-06, outing.js): take 拉拉 or 高市長 out for a meal
+// 慢其林三星餐酒館 (James 2026-12-06, outing.js): take 拉拉 or 高市長 out for a meal
 const outing = createOuting(scene, { city, world, save, clock, needs, thoughts, affinity, phone, lala, gao, give: (g) => giveGift(g), onChange: () => hud() });
 extraPlaces.push(...outing.places());
 $('btn-homelv').onclick = () => { closeMenu(); homeLevelRef.open(); };

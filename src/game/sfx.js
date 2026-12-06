@@ -596,7 +596,7 @@ export function createSfx({ enabled = true } = {}) {
       if (!ok('jiao', 600)) return;
       [[0, 900], [0.06, 820], [0.18, 950], [0.24, 860], [0.33, 900]].forEach(([t, f], i) => strike({ t, f, partials: MAT.wood, vol: 0.07 / (1 + i * 0.4), tick: 0.7, pan: i % 2 ? 0.15 : -0.15 }));
     },
-    // a camera shutter (慢慢食堂's 合照, James 2026-12-06): the mirror's click and the curtain
+    // a camera shutter (慢其林三星餐酒館's 合照, James 2026-12-06): the mirror's click and the curtain
     shutter() { if (!ok('shutter', 400)) return; noise({ dur: 0.03, vol: 0.08, type: 'bandpass', f: 3200, q: 1.5, attack: 0.001 }); strike({ t: 0.005, f: 1900, partials: MAT.plastic, vol: 0.05, tick: 0.6 }); noise({ t: 0.07, dur: 0.05, vol: 0.06, type: 'bandpass', f: 2400, q: 1.2, attack: 0.002 }); },
     // trouble in class: two low bells, falling, not a beeping alarm
     alarm() { if (!ok('alarm', 4000)) return; strike({ f: 523, partials: MAT.tubular, vol: 0.05 }); strike({ t: 0.5, f: 415, partials: MAT.tubular, vol: 0.05 }); },

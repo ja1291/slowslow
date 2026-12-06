@@ -2545,7 +2545,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       }
     }
   }
-  // 慢慢食堂 (James 2026-12-06, outing.js: 帶家人出門吃飯): a corner restaurant near each home, inland
+  // 慢其林三星餐酒館 (James 2026-12-06, outing.js: 帶家人出門吃飯): a corner restaurant near each home, inland
   // of the house. Found after everything else, so nothing older moves.
   {
     const o = { late: true, extra: true, gen5: true, post: true };

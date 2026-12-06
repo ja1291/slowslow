@@ -5,7 +5,7 @@ import { play } from './sfx.js';
 
 // 帶家人出門約會吃飯 (James 2026-12-06 picked it from five daily 小魚乾 ideas: 「帶拉拉或高市長去城裡的
 // 餐廳、咖啡廳…60–200 條。好感度會加成，而且不算進每天的上限，還會留一張合照放進收藏室」; his rule that
-// every activity needs a real landmark). The city had no restaurant, so: 慢慢食堂, a small corner
+// every activity needs a real landmark). The city had no restaurant, so: 慢其林三星餐酒館, a small corner
 // restaurant near each home (city.js lots `dine` / `dineY`), pin on the map.
 //
 //   * Walk up to its door and call 拉拉 or 高市長 out (they must be free: not away, not asleep, not
@@ -78,7 +78,7 @@ export function datePhoto(who, menuKey) {
   g.fillStyle = '#ffffffcc';
   g.font = 'bold 13px "Noto Sans TC", "PingFang TC", sans-serif';
   g.textAlign = 'right';
-  g.fillText(`慢慢食堂・${M.name}`, 248, 14);
+  g.fillText(`慢其林三星餐酒館・${M.name}`, 248, 14);
   pics[key] = c;
   return c;
 }
@@ -88,7 +88,7 @@ for (const who of Object.keys(WHO)) {
   for (const m of MENUS) {
     CATALOG[photoId(who, m.k)] = {
       name: `和${WHO[who].name}的${m.name}合照`, price: 0, sold: [], gift: true, date: true, cat: 'small', small: true, points: m.k === 'feast' ? 12 : 8, w: 1.0, d: 0.5,
-      desc: `在慢慢食堂吃${m.name}那天拍的。${m.dish}。`,
+      desc: `在慢其林三星餐酒館吃${m.name}那天拍的。${m.dish}。`,
       build(g) {
         const f = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.82, 0.08), toon(m.k === 'feast' ? '#c9a440' : '#b88a5c'));
         f.position.set(0, 0.5, 0);
@@ -120,7 +120,7 @@ function signTex(text) {
   const g = c.getContext('2d');
   g.fillStyle = '#6a3f2e'; g.fillRect(0, 0, 384, 96);
   g.fillStyle = '#ffe9c2';
-  g.font = 'bold 48px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+  g.font = 'bold 40px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(text, 192, 50);
   const t = new THREE.CanvasTexture(c);
@@ -151,7 +151,7 @@ function drawShop(scene, city, world, l, door) {
   for (const x of [-6.8, -1.6, 1.6, 6.8]) add(g, B(0.3, H - 1.6, 0.3), wood, x, (H - 1.6) / 2, zc + D / 2 - 0.1);
   const awn = add(g, B(W + 0.4, 0.15, 1.8), toon('#2f5a46'), 0, H - 1.9, zc + D / 2 + 0.8);
   awn.rotation.x = 0.3;
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(8, 1.3), new THREE.MeshBasicMaterial({ map: signTex('慢慢食堂') }));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 1.3), new THREE.MeshBasicMaterial({ map: signTex('慢其林三星餐酒館') }));
   sign.position.set(0, H - 0.8, zc + D / 2 + 0.02);
   g.add(sign);
   // inside: two tables with lamps
@@ -177,7 +177,7 @@ function drawShop(scene, city, world, l, door) {
   city.addColliders([{ min: new THREE.Vector3(c.x - ex, 0, c.z - ez), max: new THREE.Vector3(c.x + ex, H, c.z + ez), enabled: true }]);
   const front = new THREE.Vector3(-0.5, 0, zc + D / 2 + 2).applyMatrix4(g.matrixWorld);
   world.interactables.push({ name: l.purpose, x: front.x, z: front.z, y: 0, r: 4, get label() { return door.label(); }, run: () => door.open() });
-  return { name: '慢慢食堂', x: front.x, z: front.z, kind: 'food', major: false };
+  return { name: '慢其林三星餐酒館', x: front.x, z: front.z, kind: 'food', major: false };
 }
 
 const css = `
@@ -225,7 +225,7 @@ export function createOuting(scene, { city, world, save, clock, needs, thoughts,
   let busyNow = false;
 
   const door = {
-    label: () => (doneToday() ? '慢慢食堂（今天已經約過了）' : '慢慢食堂・約家人出來吃飯'),
+    label: () => (doneToday() ? '慢其林三星餐酒館（今天已經約過了）' : '慢其林三星餐酒館・約家人出來吃飯'),
     open: () => show(),
   };
   const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
@@ -234,7 +234,7 @@ export function createOuting(scene, { city, world, save, clock, needs, thoughts,
     const fish = save.data.fish || 0;
     const done = doneToday();
     if (busy(chosen) && !busy(chosen === 'lala' ? 'gao' : 'lala')) chosen = chosen === 'lala' ? 'gao' : 'lala';
-    el.innerHTML = `<div class="card"><h3><span>🍽️ 慢慢食堂</span><button class="chip" data-x>關閉</button></h3>
+    el.innerHTML = `<div class="card"><h3><span>🍽️ 慢其林三星餐酒館</span><button class="chip" data-x>關閉</button></h3>
       <div class="sub">打電話約家人出來吃一頓。一起吃飯的好感度不算每天的上限，每次都會拍一張合照（相框放進倉庫，可以擺在收藏室）。一天約一次。${done ? '<br><b style="color:#c0504d">今天已經約過了，明天再來。</b>' : ''}</div>
       <div class="who">${Object.entries(WHO).map(([k, p]) => { const b = busy(k); return `<button data-w="${k}" class="${chosen === k ? 'on' : ''}" ${b || done ? 'disabled' : ''}>${k === 'lala' ? '👩' : '👨'} 約${p.name}<br><small>${b || `好感 ♥${affinity.heartsOf?.(k) ?? ''}`}</small></button>`; }).join('')}</div>
       ${MENUS.map((m) => { const ok = !done && !busy(chosen) && menuOpen(m) && fish >= m.price; const have = S().photos.includes(photoId(chosen, m.k)); return `<button class="menu" data-m="${m.k}" ${ok ? '' : 'disabled'}><span class="ic">${m.icon}</span><span class="t"><b>${m.name}</b>・${m.dish}<br><small>${hhmm(m.from)}～${hhmm(m.to)}・${m.hours} 小時・好感 +${m.heart}${have ? '・合照已收集' : '・新合照'}</small></span><b class="p">🐟 ${m.price}</b></button>`; }).join('')}

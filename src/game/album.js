@@ -197,10 +197,10 @@ function buildPages() {
     id: `fortune_${i}`, name: fortuneName(i), desc: f[1].join('，') + '。', pic: () => slipPic(i), flag: (ex, d) => (d?.temple?.seen || []).includes(i),
     hint: '到任何一間福德宮（06:00～21:00）添香油錢求籤，一天一支。香油錢越多，好籤越多。',
   }));
-  // 合照 (James 2026-12-06, outing.js): the photos from 慢慢食堂
+  // 合照 (James 2026-12-06, outing.js): the photos from 慢其林三星餐酒館
   const dates = DATE_PHOTOS.map(({ who, menu, id }) => ({
     id, name: CATALOG[id].name, item: id, desc: CATALOG[id].desc, pic: () => thumbOf('item', id), flag: (ex, d) => (d?.outing?.photos || []).includes(id),
-    hint: `到慢慢食堂約${who === 'lala' ? '拉拉' : '高市長'}吃「${menu.name}」（${menu.price} 條）。`,
+    hint: `到慢其林三星餐酒館約${who === 'lala' ? '拉拉' : '高市長'}吃「${menu.name}」（${menu.price} 條）。`,
   }));
   return [
     { key: 'civic', name: '城市建設', list: civic },
@@ -389,8 +389,8 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give, o
     ['fortuneTop', '上上大吉', '求到一支上上籤', 30, () => [save.data.temple?.top || 0, 1]],
     ['temple5', '拜拜走透透', '在 5 間不同的福德宮拜過拜', 40, () => [(save.data.temple?.visited || []).length, 5]],
     ['templeAll', '土地公都認識我', `${TEMPLE_COUNT} 間福德宮全部拜過`, 150, () => [(save.data.temple?.visited || []).length, TEMPLE_COUNT]],
-    ['date1', '第一次約吃飯', '在慢慢食堂約家人吃一頓', 10, () => [save.data.outing?.n || 0, 1]],
-    ['date10', '常常一起吃飯', '在慢慢食堂約家人吃 10 次', 50, () => [save.data.outing?.n || 0, 10]],
+    ['date1', '第一次約吃飯', '在慢其林三星餐酒館約家人吃一頓', 10, () => [save.data.outing?.n || 0, 1]],
+    ['date10', '常常一起吃飯', '在慢其林三星餐酒館約家人吃 10 次', 50, () => [save.data.outing?.n || 0, 10]],
     ['buskerAll', '街頭藝術的朋友', '4 種街頭藝人的回禮都收到了', 40, () => [countSeen('busker'), total('busker')]],
   ];
   // 圖鑑徽章 (James 2026-12-05: 圖鑑收集的獎勵加好一點，吸引玩家去蒐集；徽章可以放在收藏室). Every page of
