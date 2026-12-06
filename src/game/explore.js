@@ -1347,7 +1347,18 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
   // ---- street cats ----
   // its patch: on the pavement by the secret place it hangs round, a little way along the street
   const homeOf = (def) => {
-    const sp = spotById(def.near) || spots[0];
+    // 街貓街犬爆量 (James 2026-12-06「為啥有玩家的野貓野犬爆量了在路上閒晃?」): 中和/新店/中正/大安's
+    // named places (gardenZhonghe…) have no lot on the map, so their 80 animals all fell back to
+    // spots[0], the 本里 garden, and crowded the streets round home once those districts opened (a
+    // 永和 player, or the shared world where the other player's districts are open). Now an animal whose
+    // place is missing lives by another place of its own district, spread one per place; with none, it
+    // isn't put anywhere (never in another district).
+    let sp = spotById(def.near);
+    if (!sp) {
+      const own = def.spots.map(spotById).filter(Boolean);
+      const i = Number(/_(\d+)$/.exec(def.id)?.[1] || 0);
+      sp = own.length ? own[i % own.length] : null;
+    }
     if (!sp) return null;
     const [kx, kz] = sp.kerb || [sp.x, sp.z];
     const ux = sp.ux ?? 1;
