@@ -150,7 +150,8 @@ function buildPages() {
   // the secret places by kind, for the achievements
   const spotsOf = (kind) => SPOTS.filter((s) => s.kind === kind).map((s) => s.id);
   // 城市建設 (James 2026-12-05): each lot once it has been built (civic.js)
-  const civic = CIVIC_LOTS.map((l) => ({
+  // (捷運 stations have their own page of stamps, James 2026-12-06: not in this one)
+  const civic = CIVIC_LOTS.filter((l) => l.kind !== 'mrt').map((l) => ({
     id: l.id, name: l.name, civic: l.id, desc: `${l.effect}`,
     pic: () => snap(`civic:${l.id}:${Object.keys(l.opts)[0]}`, () => civicBare(civicModel(l.id, Object.keys(l.opts)[0], 'brick', false)), { angle: 0.6, tilt: 0.45, pad: 1.1 }),
     hint: `選單「城市建設」，捐小魚乾蓋${l.name}（${l.fish} 條，有 ${Object.keys(l.opts).length} 種樣子可以挑）。`,

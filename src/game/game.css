@@ -1077,3 +1077,19 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 /* 線上看到對方: wave / heart when the other cat is close by */
 .world-emotes { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); display: none; gap: 8px; z-index: 6; }
 .world-emotes.show { display: flex; }
+
+/* 慢慢捷運 (James 2026-12-06, mrt.js): the route map in the 🚇 捷運 tab and the pick-a-stop panel */
+.mrt-map-row { list-style: none; padding: 4px 0 2px; text-align: center; }
+.mrt-map { width: 100%; max-height: 56vh; display: block; margin: 0 auto; background: #fffaf0; border-radius: 14px; }
+.mrt-map .mrt-stop.can { cursor: pointer; }
+.mrt-map .mrt-stop.dim { opacity: 0.38; }
+.mrt-legend { margin: 6px 0 2px; font-size: 11px; color: #7a6a5a; line-height: 1.9; }
+.mrt-legend span { display: inline-block; margin: 0 5px; white-space: nowrap; }
+.mrt-legend i.d { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 3px; vertical-align: -1px; box-sizing: border-box; }
+.mrt-legend i.d.built { background: #3f7fd0; border: 2px solid #fff; box-shadow: 0 0 0 1px #3f7fd0; }
+.mrt-legend i.d.busy { background: #f6d76a; border: 1.5px solid #8a6a1a; }
+.mrt-legend i.d.open { background: #fff; border: 2.5px solid #3f7fd0; }
+.mrt-legend i.d.locked { background: #c9c6bf; border: 1.5px solid #a9a59c; }
+.mrt-legend i.l { display: inline-block; width: 18px; height: 0; margin-right: 3px; vertical-align: 3px; border-top: 4px solid #3f7fd0; }
+.mrt-legend i.l.off { border-top: 3px dotted #3f7fd0; opacity: 0.55; }
+.mrt-chip { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }

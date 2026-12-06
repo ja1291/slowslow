@@ -17,6 +17,7 @@ import { mulberry } from './city.js';
 //   people waiting get on and a few get off. 小咪 can ride it from any stop to any other.
 
 const ACTS = {
+  mrt: { hours: [[6, 24]], n: 3, acts: ['stroll', 'stand', 'stroll'] }, // (捷運出入口, James 2026-12-06)
   lamp: { hours: [[18, 23]], n: 2, acts: ['stroll'] },
   cats: { hours: [[7, 19]], n: 2, acts: ['crouch', 'stand'] },
   bus: { hours: [[6, 23]], n: 3, acts: ['wait'] },
@@ -81,7 +82,7 @@ const ACTS = {
   skRiver: { hours: [[7, 20]], n: 3, by: { steps: ['kid', 'kid', 'sit'], bamboo: ['stroll', 'stand'], bridge: ['photo', 'stand', 'stroll'] } },
 };
 // about how many people a day each kind of place sees (the 回饋金 letter says it)
-export const DAILY_USE = { lamp: 60, cats: 25, bus: 120, play: 70, garden: 20, garden2: 45, shop: 0, shelter: 40, river: 80, center: 110, sanPark: 140, temple: 90, creek: 60, ferry: 75, heritage: 85, bridge: 160, wharf: 150, gold: 55, bank: 70, tpBridge: 140, dock: 150, dihua: 110, expo: 170, blvd: 90, yuanshan: 100, artpark: 120, fuhe: 150, park4: 140, lehua: 180, bopiliao: 110, longshan: 170, ximen: 190, hotspring: 140, bathhouse: 100, beitouPark: 90, skywalk: 200, elephant: 150, village44: 120, plaza: 210, hongludi: 140, huaxin: 150, zhPark: 120, bitan: 180, xdOld: 100, hemei: 90, gongguan: 140, memorial: 200, guling: 90, forest: 220, yongkang: 160, shida: 190, jmRiver: 120, jmNight: 180, xianji: 70, zoo: 210, nccu: 110, mzMarket: 130, skOld: 170, yonganju: 90, skRiver: 80 };
+export const DAILY_USE = { mrt: 180, mrtX: 320, mrtTPE: 400, lamp: 60, cats: 25, bus: 120, play: 70, garden: 20, garden2: 45, shop: 0, shelter: 40, river: 80, center: 110, sanPark: 140, temple: 90, creek: 60, ferry: 75, heritage: 85, bridge: 160, wharf: 150, gold: 55, bank: 70, tpBridge: 140, dock: 150, dihua: 110, expo: 170, blvd: 90, yuanshan: 100, artpark: 120, fuhe: 150, park4: 140, lehua: 180, bopiliao: 110, longshan: 170, ximen: 190, hotspring: 140, bathhouse: 100, beitouPark: 90, skywalk: 200, elephant: 150, village44: 120, plaza: 210, hongludi: 140, huaxin: 150, zhPark: 120, bitan: 180, xdOld: 100, hemei: 90, gongguan: 140, memorial: 200, guling: 90, forest: 220, yongkang: 160, shida: 190, jmRiver: 120, jmNight: 180, xianji: 70, zoo: 210, nccu: 110, mzMarket: 130, skOld: 170, yonganju: 90, skRiver: 80 };
 const LINES = {
   chat: ['今天天氣不錯喔。', '你孫子考上了喔？', '這裡蓋得真好。', '晚上要不要來跳舞？', '菜價又漲了……'],
   kid: ['再玩一次！', '換我換我！', '媽媽你看！', '哈哈哈！'],

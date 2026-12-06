@@ -5,6 +5,7 @@ import { Grid, pointInPoly, polyTester, closestOnSeg } from './collide.js';
 import BASE_MAP from '../data/map.json';
 import DISTRICT_MAP from '../data/districts.json';
 import { buildCampus, inCampus } from './campus.js';
+import { MRT_STATIONS, stationAt, stationExits, entrancesOf, entranceLot } from './mrt-data.js';
 
 // The real map (板橋, 新莊 and the commute to 東吳大學外雙溪校區), built from OpenStreetMap data
 // that tools/fetch-osm.mjs already projected to metres. Geography is shrunk (GEO units per metre)
@@ -1405,7 +1406,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   let lotCall = 0;
   function findLot(tx, tz, w, d, opts = {}) {
     const i = lotCall++;
-    const sig = `${opts.purpose || ''}|${tx.toFixed(2)}|${tz.toFixed(2)}|${w}|${d}|${opts.search || 260}|${opts.clearOf || 0}|${!!opts.late}|${!!opts.extra}${opts.gen2 ? '|g2' : ''}${opts.gen3 ? '|g3' : ''}${opts.gen4 ? '|g4' : ''}${opts.post ? '|p' : ''}`;
+    const sig = `${opts.purpose || ''}|${tx.toFixed(2)}|${tz.toFixed(2)}|${w}|${d}|${opts.search || 260}|${opts.clearOf || 0}|${!!opts.late}|${!!opts.extra}${opts.gen2 ? '|g2' : ''}${opts.gen3 ? '|g3' : ''}${opts.gen4 ? '|g4' : ''}${opts.post ? '|p' : ''}${opts.gen5 ? '|g5' : ''}${opts.free5 ? '|f5' : ''}${opts.away ? `|a${opts.away.map((q) => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(';')}` : ''}`;
     const hit = cacheOk && cache.lots[i];
     if (hit && hit.sig === sig) {
       rec.lots[i] = hit;
@@ -1417,11 +1418,14 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     rec.lots[i] = { sig, best };
     return best;
   }
-  function findLotNow(tx, tz, w, d, { search = 260, purpose = '', clearOf = 0, late = false, extra = false, gen2 = false, gen3 = false, gen4 = false, post = false } = {}) {
+  function findLotNow(tx, tz, w, d, { search = 260, purpose = '', clearOf = 0, late = false, extra = false, gen2 = false, gen3 = false, gen4 = false, post = false, gen5 = false, free5 = false, away = null } = {}) {
+    // away: [[x, z]…] keep 34 from these (a station's other entrances)
+    // gen5: an entrance of the 慢慢捷運 (found after every building is placed; sees everything).
+    // free5: only where no building stands, so nothing has to come down for it
     // gen2: a lot of 北投/萬華/永和/信義, the only lots that see their streets, parks and landmarks
     // gen3: a lot of 中和/新店/中正/大安 (永和起始線), which see those too
     // gen4: a lot of 景美/木柵/深坑 (永和線的支線), which see everything
-    const maxGen = gen4 ? 4 : gen3 ? 3 : gen2 ? 2 : 1;
+    const maxGen = gen5 || gen4 ? 4 : gen3 ? 3 : gen2 ? 2 : 1;
     const only = (q) => !(q.gen > maxGen);
     let best = null;
     let bd = Infinity;
@@ -1464,8 +1468,10 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
             // (James 2026-12-05, "其他地方會有同樣狀況嗎": the checks above only look at the lot's centre, so a
             // lot could still hang over the river, a park or another road, e.g. a 加油站 half in the water, a
             // house with a park's trees through it, empty land on a bridge. Now the whole rectangle has to be clear)
+            if (free5 && bldgOn(cx, cz, rad)) continue;
+            if (away && away.some((q) => Math.hypot(cx - q[0], cz - q[1]) < 34)) continue;
             if (!lotClear(cx, cz, ux, uz, nx, nz, w, d, r, maxGen)) continue;
-            if (dd < bd) { bd = dd; best = { x: cx, z: cz, ux, uz, nx, nz, w, d, r: rad, road: r.name, roadHalf: r.half, kerb: [x + nx * (r.half + 1), z + nz * (r.half + 1)], purpose, ...(late ? { late } : {}), ...(post ? { post: gen4 ? 4 : post } : {}) }; }
+            if (dd < bd) { bd = dd; best = { x: cx, z: cz, ux, uz, nx, nz, w, d, r: rad, road: r.name, roadHalf: r.half, kerb: [x + nx * (r.half + 1), z + nz * (r.half + 1)], purpose, ...(late ? { late } : {}), ...(post ? { post: gen5 ? 5 : gen4 ? 4 : post } : {}) }; }
           }
         }
       }
@@ -1885,6 +1891,13 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
 
   // ---- ordinary buildings along every road ----
   const placed = new Grid(40);
+  // (for the 捷運 entrances, found after the buildings: is a standing building in the way? From the
+  // cache the grid is empty, so it is filled from the list the first time it's asked)
+  let placedFull = false;
+  function bldgOn(cx, cz, rad) {
+    if (!placedFull) { placedFull = true; if (fromCache) for (const b of bldgs) placed.add(b, b.x - b.r, b.z - b.r, b.x + b.r, b.z + b.r); }
+    return placed.query(cx - rad - 20, cz - rad - 20, cx + rad + 20, cz + rad + 20, tmpB).some((b) => !b.dead && Math.hypot(b.x - cx, b.z - cz) < b.r + rad + 1);
+  }
   let bldgs = [];
   const onLate = []; // placed (they keep the space) but not drawn: standing on a late lot
   // (from the cache: same buildings, and the same random numbers drawn, so what comes after is unchanged)
@@ -2302,6 +2315,41 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       }
     }
   }
+  // 慢慢捷運 (James 2026-12-06「捷運地下化，移動方式為傳送」): the street entrances of every station,
+  // the fifth generation of lots (mrt-data.js; purpose mrt_<station>, mrt_<station>_2 …). They are
+  // found here, after every lot and every building of the generations before, so nothing older
+  // moves: first where nothing stands at all (`free5`), and only when there is no such place near
+  // the real entrance, on the nearest street side, where the one or two filler buildings standing
+  // on it come down (kept in the list, marked, like the `post` lots before; counted in mrtCleared).
+  let mrtCleared = 0;
+  {
+    const mine = [];
+    const o = { late: true, extra: true, gen5: true, post: true };
+    for (const k of Object.keys(MRT_STATIONS)) {
+      const at = k === 'xikun' ? null : stationAt(k);
+      // 溪崑: the game's own stop, at the mouth of 金門街
+      const c = at ? [at[0] * GEO, at[1] * GEO] : [home.x + home.ux * 70 - home.nx * 20, home.z + home.uz * 70 - home.nz * 20];
+      const ex = stationExits(k).map((p) => [p[0] * GEO, p[1] * GEO]);
+      const own = [];
+      for (let i = 0; i < entrancesOf(k); i++) {
+        // the real entrances, nearest first; a station OSM has none for gets them round its point
+        const a = i * 2.4 + 0.7;
+        const t = ex[i] || (i ? [c[0] + Math.cos(a) * 46, c[1] + Math.sin(a) * 46] : c);
+        const purpose = entranceLot(k, i);
+        const oo = { ...o, purpose, ...(own.length ? { away: own.map((q) => [q.x, q.z]) } : {}) };
+        // (台北車站's own lot is bigger: the 地下街 plaza and the glass roof of its later phases)
+        const [w, d] = MRT_STATIONS[k].big && !i ? [16, 12] : [8, 5];
+        const got = findLot(t[0], t[1], w, d, { ...oo, free5: true, search: 70 }) || findLot(t[0], t[1], w, d, { ...oo, search: 220 }) || findLot(c[0], c[1], w, d, { ...oo, search: 420 });
+        if (got) { mine.push(got); own.push(got); }
+      }
+    }
+    if (!(cacheOk && fromCache)) {
+      for (const b of bldgs) {
+        if (b.dead) continue;
+        for (const k of mine) if (Math.abs(b.x - k.x) < 40 && Math.hypot(b.x - k.x, b.z - k.z) < k.r + b.r + 1) { b.dead = 1; mrtCleared++; break; }
+      }
+    }
+  }
   rec.bldgs = bldgs;
   rec.nRand = fromCache ? cache.nRand : nRand;
   const TINTS = ['#e6dfd2', '#d9d4ca', '#cfc7b8', '#e9e3d6', '#c3c8ca', '#ddd1bd', '#cdc3b3', '#e3d7c3', '#d3d6d2'].map((c) => new THREE.Color(c));
@@ -2410,7 +2458,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     root, solids, roads, route, zones, bounds, roadAt, inWater, inPark, segGrid, updateOccluders,
     addSolid, addColliders, buildingCount: bldgs.length, landmarks: lmSolids, home, homes: { kinmen: home, ...(homeYonghe ? { yonghe: homeYonghe } : {}) }, campus,
     waterPolys: water, parkPolys: parks.map((p) => p.poly), parkNames: parks.map((p) => p.name || ''), lots, routeLen,
-    toCache, fromCache: !!cache && cacheOk && fromCache, wakeDistricts, sightRoom, addSightDeck,
+    toCache, fromCache: !!cache && cacheOk && fromCache, wakeDistricts, sightRoom, addSightDeck, mrtCleared,
   };
 }
 
