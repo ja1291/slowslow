@@ -96,6 +96,7 @@ import { createAffinity } from './affinity.js';
 import { createStocks, STOCKS } from './stocks.js';
 import { createGold, sellPx as goldSellPx } from './gold.js';
 import { createBank } from './bank.js';
+import { createKeeper } from './keeper.js';
 import { createLandlord } from './landlord.js';
 import { createCivic } from './civic.js';
 import { createVisitors } from './visitors.js';
@@ -203,6 +204,7 @@ let bathingRef = null; // 家人洗澡 (James 2026-12-05, bathing.js)
 let allowanceRef = null; // 孝親費 (James 2026-12-05, allowance.js)
 let homeLevelRef = null; // 家的等級 (James 2026-12-05, homelevel.js)
 let wishesRef = null; // 拉拉、高市長的心願 (James 2026-12-05, wishes.js)
+let keeperRef = null; // 管家 福伯 (James 2026-12-06, keeper.js)
 let kitchenRef = null; // 在家開伙、飯後碗盤 (James 2026-12-05, kitchenlife.js)
 let atFamilyHome = () => true; // real estate: is the interior showing the house the family lives in?
 const env = {
@@ -2674,6 +2676,7 @@ function frame(now) {
   moneyRef?.stocks.update(dt);
   moneyRef?.gold?.update(dt);
   moneyRef?.bank?.update(dt);
+  keeperRef?.update(dt);
   moneyRef?.landlord.update(dt);
   // walked away from them: the menu closes
   if (familyWho && Math.hypot(familyWho.item.x - player.pos.x, familyWho.item.z - player.pos.z) > 5) { familyPick.classList.remove('show'); familyWho = null; }
@@ -2893,6 +2896,10 @@ homeLevelRef = createHomeLevel({ save, clock, home, realty, needs, affinity, tho
 needs.setSleepMult(() => homeLevelRef.sleepMult());
 $('btn-homelv').onclick = () => { closeMenu(); homeLevelRef.open(); };
 kitchenRef = createKitchenLife({ scene, save, clock, home, lala, gao, affinity, needs, thoughts, bubbles, player, game, interactables: world.interactables, isHome: () => world.isFlat(player.pos) && atFamilyHome(), familyHouse: () => atFamilyHome(), onComfort: () => home.recheck(), hungry: (w) => !!hungerRef?.busyHungry(w), realty, homeLevel: homeLevelRef });
+// ---- 管家 (James 2026-12-06): 福伯 farms the garden, visits the street friends and cleans, by the day; replaces 角色檢視 in the menu ----
+keeperRef = createKeeper(scene, { save, clock, world, player, bubbles, thoughts, mail, farm, explore, affinity, kitchen: () => kitchenRef,
+  homeAt: () => { const h = homeSpots(); return h.length ? h[h.length - 1] : null; }, panel: $('keeper'), onChange: () => hud() });
+$('btn-keeper').onclick = () => { $('menu').classList.remove('show'); keeperRef.open(); };
 lala.setOnMeal((f, at) => { kitchenRef.add(2, at); hungerRef?.fed('lala', f); kitchenRef.selfClear('lala', at); }); // the dishes stay where they ate
 gao.setOnMeal((f, at) => { kitchenRef.add(2, at); hungerRef?.fed('gao', f); kitchenRef.selfClear('gao', at); });
 wishesRef = createWishes({ save, clock, affinity, thoughts, bubbles, phone, home, lala, gao, trips, isHome: () => world.isFlat(player.pos), familyHouse: () => atFamilyHome(), hungry: (w) => !!hungerRef?.busyHungry(w), more: () => (homeLevelRef?.level() || 0) >= 5 });
@@ -2993,7 +3000,7 @@ presence = createPresence({
 document.querySelectorAll('#world-emotes button').forEach((b) => { b.onclick = () => presence.emote(b.dataset.k); });
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { minimap, get mrt() { return mrtRef; }, shared, get presence() { return presence; }, get sharedPanel() { return sharedPanel; }, collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { get keeper() { return keeperRef; }, minimap, get mrt() { return mrtRef; }, shared, get presence() { return presence; }, get sharedPanel() { return sharedPanel; }, collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');

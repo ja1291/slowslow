@@ -1138,3 +1138,22 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 .mrt-card > div { display: flex; align-items: center; gap: 10px; padding: 12px 14px; flex-wrap: wrap; }
 .mrt-card p { margin: 0; flex: 1; font-size: 14px; line-height: 1.5; }
 .mrt-card small { flex-basis: 100%; font-size: 12px; opacity: 0.75; }
+
+/* 管家 (James 2026-12-06, keeper.js) */
+#keeper .keeper-body { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; max-height: calc(66dvh / var(--vz, 1)); overflow-y: auto; }
+#keeper small { display: block; font-size: 12px; line-height: 1.5; opacity: 0.85; }
+#keeper .kp-head { display: flex; gap: 10px; align-items: center; }
+#keeper .kp-head img { width: 64px; height: 64px; border-radius: 12px; background: #f3ece2; object-fit: contain; flex: none; }
+#keeper .kp-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: #f6f2ec; }
+#keeper .kp-card.on { background: linear-gradient(135deg, #f1f7ee, #e3efdc); }
+#keeper .kp-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#keeper .kp-top .chip { padding: 7px 14px; font-size: 13px; }
+#keeper .kp-fee em { font-style: normal; margin-left: 6px; opacity: 0.8; }
+#keeper .kp-fee em.kp-done { color: #3f7f3a; font-weight: 600; opacity: 1; }
+#keeper .kp-seeds { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+#keeper .kp-seeds .chip { display: flex; flex-direction: column; align-items: center; padding: 4px 6px; font-size: 12px; min-width: 64px; border-radius: 10px; }
+#keeper .kp-seeds .chip img { width: 30px; height: 30px; object-fit: contain; }
+#keeper .kp-seeds .chip small { font-size: 10px; opacity: 0.7; }
+#keeper .kp-seeds .chip.on { box-shadow: inset 0 0 0 2px #6fae5f; background: #eef7e8; }
+#keeper .kp-total { font-size: 13px; padding: 2px 4px; }
+#keeper .kp-log { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; background: #fdf6e6; }

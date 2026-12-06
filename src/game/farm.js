@@ -254,7 +254,7 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom,
     if (a === 'expand') { close(); expandHome.run(); return; }
     if (a === 'plant') {
       useItem(seedName(k));
-      Object.assign(p, { crop: k, grown: 0, watered: -1, fert: false, fertUsed: false });
+      Object.assign(p, { crop: k, last: k, grown: 0, watered: -1, fert: false, fertUsed: false });
       game.say(`種下${CROPS[k].name}。記得每天澆水。`);
       save.update({ farm: F() });
       draw();
@@ -283,7 +283,7 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom,
     player.setMood?.('smile', 1.5);
     game.say(['澆水～咕嚕咕嚕。', '土變深色了，喝飽了。', `${CROPS[p.crop].name}，快快長大。`][Math.floor(Math.random() * 3)]);
   }
-  function harvest(i) {
+  function harvest(i, quiet = false) {
     const p = F().plots[i];
     const c = CROPS[p.crop];
     const n = YIELD[c.kind] + (p.fert ? 1 : 0);
@@ -291,10 +291,10 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom,
       save.data.storage[c.pot] = (save.data.storage[c.pot] || 0) + n;
       freeFurniture(c.pot, n);
       save.update({ storage: save.data.storage });
-      game.say(`收成 ${n} 盆${c.name}！放進倉庫了，回家可以擺出來。`);
+      if (!quiet) game.say(`收成 ${n} 盆${c.name}！放進倉庫了，回家可以擺出來。`);
     } else {
       save.addItem(c.name, n);
-      game.say(`收成 ${n} 份${c.name}！可以拿去阿嬤蔬果行賣。`);
+      if (!quiet) game.say(`收成 ${n} 份${c.name}！可以拿去阿嬤蔬果行賣。`);
     }
     Object.assign(p, { crop: null, grown: 0, watered: -1, fert: false });
     save.update({ farm: F() });
@@ -473,8 +473,52 @@ export function createFarm(scene, { world, city, save, clock, game, player, dom,
     if (Math.floor(t) % 5 === 0) draw();
   }
 
+  // ---- 管家 (James 2026-12-06, keeper.js): the whole garden in one go, every morning ----
+  // Ripe crops are picked into the bag (or the storeroom, for flowers), never sold. Every empty plot
+  // is planted: what grew there last time, else `crop` (picked in the 管家 panel). Seeds and 肥料
+  // come out of the bag first; when there are none, `buy(price)` pays the shop price from 小咪's
+  // 小魚乾 (it says no when she can't). Then 肥料 on whatever has none yet, and water for all.
+  function keeper({ crop, buy }) {
+    tick();
+    const r = { got: {}, planted: 0, fert: 0, watered: 0, spent: 0, short: 0 };
+    const bag = () => save.data.bag || (save.data.bag = {});
+    const take = (name, price) => {
+      if ((bag()[name] || 0) > 0) { useItem(name); return true; }
+      if (buy(price)) { r.spent += price; return true; }
+      r.short += 1;
+      return false;
+    };
+    F().plots.forEach((p, i) => {
+      if (p.crop && p.grown >= CROPS[p.crop].days) {
+        const c = CROPS[p.crop];
+        const n = YIELD[c.kind] + (p.fert ? 1 : 0);
+        r.got[c.name] = (r.got[c.name] || 0) + n;
+        p.last = p.crop;
+        harvest(i, true);
+      }
+      if (!p.crop) {
+        const want = [p.last, crop].filter((k, j, a) => k && CROPS[k] && a.indexOf(k) === j);
+        // a seed in the bag first (either choice); then buy, but only what the shops sell (not 花市-only ones)
+        let k = want.find((q) => (bag()[seedName(q)] || 0) > 0);
+        if (!k) k = want.find((q) => !CROPS[q].rare);
+        if (k && take(seedName(k), CROPS[k].seed)) {
+          Object.assign(p, { crop: k, last: k, grown: 0, watered: -1, fert: false, fertUsed: false });
+          r.planted += 1;
+        }
+      }
+      if (!p.crop || p.grown >= CROPS[p.crop].days) return;
+      if (!p.fert && take(FERTILIZER.name, FERTILIZER.price)) { p.fert = true; r.fert += 1; }
+      if (p.watered !== clock.day) { p.watered = clock.day; r.watered += 1; }
+    });
+    save.update({ farm: F() });
+    draw();
+    return r;
+  }
+
   return {
-    items, update, harvest, water,
+    items, update, harvest, water, keeper,
+    plotCount: () => F().plots.length,
+    plotSpots: () => plots.filter(Boolean).map((p) => ({ x: p.x, z: p.z })), // (where the 管家 walks to)
     livePackets: () => live, // seed / 肥料 packets lying in the parks now (collect.js)
     get state() { return F(); },
     // parks with a packet lying in them today (for the map)

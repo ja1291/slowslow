@@ -2566,6 +2566,24 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     ],
     get found() { return E().spots.length; },
     get friends() { return Object.values(E().cats).filter((s) => s.friend).length; },
+    // 管家 (James 2026-12-06, keeper.js): the housekeeper drops by the friends living nearest the
+    // family's home (at most `max`, within `r`) and spends a while with each, which deepens the bond
+    // as a visit from 小咪 does (one a day: a friend he saw today is 'done' for today, as after hers).
+    nearFriends(x, z, max = 10, r = 400, fresh = false) {
+      return cats.filter((c) => openFor(c.def) && catSave(c).friend && !(fresh && catSave(c).bondDay === clock.day) && Math.hypot(c.hx - x, c.hz - z) < r)
+        .sort((a, b) => Math.hypot(a.hx - x, a.hz - z) - Math.hypot(b.hx - x, b.hz - z)).slice(0, max);
+    },
+    keeperVisit(x, z, max = 10, r = 400) {
+      const out = [];
+      for (const c of this.nearFriends(x, z, max, r, true)) {
+        const s = catSave(c);
+        s.bondDay = clock.day;
+        s.bond = (s.bond || 0) + 1;
+        out.push({ name: c.def.name, dog: !!c.def.dog, bond: s.bond, visits: s.bond === BOND_TO_VISIT });
+      }
+      if (out.length) persist();
+      return out;
+    },
     debug: {
       tp: (id) => { const s = spotById(id); return s ? { ...s.entry, inside: s.def.kind } : null; },
       feed: (id, n = 3) => { const c = cats.find((q) => q.def.id === id); const s = catSave(c); s.fed = n; s.friend = n >= feedsNeeded(); s.day = 0; persist(); return c; },
