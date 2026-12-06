@@ -171,7 +171,8 @@ export function createFishing({ explore, world, save, clock, game, player, needs
       g.stage = 'reel';
       g.pos = 0;
       g.dir = 1;
-      g.speed = 0.7 + hard * 0.35; // bar widths a second
+      // 收線 marker 40% slower (James 2026-12-06: 「釣魚收線的速度減慢40%」): was 0.7 + hard*0.35
+      g.speed = (0.7 + hard * 0.35) * 0.6; // bar widths a second
       g.zone = [0.5 - (0.22 - hard * 0.045), 0.5 + (0.22 - hard * 0.045)];
       g.need = hard + 1;
       g.allow = 2;
