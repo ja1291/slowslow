@@ -170,27 +170,62 @@ export function createMail({ save, clock, give, onChange, dom }) {
     }, 2200);
   }
 
-  function claim(m) {
+  function claim(m, quiet) {
     if (!m.gifts?.length || M().claimed.includes(m.id)) return;
-    for (const g of m.gifts) give(g);
+    for (const g of m.gifts) give(g, quiet);
     M().claimed.push(m.id);
     if (!M().read.includes(m.id)) M().read.push(m.id);
     save.update({ mail: M() });
     save.flush();
     onChange?.(unread());
   }
+  // 一鍵領取 (James 2026-12-06: 「信件內增加一鍵領取功能」): opens every letter that still has a
+  // gift in it (letters to everybody, rent, 回饋金, 配息, return gifts…) and takes them all at once,
+  // through the same claim() as the single 領取 button, so each letter is still claimed once per
+  // save. A letter that ever asks the player to choose (`choice` / `pick`) is left for them to open.
+  // Afterwards a summary card at the top of the box adds up what came in.
+  const waiting = () => mails.filter((x) => x.gifts?.length && !M().claimed.includes(x.id) && !x.choice && !x.pick);
+  let summary = null;
+  function claimAll() {
+    const todo = waiting();
+    if (!todo.length) return;
+    const sum = new Map();
+    for (const m of todo) {
+      for (const g of m.gifts) {
+        const key = `${g.kind}:${g.key || ''}`;
+        const n = g.kind === 'clothes' || g.kind === 'buff' ? 1 : (g.n || 1);
+        const s = sum.get(key);
+        if (s && g.kind !== 'clothes' && g.kind !== 'buff') s.n += n;
+        else sum.set(s ? `${key}#${sum.size}` : key, { ...g, n });
+      }
+      claim(m, true);
+    }
+    play('paper');
+    give?.quietDone?.();
+    summary = { n: todo.length, text: [...sum.values()].map(GIFT_NAME).join('、') };
+    render();
+  }
+  function allBtn() {
+    if (!dom.all) return;
+    const n = waiting().length;
+    dom.all.disabled = !n;
+    dom.all.textContent = n ? `🎁 一鍵領取全部禮物（${n} 封）` : '沒有待領取的禮物';
+  }
+  if (dom.all) dom.all.onclick = claimAll;
   function render() {
     const list = dom.list;
     clearBtn();
-    if (!mails.length) { list.innerHTML = '<li class="empty">信箱是空的。</li>'; return; }
-    list.innerHTML = mails.map((m) => {
+    allBtn();
+    const card = summary ? `<li class="mail-sum"><b>🎁 一次領取了 ${summary.n} 封信的禮物</b><span></span><button class="chip" data-sum-x>好</button></li>` : '';
+    if (!mails.length) { list.innerHTML = card + '<li class="empty">信箱是空的。</li>'; sumWire(list); return; }
+    list.innerHTML = card + mails.map((m) => {
       const isOpen = open === m.id;
       const read = M().read.includes(m.id);
       const claimed = M().claimed.includes(m.id);
       const gifts = m.gifts?.length ? `<div class="gifts">🎁 ${m.gifts.map(GIFT_NAME).join('、')}</div>` : '';
       return `<li class="mail ${read ? 'read' : 'new'}" data-id="${m.id}">
         <div class="head"><b>${read ? '' : '● '}${m.title}</b><small>${m.from || ''}・${m.date || ''}</small></div>
-        ${isOpen ? `<p>${m.body || ''}</p>${gifts}${m.gifts?.length ? `<button class="chip ${claimed ? '' : 'buy'}" data-claim="${m.id}" ${claimed ? 'disabled' : ''}>${claimed ? '已領取' : '領取'}</button>` : ''}` : gifts ? '<small class="has-gift">🎁 有附件</small>' : ''}
+        ${isOpen ? `<p>${m.body || ''}</p>${gifts}${m.gifts?.length ? `<button class="chip ${claimed ? '' : 'buy'}" data-claim="${m.id}" ${claimed ? 'disabled' : ''}>${claimed ? '已領取' : '領取'}</button>` : ''}` : gifts ? (claimed ? '<small class="has-gift">✓ 已領取</small>' : '<small class="has-gift">🎁 有附件</small>') : ''}
       </li>`;
     }).join('');
     list.querySelectorAll('li.mail').forEach((li) => {
@@ -203,6 +238,13 @@ export function createMail({ save, clock, give, onChange, dom }) {
       };
     });
     list.querySelectorAll('[data-claim]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); claim(mails.find((m) => m.id === b.dataset.claim)); render(); }; });
+    sumWire(list);
+  }
+  function sumWire(list) {
+    const el = list.querySelector('.mail-sum');
+    if (!el) return;
+    el.querySelector('span').textContent = summary.text;
+    el.querySelector('[data-sum-x]').onclick = () => { summary = null; render(); };
   }
   // 刪除已讀 (James 2026-12-05: 「設計一個刪除已領取的按鈕給玩家使用」): throws away every letter
   // that is read and has nothing left to claim. The player's own letters leave the save; letters
@@ -235,7 +277,7 @@ export function createMail({ save, clock, give, onChange, dom }) {
     render();
   };
   function show() { render(); dom.panel.classList.add('show'); fetchMail().then(render); }
-  dom.close.onclick = () => dom.panel.classList.remove('show');
+  dom.close.onclick = () => { summary = null; dom.panel.classList.remove('show'); };
   mails = all();
   setTimeout(() => onChange?.(unread()), 0);
   fetchMail();

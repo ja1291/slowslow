@@ -919,8 +919,8 @@ function menuBadge() { const n = menuCount.mail + menuCount.album; $('menu-badge
 const mail = createMail({
   save,
   clock,
-  dom: { panel: $('mailbox'), list: $('mail-list'), close: $('mail-close'), clear: $('mail-clear'), target: $('btn-menu') },
-  give: (g) => { giveGift(g); thoughts.say('收到禮物了！'); },
+  dom: { panel: $('mailbox'), list: $('mail-list'), close: $('mail-close'), clear: $('mail-clear'), all: $('mail-all'), target: $('btn-menu') },
+  give: Object.assign((g, quiet) => { giveGift(g); if (!quiet) thoughts.say('收到禮物了！'); }, { quietDone: () => thoughts.say('信箱的禮物全部收下了！') }),
   onChange: (n) => { $('mail-badge').textContent = n ? String(n) : ''; menuCount.mail = n; menuBadge(); mailFlags.forEach((f) => { f.rotation.z = n ? 0 : -Math.PI / 2; }); },
 });
 // 節慶活動 (James 2026-12-05): the 🎁 button on the main screen, see events-board.js
