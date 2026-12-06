@@ -1,4 +1,4 @@
-// 管家 (James 2026-12-06): 福伯, an old white-haired gentleman in a suit, takes the menu's place of
+// 管家 (James 2026-12-06): 芳姐, an old white-haired gentleman in a suit, takes the menu's place of
 // 角色檢視. He is hired by the day, service by service, and works every morning at 07:00:
 //
 //   1. 菜園   pick what's ripe (into the bag, never sold), plant every empty plot, 肥料, water.
@@ -22,7 +22,7 @@ import { snap } from './thumbs.js';
 import { play } from './sfx.js';
 
 export const KEEPER = {
-  name: '福伯',
+  name: '芳姐',
   at: 7 * 60, // the working day starts at 07:00
   fee: { farm: 2, pets: 2, clean: 15 }, // farm: a plot; pets: a friend visited; clean: the day
   bundle: 0.9, // all three switched on
@@ -40,11 +40,11 @@ const LOOK = {
   colors: { skin: '#f0d4bf', hair: '#eeeae4', top: '#2e3440', skirt: '#2a2d34', shoe: '#1c1c1f', shoeAccent: '#3a2a20', blush: '#e8b0a4', sock: '#2a2d34' },
 };
 const LINES = {
-  hello: ['早安，小咪小姐。今天也交給福伯吧。', '早。天氣不錯，適合做事。', '福伯來上班了。'],
+  hello: ['早安，小咪小姐。今天也交給芳姐吧。', '早。天氣不錯，適合做事。', '芳姐來上班了。'],
   farm: ['菜都喝飽水了。', '這一格可以收了，放進背包囉。', '肥料撒好，明天會長得快一點。'],
   clean: ['地板擦好了，碗盤也洗了。', '家裡亮晶晶的，拉拉小姐會開心的。', '灰塵都掃乾淨了。'],
   pets: ['我去巷子裡看看那些毛孩子。', '帶了梳子，去找街上的朋友。'],
-  bye: ['今天的工作做完了，福伯先走一步。', '明天見。'],
+  bye: ['今天的工作做完了，芳姐先走一步。', '明天見。'],
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -88,7 +88,7 @@ export function createKeeper(scene, { save, clock, world, player, bubbles, thoug
         persist();
         mail?.post({
           id: `keeper-miss-${day}`, title: `${KEEPER.name}：今天先休息`, from: KEEPER.name, date: `第 ${clock.day} 天`,
-          body: `小咪小姐：\n\n今天的工錢是 ${need} 條，福伯算了一下小魚乾還不太夠，今天就先不打擾了。\n等小魚乾夠了，福伯當天就會過來把事情做完，不用另外叫我。\n\n${KEEPER.name}`,
+          body: `小咪小姐：\n\n今天的工錢是 ${need} 條，芳姐算了一下小魚乾還不太夠，今天就先不打擾了。\n等小魚乾夠了，芳姐當天就會過來把事情做完，不用另外叫我。\n\n${KEEPER.name}`,
         });
         thoughts.say(`${KEEPER.name}今天沒來：工錢 ${need} 條，小魚乾不夠。`);
       }
@@ -287,7 +287,7 @@ export function createKeeper(scene, { save, clock, world, player, bubbles, thoug
     }).join('');
     const total = SERVICES.filter((s) => st.on[s.k]).reduce((a, s) => a + feeOf(s.k, s.k === 'pets' ? pets.length : null), 0);
     const log = st.log && st.log.day === clock.day ? `<div class="kp-log"><b>今天的工作（${st.log.paid} 條）</b>${st.log.lines.map((l) => `<small>${l}</small>`).join('')}</div>` : '';
-    body.innerHTML = `<div class="kp-head"><img src="${face()}" alt=""><div><b>${KEEPER.name}</b><small>白髮、西裝、說話慢慢的。每天早上 7 點來上班，按天收工錢；三樣都請有 9 折。工錢不夠那天他會留信，等小魚乾夠了當天再來。</small></div></div>
+    body.innerHTML = `<div class="kp-head"><img src="${face()}" alt=""><div><b>${KEEPER.name}</b><small>白髮、西裝、說話慢慢的。每天早上 7 點來上班，按天收工錢；三樣都請有 9 折。工錢不夠那天她會留信，等小魚乾夠了當天再來。</small></div></div>
       ${rows}<div class="kp-total">每天大約 <b>${total}</b> 條${allOn() ? '（全包 9 折）' : ''}，種子、肥料不夠時另外照商店價格算。</div>${log}`;
     body.querySelectorAll('[data-tog]').forEach((b) => { b.onclick = () => { const k = b.dataset.tog; st.on[k] = !st.on[k]; persist(); render(); if (st.on[k]) setTimeout(() => work(), 400); }; });
     body.querySelectorAll('[data-crop]').forEach((b) => { b.onclick = () => { st.crop = b.dataset.crop; persist(); render(); }; });

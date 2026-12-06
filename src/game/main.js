@@ -205,7 +205,7 @@ let bathingRef = null; // 家人洗澡 (James 2026-12-05, bathing.js)
 let allowanceRef = null; // 孝親費 (James 2026-12-05, allowance.js)
 let homeLevelRef = null; // 家的等級 (James 2026-12-05, homelevel.js)
 let wishesRef = null; // 拉拉、高市長的心願 (James 2026-12-05, wishes.js)
-let keeperRef = null; // 管家 福伯 (James 2026-12-06, keeper.js)
+let keeperRef = null; // 管家 芳姐 (James 2026-12-06, keeper.js)
 let kitchenRef = null; // 在家開伙、飯後碗盤 (James 2026-12-05, kitchenlife.js)
 let atFamilyHome = () => true; // real estate: is the interior showing the house the family lives in?
 const env = {
@@ -2900,7 +2900,7 @@ homeLevelRef = createHomeLevel({ save, clock, home, realty, needs, affinity, tho
 needs.setSleepMult(() => homeLevelRef.sleepMult());
 $('btn-homelv').onclick = () => { closeMenu(); homeLevelRef.open(); };
 kitchenRef = createKitchenLife({ scene, save, clock, home, lala, gao, affinity, needs, thoughts, bubbles, player, game, interactables: world.interactables, isHome: () => world.isFlat(player.pos) && atFamilyHome(), familyHouse: () => atFamilyHome(), onComfort: () => home.recheck(), hungry: (w) => !!hungerRef?.busyHungry(w), realty, homeLevel: homeLevelRef });
-// ---- 管家 (James 2026-12-06): 福伯 farms the garden, visits the street friends and cleans, by the day; replaces 角色檢視 in the menu ----
+// ---- 管家 (James 2026-12-06): 芳姐 farms the garden, visits the street friends and cleans, by the day; replaces 角色檢視 in the menu ----
 keeperRef = createKeeper(scene, { save, clock, world, player, bubbles, thoughts, mail, farm, explore, affinity, kitchen: () => kitchenRef,
   homeAt: () => { const h = homeSpots(); return h.length ? h[h.length - 1] : null; }, panel: $('keeper'), onChange: () => hud() });
 $('btn-keeper').onclick = () => { $('menu').classList.remove('show'); keeperRef.open(); };
