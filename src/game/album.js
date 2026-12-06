@@ -19,6 +19,7 @@ import { MRT_STAMPS, drawStamp } from './mrt.js';
 import { NAP_SPOTS, napSpotOf, napProp } from './nap.js';
 import { CRAFT_ITEMS } from './craft.js';
 import { FORTUNES, fortuneName, slipPic, TEMPLE_COUNT } from './temple.js';
+import { DATE_PHOTOS } from './outing.js';
 import { MRT_STATIONS, MRT_LINES } from './mrt-data.js';
 
 // 圖鑑與成就 (James 2026-12-04): a record of everything the cat has had in its paws, and the
@@ -127,7 +128,7 @@ function buildPages() {
   const finds = FINDS.map((f) => ({ id: f.name, name: f.name, bag: f.name, hint: '路邊的人行道上撿得到。', pic: () => findPic(f) }));
   const souvenirs = Object.entries(CATALOG).filter(([, it]) => it.souvenir).map(([k, it]) => ({ id: k, name: it.name, item: k, pic: () => thumbOf('item', k), hint: '和拉拉、高市長去旅行帶回來的。', desc: it.desc }));
   const potIds = new Set(Object.values(CROPS).map((c) => c.pot).filter(Boolean));
-  const furniture = Object.entries(CATALOG).filter(([k, it]) => !it.souvenir && !it.craft && !potIds.has(k)).map(([k, it]) => ({
+  const furniture = Object.entries(CATALOG).filter(([k, it]) => !it.souvenir && !it.craft && !it.date && !potIds.has(k)).map(([k, it]) => ({
     id: k, name: it.name, item: k, desc: it.desc, pic: () => thumbOf('item', k),
     hint: (it.sold || []).length ? `${shopNames(it.sold) || '大遠百的專櫃'}有賣。` : it.spot ? '限定裝飾。店裡買不到，偶爾會在祕密景點撿到。' : it.starter ? '一開始就有。' : '不是買來的，要靠別的方式得到。',
   }));
@@ -196,6 +197,11 @@ function buildPages() {
     id: `fortune_${i}`, name: fortuneName(i), desc: f[1].join('，') + '。', pic: () => slipPic(i), flag: (ex, d) => (d?.temple?.seen || []).includes(i),
     hint: '到任何一間福德宮（06:00～21:00）添香油錢求籤，一天一支。香油錢越多，好籤越多。',
   }));
+  // 合照 (James 2026-12-06, outing.js): the photos from 慢慢食堂
+  const dates = DATE_PHOTOS.map(({ who, menu, id }) => ({
+    id, name: CATALOG[id].name, item: id, desc: CATALOG[id].desc, pic: () => thumbOf('item', id), flag: (ex, d) => (d?.outing?.photos || []).includes(id),
+    hint: `到慢慢食堂約${who === 'lala' ? '拉拉' : '高市長'}吃「${menu.name}」（${menu.price} 條）。`,
+  }));
   return [
     { key: 'civic', name: '城市建設', list: civic },
     { key: 'mrt', name: '捷運集章', list: mrt },
@@ -209,6 +215,7 @@ function buildPages() {
     { key: 'nap', name: '午睡地點', list: naps },
     { key: 'craft', name: '手作作品', list: crafts },
     { key: 'fortune', name: '籤詩', list: fortunes },
+    { key: 'date', name: '合照', list: dates },
     { key: 'crop', name: '作物', list: crops },
     { key: 'dish', name: '料理', list: dishes },
     { key: 'food', name: '小吃', list: foods },
@@ -382,6 +389,8 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give, o
     ['fortuneTop', '上上大吉', '求到一支上上籤', 30, () => [save.data.temple?.top || 0, 1]],
     ['temple5', '拜拜走透透', '在 5 間不同的福德宮拜過拜', 40, () => [(save.data.temple?.visited || []).length, 5]],
     ['templeAll', '土地公都認識我', `${TEMPLE_COUNT} 間福德宮全部拜過`, 150, () => [(save.data.temple?.visited || []).length, TEMPLE_COUNT]],
+    ['date1', '第一次約吃飯', '在慢慢食堂約家人吃一頓', 10, () => [save.data.outing?.n || 0, 1]],
+    ['date10', '常常一起吃飯', '在慢慢食堂約家人吃 10 次', 50, () => [save.data.outing?.n || 0, 10]],
     ['buskerAll', '街頭藝術的朋友', '4 種街頭藝人的回禮都收到了', 40, () => [countSeen('busker'), total('busker')]],
   ];
   // 圖鑑徽章 (James 2026-12-05: 圖鑑收集的獎勵加好一點，吸引玩家去蒐集；徽章可以放在收藏室). Every page of
@@ -416,7 +425,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give, o
   // waiting to be claimed shows a red dot with how many, the same pill as the 城市建設 overview.
   const ACH_CATS = [
     ['work', '工作', /^(firstPay|work|promo|talk)/],
-    ['home', '家與布置', /^(firstWall|likeHome|comfort|homeLv|set|furn|landlord|basement|craft)/],
+    ['home', '家與布置', /^(firstWall|likeHome|comfort|homeLv|set|furn|landlord|basement|craft|date)/],
     ['farm', '種田料理', /^(crops|cook|food|bento)/],
     ['explore', '探索旅行', /^(spot|find|busker|trip|fortune|temple)/],
     ['animal', '街貓街犬', /^(stray|dog|nap)/],

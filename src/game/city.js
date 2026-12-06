@@ -2545,6 +2545,24 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       }
     }
   }
+  // 慢慢食堂 (James 2026-12-06, outing.js: 帶家人出門吃飯): a corner restaurant near each home, inland
+  // of the house. Found after everything else, so nothing older moves.
+  {
+    const o = { late: true, extra: true, gen5: true, post: true };
+    const mine = [];
+    for (const [purpose, h] of [['dine', home], ['dineY', homeYonghe]]) {
+      if (!h) continue;
+      const t = [h.x + h.ux * 20 - h.nx * 130, h.z + h.uz * 20 - h.nz * 130];
+      const got = findLot(t[0], t[1], 16, 13, { ...o, purpose, search: 220 }) || findLot(t[0], t[1], 16, 13, { ...o, purpose, search: 420 });
+      if (got) mine.push(got);
+    }
+    if (!(cacheOk && fromCache)) {
+      for (const b of bldgs) {
+        if (b.dead) continue;
+        for (const k of mine) if (Math.abs(b.x - k.x) < 40 && Math.hypot(b.x - k.x, b.z - k.z) < k.r + b.r + 1) { b.dead = 1; mrtCleared++; break; }
+      }
+    }
+  }
   rec.bldgs = bldgs;
   rec.nRand = fromCache ? cache.nRand : nRand;
   const TINTS = ['#e6dfd2', '#d9d4ca', '#cfc7b8', '#e9e3d6', '#c3c8ca', '#ddd1bd', '#cdc3b3', '#e3d7c3', '#d3d6d2'].map((c) => new THREE.Color(c));
