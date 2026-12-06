@@ -498,7 +498,8 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
       save.update({ dishes: s });
       // (James 2026-12-06) say where they are, so they can be found
       const tn = T().reduce((a, t) => a + t.n, 0);
-      const at = [s.n ? `${sink() ? '廚房水槽' : '廚房地上'} ${s.n} 個` : '', tn ? `客廳 ${tn} 個` : '', s.carry ? `背上 ${s.carry} 個` : ''].filter(Boolean).join('、');
+      const far = s.n && spot.room !== active(); // (James 2026-12-06: the sink is in the kitchen wing, out of sight from here)
+      const at = [s.n ? `${sink() ? '廚房水槽' : '廚房地上'} ${s.n} 個${far ? '，在隔壁廚房，走過去按「洗碗盤」' : ''}` : '', tn ? `客廳 ${tn} 個` : '', s.carry ? `背上 ${s.carry} 個` : ''].filter(Boolean).join('、');
       thoughts.say(canWash() ? `碗盤堆了好幾天，開始有味道了（舒適度 -${pen}；${at}）。自己洗，或請高市長幫忙。` : `碗盤堆到第三天，蒼蠅來了（舒適度 -${pen}；${at}）。要先買流理台或洗碗機才能洗。`);
     }
   }, 3000);
