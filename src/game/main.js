@@ -1105,11 +1105,12 @@ let summon = null; // { v, t, name }
 const VNAME = (v) => (v === moto ? '機車' : '車子');
 function parkBeside(v) {
   const p = player.pos;
-  const at = summonPilot.nearestRoad(p.x, p.z, 400);
+  // (the cat up on a viaduct: the deck she is on; James 2026-12-06「兩個都處理」)
+  const at = summonPilot.nearestRoad(p.x, p.z, 400, p.y);
   if (!at) { v.place(p.x + 6, p.z, 0); return; }
   // on the right-hand side of the street, facing along it
-  const side = (at.road.half || 5) - (v.halfW || 2) - 0.6;
-  v.place(at.x - Math.cos(at.heading) * side, at.z + Math.sin(at.heading) * side, at.heading);
+  const side = Math.max(0, (at.half || 5) - (v.halfW || 2) - 0.6);
+  v.place(at.x - Math.cos(at.heading) * side, at.z + Math.sin(at.heading) * side, at.heading, at.y || 0);
 }
 function callVehicle(v) {
   if (ride || (summon && summon.v === v)) return;
@@ -1118,13 +1119,13 @@ function callVehicle(v) {
   // 公車亭 (James 2026-12-05 城市建設): from the bus stop the car comes straight there
   if (civicRef?.busStopNear(p)) { parkBeside(v); thoughts.say(`在公車亭等一下……${VNAME(v)}到了！`); return; }
   const vp = v.object.position;
-  const lost = !isFinite(vp.x) || !isFinite(vp.z) || Math.abs(vp.x) > 20000 || env.blocked(vp.x, vp.z);
-  const at = summonPilot.nearestRoad(p.x, p.z, 400);
+  const lost = !isFinite(vp.x) || !isFinite(vp.z) || Math.abs(vp.x) > 20000 || (vp.y < 0.3 && env.blocked(vp.x, vp.z));
+  const at = summonPilot.nearestRoad(p.x, p.z, 400, p.y);
   if (lost || !at) { parkBeside(v); thoughts.say(`${VNAME(v)}不知道跑去哪了……咦，在這裡。`); return; }
   if (summon) { thoughts.say(`等${VNAME(summon.v)}先到。`); return; }
   if (Math.hypot(vp.x - at.x, vp.z - at.z) < 25) { thoughts.say(`${VNAME(v)}就在旁邊啊。`); return; }
   v.remote(true);
-  if (!summonPilot.start({ id: 'summon', name: '小咪這裡', x: at.x, z: at.z }, v)) {
+  if (!summonPilot.start({ id: 'summon', name: '小咪這裡', x: at.x, z: at.z, y: at.y || 0 }, v)) {
     v.remote(false);
     parkBeside(v);
     thoughts.say(`${VNAME(v)}開不過來，我叫它直接過來了。`);
@@ -1137,6 +1138,10 @@ function summonDrive(dt) {
   if (!summon) return NO_INPUT;
   summon.t += dt;
   const out = summonPilot.update(dt);
+  // (right by the cat already, at her level: here. Up on a viaduct the way to the very spot can
+  // go on round the next interchange from the other carriageway; James 2026-12-06)
+  const vp = summon.v.object.position;
+  if (summonPilot.active && summon.t > 2 && Math.hypot(vp.x - player.pos.x, vp.z - player.pos.z) < 14 && Math.abs(vp.y - player.pos.y) < 3 && Math.abs(summon.v.speed) < 30) summonPilot.stop();
   const done = !summonPilot.active;
   // making no headway (boxed in, a jam, a dead end) for a while: give up driving
   const rem = summonPilot.remaining();
@@ -2711,11 +2716,11 @@ function frame(now) {
       if (Math.hypot(inp.x, inp.y) > 0.35) { autopilot.stop(); thoughts.say('好，換我開。'); }
       else drive = autopilot.update(dt) || inp;
     }
-    for (const v of rides) v.streetOnly = (autopilot.active && v === autopilot.vehicle) || v === summon?.v;
+    for (const v of rides) v.streetOnly = autopilot.active && v === autopilot.vehicle ? autopilot.streetOnly : v === summon?.v ? summonPilot.streetOnly : false;
     for (const v of rides) v.update(dt, v === ride ? drive : v === summon?.v ? summonDrive(dt) : NO_INPUT);
     player.update(dt, NO_INPUT);
   } else {
-    for (const v of rides) v.streetOnly = v === summon?.v;
+    for (const v of rides) v.streetOnly = v === summon?.v ? summonPilot.streetOnly : false;
     for (const v of rides) v.update(dt, v === summon?.v ? summonDrive(dt) : NO_INPUT);
     if (collect.active) {
       if (Math.hypot(inp.x, inp.y) > 0.35 || home.editing) { collect.stop(`好，先撿到這裡。這趟撿了 ${collect.got} 個。`); input.setRun(false); } else {

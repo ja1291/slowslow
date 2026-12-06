@@ -129,6 +129,43 @@ function facadeTexture() {
 // which far away or on a phone's depth buffer is not enough: they flickered through each other
 // (James 2026-12-06). Each layer also pulls itself towards the camera in depth by its rank, so the
 // order is kept at any distance: ground < park/area < water < sidewalk < road < paint.
+// a small binary heap (lowest first) of [key, item]
+class Heap2 {
+  constructor() { this.a = []; }
+  push(n, k) {
+    const a = this.a;
+    a.push([k, n]);
+    let i = a.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (a[p][0] <= a[i][0]) break;
+      [a[p], a[i]] = [a[i], a[p]];
+      i = p;
+    }
+  }
+  pop() {
+    const a = this.a;
+    const top = a[0];
+    const last = a.pop();
+    if (a.length) {
+      a[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = i * 2 + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < a.length && a[l][0] < a[m][0]) m = l;
+        if (r < a.length && a[r][0] < a[m][0]) m = r;
+        if (m === i) break;
+        [a[m], a[i]] = [a[i], a[m]];
+        i = m;
+      }
+    }
+    return top;
+  }
+  get size() { return this.a.length; }
+}
+
 function layered(material, rank) {
   material.polygonOffset = true;
   material.polygonOffsetFactor = -rank;
@@ -710,6 +747,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   // below, the 捷運 viaducts) hands over each piece of it: addSightDeck(a, b, halfWidth, thick, rail)
   // with a and b = { x, z, h } on its centre line, h the height of its top; thick = how far the
   // slab goes down from there, rail = how far a parapet goes up.
+  const deckFix = {}; // (what the last whole-network pass did, for checking)
   const roadDeckSegs = []; // [road, sample, sample] of every drawn road viaduct (for the filler buildings below)
   // 上快速道路 (James 2026-12-06「我是要真的能上快速道路」): the road viaducts are drivable and
   // walkable. deckAt(x, z, y, reach) = the top of the road deck under (x, z) whose height is
@@ -979,6 +1017,8 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     // 斷裂」): such a piece is at street level, so the deck that met it up in the air was left
     // ending there, cut off above the street. Now what meets it counts it as the street, and
     // ramps down to it (or, too short for that, goes flat itself, and so on along the road).
+    const tmpV = [];
+    const streetVertex = (x, z) => segGrid.query(x - 1, z - 1, x + 1, z + 1, tmpV).some((sg) => Math.hypot(sg.ax - x, sg.az - z) < 0.6 || Math.hypot(sg.bx - x, sg.bz - z) < 0.6);
     for (let pass = 0; pass < 60; pass++) {
       for (const r of highs) {
         if (down.has(r)) continue;
@@ -986,7 +1026,10 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
           const e = ends.get(ek(p));
           const up = e.up.filter((o) => !down.has(o));
           if (up.length > 1) return { kind: 'node', key: ek(p) };
-          const j = nearHigh(p[0], p[1], r, 3);
+          // (a ramp that ends on a street running under a viaduct ends on the street: it shares a
+          // point of that street in the map, which a ramp landing on the viaduct partway does not;
+          // James 2026-12-06「兩個都處理」, 縣民大道入口匝道 was taken as landing on 新北環河快速道路)
+          const j = streetVertex(p[0], p[1]) ? null : nearHigh(p[0], p[1], r, 3);
           if (j) return { kind: 'join', to: j.r, s: j.s };
           // (nothing there at all: the map's roads stop here, in the middle of the city as often
           // as at its edge. The deck used to stop too, cut off in the air; it comes down to the ground)
@@ -1016,6 +1059,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       if (!more) break;
     }
     const decks = highs.filter((r) => !down.has(r));
+    const deckCross = []; // { top, sT, und, sU }: where one deck goes over another
     // Where one viaduct crosses another, the one higher there already (or, level, the higher OSM
     // layer; a slip road over a main road) goes over: it rises to a level above the other just
     // around the crossing and comes back down either side at a gentle slope.
@@ -1060,6 +1104,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
             const cz = az + dz * t;
             const tu = top === r ? [dx / L, dz / L] : [ex / ol, ez / ol];
             const under0 = top === r ? o.r : r;
+            deckCross.push({ top, sT: s0, und: under0, sU: aOver ? sB : sA });
             for (const m of hiGrid.query(cx - 14, cz - 14, cx + 14, cz + 14, [])) {
               if (m.r === top || m.r === under0 || down.has(m.r)) continue;
               const ml = Math.hypot(m.bx - m.ax, m.bz - m.az) || 1;
@@ -1258,6 +1303,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       if (!moved) break;
     }
     for (const r of decks) bake(r);
+    const follow = []; // { r, i, prof, o }: forks running beside the deck they leave
     // a ramp that forks off another (at a joint, or partway along it) runs beside it, overlapping,
     // for a while before they part. One climbing while the other stayed level had them cut through
     // each other (James 2026-12-06「上下匝道需要更滑順」: the car drove up one and came out on the
@@ -1286,7 +1332,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
         const t = Math.max(0, Math.min(1, (s - r.deckCum[k - 1]) / L));
         return [r.pts[k - 1][0] + (r.pts[k][0] - r.pts[k - 1][0]) * t, r.pts[k - 1][1] + (r.pts[k][1] - r.pts[k - 1][1]) * t];
       };
-      const follow = [];
+      follow.length = 0;
       for (const r of decks) {
         r.deckEnd.forEach((e, i) => {
           let leaders = [];
@@ -1299,7 +1345,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
               const [x, z] = pointOn(r, i ? r.deckLen - u : u);
               const [d, sL] = closest(o, x, z);
               if (d > gap) { if (u > 4) break; continue; }
-              prof.push([u, o.height(sL)]);
+              prof.push([u, o.height(sL), sL]);
             }
             if (prof.length < 3 || prof[prof.length - 1][0] < 6) continue;
             // (the nearest point on the other jumps along it at its bends: smoothed, the first
@@ -1313,7 +1359,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
                 prof[k][1] = sum / n;
               }
             }
-            follow.push({ r, i, prof });
+            follow.push({ r, i, prof, o });
           }
         });
       }
@@ -1338,6 +1384,141 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
         };
         bake(r);
       }
+    }
+    // Last of all, the whole network at once (James 2026-12-06「兩個都處理」: the ~50 pieces in the
+    // tangled interchanges, 中和, 土城, 五股, 觀音山, still climbed like walls, held at both ends):
+    // every deck sampled every 2, joints, ramps landing partway and forks running side by side
+    // linked, and nothing anywhere allowed to rise faster than MAXS from what is next to it. Only
+    // ever lowers: a climb that was too steep now starts lower down on the deck it leads to (a
+    // gentle dip in the main line where a short ramp meets it), then the corners are rounded.
+    // Where that brings a deck down onto one it crosses over, the lower one goes down too.
+    {
+      const MAXS = 0.32;
+      const SP = 2;
+      const R = []; // per sample: road
+      const S = []; // s
+      const H = []; // height
+      const first = new Map(); // road → index of its first sample
+      const cnt = new Map();
+      for (const r of decks) {
+        const n = Math.max(1, Math.ceil(r.deckLen / SP));
+        first.set(r, R.length);
+        cnt.set(r, n + 1);
+        for (let k = 0; k <= n; k++) { const sk = (r.deckLen * k) / n; R.push(r); S.push(sk); H.push(r.height(sk)); }
+      }
+      const N = R.length;
+      const nb = Array.from({ length: N }, () => []); // [other, cost (height it may rise to there)]
+      const link = (a, b, c) => { nb[a].push(b, c); nb[b].push(a, c); };
+      const at = (r, s2) => first.get(r) + Math.round((Math.max(0, Math.min(r.deckLen, s2)) / r.deckLen) * (cnt.get(r) - 1));
+      const endIdx = (r, i) => first.get(r) + (i ? cnt.get(r) - 1 : 0);
+      for (const r of decks) {
+        const f = first.get(r);
+        const n = cnt.get(r);
+        for (let k = 1; k < n; k++) link(f + k - 1, f + k, MAXS * (S[f + k] - S[f + k - 1]));
+        r.deckEnd.forEach((e, i) => {
+          if (e.kind === 'node') for (const o of ends.get(e.key).up) { if (o !== r && !down.has(o) && first.has(o)) link(endIdx(r, i), endIdx(o, ek(o.pts[0]) === e.key ? 0 : 1), 0); }
+          else if (e.kind === 'join' && first.has(e.to)) link(endIdx(r, i), at(e.to, e.s), 0.3);
+        });
+      }
+      // (forks: tied to the deck they run beside)
+      for (const fo of follow) if (first.has(fo.o) && first.has(fo.r)) for (const [u, , sL] of fo.prof) link(at(fo.r, fo.i ? fo.r.deckLen - u : u), at(fo.o, sL), 0.8);
+      const L = Float64Array.from(H);
+      // (a main road comes down at most MAIN_DROP for a short ramp; past that the ramp is what gets
+      // steeper, near where it meets the main road)
+      const MAIN_DROP = 9;
+      const floor = new Float64Array(N);
+      for (let k = 0; k < N; k++) floor[k] = R[k].kind === 'link' ? 0 : Math.max(0, H[k] - MAIN_DROP);
+      const lower = (seeds) => {
+        // multi-source: every sample's own height is where it starts; a cheaper way in lowers it
+        const hp = new Heap2();
+        for (const k of seeds) hp.push(k, L[k]);
+        while (hp.size) {
+          const [d, k] = hp.pop();
+          if (d > L[k] + 1e-9) continue;
+          const a = nb[k];
+          for (let j = 0; j < a.length; j += 2) {
+            const m = a[j];
+            const v = Math.max(floor[m], d + a[j + 1]);
+            if (v < L[m] - 1e-9) { L[m] = v; hp.push(m, v); }
+          }
+        }
+      };
+      lower([...Array(N).keys()]);
+      // where a deck has come down onto one it crosses over, that one goes down under it (a few rounds)
+      for (let round = 0; round < 3; round++) {
+        const seeds = [];
+        for (const c of deckCross) {
+          if (!first.has(c.top) || !first.has(c.und)) continue;
+          const kt = at(c.top, c.sT);
+          const ku = at(c.und, c.sU);
+          const want = L[kt] - LEVEL;
+          if (L[ku] > want + 0.3) { L[ku] = Math.max(0.05, want); seeds.push(ku); }
+        }
+        if (!seeds.length) break;
+        lower(seeds);
+      }
+      // a ramp held up by a main road it meets: it climbs to it at up to STEEP over its last stretch
+      // (raised back only on ramps, never above where it was, never at the street)
+      {
+        const STEEP = 0.5;
+        const hp = new Heap2();
+        for (let k = 0; k < N; k++) hp.push(k, -L[k]);
+        while (hp.size) {
+          const [nd, k] = hp.pop();
+          if (-nd < L[k] - 1e-9) continue;
+          const a = nb[k];
+          for (let j = 0; j < a.length; j += 2) {
+            const m = a[j];
+            if (R[m].kind !== 'link' || H[m] < 0.3) continue;
+            const v = Math.min(H[m], L[k] - (a[j + 1] / MAXS) * STEEP);
+            if (v > L[m] + 1e-9) { L[m] = v; hp.push(m, -v); }
+          }
+        }
+      }
+      // round the corners where anything was lowered (and around it), the street ends kept
+      const moved = new Uint8Array(N);
+      let nMoved = 0;
+      for (let k = 0; k < N; k++) if (L[k] < H[k] - 0.05) { moved[k] = 1; nMoved++; }
+      if (nMoved) {
+        // (out to about 20 either side)
+        let zone = moved.slice();
+        for (let g = 0; g < 10; g++) {
+          const z2 = zone.slice();
+          for (let k = 0; k < N; k++) if (zone[k]) { const a = nb[k]; for (let j = 0; j < a.length; j += 2) z2[a[j]] = 1; }
+          zone = z2;
+        }
+        const fixed = (k) => H[k] < 0.3; // (street level stays street level)
+        for (let it = 0; it < 14; it++) {
+          const L2 = Float64Array.from(L);
+          for (let k = 0; k < N; k++) {
+            if (!zone[k] || fixed(k)) continue;
+            const a = nb[k];
+            let sum = L[k];
+            let n = 1;
+            for (let j = 0; j < a.length; j += 2) { sum += L[a[j]]; n++; }
+            L2[k] = Math.max(floor[k], Math.min(H[k], sum / n));
+          }
+          L.set(L2);
+        }
+        // (joints exactly level again after the rounding)
+        for (let it = 0; it < 4; it++) for (let k = 0; k < N; k++) { const a = nb[k]; for (let j = 0; j < a.length; j += 2) if (a[j + 1] === 0 && L[a[j]] !== L[k]) L[k] = L[a[j]] = Math.max(floor[k], floor[a[j]], Math.min(L[k], L[a[j]])); }
+        for (const r of decks) {
+          const f = first.get(r);
+          const n = cnt.get(r);
+          let any = false;
+          for (let k = 0; k < n; k++) if (zone[f + k] && Math.abs(L[f + k] - H[f + k]) > 0.01) { any = true; break; }
+          if (!any) continue;
+          const T = L.slice(f, f + n);
+          const len = r.deckLen;
+          r.height = (s2) => {
+            const u = (Math.max(0, Math.min(len, s2)) / len) * (n - 1);
+            const k = Math.min(n - 2, Math.floor(u));
+            return Math.max(0.05, T[k] + (T[k + 1] - T[k]) * (u - k));
+          };
+        }
+      }
+      deckFix.lowered = nMoved;
+      deckFix.drop = (r) => { const f = first.get(r); if (f === undefined) return 0; let m = 0; for (let k = 0; k < cnt.get(r); k++) m = Math.max(m, H[f + k] - L[f + k]); return m; };
     }
     // dense samples along each deck: x, z, s, h and the unit normal (with a capped miter at bends)
     const STEP = 5; // (short pieces where it climbs, so the curves stay round)
@@ -3129,7 +3310,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     root, solids, roads, route, zones, bounds, roadAt, inWater, inPark, segGrid, updateOccluders,
     addSolid, addColliders, buildingCount: bldgs.length, landmarks: lmSolids, home, homes: { kinmen: home, ...(homeYonghe ? { yonghe: homeYonghe } : {}) }, campus,
     waterPolys: water, parkPolys: parks.map((p) => p.poly), parkNames: parks.map((p) => p.name || ''), lots, routeLen,
-    toCache, fromCache: !!cache && cacheOk && fromCache, wakeDistricts, sightRoom, addSightDeck, deckAt, roadDeck: ROAD_DECK, mrtCleared,
+    toCache, fromCache: !!cache && cacheOk && fromCache, wakeDistricts, sightRoom, addSightDeck, deckAt, roadDeck: ROAD_DECK, mrtCleared, deckFix,
   };
 }
 

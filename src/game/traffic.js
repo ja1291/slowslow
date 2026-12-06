@@ -356,7 +356,8 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
       const d = Math.hypot(x - px, z - pz);
       if (d < SPAWN_MIN || d > SPAWN_MAX) continue;
       const roll = rand();
-      const type = roll < 0.45 ? 'scooter' : roll < 0.55 ? 'taxi' : roll < 0.6 && r.lanes >= 4 ? 'bus' : 'car';
+      // (no scooters on the expressway, as in Taiwan)
+      const type = r.deckS ? (roll < 0.2 ? 'taxi' : roll < 0.28 && r.lanes >= 4 ? 'bus' : 'car') : roll < 0.45 ? 'scooter' : roll < 0.55 ? 'taxi' : roll < 0.6 && r.lanes >= 4 ? 'bus' : 'car';
       const m = makeVehicle(type, rand);
       const mesh = new THREE.Mesh(m.geo, vmat);
       mesh.castShadow = true;
@@ -393,7 +394,7 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     const node = v.road.node[v.dir > 0 ? 1 : 0];
     if (!node) return false;
     const hHere = v.road.hEnd[v.dir > 0 ? 1 : 0];
-    const options = node.links.filter((l) => l.road !== v.road && l.road.cum && !(l.road.oneway && l.end === 1) && Math.abs(l.road.hEnd[l.end] - hHere) < 1.5);
+    const options = node.links.filter((l) => l.road !== v.road && l.road.cum && !(l.road.oneway && l.end === 1) && Math.abs(l.road.hEnd[l.end] - hHere) < 1.5 && !(v.type === 'scooter' && l.road.deckS));
     if (!options.length) {
       if (mergeOnto(v, hHere)) return true;
       if (v.road.oneway) return false;
@@ -434,7 +435,7 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     let best = null;
     let bs = -Infinity;
     for (const c of cand) {
-      if (c.road === r0) continue;
+      if (c.road === r0 || (v.type === 'scooter' && c.road.deckS)) continue;
       const L = Math.hypot(c.bx - c.ax, c.bz - c.az);
       if (L < 0.01) continue;
       const ux = (c.bx - c.ax) / L;

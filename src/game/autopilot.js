@@ -51,7 +51,13 @@ class Heap {
 export function createAutopilot({ city, car: firstCar, traffic, people = null }) {
   let car = firstCar; // whichever vehicle is being driven (car or scooter)
   // ---------------------------------------------------------------- the street graph
-  const roads = city.roads.filter((r) => !r.elevated && r.pts.length > 1);
+  // the drivable viaducts are streets too (James 2026-12-06「兩個都處理」: 自動駕駛、叫車也走快速道路):
+  // a deck road has samples r.deckS and r.height(s); not the few pieces still too steep to drive
+  const steepDeck = (r) => r.deckS.some((q, i) => i > 0 && Math.abs(q.h - r.deckS[i - 1].h) > 0.6 * Math.max(0.5, Math.hypot(q.x - r.deckS[i - 1].x, q.z - r.deckS[i - 1].z)));
+  const roads = city.roads.filter((r) => (!r.elevated || (r.deckS && !steepDeck(r))) && r.pts.length > 1);
+  const hOf = (r, s) => (r.deckS ? r.height(s) : 0);
+  // (the half width a car can use: a deck is narrower than the street it carries)
+  const halfOf = (r) => (r.deckS ? Math.min(r.half, r.deckW - 1.2) : r.half);
   for (const r of roads) {
     if (r.cum) continue;
     r.cum = [0];
@@ -68,10 +74,43 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   };
   // where a street can be left: its ends, and wherever another street's end touches it
-  const stops = new Map(roads.map((r) => [r, [{ s: 0, at: r.pts[0] }, { s: r.len, at: r.pts[r.pts.length - 1] }]]));
+  const stops = new Map(roads.map((r) => [r, [{ s: 0, at: r.pts[0], h: hOf(r, 0) }, { s: r.len, at: r.pts[r.pts.length - 1], h: hOf(r, r.len) }]]));
   const tmp = [];
+  // deck pieces by area
+  const DG = 40;
+  const deckCells = new Map();
+  for (const r of roads) {
+    if (!r.deckS) continue;
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const [ax, az] = r.pts[i];
+      const [bx, bz] = r.pts[i + 1];
+      const sg = { road: r, i, ax, az, bx, bz };
+      for (let gx = Math.floor((Math.min(ax, bx) - 6) / DG); gx <= Math.floor((Math.max(ax, bx) + 6) / DG); gx++)
+        for (let gz = Math.floor((Math.min(az, bz) - 6) / DG); gz <= Math.floor((Math.max(az, bz) + 6) / DG); gz++) {
+          const k = gx + ',' + gz;
+          if (!deckCells.has(k)) deckCells.set(k, []);
+          deckCells.get(k).push(sg);
+        }
+    }
+  }
+  const decksAt = (x, z) => deckCells.get(Math.floor(x / DG) + ',' + Math.floor(z / DG)) || [];
   for (const a of roads) {
-    for (const p of [a.pts[0], a.pts[a.pts.length - 1]]) {
+    for (const [p, ha] of [[a.pts[0], hOf(a, 0)], [a.pts[a.pts.length - 1], hOf(a, a.len)]]) {
+      // (onto a viaduct at the same height: a joint, a ramp landing on it partway, a ramp's foot)
+      for (const sg of decksAt(p[0], p[1])) {
+        const b = sg.road;
+        if (b === a) continue;
+        const [qx, qz] = closestOnSeg(p[0], p[1], sg.ax, sg.az, sg.bx, sg.bz);
+        if (Math.hypot(qx - p[0], qz - p[1]) > b.deckW + 1) continue;
+        const s = b.cum[sg.i] + Math.hypot(qx - sg.ax, qz - sg.az);
+        const hb = hOf(b, s);
+        if (Math.abs(hb - ha) > 1.5) continue;
+        // (at street level only right at a ramp's foot, where a car can roll on; the ramp's own
+        // end finds the street it starts from below)
+        if (ha < 1 && hb > 0.5) continue;
+        stops.get(b).push({ s, at: p, h: ha });
+      }
+      if (ha > 1) continue; // (up in the air: no street to leave it by)
       for (const sg of city.segGrid.query(p[0] - 1, p[1] - 1, p[0] + 1, p[1] + 1, tmp)) {
         const b = sg.road;
         if (b === a || !stops.has(b)) continue;
@@ -82,15 +121,16 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
         // streets reach a little further, across the median.)
         if (Math.hypot(qx - p[0], qz - p[1]) > b.half + 2.5 + (a.oneway || b.oneway ? 8 : 0)) continue;
         const s = b.cum[sg.i] + Math.hypot(qx - sg.ax, qz - sg.az);
-        stops.get(b).push({ s, at: p });
+        stops.get(b).push({ s, at: p, h: 0 });
       }
     }
   }
   // nodes are positions (rounded); edges run along a street between neighbouring stops
   const nodeOf = new Map();
   const nodes = [];
-  const node = (p) => {
-    const k = Math.round(p[0] * 0.7) + ',' + Math.round(p[1] * 0.7);
+  const node = (p, h = 0) => {
+    // (a joint up on a viaduct is not the street crossing under it)
+    const k = Math.round(p[0] * 0.7) + ',' + Math.round(p[1] * 0.7) + (h > 1 ? '^' + Math.round(h / 6) : '');
     let n = nodeOf.get(k);
     if (n === undefined) {
       n = nodes.length;
@@ -112,8 +152,8 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
       if (!last || st.s - last.s > 1) uniq.push(st);
       else joins.push([r, last, st]);
     }
-    r.stops = uniq.map((st) => ({ s: st.s, n: (st.n = node(st.at)) }));
-    const w = KIND_COST[r.kind] || 1.3;
+    r.stops = uniq.map((st) => ({ s: st.s, n: (st.n = node(st.at, st.h)) }));
+    const w = r.deckS ? 0.8 : KIND_COST[r.kind] || 1.3; // (the expressway: no lights, quicker)
     for (let i = 0; i < r.stops.length - 1; i++) {
       const A = r.stops[i];
       const B = r.stops[i + 1];
@@ -129,7 +169,7 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
 
   for (const [r, kept, st] of joins) {
     const a = kept.n;
-    const b = node(st.at);
+    const b = node(st.at, st.h);
     if (a === b) continue;
     nodes[a].out.push({ to: b, cost: 1, r, s0: kept.s, s1: kept.s });
     nodes[b].out.push({ to: a, cost: 1, r, s0: kept.s, s1: kept.s });
@@ -160,7 +200,22 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
   }
 
   // nearest place on a street to a point (`main`: only on the big street network)
-  function snap(x, z, radius = 60, main = false) {
+  function snap(x, z, radius = 60, main = false, y = 0) {
+    // up on a viaduct: the deck there
+    if (y > 0.3) {
+      const d = city.deckAt?.(x, z, y, 3, 1);
+      if (d && d.r.stops && (!main || d.r.mainNet)) {
+        const r = d.r;
+        let bd = Infinity;
+        let out = null;
+        for (let i = 0; i < r.pts.length - 1; i++) {
+          const [qx, qz] = closestOnSeg(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]);
+          const dd = Math.hypot(qx - x, qz - z);
+          if (dd < bd) { bd = dd; out = { r, s: r.cum[i] + Math.hypot(qx - r.pts[i][0], qz - r.pts[i][1]), x: qx, z: qz, d: dd }; }
+        }
+        if (out) return out;
+      }
+    }
     let best = null;
     let bd = Infinity;
     for (const sg of city.segGrid.query(x - radius, z - radius, x + radius, z + radius)) {
@@ -182,12 +237,12 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
   // the legal way if there is one; failing that, allowed to go the wrong way down one-way streets
   // and when the nearest street at either end is a bit that leads nowhere (or there is none close
   // enough), from / to the nearest street of the big network instead
-  function plan(fx, fz, fheading, tx, tz, park = false) {
-    return planOnce(fx, fz, fheading, tx, tz, park, false) || planOnce(fx, fz, fheading, tx, tz, park, true) || planOnce(fx, fz, fheading, tx, tz, park, true, true);
+  function plan(fx, fz, fheading, tx, tz, park = false, fy = 0, ty = 0) {
+    return planOnce(fx, fz, fheading, tx, tz, park, false, false, fy, ty) || planOnce(fx, fz, fheading, tx, tz, park, true, false, fy, ty) || planOnce(fx, fz, fheading, tx, tz, park, true, true, fy, ty);
   }
-  function planOnce(fx, fz, fheading, tx, tz, park, loose, main = false) {
-    const A = (main && snap(fx, fz, 300, true)) || snap(fx, fz);
-    const B = (main && snap(tx, tz, 300, true)) || snap(tx, tz, 200);
+  function planOnce(fx, fz, fheading, tx, tz, park, loose, main = false, fy = 0, ty = 0) {
+    const A = (main && snap(fx, fz, 300, true, fy)) || snap(fx, fz, 60, false, fy);
+    const B = (main && snap(tx, tz, 300, true, ty)) || snap(tx, tz, 200, false, ty);
     if (!A || !B) return null;
     // virtual start node -> neighbouring stops on its street (direction rules apply)
     const dist = new Map();
@@ -277,11 +332,11 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
         const [x, z] = pointAt(r, s);
         const last = pts[pts.length - 1];
         if (last && Math.hypot(last.x - x, last.z - z) < 0.5) continue;
-        pts.push({ x, z, r, dir });
+        pts.push({ x, z, r, dir, sr: s });
       }
     }
     // the last few metres off the street (into the parking spot)
-    if (park && Math.hypot(tx - B.x, tz - B.z) > 2 && Math.hypot(tx - B.x, tz - B.z) < 40) pts.push({ x: tx, z: tz, r: rb, dir: 1, off: true });
+    if (park && !rb.deckS && Math.hypot(tx - B.x, tz - B.z) > 2 && Math.hypot(tx - B.x, tz - B.z) < 40) pts.push({ x: tx, z: tz, r: rb, dir: 1, off: true, sr: B.s });
     // cumulative length
     let L = 0;
     pts.forEach((p, k) => {
@@ -303,6 +358,8 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
   let waitT = 0;
   let boostK = 0;
   let replanT = 10;
+  let deckLeg = false;
+  let levelMiss = 0;
   // headway watchdog (James 2026-12-04: boxed in by oncoming traffic, it sat there "self-driving"
   // without getting any closer). Real progress = the distance left going down; when it doesn't for
   // a while it escalates: ask the way clear, plan round the street, turn the blockers round,
@@ -317,7 +374,7 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     if (route && vehicle !== car) car.ghostTraffic = false;
     car = vehicle;
     const p = car.object.position;
-    const r = plan(p.x, p.z, car.heading, d.x, d.z, !!d.park);
+    const r = plan(p.x, p.z, car.heading, d.x, d.z, !!d.park, p.y, d.y || 0);
     if (!r) { if (!again) hooks.onFail?.(d); return false; }
     if (!again) { prog.t = 0; prog.lvl = 0; avoid.clear(); }
     crawl.t = 0;
@@ -327,9 +384,6 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     dest = d;
     idx = 0;
     stuckT = 0;
-    // (up on a viaduct: the routes run on the streets, so the trip starts on the street below;
-    // James 2026-12-06 decks became drivable)
-    if ((car.y || 0) > 0.3) { const q = sample(route.pts[0].s); car.place(q.x, q.z, Math.atan2(q.ux, q.uz)); }
     slowNear = 0;
     backUp = 0;
     car.ghostTraffic = false;
@@ -352,7 +406,7 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     const b = pts[k];
     const L = b.s - a.s || 1;
     const t = Math.min(1, Math.max(0, (s - a.s) / L));
-    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, ux: (b.x - a.x) / L, uz: (b.z - a.z) / L, p: b };
+    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, ux: (b.x - a.x) / L, uz: (b.z - a.z) / L, p: b, sr: a.r === b.r ? a.sr + (b.sr - a.sr) * t : b.sr };
   }
 
   const out = { x: 0, y: 0, jump: false, act: false, run: false, zoom: 0 };
@@ -387,8 +441,28 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     // ---- lane choice: keep right; swing out round anything in the way ----
     const here = sample(bestS + 4);
     const r = here.p.r;
+    const half = halfOf(r);
+    // on a viaduct stretch the car may go up onto it; on a street stretch it stays down (see car.js)
+    deckLeg = !!r.deckS;
+    // on the wrong level for a while (went by a ramp's foot and is driving along under the viaduct,
+    // or the other way round): put down on the route where it should be, at its height
+    {
+      const now = sample(bestS);
+      const hWant = hOf(now.p.r, now.sr);
+      levelMiss = Math.abs(c.y - hWant) > 3 ? levelMiss + dt : 0;
+      if (levelMiss > 1.5) {
+        levelMiss = 0;
+        const rr = now.p.r;
+        const hh = halfOf(rr);
+        const k = rr.deckS ? (rr.oneway ? Math.max(0, hh - LANE / 2) : Math.min(hh - 1.6, LANE / 2)) : rr.oneway ? (rr.lanes > 1 ? rr.half - LANE / 2 : 0) : LANE / 2 + 0.6;
+        car.place(now.x - now.uz * k, now.z + now.ux * k, Math.atan2(now.ux, now.uz), hWant);
+        lane = k;
+        hooks.onHop?.();
+        return finish(dt, remaining, speed);
+      }
+    }
     // inner lane on the right (on a two-way street hug the right a little: oncoming traffic is close)
-    const keep = here.p.off ? 0 : r.oneway ? (r.lanes > 1 ? r.half - LANE / 2 : 0) : LANE / 2 + 0.6;
+    const keep = here.p.off ? 0 : r.deckS ? (r.oneway ? Math.max(0, half - LANE / 2) : Math.min(half - 1.6, LANE / 2)) : r.oneway ? (r.lanes > 1 ? r.half - LANE / 2 : 0) : LANE / 2 + 0.6;
     const fx = Math.sin(car.heading);
     const fz = Math.cos(car.heading);
     const myHalf = car.halfW || 2.3;
@@ -399,7 +473,8 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     const blockedAt = (off, reach, from = off, margin = 0.5, minAhead = -(car.halfL || 4) - 1) => {
       let near = Infinity;
       const crossing = Math.abs(off - from) > 1;
-      const test = (x, z, wid, away = 0) => {
+      const test = (x, z, wid, away = 0, y = 0) => {
+        if (Math.abs(y - c.y) > 3) return; // (up on the viaduct, or under it)
         const dx = x - c.x;
         const dz = z - c.z;
         const ahead = dx * fx + dz * fz;
@@ -415,8 +490,8 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
           if (lat > Math.min(from, off) - m && lat < Math.max(from, off) + m) near = Math.min(near, ahead);
         }
       };
-      for (const v of traffic.vehicles) test(v.x, v.z, v.wid, v.speed * (v.ux * fx + v.uz * fz || 0));
-      if (people) for (const p of people.people) test(p.x, p.z, 1.2);
+      for (const v of traffic.vehicles) test(v.x, v.z, v.wid, v.speed * (v.ux * fx + v.uz * fz || 0), v.y || 0);
+      if (people) for (const p of people.people) test(p.x, p.z, 1.2, 0, p.y || 0);
       return near;
     };
     const reach = 18 + speed * 0.9;
@@ -424,7 +499,13 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     // every way round, best first: the other lanes our way, (on a scooter) between the lanes,
     // the oncoming lanes, then up on the pavement either side
     const options = [keep];
-    if (!here.p.off) {
+    if (!here.p.off && r.deckS) {
+      // up on a viaduct: only the other lanes our way, inside the parapets
+      for (let k = 1; k < Math.max(1, r.lanes); k++) {
+        const off = keep - k * LANE;
+        if (off > -half + (car.halfW || 2.3) * 0.8 && (r.oneway || off > 0)) options.push(off);
+      }
+    } else if (!here.p.off) {
       const ours = [];
       const theirs = [];
       const n = Math.max(1, r.lanes);
@@ -449,6 +530,8 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
         const q = sample(Math.min(route.length, bestS + d));
         const x = q.x - q.uz * off;
         const z = q.z + q.ux * off;
+        // (up on a viaduct: still on its deck there)
+        if (q.p.r.deckS) { if (!city.deckAt?.(x, z, hOf(q.p.r, q.sr), 4, -myHalf * 0.6)) return false; continue; }
         if (city.inWater(x, z) && !city.roadAt(x, z, 0)) return false;
         for (const sd of city.solids.query(x - myHalf, z - myHalf, x + myHalf, z + myHalf, tmpS)) {
           if (!sd.enabled || sd.type || sd.ped || sd.person || sd.max.y < 1) continue;
@@ -475,6 +558,7 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     let gap = blockedAt(lane, 40 + speed, lane, 0.2, (car.halfL || 4) * 0.6);
     // and whatever our nose is actually pointing at (in a turn the route and the bonnet differ)
     for (const v of traffic.vehicles) {
+      if (Math.abs((v.y || 0) - c.y) > 3) continue;
       const dx = v.x - c.x;
       const dz = v.z - c.z;
       const ahead = dx * fx + dz * fz;
@@ -515,6 +599,7 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
       // someone behind us)
       backUp -= dt;
       for (const v of traffic.vehicles) {
+        if (Math.abs((v.y || 0) - c.y) > 3) continue;
         const bx = v.x - c.x;
         const bz = v.z - c.z;
         const ahead = bx * fx + bz * fz;
@@ -554,7 +639,7 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     if (replanT <= 0 && !turning && backUp <= 0 && remaining > 200) {
       replanT = 10;
       const p = car.object.position;
-      const alt = plan(p.x, p.z, car.heading, dest.x, dest.z, !!dest.park);
+      const alt = plan(p.x, p.z, car.heading, dest.x, dest.z, !!dest.park, p.y, dest.y || 0);
       if (alt && alt.length < remaining * 1.3 && alt.pts.length > 1) { route = alt; idx = 0; prog.best = Math.min(prog.best, alt.length); }
     }
     for (const [r, t] of avoid) { if (t - dt <= 0) avoid.delete(r); else avoid.set(r, t - dt); }
@@ -622,7 +707,7 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
       const mark = [];
       for (let k = idx; k < route.pts.length && route.pts[k].s < s0 + 80; k++) if (!mark.includes(route.pts[k].r)) mark.push(route.pts[k].r);
       for (const r of mark) avoid.set(r, 90);
-      const alt = plan(p.x, p.z, car.heading, dest.x, dest.z, !!dest.park);
+      const alt = plan(p.x, p.z, car.heading, dest.x, dest.z, !!dest.park, p.y, dest.y || 0);
       if (alt && alt.pts.length > 1 && alt.length < remaining * 1.25 + 300) {
         route = alt;
         idx = 0;
@@ -646,19 +731,22 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     for (let s = s0 + 25; s < Math.min(route.length - 5, s0 + 200); s += 5) {
       const q = sample(s);
       const r = q.p.r;
-      const keep = r.oneway ? (r.lanes > 1 ? r.half - LANE / 2 : 0) : LANE / 2 + 0.6;
+      const half = halfOf(r);
+      const keep = r.deckS ? (r.oneway ? Math.max(0, half - LANE / 2) : Math.min(half - 1.6, LANE / 2)) : r.oneway ? (r.lanes > 1 ? r.half - LANE / 2 : 0) : LANE / 2 + 0.6;
       const x = q.x - q.uz * keep;
       const z = q.z + q.ux * keep;
-      if (traffic.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 12)) continue;
+      const y = hOf(r, q.sr);
+      if (traffic.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 12 && Math.abs((v.y || 0) - y) < 3)) continue;
+      if (r.deckS && !city.deckAt?.(x, z, y, 3, -myHalf * 0.6)) continue;
       let hit = false;
       for (const sd of city.solids.query(x - myHalf, z - myHalf, x + myHalf, z + myHalf, tmpS)) {
-        if (!sd.enabled || sd.type || sd.ped || sd.person || sd.max.y < 1) continue;
+        if (!sd.enabled || sd.type || sd.ped || sd.person || sd.max.y < y + 1 || sd.min.y > y + 2) continue;
         pr.x = x;
         pr.z = z;
         if (pushCircle(pr, myHalf, sd)) { hit = true; break; }
       }
       if (hit) continue;
-      car.place(x, z, Math.atan2(q.ux, q.uz));
+      car.place(x, z, Math.atan2(q.ux, q.uz), y);
       lane = keep;
       backUp = 0;
       stuckT = 0;
@@ -669,18 +757,20 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
   }
 
   // the nearest point on a street, with the street's direction there
-  function nearestRoad(x, z, radius = 120) {
-    const b = snap(x, z, radius);
+  function nearestRoad(x, z, radius = 120, y = 0) {
+    const b = snap(x, z, radius, false, y);
     if (!b) return null;
     const [ax, az] = pointAt(b.r, Math.max(0, b.s - 2));
     const [bx, bz] = pointAt(b.r, Math.min(b.r.len, b.s + 2));
-    return { x: b.x, z: b.z, heading: Math.atan2(bx - ax, bz - az), road: b.r, d: b.d };
+    return { x: b.x, z: b.z, y: hOf(b.r, b.s), heading: Math.atan2(bx - ax, bz - az), road: b.r, d: b.d, half: halfOf(b.r) };
   }
 
   return {
     start, stop, update, plan, hooks, dbg, nearestRoad,
     graph: () => ({ nodes, roads, snap }),
     get active() { return !!route; },
+    // (on a street stretch the car keeps to the street, under any viaduct; car.js streetOnly)
+    get streetOnly() { return !!route && !deckLeg; },
     get vehicle() { return car; },
     get dest() { return dest; },
     get route() { return route; },
