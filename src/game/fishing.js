@@ -234,6 +234,7 @@ export function createFishing({ explore, world, save, clock, game, player, needs
 
   // ---- where: each riverbank deck, by the rail ----
   const hooks = { onCatch: null };
+  const mapSpots = []; // for the big map (James 2026-12-06): only once the spot has been found
   for (const sp of explore.spots.filter((s) => PLACE[s.def.id])) {
     const place = PLACE[sp.def.id];
     sp.g.updateMatrixWorld(true);
@@ -254,6 +255,7 @@ export function createFishing({ explore, world, save, clock, game, player, needs
     sp.g.add(bucket);
     const at = new THREE.Vector3(-2, 0, -2.6).applyMatrix4(sp.g.matrixWorld);
     const seat = new THREE.Vector3(-2, 0, -3.2).applyMatrix4(sp.g.matrixWorld);
+    mapSpots.push({ name: PLACE_NAME[place], x: at.x, z: at.z, ok: () => sp.found() });
     world.interactables.push({
       name: `fish_${place}`, x: at.x, z: at.z, y: 0.4, r: 2.4, label: '釣魚',
       enabled: () => !game0 && sp.found(),
@@ -266,6 +268,9 @@ export function createFishing({ explore, world, save, clock, game, player, needs
   return {
     hooks,
     setIcons(fn) { iconOf = fn; },
+    // 大地圖的釣竿圖示 (James 2026-12-06): riverbank spots the cat has found (found ⇒ district open)
+    mapSpots: () => mapSpots.filter((m) => m.ok()).map(({ name, x, z }) => ({ name, x, z })),
+    placeName: (place) => PLACE_NAME[place],
     get active() { return !!game0; },
     close,
     // the cat walked off (stick moved): put the rod down

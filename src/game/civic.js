@@ -2171,6 +2171,17 @@ function styleSample(key) {
   return g;
 }
 
+// the fishing decks the player can build (which option, which water, where the cat sits); also the
+// big map's rod icons (James 2026-12-06 「釣魚點請設計一個釣竿的圖案到大地圖上」)
+const FISH_DECK = {
+  river: { built: 'deck', place: 'home', seat: [4.5, -4.6] },
+  wharf: { built: 'fishing', place: 'tamsui', seat: [5, -5.2] },
+  ferry: { built: 'steps', place: 'luzhou', seat: [0, -1.6] },
+  bitan: { built: 'fishing', place: 'xindian', seat: [4, -4.6] },
+  jmRiver: { built: 'fishing', place: 'jingmei', seat: [4, -4.6] },
+  dock: { built: 'fishing', place: 'datong', seat: [4, -4.6] },
+};
+
 export function createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity = null, phone = null, mail = null, explore = null, fishing = null, realty = null, go = null, gold = null, bank = null, shared = null, panel, onChange = () => {} }) {
   const root = new THREE.Group();
   scene.add(root);
@@ -3100,34 +3111,9 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (LOT[id].shop) { game.openShop(r.built); return; }
     if (id === 'gold') { gold?.open(); return; }
     if (id === 'bank') { bank?.open(); return; }
-    if (id === 'river' && r.built === 'deck') {
-      const seat = site.W(4.5, -4.6);
-      fishing?.fishFrom('home', seat, site.g.rotation.y + Math.PI);
-      return;
-    }
-    if (id === 'wharf' && r.built === 'fishing') {
-      const seat = site.W(5, -5.2);
-      fishing?.fishFrom('tamsui', seat, site.g.rotation.y + Math.PI);
-      return;
-    }
-    if (id === 'ferry' && r.built === 'steps') {
-      const seat = site.W(0, -1.6);
-      fishing?.fishFrom('luzhou', seat, site.g.rotation.y + Math.PI);
-      return;
-    }
-    if (id === 'bitan' && r.built === 'fishing') {
-      const seat = site.W(4, -4.6);
-      fishing?.fishFrom('xindian', seat, site.g.rotation.y + Math.PI);
-      return;
-    }
-    if (id === 'jmRiver' && r.built === 'fishing') {
-      const seat = site.W(4, -4.6);
-      fishing?.fishFrom('jingmei', seat, site.g.rotation.y + Math.PI);
-      return;
-    }
-    if (id === 'dock' && r.built === 'fishing') {
-      const seat = site.W(4, -4.6);
-      fishing?.fishFrom('datong', seat, site.g.rotation.y + Math.PI);
+    const deck = FISH_DECK[id];
+    if (deck && r.built === deck.built) {
+      fishing?.fishFrom(deck.place, site.W(...deck.seat), site.g.rotation.y + Math.PI);
       return;
     }
     if (usedToday(id)) return;
@@ -3957,6 +3943,8 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       ...tasks.filter((t) => taskReady(t.district)).map((t) => { const p = new THREE.Vector3().setFromMatrixPosition(t.g.matrixWorld); return { name: TASKS[t.key].mark || TASKS[t.key].name, x: p.x, z: p.z, kind: 'work', major: true }; }),
     ],
     districtOpen, needParts, stateOf, optName,
+    // built fishing decks for the big map: [{ id, place, x, z }]
+    fishSpots: () => Object.entries(FISH_DECK).filter(([id, d]) => sites[id] && V(id)?.built === d.built).map(([id, d]) => { const p = sites[id].W(...d.seat); return { id, place: d.place, x: p.x, z: p.z }; }),
     level: levelOf,
     setOnLevel: (f) => { onLevel = f; },
     addTab: (t) => extTabs.push(t), setRateBonus: (f) => { rateBonus = f; }, setRateBonus2: (f) => { rateBonus2 = f; }, setMrtView: (f) => { mrtView = f; }, setOnTheme: (f) => { onTheme = f; }, mrtTheme, themeOf, setMrtTheme, areasOf: (id) => areasOf(LOT[id]), foreignLot, lotOpen: (id) => lotOpen(LOT[id]), fishOf, lotOwner: (id) => lotOwner(LOT[id]), phaseOf, setExtraPay: (f) => { extraPay = f; },

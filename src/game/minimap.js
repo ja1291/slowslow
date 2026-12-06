@@ -72,6 +72,48 @@ export function createMinimap(canvas, city, world) {
     c.fill();
     c.stroke();
     const u = r / 7;
+    // 釣魚點 (James 2026-12-06 「釣魚點請設計一個釣竿的圖案到大地圖上」): a rod bent by a bite,
+    // its red reel, the line dropping to a red-and-white float on a little ripple
+    if (v.kind === 'fish') {
+      c.lineCap = 'round';
+      c.strokeStyle = '#9cc5d8';
+      c.lineWidth = 1.2 * u;
+      c.beginPath();
+      c.ellipse(2.6 * u, 4.1 * u, 2.4 * u, 0.8 * u, 0, 0, Math.PI * 2);
+      c.stroke();
+      c.strokeStyle = '#8a8f98';
+      c.lineWidth = 0.6 * u;
+      c.beginPath();
+      c.moveTo(3.9 * u, -4.4 * u);
+      c.lineTo(2.6 * u, 2.2 * u);
+      c.stroke();
+      c.strokeStyle = '#2b2d33';
+      c.lineWidth = 1.3 * u;
+      c.beginPath();
+      c.moveTo(-4.6 * u, 4.4 * u);
+      c.quadraticCurveTo(-1.6 * u, -4.6 * u, 3.9 * u, -4.4 * u);
+      c.stroke();
+      c.fillStyle = '#d8432f';
+      c.lineWidth = 0.8 * u;
+      c.beginPath();
+      c.arc(-3.3 * u, 1.9 * u, 1.3 * u, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#e0533a';
+      c.beginPath();
+      c.ellipse(2.6 * u, 2.6 * u, 0.9 * u, 1.3 * u, 0, Math.PI, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.ellipse(2.6 * u, 2.6 * u, 0.9 * u, 1.3 * u, 0, 0, Math.PI);
+      c.fill();
+      c.lineWidth = 0.5 * u;
+      c.beginPath();
+      c.ellipse(2.6 * u, 2.6 * u, 0.9 * u, 1.3 * u, 0, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+      return;
+    }
     c.fillStyle = v.color;
     c.strokeStyle = '#2b2d33';
     c.lineWidth = 1;
@@ -155,6 +197,9 @@ export function createMinimap(canvas, city, world) {
   // names only for places the cat can do something at (James 2026-12-04): shops, home, work,
   // and parks with a seed packet lying in them today. The list comes from the game.
   let placesFn = () => [];
+  // 釣魚點 (James 2026-12-06): [{ name, x, z }] from main (fishing.js + civic.js)
+  let fishFn = () => [];
+  const FISH_BADGE = { kind: 'fish' };
   function draw() {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = bc.clientWidth;
@@ -222,6 +267,21 @@ export function createMinimap(canvas, city, world) {
       bx.strokeText(l.name, x, y);
       bx.fillStyle = '#4a3f33';
       bx.fillText(l.name, x, y);
+    }
+    // 釣魚點: every rod the cat can use right now (found riverbank spots, built decks)
+    const fishK = view.span <= 1400;
+    for (const f of fishFn()) {
+      const x = sx(f.x);
+      const y = sz(f.z);
+      if (x < -20 || x > w + 20 || y < -20 || y > h + 20) continue;
+      badge(bx, x, y, FISH_BADGE, fishK ? 12 : 9);
+      if (!fishK) continue;
+      bx.font = '600 11px "Noto Sans TC", "PingFang TC", sans-serif';
+      bx.lineWidth = 3;
+      bx.strokeStyle = 'rgba(255,253,248,0.9)';
+      bx.strokeText('釣魚', x, y + 25);
+      bx.fillStyle = '#2f6f96';
+      bx.fillText('釣魚', x, y + 25);
     }
     // home, the car and the scooter, and me
     bx.fillStyle = '#f08a5d';
@@ -327,7 +387,7 @@ export function createMinimap(canvas, city, world) {
     const py = cy - r.top;
     const wx = view.x + (px - w / 2) / k;
     const wz = view.z + (py - h / 2) / k;
-    const near = placesFn()
+    const near = [...placesFn(), ...fishFn().map((f) => ({ ...f, name: `釣魚點：${f.name}` }))]
       .map((p) => ({ ...p, d: Math.hypot((p.x - view.x) * k + w / 2 - px, (p.z - view.z) * k + h / 2 - py) }))
       .filter((p) => p.d < 50)
       .sort((a, b) => a.d - b.d);
@@ -418,6 +478,9 @@ export function createMinimap(canvas, city, world) {
     },
     isOpen: () => big.classList.contains('show'),
     setPlaces(f) { placesFn = f; },
+    setFishSpots(f) { fishFn = f; },
+    // centre the open big map on a point (tests, and anything that wants to show a place)
+    focus(x, z, span = view.span) { view = { x, z, span }; if (big.classList.contains('show')) draw(); },
     onPick(f) { onPick = f; },
     setFavs(store) { favStore = store; },
     setPath(p) { path = p; autoPath = p; },
