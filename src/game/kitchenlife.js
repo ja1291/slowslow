@@ -9,6 +9,7 @@
 // 3. Washing needs a sink (流理台) or a 洗碗機. The cat can do it (about 5 game minutes), or ask:
 //    拉拉 says yes about 1 time in 20, 高市長 about 1 in 2–3; they take about 10 game minutes.
 import { play } from './sfx.js';
+import { jobOf } from './sanheyuan.js';
 import * as THREE from 'three';
 import { HOME } from './world.js';
 import { rotPoint } from './furniture.js';
@@ -164,11 +165,25 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     refresh();
     return t.n;
   }
+  // 施工期間碗盤不變老 (James 2026-12-06 三合院擴建): while the crew has the 三合院 closed nobody can
+  // get in to wash up, so a pile left before the work neither smells nor costs comfort, and the
+  // days the house was closed are taken off its age when the family comes back (s.held = the last
+  // day already taken off; kept in the save because the new house is moved into by a reload).
+  const closed = () => { const j = jobOf(save.data); return !!j && (j.tier || 1) === 1 && fam() === 'home'; };
+  function hold() {
+    const s = S();
+    const c = closed();
+    if (c ? s.held === clock.day : !s.held) return;
+    if (s.held && total() && s.day) s.day += Math.max(0, clock.day - s.held);
+    if (c) s.held = clock.day; else delete s.held;
+    save.update({ dishes: s });
+  }
   // from the third day: -2 at once, then one more every 4 game hours, bigger piles faster (max -40)
   function penalty() {
     const s = S();
     const n = total();
     if (!n) return 0;
+    if (closed()) return 0;
     const from = (s.day + 1) * 1440; // the start of the third day (day 1 starts at 0)
     if (clock.total < from) return 0;
     const steps = 2 + Math.floor((clock.total - from) / 240);
@@ -486,6 +501,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
   // dishes in the sink or on the floor: reminders as it starts to smell
   let lastPen = 0;
   setInterval(() => {
+    hold();
     tryCook();
     rescue();
     if (isHome()) unstick();
@@ -503,6 +519,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
       thoughts.say(canWash() ? `碗盤堆了好幾天，開始有味道了（舒適度 -${pen}；${at}）。自己洗，或請高市長幫忙。` : `碗盤堆到第三天，蒼蠅來了（舒適度 -${pen}；${at}）。要先買流理台或洗碗機才能洗。`);
     }
   }, 3000);
+  hold();
   rescue();
   refresh();
 
