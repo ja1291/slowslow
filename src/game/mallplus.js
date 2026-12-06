@@ -67,6 +67,17 @@ Object.assign(CATALOG, {
     },
     solids: [[-0.5, 0.5, -0.5, 0.5, 0, 2.2]],
   },
+  // 分離式冷氣 (James 2026-12-06「冷氣可以賣」, with 家電保養: its filter wants washing now and then)
+  splitAC: {
+    name: '分離式冷氣', price: 260, sold: ['appliance'], cat: 'wall', wall: true, wallY: 5.4, points: 7, w: 2.4, d: 0.2, desc: '掛在牆上的變頻冷氣，夏天全家都窩在這間。濾網要記得洗。',
+    build(g) {
+      add(g, B(2.4, 0.75, 0.55), M('#f4f3ef'), 0, 0, 0.18);
+      add(g, B(2.3, 0.08, 0.3), M('#dcdad4'), 0, -0.4, 0.3);
+      add(g, B(2.1, 0.05, 0.02), M('#c9c7c0'), 0, -0.28, 0.46);
+      add(g, B(0.22, 0.1, 0.02), glow('#7cc4f2'), 0.85, 0.15, 0.46);
+      add(g, B(0.06, 0.06, 0.02), glow('#6fcf97'), 1.05, 0.15, 0.46);
+    },
+  },
   fan: {
     name: '電風扇', price: 40, sold: ['appliance'], cat: 'furniture', points: 3, w: 1.0, d: 1.0, desc: '夏天的好朋友，貓咪對著它講話會變機器人聲。',
     build(g) {

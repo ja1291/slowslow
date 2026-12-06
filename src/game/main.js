@@ -94,6 +94,7 @@ import { createCinema, createGachaCounter } from './mallplus.js';
 import { createBathShop } from './bathshop.js';
 import { createCraft } from './craft.js';
 import { createTemple } from './temple.js';
+import { createUpkeep } from './upkeep.js';
 import { createAffinity } from './affinity.js';
 import { createStocks, STOCKS } from './stocks.js';
 import { createGold, sellPx as goldSellPx } from './gold.js';
@@ -204,6 +205,7 @@ const mallRefs = [];
 let hungerRef = null; // 肚子餓 (James 2026-12-05, hunger.js)
 let bathingRef = null; // 家人洗澡 (James 2026-12-05, bathing.js)
 let allowanceRef = null; // 孝親費 (James 2026-12-05, allowance.js)
+let upkeepRef = null; // 家電保養 (James 2026-12-06, upkeep.js)
 let homeLevelRef = null; // 家的等級 (James 2026-12-05, homelevel.js)
 let wishesRef = null; // 拉拉、高市長的心願 (James 2026-12-05, wishes.js)
 let keeperRef = null; // 管家 芳姐 (James 2026-12-06, keeper.js)
@@ -506,7 +508,7 @@ const drawer = createDrawer({ panel: $('drawer'), tabs: $('drawer-tabs'), list: 
 const build = createBuild(scene, { city, world, save, game, camera, dom: renderer.domElement, home, player, lalaPos: () => (lala ? { x: lala.group.position.x - HOME.x, z: lala.group.position.z } : null) });
 home.setBlockers((r) => build.blocks(r), (ax, az, bx, bz) => build.crossesWall(ax, az, bx, bz));
 home.setPartitionFaces(() => build.wallFaces());
-home.setExtraComfort(() => { const st = build.stats(); return st.floorPts + st.doors * 2 + st.windows * 3 + (st.painted ? 5 : 0) - (atFamilyHome() ? kitchenRef?.penalty() || 0 : 0) - (hungerRef?.comfort() || 0) - (bathingRef?.comfort() || 0); }); // old dishes count against it (James 2026-12-05), only in the family's own house (2026-12-06)
+home.setExtraComfort(() => { const st = build.stats(); return st.floorPts + st.doors * 2 + st.windows * 3 + (st.painted ? 5 : 0) - (atFamilyHome() ? kitchenRef?.penalty() || 0 : 0) - (hungerRef?.comfort() || 0) - (bathingRef?.comfort() || 0) + (atFamilyHome() ? upkeepRef?.comfort() || 0 : 0); }); // 家電保養 (James 2026-12-06): −1 a day per appliance left waiting, +5 with none // old dishes count against it (James 2026-12-05), only in the family's own house (2026-12-06)
 home.setReward((v) => { const got = { wood: Math.ceil(v / 5), cement: Math.ceil(v / 10), paint: Math.max(1, Math.floor(v / 30)) }; build.give(got); return build.costText(got); });
 home.recheck();
 // ---- 林慢慢's needs (tamagotchi) and 大遠百's inside -------------------------------------
@@ -2951,6 +2953,8 @@ $('btn-guide').onclick = () => { closeMenu(); openGuide(); };
 // ---- 在家開伙、飯後碗盤 (James 2026-12-05): see kitchenlife.js ----
 homeLevelRef = createHomeLevel({ save, clock, home, realty, needs, affinity, thoughts, phone, bubbles, lala, gao, game, isHome: () => world.isFlat(player.pos) && atFamilyHome() });
 needs.setSleepMult(() => homeLevelRef.sleepMult());
+upkeepRef = createUpkeep(scene, { city, world, save, clock, home, realty, phone, thoughts, inFamily: () => world.isFlat(player.pos) && atFamilyHome(), onComfort: () => home.recheck(), onChange: () => hud() });
+extraPlaces.push(...upkeepRef.places());
 $('btn-homelv').onclick = () => { closeMenu(); homeLevelRef.open(); };
 kitchenRef = createKitchenLife({ scene, save, clock, home, lala, gao, affinity, needs, thoughts, bubbles, player, game, interactables: world.interactables, isHome: () => world.isFlat(player.pos) && atFamilyHome(), familyHouse: () => atFamilyHome(), onComfort: () => home.recheck(), hungry: (w) => !!hungerRef?.busyHungry(w), realty, homeLevel: homeLevelRef });
 // ---- 管家 (James 2026-12-06): 芳姐 farms the garden, visits the street friends and cleans, by the day; replaces 角色檢視 in the menu ----
@@ -3057,7 +3061,7 @@ presence = createPresence({
 document.querySelectorAll('#world-emotes button').forEach((b) => { b.onclick = () => presence.emote(b.dataset.k); });
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { craft, temple, get keeper() { return keeperRef; }, minimap, get mrt() { return mrtRef; }, shared, get presence() { return presence; }, get sharedPanel() { return sharedPanel; }, collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { craft, temple, get upkeep() { return upkeepRef; }, get keeper() { return keeperRef; }, minimap, get mrt() { return mrtRef; }, shared, get presence() { return presence; }, get sharedPanel() { return sharedPanel; }, collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');

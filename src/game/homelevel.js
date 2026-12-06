@@ -17,11 +17,11 @@ import { STRAYS } from './explore.js';
 
 export const HOME_LEVELS = [
   { need: 0, name: '小窩', perks: ['剛開始的家'] },
-  { need: 30, name: '溫馨小窩', perks: ['在家睡覺精神恢復快 10%'] },
-  { need: 70, name: '舒服的家', perks: ['每天早上心情 +5', '拉拉、高市長每天好感 +2～5'] },
-  { need: 120, name: '慢慢之家', perks: ['在家睡覺精神恢復快 20%', '家人 ♥3 就會下廚、更常煮', '請家人洗碗比較容易答應', '可以窩在一起看電視', '街貓會來家裡串門', '高級家具（400 條以上）開賣'] },
-  { need: 180, name: '幸福小屋', perks: ['每天早上心情 +10', '鄰居會來拜訪送禮', '家人有新的心願', '頂級家具（700 條以上）開賣'] },
-  { need: 260, name: '理想之家', perks: ['在家睡覺精神恢復快 30%', '每天早上心情 +15'] },
+  { need: 30, name: '溫馨小窩', perks: ['在家睡覺精神恢復快 15%'] },
+  { need: 70, name: '舒服的家', perks: ['每天早上心情 +5', '拉拉、高市長每天好感 +3～5'] },
+  { need: 120, name: '慢慢之家', perks: ['在家睡覺精神恢復快 25%', '每天好感 +4～6', '家人 ♥3 就會下廚、更常煮', '請家人洗碗比較容易答應', '可以窩在一起看電視', '街貓常來家裡串門（好感 +1）', '高級家具（400 條以上）開賣'] },
+  { need: 180, name: '幸福小屋', perks: ['每天早上心情 +10', '每天好感 +5～8', '鄰居常來拜訪送三份禮', '家人有新的心願', '頂級家具（700 條以上）開賣'] },
+  { need: 260, name: '理想之家', perks: ['在家睡覺精神恢復快 40%', '每天早上心情 +15', '每天好感 +6～10'] },
 ];
 const levelOf = (c) => HOME_LEVELS.reduce((lv, L, i) => (c >= L.need ? i + 1 : lv), 1);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -69,28 +69,35 @@ export function createHomeLevel({ save, clock, home, realty, needs, affinity, th
       const mood = lv >= 6 ? 15 : lv >= 5 ? 10 : lv >= 3 ? 5 : 0;
       if (mood) needs.bump('fun', mood);
       if (lv >= 3) {
-        const got = ['lala', 'gao'].map((w) => { const n = 2 + Math.floor(Math.random() * 4); affinity.add(w, n, '', true); return n; });
+        // (James 2026-12-06「舒適度的獎勵也要增加」, with 家電保養: more the higher the level)
+        const [lo, hi] = lv >= 6 ? [6, 10] : lv >= 5 ? [5, 8] : lv >= 4 ? [4, 6] : [3, 5];
+        const got = ['lala', 'gao'].map((w) => { const n = lo + Math.floor(Math.random() * (hi - lo + 1)); affinity.add(w, n, '', true); return n; });
         thoughts.say(`住在「${HOME_LEVELS[lv - 1].name}」，早上起來心情好${mood ? `（心情 +${mood}）` : ''}。拉拉好感 +${got[0]}、高市長好感 +${got[1]}。`);
       }
       persist();
     }
     // Lv4: a street cat drops by in the afternoon
-    if (lv >= 4 && h === 15 && s.cat !== clock.day && isHome() && Math.random() < 0.4) {
+    if (lv >= 4 && h === 15 && s.cat !== clock.day && isHome() && Math.random() < 0.6) {
       s.cat = clock.day;
       persist();
-      const c = pick(STRAYS);
+      // (a friend of 小咪's when there is one: its bond +1, James 2026-12-06)
+      const ex = save.data.explore || {};
+      const friends = STRAYS.filter((d) => ex.cats?.[d.id]?.friend);
+      const c = pick(friends.length ? friends : STRAYS);
+      const fs = ex.cats?.[c.id];
+      if (fs?.friend) { fs.bond = (fs.bond || 0) + 1; save.update({ explore: ex }); }
       needs.bump('fun', 8);
       save.addItem(pick(['瓶蓋', '羽毛', '小石頭']), 1);
-      thoughts.say(`街貓「${c.name}」從門口探頭進來串門，在家裡繞了一圈，留下一個小禮物（放進背包了）。心情 +8。`);
+      thoughts.say(`街貓「${c.name}」從門口探頭進來串門，在家裡繞了一圈，留下一個小禮物（放進背包了）。心情 +8${fs?.friend ? '，牠的好感 +1' : ''}。`);
     }
     // Lv5: a neighbour comes round with something
-    if (lv >= 5 && h === 17 && s.visit !== clock.day && isHome() && Math.random() < 0.3) {
+    if (lv >= 5 && h === 17 && s.visit !== clock.day && isHome() && Math.random() < 0.5) {
       s.visit = clock.day;
       persist();
       const foods = Object.values(LALA_FOOD).filter((f) => f.price > 0 && !f.home);
       const f = pick(foods);
-      save.addItem(f.name, 2);
-      thoughts.say(`隔壁的阿姨來按門鈴：「你們家布置得好漂亮！」送了兩份${f.name}（放進背包了）。`);
+      save.addItem(f.name, 3);
+      thoughts.say(`隔壁的阿姨來按門鈴：「你們家布置得好漂亮！」送了三份${f.name}（放進背包了）。`);
     }
   });
 
@@ -142,7 +149,7 @@ export function createHomeLevel({ save, clock, home, realty, needs, affinity, th
     get comfort() { return S().c; },
     name: () => HOME_LEVELS[level() - 1].name,
     next: () => HOME_LEVELS[level()] || null,
-    sleepMult: () => { const lv = level(); return lv >= 6 ? 1.3 : lv >= 4 ? 1.2 : lv >= 2 ? 1.1 : 1; },
+    sleepMult: () => { const lv = level(); return lv >= 6 ? 1.4 : lv >= 4 ? 1.25 : lv >= 2 ? 1.15 : 1; },
     cookHearts: () => (level() >= 4 ? 3 : 4),
     cookChance: () => (level() >= 4 ? 0.05 : 0.03),
     askYes: (who) => (level() >= 4 ? { lala: 1 / 8, gao: 0.6 }[who] : null),

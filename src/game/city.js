@@ -2527,6 +2527,24 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       }
     }
   }
+  // 慢慢水電行 (James 2026-12-06, upkeep.js: 家電保養): a shop near each home, the other way along the
+  // street from the 手作工坊. Found after everything else, so nothing older moves.
+  {
+    const o = { late: true, extra: true, gen5: true, post: true };
+    const mine = [];
+    for (const [purpose, h] of [['plumber', home], ['plumberY', homeYonghe]]) {
+      if (!h) continue;
+      const t = [h.x - h.ux * 90 - h.nx * 70, h.z - h.uz * 90 - h.nz * 70];
+      const got = findLot(t[0], t[1], 14, 11, { ...o, purpose, search: 200 }) || findLot(t[0], t[1], 14, 11, { ...o, purpose, search: 400 });
+      if (got) mine.push(got);
+    }
+    if (!(cacheOk && fromCache)) {
+      for (const b of bldgs) {
+        if (b.dead) continue;
+        for (const k of mine) if (Math.abs(b.x - k.x) < 40 && Math.hypot(b.x - k.x, b.z - k.z) < k.r + b.r + 1) { b.dead = 1; mrtCleared++; break; }
+      }
+    }
+  }
   rec.bldgs = bldgs;
   rec.nRand = fromCache ? cache.nRand : nRand;
   const TINTS = ['#e6dfd2', '#d9d4ca', '#cfc7b8', '#e9e3d6', '#c3c8ca', '#ddd1bd', '#cdc3b3', '#e3d7c3', '#d3d6d2'].map((c) => new THREE.Color(c));

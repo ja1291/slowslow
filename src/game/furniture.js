@@ -1200,7 +1200,8 @@ export const SETS = {
 };
 
 // 舒適度 milestones: reaching them pays out once
-export const COMFORT_REWARDS = [[30, 20], [60, 40], [100, 60], [150, 100], [220, 150]];
+// (300 and 400 added James 2026-12-06 with 家電保養: high comfort still has something to reach)
+export const COMFORT_REWARDS = [[30, 20], [60, 40], [100, 60], [150, 100], [220, 150], [300, 200], [400, 260]];
 
 export const SHOPS = {
   shop: { name: '巷口居家雜貨', greet: '歡迎光臨～貓咪也可以買東西喔。' },
