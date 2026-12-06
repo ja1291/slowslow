@@ -87,13 +87,15 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     if (vk && garage) {
       head(vk === 'car' ? '汽車（買了直接停在門口，舊的收進車庫，隨時可以換回來）' : '機車（買了直接停在門口，舊的收進車庫，隨時可以換回來）');
       const base = MODELS[vk][0];
-      const bar = (label, v) => `<span class="vstat"><em>${label}</em><b><i style="width:${Math.min(100, (v / 1.7) * 100).toFixed(0)}%"></i></b></span>`;
+      // bars scale to the best model in the shop (James 2026-12-06: the 拉力跑車 is now ×2 the base)
+      const top = (k) => Math.max(1.7, ...MODELS[vk].map((x) => x[k] || 1));
+      const bar = (label, v, k) => `<span class="vstat"><em>${label}</em><b><i style="width:${Math.min(100, (v / top(k)) * 100).toFixed(0)}%"></i></b></span>`;
       for (const m of MODELS[vk]) {
         const owned = garage.owned(vk).includes(m.id);
         const using = garage.current(vk) === m.id;
         const li = document.createElement('li');
         li.className = 'shop-item vehicle with-thumb';
-        li.innerHTML = `${img(iconOf('vehicle', [vk, m.id, save.data.colors?.[vk === 'car' ? 'car' : 'scooter'] || '#a9cbb8']))}<div><b>${m.name}${using ? '（現在騎／開這台）' : owned ? '（車庫裡）' : ''}</b><small>${m.desc}</small>${bar('極速', m.speed)}${bar('加速', m.accel)}${bar('操控', m.steer)}<small>極速約 ${Math.round(garage.topSpeed(vk) * m.speed / (base.speed || 1))}</small></div>`;
+        li.innerHTML = `${img(iconOf('vehicle', [vk, m.id, save.data.colors?.[vk === 'car' ? 'car' : 'scooter'] || '#a9cbb8']))}<div><b>${m.name}${using ? '（現在騎／開這台）' : owned ? '（車庫裡）' : ''}</b><small>${m.desc}</small>${bar('極速', m.speed, 'speed')}${bar('加速', m.accel, 'accel')}${bar('操控', m.steer, 'steer')}<small>極速約 ${Math.round(garage.topSpeed(vk) * m.speed / (base.speed || 1))}</small></div>`;
         const b = document.createElement('button');
         b.className = 'chip buy';
         if (using) { b.textContent = '使用中'; b.disabled = true; } else if (owned) { b.textContent = '換這台'; b.onclick = () => { garage.use(vk, m.id); render(); }; } else {

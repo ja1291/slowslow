@@ -10,7 +10,7 @@ import { pushCircle as pushOutOf } from './collide.js';
 // (screen directions, the camera never turns) and the car steers toward it. Pull the other way
 // while slow and it reverses. Two circles (front, rear) collide with the world boxes.
 
-function profile(points) {
+export function profile(points) {
   const s = new THREE.Shape();
   s.moveTo(...points[0]);
   for (let i = 1; i < points.length; i++) {
@@ -22,7 +22,7 @@ function profile(points) {
 }
 
 // bend the slab into a car: round the corners in plan, pull the sides in toward the top
-function shapeUp(g, { taper, tumbleFrom, tumble, halfL = 5.8 }) {
+export function shapeUp(g, { taper, tumbleFrom, tumble, halfL = 5.8 }) {
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const z = p.getZ(i);
@@ -37,7 +37,7 @@ function shapeUp(g, { taper, tumbleFrom, tumble, halfL = 5.8 }) {
   return g;
 }
 
-function extrudeSide(shape, width, bevel) {
+export function extrudeSide(shape, width, bevel) {
   const g = new THREE.ExtrudeGeometry(shape, {
     depth: width - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8,
     bevelSegments: 4, curveSegments: 10,
@@ -192,6 +192,9 @@ export function buildHatch(body, group, color = '#a9cbb8') {
     handle.position.set(sd * (W / 2 + 0.02), 2.3, -0.5);
     body.add(handle);
   }
+  // everything but the seat, dash and steering wheel is the hatchback's own body: a model with a
+  // body of its own (the 拉力跑車, James 2026-12-06) hides these (vehicles.js carKit)
+  for (const c of body.children) if (![cushion, back, dash, wheelMount].includes(c)) c.userData.hatch = true;
   // wheels at the corners
   const wheels = [];
   const tyreGeo = new THREE.CylinderGeometry(0.88, 0.88, 0.7, 18).rotateZ(Math.PI / 2);
@@ -212,7 +215,8 @@ export function buildHatch(body, group, color = '#a9cbb8') {
 
 // handling and size for the hatchback (shorter than the old car, so a touch nimbler)
 export const HATCH = {
-  name: 'car', L: 9.0, W: 4.6, maxSpeed: 40, steer: 2.7, circleR: 2.25, circleOff: 2.4, hood: 2.6,
+  name: 'car', L: 9.0, W: 4.6, maxSpeed: 52, // top speed +30% (James 2026-12-06, was 40)
+  steer: 2.7, circleR: 2.25, circleOff: 2.4, hood: 2.6,
   seat: new THREE.Vector3(0.75, 1.75, -0.6), pose: 'ride', build: (b, g) => buildHatch(b, g),
 };
 
@@ -413,25 +417,34 @@ export function createCar(world, scene, opts = {}) {
     fwd.set(Math.sin(heading), 0, Math.cos(heading));
     const ox = group.position.x;
     const oz = group.position.z;
-    group.position.addScaledVector(fwd, speed * dt);
-    // no driving into the river (bridges are roads, so they're fine)
-    if (world.blocked(group.position.x + fwd.x * 4, group.position.z + fwd.z * 4)) {
-      group.position.x = ox;
-      group.position.z = oz;
-      speed *= -0.2;
-    }
     let hit = false;
-    // a parked vehicle stays put (James 2026-12-04: the scooter "drove off by itself": passing
-    // traffic and people brushing it pushed it along the road a little every frame)
-    if (driving || Math.abs(speed) > 0.05) for (let k = 0; k < 2; k++) {
-      for (const off of [CIRCLE_OFF, -CIRCLE_OFF]) {
-        const [px, pz] = pushCircle(group.position.x + fwd.x * off, group.position.z + fwd.z * off);
-        if (px || pz) {
-          group.position.x += px;
-          group.position.z += pz;
-          if (px * px + pz * pz > 1e-4) hit = true;
+    // fast cars (the 拉力跑車 at 105, James 2026-12-06) move in steps of at most ~1.2 a frame so a
+    // slow frame can't carry them through a thin wall or a parked car
+    const steps = Math.min(8, Math.max(1, Math.ceil(Math.abs(speed * dt) / 1.2)));
+    for (let st = 0; st < steps; st++) {
+      const sx = group.position.x;
+      const sz = group.position.z;
+      group.position.addScaledVector(fwd, (speed * dt) / steps);
+      // no driving into the river (bridges are roads, so they're fine)
+      if (world.blocked(group.position.x + fwd.x * 4, group.position.z + fwd.z * 4)) {
+        group.position.x = st ? sx : ox;
+        group.position.z = st ? sz : oz;
+        speed *= -0.2;
+        break;
+      }
+      // a parked vehicle stays put (James 2026-12-04: the scooter "drove off by itself": passing
+      // traffic and people brushing it pushed it along the road a little every frame)
+      if (driving || Math.abs(speed) > 0.05) for (let k = 0; k < 2; k++) {
+        for (const off of [CIRCLE_OFF, -CIRCLE_OFF]) {
+          const [px, pz] = pushCircle(group.position.x + fwd.x * off, group.position.z + fwd.z * off);
+          if (px || pz) {
+            group.position.x += px;
+            group.position.z += pz;
+            if (px * px + pz * pz > 1e-4) hit = true;
+          }
         }
       }
+      if (bumped) break;
     }
     if (bumped) {
       // ran into someone else's car or scooter

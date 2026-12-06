@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { toon, withOutline } from '../parts.js';
-import { buildHatch } from './car.js';
+import { buildHatch, profile, extrudeSide, shapeUp } from './car.js';
 import { buildScooter, S } from './scooter.js';
 
 // Better cars and scooters (James 2026-12-04): sold at the 機車行 and the 汽車展示中心 down the
@@ -13,13 +13,16 @@ export const MODELS = {
     { id: 'hatch', name: '復古小車', price: 0, speed: 1, accel: 1, steer: 1, kit: null, desc: '一開始的那台，圓圓的很可愛。' },
     { id: 'gt', name: '都會小鋼砲', price: 520, speed: 1.25, accel: 1.25, steer: 1.05, kit: 'gt', desc: '車頂尾翼、雙條紋、前下巴。起步和極速都快一截。' },
     { id: 'trail', name: '露營小休旅', price: 700, speed: 1.15, accel: 1.15, steer: 1.2, kit: 'trail', desc: '車頂架加行李箱、防撞桿、後背備胎，轉彎最穩。' },
-    { id: 'rally', name: '拉力跑車', price: 1500, speed: 1.6, accel: 1.6, steer: 1.12, kit: 'rally', desc: '寬體、大尾翼、四顆霧燈。全城最快的車。' },
+    // James 2026-12-06: every car's top speed +30% (the base went 40 → 52, so 小鋼砲 65, 休旅 ~60) and
+    // the 拉力跑車 exactly 105; its body is now a sleek low sports car of its own (carKit 'rally')
+    { id: 'rally', name: '拉力跑車', price: 1500, speed: 105 / 52, accel: 2.5, steer: 1.12, kit: 'rally', desc: '低長車頭、圓潤車身、斜背車尾，極速 105。全城最快的車。' },
   ],
   moto: [
     { id: 'basic', name: '小白', price: 0, speed: 1, accel: 1, steer: 1, kit: null, desc: '一開始的那台，買菜上班都靠它。' },
     { id: 'city', name: '通勤 125', price: 260, speed: 1.15, accel: 1.1, steer: 1.05, kit: 'city', desc: '擋風鏡加後置物箱，風雨無阻。' },
     { id: 'electric', name: '電動小綠', price: 420, speed: 1.2, accel: 1.5, steer: 1.1, kit: 'electric', desc: '起步超快、安靜無聲，車身有一圈綠光。' },
-    { id: 'sport', name: '運動 250', price: 780, speed: 1.45, accel: 1.4, steer: 1.12, kit: 'sport', desc: '整流罩、賽車條紋、短尾。速度最快的機車。' },
+    { id: 'sport', name: '運動 250', price: 780, speed: 90 / 54, // top speed 90 (James 2026-12-06, was ×1.45 = 78)
+      accel: 1.4, steer: 1.12, kit: 'sport', desc: '整流罩、賽車條紋、短尾。速度最快的機車。' },
   ],
 };
 export const modelOf = (kind, id) => MODELS[kind].find((m) => m.id === id) || MODELS[kind][0];
@@ -37,6 +40,8 @@ const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
 // the hatchback: length along z (front +4.6, back -4.4), width 4.6, roof up at ~4.3
 export function carKit(g, kit, paint) {
+  // a model with a body of its own hides the hatchback's shell (kept: seat, dash, steering wheel)
+  for (const c of g.parent?.children || []) if (c.userData.hatch) c.visible = kit !== 'rally';
   if (!kit) return;
   const dark = toon('#2a2b2f');
   const white = toon('#f6f5f0');
@@ -64,23 +69,80 @@ export function carKit(g, kit, paint) {
     const hub = add(g, new THREE.CylinderGeometry(0.4, 0.4, 0.52, 8), toon('#9ea3a8'), 0, 1.9, -4.76);
     hub.rotation.x = Math.PI / 2;
   } else if (kit === 'rally') {
-    // wide arches, a big wing on posts, a hood scoop, four driving lamps, a number on the doors
-    for (const x of [-1, 1]) for (const z of [2.85, -2.85]) add(g, B(0.5, 0.6, 2.6), dark, x * 2.45, 1.7, z);
-    for (const x of [-1.4, 1.4]) add(g, B(0.18, 0.8, 0.3), dark, x, 2.95, -4.15);
-    add(g, B(4.6, 0.16, 1.1), paint, 0, 3.4, -4.2, 0.03);
-    for (const x of [-1, 1]) add(g, B(0.12, 0.6, 1.2), dark, x * 2.3, 3.4, -4.2);
-    add(g, B(1.4, 0.3, 1.0), dark, 0, 2.62, 3.0);
+    // James 2026-12-06: 「造型改的流線一點，參考保時捷或是捷豹的風格」. An original sleek sports
+    // coupe (no real make, badge or name): a long low hood between raised front wings, a cab set
+    // well back, a smooth fastback roof running down to a rounded tail with a slim lip, wide rear
+    // haunches, a full-width light bar. Same wheels, seat and steering wheel as every car.
+    const W = 4.5;
+    const shell = add(g, shapeUp(extrudeSide(profile([
+      [-4.3, 0.62],
+      [-3.95, 0.62],
+      [-3.95, 1.95, -2.85, 1.95],    // rear arch
+      [-1.75, 1.95, -1.75, 0.62],
+      [1.75, 0.62],
+      [1.75, 1.95, 2.85, 1.95],      // front arch
+      [3.95, 1.95, 3.95, 0.62],
+      [4.5, 0.62],
+      [4.88, 0.66, 4.88, 1.05],      // rounded chin
+      [4.83, 1.45, 4.3, 1.58],       // low round nose
+      [3.0, 1.85, 1.9, 2.28],        // long, gently domed hood
+      [-0.5, 2.42, -3.0, 2.36],      // waist
+      [-4.05, 2.3, -4.45, 1.75],     // rounded, falling tail
+      [-4.6, 1.1, -4.3, 0.62],
+    ]), W, 0.5), { taper: 0.24, tumbleFrom: 1.5, tumble: 0.14, halfL: 5.0 }), paint, 0, 0, 0, 0.06);
+    shell.receiveShadow = true;
+    // the cab: tinted glass, a windscreen raked far back, a fastback sloping to the tail
+    const glass = new THREE.Mesh(shapeUp(extrudeSide(profile([
+      [2.05, 2.3],
+      [1.0, 3.35, -0.35, 3.62],
+      [-1.7, 3.72, -2.7, 3.2],
+      [-3.4, 2.7, -3.95, 2.25],
+      [2.05, 2.28],
+    ]), W - 0.7, 0.3), { taper: 0.05, tumbleFrom: 2.4, tumble: 0.16, halfL: 5.0 }),
+    new THREE.MeshLambertMaterial({ color: '#25303b', transparent: true, opacity: 0.62, depthWrite: false }));
+    glass.renderOrder = 2;
+    g.add(glass);
+    // a body-coloured roof over the glass, flowing down the fastback
+    add(g, shapeUp(extrudeSide(profile([
+      [0.35, 3.52],
+      [-0.7, 3.78, -1.8, 3.72],
+      [-2.5, 3.6, -2.95, 3.25],
+      [-2.75, 3.2],
+      [-2.3, 3.5, -1.8, 3.6],
+      [-0.7, 3.66, 0.3, 3.44],
+      [0.35, 3.52],
+    ]), W - 0.62, 0.05), { taper: 0.05, tumbleFrom: 2.4, tumble: 0.16, halfL: 5.0 }), paint, 0, 0.02, 0, 0).castShadow = true;
+    // raised front wings over the wheels, and wider rear haunches
+    const bulge = (x, y, z, sx, sy, sz) => {
+      const m = add(g, new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), paint, x, y, z, 0.04);
+      m.scale.set(sx, sy, sz);
+    };
+    for (const sd of [-1, 1]) {
+      bulge(sd * 1.6, 1.62, 3.0, 0.6, 0.6, 1.6);
+      bulge(sd * 1.55, 1.6, -2.75, 0.75, 0.68, 1.85);
+    }
+    // slim lamps leaning back on the front wings, a full-width light bar on the tail
     const lamp = new THREE.MeshBasicMaterial({ color: '#fff7dc' });
-    for (const x of [-1.5, -0.5, 0.5, 1.5]) {
-      const l = add(g, new THREE.CylinderGeometry(0.26, 0.26, 0.15, 14), lamp, x, 1.45, 4.85);
-      l.rotation.x = Math.PI / 2;
-      add(g, new THREE.CylinderGeometry(0.3, 0.3, 0.12, 14), dark, x, 1.45, 4.8).rotation.x = Math.PI / 2;
+    const red = new THREE.MeshBasicMaterial({ color: '#d8352f' });
+    for (const sd of [-1, 1]) {
+      const l = add(g, new THREE.SphereGeometry(1, 16, 10), lamp, sd * 1.45, 1.76, 4.1);
+      l.scale.set(0.5, 0.3, 0.7);
+      l.rotation.x = -0.3;
+      const rim = add(g, new THREE.SphereGeometry(1, 16, 10), dark, sd * 1.45, 1.73, 4.05);
+      rim.scale.set(0.56, 0.34, 0.7);
+      rim.rotation.x = -0.3;
+      add(g, B(0.42, 0.2, 0.38), paint, sd * 2.25, 2.55, 1.35); // small mirrors
     }
-    for (const x of [-1, 1]) {
-      const disc = add(g, new THREE.CylinderGeometry(0.75, 0.75, 0.04, 20), white, x * 2.33, 1.9, 0.4);
-      disc.rotation.z = Math.PI / 2;
+    add(g, B(2.9, 0.34, 0.3), dark, 0, 1.8, -4.8).rotation.x = -0.5;
+    add(g, B(2.7, 0.14, 0.3), red, 0, 1.82, -4.85).rotation.x = -0.5;
+    add(g, B(3.0, 0.08, 0.45), paint, 0, 2.3, -4.5, 0.03).rotation.x = 0.2; // the lip on the tail
+    // dark intakes low in the nose, a diffuser and twin round pipes under the tail
+    for (const x of [-1.25, 0, 1.25]) add(g, new THREE.CapsuleGeometry(0.16, x ? 0.55 : 0.9, 4, 8).rotateZ(Math.PI / 2), dark, x, 0.98, 5.08);
+    add(g, B(3.4, 0.3, 0.35), dark, 0, 0.78, -4.68);
+    for (const x of [-0.55, 0.55]) {
+      const pipe = add(g, new THREE.CylinderGeometry(0.17, 0.17, 0.3, 14), chrome, x, 0.8, -4.82);
+      pipe.rotation.x = Math.PI / 2;
     }
-    for (const x of [-0.5, 0.5]) add(g, B(0.4, 0.03, 9), white, x, 4.31, 0).position.y = 4.31;
   }
 }
 
@@ -131,6 +193,7 @@ export function buildDisplay(kind, id, color) {
   body.add(kitG);
   const m = modelOf(kind, id);
   (kind === 'car' ? carKit : scooterKit)(kitG, m.kit, group.userData.paint);
+  for (const c of [...body.children]) if (c.userData.hatch && !c.visible) body.remove(c); // (so thumbnails frame the visible car)
   if (group.userData.stand) group.userData.stand.rotation.set(0, 0, 0.55);
   return group;
 }

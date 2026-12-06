@@ -700,7 +700,7 @@ export function createSfx({ enabled = true } = {}) {
       engLoad += (want - engLoad) * Math.min(1, (t - engLast.t) * 5);
     }
     engLast = { speed: v, t };
-    const k = Math.min(1, v / 40);
+    const k = Math.min(1, v / (eng.kind === 'moto' ? 40 : 52)); // cars' top speed is 52 now (James 2026-12-06)
     const moto = eng.kind === 'moto';
     let rev; // 0 idling .. 1 flat out
     if (moto) rev = k < 0.01 ? 0 : Math.min(1, 0.35 + engLoad * 0.25 + k * 0.5);
