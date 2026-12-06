@@ -1513,7 +1513,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
   const bh = (c) => (c.def.dog ? 2.7 : 1.9);
   const pcss = document.createElement('style');
   pcss.textContent = `
-  .petmenu { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom)); width: min(360px, 94vw); background: #fffdf8; border-radius: 18px; padding: 10px 12px 12px; z-index: 40; display: none; text-align: center; box-shadow: 0 10px 30px rgba(43,45,51,0.22); font-size: 14px; }
+  .petmenu { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom)); width: min(360px, calc(94vw / var(--vz, 1))); background: #fffdf8; border-radius: 18px; padding: 10px 12px 12px; z-index: 40; display: none; text-align: center; box-shadow: 0 10px 30px rgba(43,45,51,0.22); font-size: 14px; }
   .petmenu.show { display: block; }
   .petmenu .who { font-weight: 700; font-size: 16px; }
   .petmenu .sub { font-size: 12px; opacity: 0.7; margin: 2px 0 8px; }

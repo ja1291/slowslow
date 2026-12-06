@@ -1,3 +1,4 @@
+import { ui } from './uiscale.js';
 // 林慢慢's inner monologue (OS): a thought bubble that floats above her head,
 // types itself out, then fades. A new line replaces the current one.
 
@@ -21,7 +22,7 @@ export function createThoughts(el) {
       toastEl.setAttribute('role', 'status');
       Object.assign(toastEl.style, {
         position: 'fixed', left: '50%', top: 'calc(env(safe-area-inset-top, 0px) + 14px)', transform: 'translate(-50%, -8px)',
-        zIndex: '2147483000', maxWidth: 'min(88vw, 520px)', padding: '10px 16px', borderRadius: '14px',
+        zIndex: '2147483000', maxWidth: 'min(calc(88vw / var(--vz, 1)), 520px)', padding: '10px 16px', borderRadius: '14px',
         background: 'rgba(255, 250, 240, 0.97)', color: '#4a3a2c', boxShadow: '0 6px 24px rgba(0,0,0,0.22)',
         font: '600 15px/1.45 "Noto Sans TC", "PingFang TC", sans-serif', textAlign: 'center',
         opacity: '0', transition: 'opacity 0.35s ease, transform 0.35s ease', pointerEvents: 'none',
@@ -65,7 +66,8 @@ export function createThoughts(el) {
       if (life <= 0) hide();
     }
     if (screen) {
-      el.style.transform = `translate(${Math.round(screen.x)}px, ${Math.round(screen.y)}px) translate(-50%, -100%)`;
+      const z = ui(); // the bubble layer is zoomed by the UI size (uiscale.js)
+      el.style.transform = `translate(${Math.round(screen.x / z)}px, ${Math.round(screen.y / z)}px) translate(-50%, -100%)`;
     }
   }
 

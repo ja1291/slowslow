@@ -78,7 +78,7 @@ export function createFishing({ explore, world, save, clock, game, player, needs
   // ---- the panel ----
   const css = document.createElement('style');
   css.textContent = `
-  .fishing { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom)); width: min(340px, 94vw); background: #fffdf8; border-radius: 18px; padding: 10px 14px 12px; z-index: 40; display: none; text-align: center; box-shadow: 0 10px 30px rgba(43,45,51,0.22); font-size: 14px; }
+  .fishing { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom)); width: min(340px, calc(94vw / var(--vz, 1))); background: #fffdf8; border-radius: 18px; padding: 10px 14px 12px; z-index: 40; display: none; text-align: center; box-shadow: 0 10px 30px rgba(43,45,51,0.22); font-size: 14px; }
   .fishing.show { display: block; }
   .fishing .where { font-size: 12px; opacity: 0.6; }
   .fishing .msg { font-weight: 700; font-size: 16px; margin: 4px 0 8px; min-height: 22px; }

@@ -1,3 +1,4 @@
+import { ui } from './uiscale.js';
 import { BUFFS } from './buffs.js';
 import { play } from './sfx.js';
 import { MATERIALS, CATALOG } from './furniture.js';
@@ -156,7 +157,7 @@ export function createMail({ save, clock, give, onChange, dom }) {
       if (to && to.width) {
         const dx = to.left + to.width / 2 - (r.left + r.width / 2);
         const dy = to.top + to.height / 2 - (r.top + r.height / 2);
-        el.style.transform = `translate(-50%, -50%) translate(${dx}px, ${dy}px) scale(0.12)`;
+        el.style.transform = `translate(-50%, -50%) translate(${dx / ui()}px, ${dy / ui()}px) scale(0.12)`;
       }
       el.classList.add('fly');
       setTimeout(() => {

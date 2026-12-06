@@ -80,6 +80,7 @@ import { createAutopilot } from './autopilot.js';
 import { createShop, createDrawer } from './shop.js';
 import { pointInPoly, overFootprint } from './collide.js';
 import './game.css';
+import { ui as uiZ, manualScale, setManual as setUiManual } from './uiscale.js';
 // 思源黑體 (James 2026-12-04): signs and labels drawn into canvases need the font loaded first;
 // wait for it briefly (never more than 2.5 s, so a slow network doesn't hold the game up)
 await Promise.race([document.fonts?.load('700 40px "Noto Sans TC"', '林慢慢').then(() => document.fonts.ready), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
@@ -2156,6 +2157,16 @@ function openViewPop(on) {
 $('btn-view').onclick = () => openViewPop(!viewPop.classList.contains('show'));
 document.addEventListener('pointerdown', (e) => { if (viewPop.classList.contains('show') && !viewPop.contains(e.target) && e.target !== $('btn-view')) openViewPop(false); }, true);
 viewZoom.addEventListener('pointerdown', () => { sliding = true; });
+// 介面大小 (James 2026-12-06): the slider multiplies the automatic size; the label shows the result
+{
+  const uiSize = $('ui-size');
+  const uiSizeV = $('ui-size-v');
+  const showUi = () => { uiSizeV.textContent = `${Math.round(uiZ() * 100)}%`; };
+  uiSize.value = String(Math.round(manualScale() * 100));
+  uiSize.oninput = () => { setUiManual(Number(uiSize.value) / 100); showUi(); };
+  addEventListener('resize', showUi);
+  showUi();
+}
 addEventListener('pointerup', () => { sliding = false; });
 viewZoom.oninput = () => { const v = Number(viewZoom.value); if (fppActive()) fppZ = FPP_Z[0] * (FPP_Z[1] / FPP_Z[0]) ** (v / 100); else setZoom(sliderToZoom(v)); };
 fppOn = !!save.data.settings?.fpp;
@@ -2641,7 +2652,7 @@ function frame(now) {
   if (familyWho && Math.hypot(familyWho.item.x - player.pos.x, familyWho.item.z - player.pos.z) > 5) { familyPick.classList.remove('show'); familyWho = null; }
   if (home.editing && home.selected) {
     const v = home.selectedScreen(head);
-    selBar.style.transform = `translate(-50%, -100%) translate(${(v.x * 0.5 + 0.5) * app.clientWidth}px, ${(-v.y * 0.5 + 0.5) * app.clientHeight + app.offsetTop - 8}px)`;
+    selBar.style.transform = `translate(-50%, -100%) translate(${((v.x * 0.5 + 0.5) * app.clientWidth) / uiZ()}px, ${((-v.y * 0.5 + 0.5) * app.clientHeight + app.offsetTop - 8) / uiZ()}px)`;
   }
   decoBtn.classList.toggle('show', world.isFlat(player.pos));
   // (catState follows the car while indoors; the shoppers need the cat itself)

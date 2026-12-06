@@ -1,3 +1,4 @@
+import { ui } from './uiscale.js';
 // "Got something" (James 2026-12-04): whatever the cat gets — 小魚乾, things picked up, bought,
 // harvested, gifted, building materials — pops up in the middle of the screen as its picture (or
 // name) × how many, holds a moment, then glides along a gentle arc into the backpack at the top
@@ -77,12 +78,16 @@ export function createGains({ save, bagEl, fishEl, iconByName, matName }) {
     if (emoji) t.textContent = `×${n}`;
     el.appendChild(t);
     layer.appendChild(el);
-    const W = innerWidth;
-    const H = innerHeight;
-    const r = el.getBoundingClientRect();
+    // the layer is zoomed by the UI size (uiscale.js): work in its own (unzoomed) pixels
+    const z = ui();
+    const W = innerWidth / z;
+    const H = innerHeight / z;
+    const r0 = el.getBoundingClientRect();
+    const r = { width: r0.width / z, height: r0.height / z };
     const x0 = W / 2 - r.width / 2;
     const y0 = H * 0.38 - r.height / 2 + slot * (r.height + 10);
-    const tr = (target && target.offsetParent !== null ? target : bagEl).getBoundingClientRect();
+    const tr0 = (target && target.offsetParent !== null ? target : bagEl).getBoundingClientRect();
+    const tr = { left: tr0.left / z, top: tr0.top / z, width: tr0.width / z, height: tr0.height / z };
     const x1 = tr.left + tr.width / 2 - r.width / 2;
     const y1 = tr.top + tr.height / 2 - r.height / 2;
     // a slight arc: the control point sits a little above the straight line, toward the start

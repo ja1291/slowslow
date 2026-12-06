@@ -1,3 +1,4 @@
+import { ui } from './uiscale.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mulberry } from './city.js';
@@ -345,7 +346,7 @@ export function createBubbles(container, camera, app) {
       v.set(b.owner.x, b.height, b.owner.z).project(camera);
       const behind = v.z > 1;
       b.el.style.display = behind ? 'none' : '';
-      b.el.style.transform = `translate(-50%, -100%) translate(${(v.x * 0.5 + 0.5) * app.clientWidth}px, ${(-v.y * 0.5 + 0.5) * app.clientHeight + app.offsetTop}px)`;
+      b.el.style.transform = `translate(-50%, -100%) translate(${((v.x * 0.5 + 0.5) * app.clientWidth) / ui()}px, ${((-v.y * 0.5 + 0.5) * app.clientHeight + app.offsetTop) / ui()}px)`;
     }
   }
   return { show, drop, update };

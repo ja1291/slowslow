@@ -1,5 +1,6 @@
 // Input: on-screen joystick + buttons for phones, WASD / arrows / Space / E / F / Esc for keyboards.
 import { closeTop, layerOpen } from './esc.js';
+import { ui } from './uiscale.js';
 // Produces a move vector in screen terms (x right, y up, length 0..1) and button edges.
 
 // Fingers on the screen are counted from pointerdown / pointerup, and a phone does not always
@@ -89,8 +90,8 @@ export function createInput({ stick, knob, jumpBtn, actBtn, runBtn, zoomTarget }
   });
   function move(e) {
     if (e.pointerId !== touchId) return;
-    let dx = e.clientX - cx;
-    let dy = e.clientY - cy;
+    let dx = (e.clientX - cx) / ui(); // the stick is zoomed by the UI size (uiscale.js)
+    let dy = (e.clientY - cy) / ui();
     const len = Math.hypot(dx, dy);
     if (len > R) { dx *= R / len; dy *= R / len; }
     setKnob(dx, dy);

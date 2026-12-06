@@ -1,3 +1,4 @@
+import { ui } from './uiscale.js';
 // A small north-up map in the corner: streets, the river, parks, landmarks, the commute to 東吳
 // (blue), home (orange) and the cat. The whole city is drawn once into an offscreen canvas; each
 // frame copies the window around the cat.
@@ -333,8 +334,10 @@ export function createMinimap(canvas, city, world) {
     const seen = new Set();
     const list = near.filter((p) => (seen.has(p.name) ? false : seen.add(p.name))).slice(0, 8);
     pickBox.innerHTML = `<p>${list.length ? '請選擇要前往的地方' : '要去這裡嗎？'}</p>${list.map((p, i) => `<button class="chip buy" data-i="${i}">${p.name}</button>`).join('')}<button class="chip" data-i="spot">${list.length ? '就去我點的位置' : '前往這個位置'}</button><button class="chip" data-i="x">取消</button>`;
-    pickBox.style.left = `${Math.min(w - 230, Math.max(8, px - 110))}px`;
-    pickBox.style.top = `${Math.min(h - 60 - (list.length + 2) * 40, Math.max(60, py + 14))}px`;
+    // the pick box is zoomed by the UI size (uiscale.js); the map canvas is not
+    const z = ui();
+    pickBox.style.left = `${Math.min(w / z - 230, Math.max(8, px / z - 110))}px`;
+    pickBox.style.top = `${Math.max(8, Math.min(h / z - 60 - (list.length + 2) * 40, Math.max(60, py / z + 14)))}px`;
     pickBox.classList.add('show');
     // a marker where the finger went
     draw();
@@ -370,7 +373,7 @@ export function createMinimap(canvas, city, world) {
     if (!favStore) return;
     const favs = favStore.list();
     const w = bc.clientWidth;
-    favBox.style.left = `${Math.max(8, w - 260)}px`;
+    favBox.style.left = `${Math.max(8, w / ui() - 260)}px`;
     favBox.style.top = '60px';
     let html = '';
     if (mode === 'add') {

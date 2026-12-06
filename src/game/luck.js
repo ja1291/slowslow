@@ -1,3 +1,4 @@
+import { ui } from './uiscale.js';
 // 幸運彩券 (James 2026-12-04): its own corner of the menu, 刮刮樂 and 樂透. Small daily fun, never a
 // way to earn a living: both about break even on average (James: not a loss) and both are capped.
 //
@@ -116,7 +117,7 @@ export function createLuck({ save, clock, thoughts, onChange }) {
     requestAnimationFrame(() => {
       const W = wrap.clientWidth;
       const H = wrap.clientHeight;
-      const dpr = Math.min(2, devicePixelRatio || 1);
+      const dpr = Math.min(4, (devicePixelRatio || 1) * ui());
       cv.width = W * dpr;
       cv.height = H * dpr;
       const g = cv.getContext('2d');
@@ -133,7 +134,7 @@ export function createLuck({ save, clock, thoughts, onChange }) {
       for (let i = 0; i < 6; i++) g.fillText('刮刮看', (i % 3 + 0.5) * W / 3, (Math.floor(i / 3) + 0.55) * H / 2);
       g.globalCompositeOperation = 'destination-out';
       let down = false;
-      const at = (e) => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+      const at = (e) => { const b = cv.getBoundingClientRect(); const k = W / Math.max(1, b.width); return [(e.clientX - b.left) * k, (e.clientY - b.top) * k]; }; // b is on-screen px (the card is zoomed by the UI size)
       const rub = (e) => {
         if (!down || revealed) return;
         const [x, y] = at(e);
