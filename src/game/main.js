@@ -913,12 +913,15 @@ function giveGift(g) {
   else if (g.kind === 'clothes') { const w = save.data.wardrobe || (save.data.wardrobe = { owned: [], wear: { lala: {}, gao: {}, cat: {} } }); w.owned = w.owned || []; if (!w.owned.includes(g.key)) w.owned.push(g.key); save.update({ wardrobe: w }); }
   hud();
 }
+// the 選單 button's red dot: unread mail plus 圖鑑成就 rewards waiting to be claimed (James 2026-12-06)
+const menuCount = { mail: 0, album: 0 };
+function menuBadge() { const n = menuCount.mail + menuCount.album; $('menu-badge').textContent = n ? String(n) : ''; }
 const mail = createMail({
   save,
   clock,
   dom: { panel: $('mailbox'), list: $('mail-list'), close: $('mail-close'), clear: $('mail-clear'), target: $('btn-menu') },
   give: (g) => { giveGift(g); thoughts.say('收到禮物了！'); },
-  onChange: (n) => { $('mail-badge').textContent = n ? String(n) : ''; $('menu-badge').textContent = n ? String(n) : ''; mailFlags.forEach((f) => { f.rotation.z = n ? 0 : -Math.PI / 2; }); },
+  onChange: (n) => { $('mail-badge').textContent = n ? String(n) : ''; menuCount.mail = n; menuBadge(); mailFlags.forEach((f) => { f.rotation.z = n ? 0 : -Math.PI / 2; }); },
 });
 // 節慶活動 (James 2026-12-05): the 🎁 button on the main screen, see events-board.js
 const eventsBoard = createEventsBoard({
@@ -938,7 +941,7 @@ alumniRef = createAlumni({ save, clock, mail, say: (t) => thoughts.say(t) });
 setTimeout(() => { if (career.owed()) career.deliver(); }, 1500);
 setInterval(() => { if (career.owed() && !career.fresh() && !$('class-sum').classList.contains('show')) career.deliver(); }, 5000);
 // ---- 圖鑑與成就 (James 2026-12-04): see album.js ----
-const album = createAlbum({ save, clock, home, say: (t) => thoughts.say(t), sfx, panel: $('album'), badge: $('album-badge'), give: giveGift });
+const album = createAlbum({ save, clock, home, say: (t) => thoughts.say(t), sfx, panel: $('album'), badge: $('album-badge'), give: giveGift, onDots: (n) => { menuCount.album = n; menuBadge(); } });
 $('btn-album').onclick = () => { $('menu').classList.remove('show'); album.show(); };
 // a mailbox by the front door of every home: the 三合院, and the houses the cat buys
 const mailFlags = [];

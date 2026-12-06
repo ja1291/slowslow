@@ -196,7 +196,7 @@ function buildPages() {
   ];
 }
 
-export function createAlbum({ save, clock, home, say, sfx, panel, badge, give }) {
+export function createAlbum({ save, clock, home, say, sfx, panel, badge, give, onDots }) {
   const PAGES = buildPages();
   const fresh = !save.data.album;
   if (fresh) save.update({ album: { seen: {}, ach: {}, claimed: [], count: {}, last: {} } });
@@ -380,6 +380,28 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
   };
   const unclaimed = () => ACH.filter(([id]) => A().ach[id] != null && !A().claimed.includes(id)).length;
 
+  // 紅點 (James 2026-12-06: 「成就圖鑑因為分類眾多，可以領取的小分類應該要有紅點」). The 成就 tab is
+  // split into small categories; every category, tab and the menu entry that leads to something
+  // waiting to be claimed shows a red dot with how many, the same pill as the 城市建設 overview.
+  const ACH_CATS = [
+    ['work', '工作', /^(firstPay|work|promo|talk)/],
+    ['home', '家與布置', /^(firstWall|likeHome|comfort|homeLv|set|furn|landlord|basement)/],
+    ['farm', '種田料理', /^(crops|cook|food|bento)/],
+    ['explore', '探索旅行', /^(spot|find|busker|trip)/],
+    ['animal', '街貓街犬', /^(stray|dog)/],
+    ['fish', '釣魚', /^fish/],
+    ['mrt', '捷運', /^mrt/],
+    ['civic', '城市建設', /^(civic|shelter|rescue|adopt)/],
+    ['other', '其他', /./],
+  ];
+  const catOf = (row) => ACH_CATS.find(([, , re]) => re.test(row[0]))[0];
+  const waiting = (row) => A().ach[row[0]] != null && !A().claimed.includes(row[0]);
+  const waitIn = (rows) => rows.filter(waiting).length;
+  const dot = (n) => (n ? `<i class="dot">${n}</i>` : '');
+  // claimable badges of one 圖鑑 page (its 銅徽章 / 金徽章)
+  const pageWait = (key) => ACH.filter((r) => r[6]?.page === key && waiting(r));
+  const setBadge = () => { const n = unclaimed(); badge.textContent = n ? String(n) : ''; onDots?.(n); };
+
   // ---- look at the save: anything new? ----
   function scan(quiet = false) {
     const a = A();
@@ -410,7 +432,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     }
     if (fresh2.length || got.length) {
       save.update({ album: a });
-      badge.textContent = unclaimed() ? String(unclaimed()) : '';
+      setBadge();
       if (panel.classList.contains('show')) render();
       if (!quiet) {
         if (got.length) { sfx?.ding?.(); say(`達成成就「${got.join('」「')}」！到選單的「圖鑑與成就」領獎勵。`); }
@@ -421,6 +443,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
 
   // ---- the panel ----
   let tab = 'ach';
+  let achCat = 'all';
   const tabsEl = panel.querySelector('.tabs');
   const listEl = panel.querySelector('.list');
   const footEl = panel.querySelector('footer');
@@ -433,25 +456,28 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
     for (const g of rewardsOf(row)) give(g);
     sfx?.ding?.();
     say(`「${row[1]}」的獎勵：${rewardText(row)}。`);
-    badge.textContent = unclaimed() ? String(unclaimed()) : '';
+    setBadge();
     render();
   }
   function render() {
     const a = A();
-    const rows = ACH.filter((r) => (tab === 'badge') === isBadge(r));
+    const tabRows = ACH.filter((r) => (tab === 'badge') === isBadge(r));
+    const rows = tab === 'ach' && achCat !== 'all' ? tabRows.filter((r) => catOf(r) === achCat) : tabRows;
     const doneOf = (list) => list.filter(([id]) => a.ach[id] != null).length;
     const done = doneOf(rows);
     const achRows = ACH.filter((r) => !isBadge(r));
     const badgeRows = ACH.filter(isBadge);
-    const tabs = [['ach', `成就 ${doneOf(achRows)}/${achRows.length}`], ['badge', `徽章 ${doneOf(badgeRows)}/${badgeRows.length}`], ...PAGES.map((p) => [p.key, `${p.name} ${countSeen(p.key)}/${p.list.length}`])];
-    tabsEl.innerHTML = tabs.map(([k, n]) => `<button class="chip tab${k === tab ? ' on' : ''}" data-k="${k}">${n}</button>`).join('');
+    const tabs = [['ach', `成就 ${doneOf(achRows)}/${achRows.length}`, waitIn(achRows)], ['badge', `徽章 ${doneOf(badgeRows)}/${badgeRows.length}`, waitIn(badgeRows)], ...PAGES.map((p) => [p.key, `${p.name} ${countSeen(p.key)}/${p.list.length}`, pageWait(p.key).length])];
+    tabsEl.innerHTML = tabs.map(([k, n, w]) => `<button class="chip tab${k === tab ? ' on' : ''}" data-k="${k}">${n}${dot(w)}</button>`).join('');
     tabsEl.querySelectorAll('button').forEach((b) => { b.onclick = () => { tab = b.dataset.k; render(); listEl.scrollTop = 0; }; });
     if (tab === 'ach' || tab === 'badge') {
       // waiting to be claimed first, then still to do, then claimed
       const rank = ([id]) => (a.ach[id] == null ? 1 : a.claimed.includes(id) ? 2 : 0);
       const wait = rows.filter(([id]) => a.ach[id] != null && !a.claimed.includes(id)).length;
       const head = `<li class="ach-sum"><b>${tab === 'badge' ? '徽章' : '已完成'} ${done} / ${rows.length}</b><span class="bar"><i style="width:${Math.round((done / rows.length) * 100)}%"></i></span><small>${wait ? `有 ${wait} 個獎勵還沒領` : done === rows.length ? '全部達成了！' : tab === 'badge' ? '每一頁圖鑑收集到一半得銅徽章、集滿得金徽章，會掛在收藏室' : `還有 ${rows.length - done} 個等你完成`}</small></li>`;
-      listEl.innerHTML = head + [...rows].sort((x, y) => rank(x) - rank(y)).map((row) => {
+      // the 成就 tab's small categories, each with its own red dot
+      const cats = tab !== 'ach' ? '' : `<li class="ach-cats">${[['all', '全部', achRows], ...ACH_CATS.map(([k, n]) => [k, n, achRows.filter((r) => catOf(r) === k)])].filter(([, , list]) => list.length).map(([k, n, list]) => `<button class="chip tab${k === achCat ? ' on' : ''}" data-c="${k}">${n} ${doneOf(list)}/${list.length}${k === 'all' ? '' : dot(waitIn(list))}</button>`).join('')}</li>`;
+      listEl.innerHTML = cats + head + [...rows].sort((x, y) => rank(x) - rank(y)).map((row) => {
         const [id, name, how] = row;
         const got = a.ach[id] != null;
         const claimed = a.claimed.includes(id);
@@ -462,14 +488,18 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
         return `<li class="shop-item ach${got ? ' got' : ''}"><div><b>${mark} ${name}</b><small>${how}${got ? `・第 ${a.ach[id]} 天達成` : ''}</small>${prog}${claimed ? '' : `<small class="rws">獎勵：${rewardHtml(row)}</small>`}</div>${got && !claimed ? `<button class="chip buy" data-id="${id}">領取</button>` : `<span class="muted">${claimed ? '已領' : ''}</span>`}</li>`;
       }).join('');
       listEl.querySelectorAll('button[data-id]').forEach((b) => { b.onclick = () => claim(b.dataset.id); });
+      listEl.querySelectorAll('button[data-c]').forEach((b) => { b.onclick = () => { achCat = b.dataset.c; render(); listEl.scrollTop = 0; }; });
       footEl.textContent = '達成後按「領取」拿獎勵。之前就做到的事，也會自動算進來。';
       return;
     }
     const page = PAGES.find((p) => p.key === tab);
     const seen = seenOf(page.key);
-    listEl.innerHTML = page.list.map((e) => (seen.includes(e.id)
+    // this page's 徽章 waiting to be claimed sit on top, so the red dot on the tab can be cleared here
+    const ready = pageWait(page.key).map((row) => `<li class="shop-item ach got badge-ready"><div><b>${row[6].tier === 'gold' ? '🥇' : '🥉'} ${row[1]}</b><small>${row[2]}</small><small class="rws">獎勵：${rewardHtml(row)}</small></div><button class="chip buy" data-id="${row[0]}">領取</button></li>`).join('');
+    listEl.innerHTML = ready + page.list.map((e) => (seen.includes(e.id)
       ? `<li class="shop-item entry got${e.pic ? ' with-thumb' : ''}">${e.pic ? img(e.pic()) : ''}<div><b>${e.name}</b>${e.desc ? `<small>${e.desc}</small>` : ''}</div></li>`
       : `<li class="shop-item entry${e.pic ? ' with-thumb' : ''}">${e.pic ? '<span class="thumb none unknown">？</span>' : ''}<div><b>？？？</b><small>${e.hint}</small></div></li>`)).join('');
+    listEl.querySelectorAll('button[data-id]').forEach((b) => { b.onclick = () => claim(b.dataset.id); });
     footEl.textContent = `第一次拿到就會記進圖鑑。${page.name}：${seen.length} / ${page.list.length}`;
   }
   function show() { scan(true); render(); panel.classList.add('show'); }
@@ -477,7 +507,7 @@ export function createAlbum({ save, clock, home, say, sfx, panel, badge, give })
 
   // what the save already holds counts from the start, without a pile of announcements
   scan(true);
-  badge.textContent = unclaimed() ? String(unclaimed()) : '';
+  setBadge();
   save.onChange(() => scan());
   setInterval(() => scan(), 2500);
 
