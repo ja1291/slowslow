@@ -506,8 +506,9 @@ export function createRealty(scene, { city, world, save, game, home, build, play
     const cost = p.price;
     save.addFish(-cost);
     const gr = HOUSE_GRADES[p.grade] || {};
+    const day = Math.floor((save.data.clock?.min ?? 0) / 1440) + 1; // (賣房子的轉手稅 counts days held)
     const upAt = upOf(p) || 0; // 房價指數 when bought: the rent rises only with what comes after (James 2026-12-06)
-    R().owned[id] = p.type === 'land' ? { built: false, paid: cost, upAt } : { built: true, paid: cost, upAt, data: { house: gr.plan ? towerFlat(gr.plan, gr.floors.main) : readyHouse(), homeItems: [], wall: gr.wall || 'milktea' } };
+    R().owned[id] = p.type === 'land' ? { built: false, paid: cost, upAt, day } : { built: true, paid: cost, upAt, day, data: { house: gr.plan ? towerFlat(gr.plan, gr.floors.main) : readyHouse(), homeItems: [], wall: gr.wall || 'milktea' } };
     // the finishes a flat comes with are the cat's to use from then on
     if (gr.plan && save.data.styles) {
       const st = save.data.styles;
@@ -563,6 +564,28 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   return {
     redraw: () => props.forEach(draw),
     redrawWhere: (f) => props.filter(f).forEach(draw),
+    // 賣房子 (James 2026-12-06, sell.js): the place stops being the cat's. Its furniture (and the
+    // furniture of the rooms added to it) goes into the 三合院's storage; any tenant leaves with it;
+    // the cars park at home again. Returns how many pieces went into storage.
+    release(id) {
+      const o = R().owned[id];
+      const p = props.find((q) => q.id === id);
+      if (!o || !p) return -1;
+      let n = 0;
+      const st = save.data.storage || (save.data.storage = {});
+      const stash1 = (list) => { for (const h of list || []) if (h && h.id && !h.preview) { st[h.id] = (st[h.id] || 0) + 1; n++; } };
+      stash1(o.data?.homeItems);
+      for (const d of Object.values(R().rooms?.[id] || {})) stash1(d?.homeItems);
+      delete R().owned[id];
+      if (R().rooms) delete R().rooms[id];
+      if (R().rent) delete R().rent[id];
+      if (R().park === id) R().park = 'home';
+      save.update({ realty: R(), storage: st });
+      save.flush();
+      draw(p);
+      return n;
+    },
+    boughtDay: (id) => R().owned[id]?.day ?? null,
     // 房價指數 (headlines.js): setUp(f) with f(p) → the rise so far; growOf(id) → how much an owned
     // place's value (its rent) has grown since it was bought (1 = not at all)
     setUp: (f) => { upOf = f; },

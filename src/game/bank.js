@@ -310,6 +310,10 @@ export function createBank({ save, clock, mail, thoughts, wage, assets = () => (
   function close() { panel.classList.remove('show'); }
   let wait = 0;
   return {
+    // 賣房子 (James 2026-12-06, sell.js): what it takes to clear the 房貸 on this house today (the
+    // early-payoff rule: interest only for the days used, at least 3), and clearing it from the sale
+    houseDebt: (id) => { const l = loan('house'); return l && l.houseId === id ? payoffOf(l) : 0; },
+    settleHouse: (id) => { const l = loan('house'); if (!l || l.houseId !== id) return 0; const n = payoffOf(l); l.owed = 0; finish('house', '你賣了房子，賣屋款先拿來還，'); return n; },
     setRentOf: (f) => { rentOf = f; }, setBuilt: (f) => { builtElse = f; }, open, close, mortgage, rentFor, houseWhy, blocked, limit, downOf, payOff,
     update(dt) { wait -= dt; if (wait > 0) return; wait = 3; if (any()) tick(); },
     get state() { return B(); },

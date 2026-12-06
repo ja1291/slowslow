@@ -112,6 +112,7 @@ import { createVisitors } from './visitors.js';
 import { createStitch } from './stitch.js';
 import { createMrt } from './mrt.js';
 import { createHeadlines } from './headlines.js';
+import { createSell } from './sell.js';
 import { MRT_STATIONS } from './mrt-data.js';
 const mrtName = (k) => MRT_STATIONS[k].name;
 
@@ -3126,6 +3127,13 @@ shop.setBank(bank);
 landlord.setBank(bank);
 bank.setRentOf((id) => landlord.baseRentOf(id)); // (not the 台北市 +20%: 房貸 amounts stay as they were)
 stocks.setBlock(bank.blocked);
+// ---- 賣房子 (James 2026-12-06, sell.js): 慢慢房屋 buys back at market less 4% and 轉手稅 ----
+const seller = createSell({ save, clock, realty, bank, onSold: (id) => {
+  if (shared.active) shared.unclaim(houseKey(id)).then(() => realty.syncTaken?.());
+  hud();
+} });
+shop.setSell(seller);
+moneyRef.sell = seller;
 // James 2026-12-06 「股票有貸款不能買可以賣，黃金解除這個限制」: gold is no longer blocked by a loan
 civicRef = createCivic(scene, { city, world, save, clock, game, player, needs, thoughts, affinity, phone, mail, explore, fishing, realty, go: (d) => goToLot(d), gold, bank, shared, panel: $('civic'), onChange: () => hud() });
 bank.setBuilt(() => !!civicRef.built('bank')); // (the other player's 阿咪銀行 in a shared world counts too)
@@ -3187,7 +3195,7 @@ partnerHome = createPartnerHome({ scene, city, shared, myHomeAt: HOME_AT });
 document.querySelectorAll('#world-emotes button').forEach((b) => { b.onclick = () => presence.emote(b.dataset.k); });
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { get partnerHome() { return partnerHome; }, hotel, reno, craft, temple, outing, get upkeep() { return upkeepRef; }, get keeper() { return keeperRef; }, minimap, get mrt() { return mrtRef; }, shared, get presence() { return presence; }, get sharedPanel() { return sharedPanel; }, collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, headlines, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { get partnerHome() { return partnerHome; }, hotel, reno, craft, temple, outing, get upkeep() { return upkeepRef; }, get keeper() { return keeperRef; }, minimap, get mrt() { return mrtRef; }, shared, get presence() { return presence; }, get sharedPanel() { return sharedPanel; }, collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, headlines, get sell() { return moneyRef?.sell; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');

@@ -52,7 +52,9 @@ service cloud.firestore {
         allow read: if isMember(wid);
         allow create: if isMember(wid) && request.resource.data.uid == request.auth.uid
           && request.resource.data.keys().hasOnly(['uid', 'at']);
-        allow update, delete: if false;
+        allow update: if false;
+        // 賣房子 (James 2026-12-06): a house's owner can give it back when they sell it
+        allow delete: if isMember(wid) && d.matches('house_.*') && resource.data.uid == request.auth.uid;
       }
       match /players/{uid} {
         allow read: if isMember(wid);

@@ -39,6 +39,8 @@ export function createShop({ panel, list, title, balance, close, save, home, say
   const tag = (p) => (off() < 1 ? `8折 ${cost(p)} 條（原價 ${p}）` : `售價 ${p} 條`);
   let realty = null; // set once the real estate is up (James 2026-12-04)
   let headlines = null; // 房價指數 (James 2026-12-06, headlines.js)
+  let seller = null; // 賣房子 (James 2026-12-06, sell.js)
+  let selling = null; // the house whose sale card is open
   let landlord = null; // 當房東 (James 2026-12-05)
   let bank = null; // 阿咪銀行 房貸 (James 2026-12-05)
   const owned = (kind, key) => (kind === 'floor' ? save.data.styles.ownedFloor : save.data.styles.ownedWall).includes(key);
@@ -60,6 +62,45 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     li.className = 'shop-head';
     li.textContent = text;
     list.appendChild(li);
+  }
+
+  // 賣房子 (James 2026-12-06): a 賣出 button under the row of a place the cat owns, and a card with
+  // the sum (市價, 仲介費 4%, 轉手稅 by days held, 房貸 cleared first, what comes to the cat)
+  function sellParts(p) {
+    const li = list.lastElementChild;
+    const no = seller.why(p.id);
+    const b = document.createElement('button');
+    b.className = 'chip sell-btn';
+    b.textContent = selling === p.id ? '收起' : '賣出';
+    b.disabled = !!no && selling !== p.id;
+    if (no) b.title = no;
+    b.onclick = () => { selling = selling === p.id ? null : p.id; render(); };
+    li.querySelector('div')?.appendChild(b);
+    if (no) { const sm = document.createElement('small'); sm.className = 'sell-no'; sm.textContent = `（不能賣：${no}）`; li.querySelector('div')?.appendChild(sm); }
+    if (selling !== p.id || no) return;
+    const q = seller.quote(p.id);
+    const card = document.createElement('li');
+    card.className = 'shop-item sell-card';
+    const line = (k, v, cls = '') => `<tr class="${cls}"><th>${k}</th><td>${v}</td></tr>`;
+    const heldTxt = q.held == null ? '很久以前買的' : `持有 ${q.held} 天`;
+    card.innerHTML = `<div><b>賣出 ${q.name}</b><table class="sell-sum">
+      ${line(`市價${q.shell ? '（含外殼）' : ''}${q.rooms ? `＋加蓋房間 8 成 ${q.rooms}` : ''}`, `${q.value} 條`)}
+      ${line('仲介費 4%', `−${q.fee}`)}
+      ${line(`轉手稅（${heldTxt}，${q.rate ? `賺的 ${q.gain} 條扣 ${Math.round(q.rate * 100)}%` : q.gain ? '滿 21 天不扣' : '沒有賺'}）`, q.tax ? `−${q.tax}` : '0')}
+      ${q.debt ? line('先還清這間的房貸', `−${q.debt}`) : ''}
+      ${line('實拿', `${q.net} 條`, 'net')}
+    </table><small>${q.paid != null ? `當初買 ${q.paid} 條。` : ''}${q.rate ? '未滿 7 天轉手稅 50%、7–20 天 25%、滿 21 天不扣。' : ''}${q.let ? '房客跟著新屋主，今天早上的房租照收。' : ''}屋裡的家具會收進三合院的倉庫。</small></div>`;
+    const ok = document.createElement('button');
+    ok.className = 'chip buy danger';
+    ok.textContent = `確定賣出（實拿 ${q.net}）`;
+    ok.onclick = () => {
+      const r = seller.sell(p.id);
+      selling = null;
+      if (r) say(`${r.name}賣掉了，拿到 ${r.net} 條小魚乾。${r.moved ? `屋裡的 ${r.moved} 件家具收進三合院的倉庫了。` : ''}`);
+      render();
+    };
+    card.appendChild(ok);
+    li.after(card);
   }
 
   function render() {
@@ -138,6 +179,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
             const no = landlord.why(p.id);
             const state = let2 ? (landlord.ending(p.id) ? '・房客明天早上 7 點搬走' : '・出租中') : p.id === realty.family ? '・我們家' : no ? `・${no}` : '';
             row(p.name, `${what}・離家 ${dist}${state}${rent}`, p.price, !let2 && !no, let2 ? '出租中' : no ? '已購買' : '出租', () => { if (landlord.start(p.id)) render(); });
+            if (seller) sellParts(p);
             continue;
           }
           // 共享世界: the other player bought it (James 2026-12-06「別人買過的房子應該也要同步」)
@@ -460,7 +502,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
   close.onclick = () => { panel.classList.remove('show'); current = null; };
   save.onChange(render);
 
-  return { open, inspect, isOpen: () => !!current, setRealty: (r) => { realty = r; }, setLandlord: (l) => { landlord = l; }, setBank: (b) => { bank = b; }, setHeadlines: (h) => { headlines = h; } };
+  return { open, inspect, isOpen: () => !!current, setRealty: (r) => { realty = r; }, setLandlord: (l) => { landlord = l; }, setBank: (b) => { bank = b; }, setHeadlines: (h) => { headlines = h; }, setSell: (x) => { seller = x; } };
 }
 
 // The 布置 drawer: storage by category (put out / sell back), floors and wallpaper you own.

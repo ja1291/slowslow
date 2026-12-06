@@ -292,6 +292,21 @@ export function createShared({ cloud, save, onChange = () => {} }) {
       return false;
     }
   }
+  // 賣房子 (James 2026-12-06): a house sold goes back on the market for both players; only one's own
+  // house_<id> claim can be taken away (firestore.rules). If that fails the claim just stays.
+  async function unclaim(d) {
+    if (!d.startsWith('house_') || claims[d] !== myUid()) return false;
+    const a = api();
+    if (!a || !S()?.wid) return false;
+    try {
+      await a.F.deleteDoc(a.F.doc(a.db, 'worlds', S().wid, 'claims', d));
+      delete claims[d];
+      changed();
+      return true;
+    } catch {
+      return false;
+    }
+  }
   // stop sharing on this save (the world record keeps what was built; the city goes back to solo)
   function leave() {
     stop();
@@ -337,6 +352,7 @@ export function createShared({ cloud, save, onChange = () => {} }) {
   }
 
   return {
+    unclaim,
     get active() { return !!S()?.wid; },
     get wid() { return S()?.wid || null; },
     get signedIn() { return !!me; },
