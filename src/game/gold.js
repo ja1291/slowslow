@@ -95,11 +95,9 @@ export function createGold({ save, stocks, thoughts, panel, onChange, post = nul
     const can = block() ? 0 : goldRoom(g, fish);
     const worth = Math.round(g.n * sellPx(g));
     const gain = Math.round(worth - g.cost);
-    const S = stocks.state;
-    const last = (S.idx || []).at(-1);
     body.innerHTML = `
       <div class="gd-board"><span>今日金價（每錢）</span><b class="${up ? 'up' : 'down'}">${g.px.toFixed(1)} <small>${up ? '▲' : '▼'}${Math.abs(ch).toFixed(1)}%</small></b>${spark(h)}</div>
-      <p class="gd-why">金價跟著貓咪股市走：股市漲，金價漲 4.5 倍；股市跌，金價跌 3 倍。${last && last[0] === S.m ? `今天股市平均${last[1] >= 0 ? '漲' : '跌'} ${Math.abs(last[1] * 100).toFixed(1)}%。` : ''}每天早上 9 點跟股市一起換價。</p>
+      <p class="gd-why">金價每天早上 9 點更新。</p>
       <p class="gd-prices"><span>我們賣出 <b>${buyPx(g).toFixed(1)}</b> 條</span><span>我們收購 <b>${sellPx(g).toFixed(1)}</b> 條</span></p>
       <p class="gd-mine"><span>${g.n ? `你有 <b>${g.n}</b> 錢黃金・賣掉可拿 ${worth} 條（<b class="${gain >= 0 ? 'up' : 'down'}">${gain >= 0 ? '+' : ''}${gain}</b>）` : '你還沒有黃金。'}</span><small>最多存 ${GOLD.cap} 條的黃金</small></p>
       <div class="gd-btns"><span>${[1, 5].map((n) => `<button class="chip" data-buy="${n}" ${can >= n ? '' : 'disabled'}>買 ${n} 錢</button>`).join('')}<button class="chip" data-buy="${can}" ${can > 0 ? '' : 'disabled'}>買到滿${can > 0 ? `（${can}）` : ''}</button></span>
