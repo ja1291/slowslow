@@ -373,6 +373,82 @@ export const MISSIONS = [
     opts: LANE_OPTS,
     done: '新店溪接到景美溪的自行車道通了！兩端各有一個 YouBike 站，可以一路騎到景美橋下。',
   },
+  // 支線的縫合計畫 (James 2026-12-06「然後這些保護區能否合理的建立自己的縫合計畫？」, approved「好 可以」)
+  {
+    id: 'xianjiWalk', name: '仙跡岩步道串聯', reward: 900, days: 3, line: 'yonghe',
+    brief: '景美溪河濱、景美夜市和仙跡岩登山口走路不用十分鐘，中間卻是窄巷和停車場，很多人找不到上山的路。用一條步道把三個地方串起來。',
+    need: (x) => (x.civic.ownCount('jingmei') >= 3 ? null : `景美要先自己蓋好 3 項（現在 ${x.civic.ownCount('jingmei')} 項）`),
+    points: () => ['jmRiver', 'jmNight', 'xianji'],
+    look: [
+      ['河堤的出口只有一道窄窄的樓梯', '指標寫著「仙跡岩」，箭頭卻被樹擋住了', '白鷺鷥站在水門上'],
+      ['夜市白天的攤子都收起來了', '巷口停滿了機車', '有人拿著手機在找路'],
+      ['登山口藏在兩棟公寓中間', '石階旁邊的扶手斷了一截', '一隻黑狗坐在第一階等人'],
+    ],
+    people: [
+      { who: '爬山的阿嬤', say: '我每天早上爬仙跡岩，可是從河堤走過來要繞好大一圈。', ask: '你都怎麼走？', ans: '穿過夜市的巷子，可是早上機車好多，很危險。', quiz: ['阿嬤說穿過哪裡最危險？', '夜市的巷子', '動物園', '碧潭吊橋'] },
+      { who: '夜市的攤販', say: '爬完山的人都很餓，可是不知道夜市就在旁邊。', ask: '要怎麼讓他們知道？', ans: '在登山口放一塊地圖，畫出往夜市的路。', quiz: ['攤販希望登山口放什麼？', '一塊往夜市的地圖', '一台自動販賣機', '一座摩天輪'] },
+      { who: '世新的學生', say: '我們晚上會去河堤散步，可是巷子好暗。', ask: '最需要什麼？', ans: '低低的步道燈，一路接到河堤。', quiz: ['學生說巷子最需要什麼？', '低低的步道燈', '更多停車格', '大型廣告看板'] },
+      { who: '集應廟的廟公', say: '以前上山的路是從廟後面走的。', ask: '那條路還在嗎？', ans: '還在，只是長滿了草，整理一下就可以走。' },
+      { who: '帶狗的叔叔', say: '我的狗每天都要去河堤跑一圈。', ask: '步道要注意什麼？', ans: '河堤的樓梯旁邊加一條斜坡，狗和推車都好走。' },
+      { who: '仙跡岩的志工', say: '週末上山的人好多，都擠在同一個登山口。', ask: '要怎麼分散？', ans: '從夜市那頭再開一個入口，大家就不會擠在一起。' },
+    ],
+    opts: {
+      stone: { name: '石板山徑', desc: '一路鋪著石板，從河堤接到登山口，像老山路一樣。', color: '#a8a296' },
+      lamp: { name: '夜光步道', desc: '地上嵌著小小的燈，晚上從夜市走到河堤也不怕。', color: '#e8d27a' },
+      green: { name: '綠蔭小徑', desc: '兩邊種滿樹，夏天爬山前先在樹下涼一下。', color: '#7aa860' },
+    },
+    done: '景美溪河濱、景美夜市和仙跡岩連起來了！逛完夜市沿著步道就能一路走上山。',
+  },
+  {
+    id: 'mzBus', name: '貓纜接駁公車', reward: 1050, days: 3, line: 'yonghe',
+    brief: '從木柵市場去動物園和貓纜，只有一班繞來繞去的公車，政大的學生都用走的。規劃一條接駁公車，把市場、政大和動物園串起來。',
+    need: (x) => (x.civic.ownOpen('muzha') ? null : '木柵要先開放（而且是你的區）'),
+    points: () => ['mzMarket', 'nccu', 'zoo'],
+    look: [
+      ['市場口的站牌上只有一條路線', '買菜的阿姨提著兩大袋在等車', '時刻表寫著「約 30 分鐘一班」'],
+      ['政大門口的人行道擠滿學生', '有人一邊走一邊看手機地圖', '河堤上有學生在跑步'],
+      ['動物園門口排了好長的隊', '貓纜站要再走一段上坡', '小朋友坐在地上哭說走不動'],
+    ],
+    people: [
+      { who: '提菜的阿姨', say: '我住貓空山上，下來買菜要等好久的車。', ask: '你最想要什麼？', ans: '市場口一班車直接到貓纜站，坐纜車就能回家。', quiz: ['阿姨希望公車從市場口直接開到哪裡？', '貓纜站', '台北101', '淡水河口'] },
+      { who: '政大的學生', say: '從宿舍走到動物園站要二十分鐘。', ask: '幾點最需要車？', ans: '早上八點和下午五點，上下課的時候。', quiz: ['學生說幾點最需要車？', '早上八點和下午五點', '半夜三點', '中午十二點整'] },
+      { who: '動物園的保育員', say: '假日來的家庭都把車停在路邊，塞到不行。', ask: '公車可以怎麼幫忙？', ans: '假日加開班次，大家就不用開車來。', quiz: ['保育員說假日要怎麼做？', '加開班次', '把動物園關起來', '多蓋停車場'] },
+      { who: '茶行的老闆', say: '遊客坐纜車上山喝茶，下山就不知道去哪裡。', ask: '你希望他們去哪？', ans: '來市場逛逛，買一包鐵觀音回家。' },
+      { who: '推娃娃車的媽媽', say: '公車的階梯好高，娃娃車推不上去。', ask: '要什麼樣的車？', ans: '低底盤的公車，推車、輪椅都能上。' },
+      { who: '公車司機', say: '這條路線彎來彎去，乘客都說暈車。', ask: '怎麼改比較好？', ans: '走大路，市場、政大、動物園三站就好，又快又直。' },
+    ],
+    opts: {
+      panda: { name: '貓熊彩繪公車', desc: '黑白貓熊彩繪的接駁車，小朋友看到都會揮手，每 15 分鐘一班。', color: '#4a4a4a', every: 15 },
+      tea: { name: '茶綠小巴', desc: '茶葉綠的小巴，鑽得進山腳的小路，每 15 分鐘一班。', color: '#5a8a3a', every: 15 },
+      express: { name: '直達快線', desc: '只停三站，最快，每 10 分鐘一班。', color: '#d8602a', every: 10 },
+    },
+    done: '貓纜接駁公車開通了：木柵市場、政大、動物園一條線。公車經過的建設，回饋金每天多 0.5%。',
+  },
+  {
+    id: 'skWalk', name: '深坑老街人行徒步區', reward: 1200, days: 4, line: 'yonghe',
+    brief: '假日的深坑老街人擠人，汽車和機車還一直開進來。把老街改成假日徒步區，從牌樓一路走到永安居，再過一座步行橋到景美溪上游。',
+    need: (x) => (x.civic.ownOpen('shenkeng') ? null : '深坑要先開放（而且是你的區）'),
+    points: () => ['skOld', 'yonganju', 'skRiver'],
+    look: [
+      ['機車從人群中間鑽過去', '豆腐攤前面排了一長串', '有人端著豆腐站在路中間吃'],
+      ['往古厝的小路只有一條', '路邊停滿了遊覽車', '古厝門口的石獅子被擋住了'],
+      ['溪邊沒有橋，要繞到大馬路', '對岸的竹林看得到走不到', '溪水清到看得見小魚'],
+    ],
+    people: [
+      { who: '豆腐攤的老闆', say: '假日人好多，機車還一直按喇叭。', ask: '要怎麼改？', ans: '假日封街，只讓人走，貨車早上十點前送完。', quiz: ['老闆說貨車要幾點前送完貨？', '早上十點前', '晚上十二點', '中午一點'] },
+      { who: '古厝的管理員', say: '永安居好漂亮，可是遊客都不知道在這裡。', ask: '要怎麼讓大家走過來？', ans: '從老街口一路鋪紅磚，跟著紅磚走就到了。', quiz: ['管理員說要鋪什麼讓大家跟著走？', '紅磚', '鐵軌', '紅地毯'] },
+      { who: '溪邊的釣客', say: '對岸的竹林好漂亮，可是要繞好遠才過得去。', ask: '你希望有什麼？', ans: '一座小小的步行橋，走過去就到竹林。', quiz: ['釣客希望溪上有什麼？', '一座步行橋', '一座高架道路', '一個大停車場'] },
+      { who: '老街的阿嬤', say: '我在這裡住了七十年，以前這條街都是人走的。', ask: '以前長什麼樣？', ans: '兩邊都是紅磚屋，中間是石板路，小孩在街上跑。' },
+      { who: '騎機車的送貨員', say: '封街的話，我們貨要怎麼送？', ask: '你覺得怎樣比較好？', ans: '早上留一段時間給貨車，大家都方便。' },
+      { who: '觀光客', say: '吃完豆腐想找地方坐，到處都沒有椅子。', ask: '要放在哪裡？', ans: '老茄苳樹下放幾張長椅，坐著吃最舒服。' },
+    ],
+    opts: {
+      brick: { name: '紅磚老街路', desc: '整條街鋪回紅磚，和兩邊的紅磚屋一個顏色。', color: '#b7735c' },
+      stone: { name: '石板徒步街', desc: '灰色石板路，像阿嬤小時候的樣子。', color: '#a8a296' },
+      bamboo: { name: '竹影步道', desc: '路邊種一排竹子，一路接到溪邊的竹林。', color: '#7aa850' },
+    },
+    done: '深坑老街變成假日徒步區了！從牌樓一路走到永安居，再過步行橋就是景美溪上游的竹林。',
+  },
   // 捷運路網規劃 (James 2026-12-06「我接下來想做開通捷運的計畫」, 企劃書 3.1): the mission that opens the
   // 慢慢捷運. 高市長 phones one evening once 2 missions are done and 4 districts are this player's own
   // and open. The three plans are the stations' look (站內外觀主題, civic.js setMrtTheme); done, the
@@ -871,7 +947,7 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
       for (const end of [r.A, r.B]) if (!stations.some((q) => Math.hypot(q.x - end.x, q.z - end.z) < 20)) { stations.push({ x: end.x, z: end.z, name: end.name }); builtGroup.add(stationMesh(end)); }
     }
     // 永和起始線: 碧潭水岸步道 and the 大安 green way, a coloured path along the streets between the places
-    for (const [id, a, b] of [['bitanWalk', 'bitan', 'hemei'], ['forestGreen', 'memorial', 'forest']]) {
+    for (const [id, a, b] of [['bitanWalk', 'bitan', 'hemei'], ['forestGreen', 'memorial', 'forest'], ['xianjiWalk', 'jmRiver', 'xianji'], ['skWalk', 'skOld', 'skRiver']]) {
       if (!done(id)) continue;
       const r = siteRoute(a, b);
       if (r) builtGroup.add(laneMesh(r.pts, (M[id].opts[s.picked[id]] || Object.values(M[id].opts)[0]).color));
@@ -1134,6 +1210,12 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
         if (yh.length >= 2) out.push({ name: '永和環線', color: o2.color, every: o2.every, ids: yh });
         if (zy.length >= 2) out.push({ name: '中永和線', color: o2.color, every: o2.every, ids: zy });
       }
+      // 貓纜接駁公車 (支線)
+      if (done('mzBus')) {
+        const o3 = M.mzBus.opts[S().picked.mzBus] || M.mzBus.opts.panda;
+        const mz = ['mzMarket', 'nccu', 'zoo'].filter((id) => civic.sites[id]);
+        if (mz.length >= 2) out.push({ name: '貓纜接駁線', color: o3.color, every: o3.every, ids: mz });
+      }
       if (!done('bus') || !civic.built('bus')) return out.length ? out : null;
       const o = M.bus.opts[S().picked.bus] || M.bus.opts.blue;
       const home = ['bus', ...['play', 'garden', 'cats', 'shop', 'lamp'].filter(live).slice(0, 3)];
@@ -1147,7 +1229,7 @@ export function createStitch(scene, { civic, city, save, clock, mail, affinity, 
       return out.length ? out : null;
     });
   }
-  civic.setRateBonus((id) => ((done('bus') || done('zyBus')) && visitors?.stopIds().includes(id) ? 0.005 : 0));
+  civic.setRateBonus((id) => ((done('bus') || done('zyBus') || done('mzBus')) && visitors?.stopIds().includes(id) ? 0.005 : 0));
   civic.setExtraPay((days) => (appointed() ? [{ head: '市長幕僚', text: `${rank().name}津貼（每天 ${rank().pay} 條${days > 1 ? ` × ${days} 天` : ''}）`, n: rank().pay * days }] : []));
 
   // ---- the panel tab ----
