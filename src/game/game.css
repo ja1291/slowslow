@@ -1192,11 +1192,11 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 #keeper .kp-total { font-size: 13px; padding: 2px 4px; }
 #keeper .kp-log { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 12px; background: #fdf6e6; }
 /* 音效 switch in the top bar (James 2026-12-06): a speaker, a red slash when off */
-.top .snd-btn { display: inline-flex; align-items: center; justify-content: center; padding: 4px 8px; color: #3d4a5a; }
-.top .snd-btn .snd-off { display: none; }
-.top .snd-btn.off { color: #9a8f80; }
-.top .snd-btn.off .snd-off { display: inline; }
-.top .snd-btn.off .snd-wave { opacity: 0.35; }
+.snd-btn { position: fixed; left: 10px; top: calc(92px + env(safe-area-inset-top)); z-index: 3; display: inline-flex; align-items: center; justify-content: center; padding: 4px 8px; color: #3d4a5a; }
+.snd-btn .snd-off { display: none; }
+.snd-btn.off { color: #9a8f80; }
+.snd-btn.off .snd-off { display: inline; }
+.snd-btn.off .snd-wave { opacity: 0.35; }
 /* 今日頭條 (James 2026-12-06, headlines.js): a small newspaper, one column per kind of news */
 #news { width: min(760px, calc(94vw / var(--vz, 1))); max-height: calc(88vh / var(--vz, 1)); overflow-y: auto; background: #fbf7ee; }
 #news .hl-mast { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; border-top: 3px double #2b2d33; border-bottom: 1px solid #2b2d33; padding: 6px 2px 4px; margin: 8px 0 8px; }
@@ -1245,5 +1245,4 @@ body.editing .view-pop, body.building .view-pop { display: none; }
 #news .hl-goldrow b { font-size: 18px; font-variant-numeric: tabular-nums; }
 #news .hl-spark { flex: none; }
 .shop-item .up-red { color: #d0402f; font-weight: 800; }
-/* narrow phones: the 音效 speaker made the top row one button longer (James 2026-12-06) */
-@media (max-width: 420px) { .top { gap: 4px; padding-left: 8px; padding-right: 8px; } .top .chip { padding-left: 8px; padding-right: 8px; } .top .snd-btn { padding: 3px 6px; } .top .bag-btn, .top .ev-btn { padding: 3px 7px; } }
+/* 音效 sits under the 狀態 rings now (James 2026-12-06: 選單 had been pushed off phones) */

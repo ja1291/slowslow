@@ -3015,3 +3015,7 @@ James：「把金店內 金價跟股市波動的連動說明刪除」。金鋪�
 - 對方在 worlds/{wid}/players/{uid} 多發布 home: { at, tier }（shared.js publish），沒有這個欄位就當作金門街、tier 0。
 - firestore.rules 的 players 允許 home（at 字串、tier 0–2）。規則還沒發布前，發布會自動退回不帶 home 的舊格式，所以不會斷。
 - 外觀用三合院擴建那邊的 buildSanheyuanShell（sanheyuan-shell.js），畫在 partner-home.js。
+## 2026-12-06 音效鈕移到狀態列下方（James）
+- 上一版把 🔊 音效鈕放在頂列「視野」左邊，手機上頂列太長，「選單」被擠出畫面點不到。
+- 音效鈕改成固定在左側狀態列（飽足／精神…圓環）正下方；頂列恢復原本的按鈕，拿掉為了塞音效鈕而縮小的窄螢幕樣式。
+- 驗證：320、360、390 寬手機與 1920×1080 桌機，選單、視野、音效都在畫面內且點得到。
