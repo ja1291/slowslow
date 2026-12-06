@@ -1409,7 +1409,8 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       enabled: () => !['lead', 'fetch', 'pounce', 'sitwith', 'napwith'].includes(c.state) && !!c.m?.group.visible,
       get label() {
         const s = catSave(c);
-        if (s.friend) return `陪${c.def.name}（摸摸・玩・散步${undiscovered(c).length ? '・帶路' : ''}）`;
+        if (s.friend) return `陪${c.def.name}（${napTime() ? '午睡・' : ''}摸摸・玩・散步${undiscovered(c).length ? '・帶路' : ''}）`;
+        if (napTime()) return `${c.def.name}（一起午睡・${s.day === clock.day ? '摸摸' : '餵食'}）`;
         if (s.day === clock.day) return `摸摸${c.def.name}`;
         const f = foodInBag();
         return f ? `餵${c.def.name}${f}` : `跟${c.def.name}打招呼`;
@@ -1443,6 +1444,32 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
       bubbles.show(c.sp, w.purr, bh(c), 2);
       if (c.def.dog) sfx?.woof?.(1); else sfx?.meow?.(1.1);
       openPet(c);
+      return;
+    }
+    // 一起午睡 with any street animal, friend or not (James 2026-12-06「有些街貓犬沒有跳出選項」: only
+    // friends had the menu, so 12:00–15:00 a cat not yet befriended offered no nap). Not a friend yet:
+    // a short menu, the usual feed / hello and the nap.
+    if (napTime() && !c.napAsk) {
+      const f0 = foodInBag();
+      const first = s.day === clock.day ? ['pat', `🤚 摸摸${n}`, '今天吃過了'] : f0 ? ['feed', `🍖 餵${f0}`, `變成朋友 ${s.fed || 0}/${feedsNeeded()}`] : ['pat', '👋 打招呼', '背包沒有吃的'];
+      c.state = 'sitwith';
+      c.t = 30;
+      c.purrT = 6;
+      pel.innerHTML = `<div class="who">${n}</div><div class="sub">還不是朋友，不過牠好像也想睡午覺了</div>
+        <div class="grid"><button class="chip" data-a="nap">💤 一起午睡<small>牠想睡在${napSpotOf(c.def, c.def.dog ? STRAY_DOGS : STRAYS).name}</small></button><button class="chip" data-a="${first[0]}">${first[1]}<small>${first[2]}</small></button></div>
+        <button class="chip" data-a="x">先這樣</button>`;
+      pel.querySelectorAll('button').forEach((bt) => {
+        bt.onclick = () => {
+          const a = bt.dataset.a;
+          closePet();
+          c.state = 'idle';
+          c.t = 2;
+          if (a === 'nap') askNap(c);
+          else if (a !== 'x') { c.napAsk = true; try { interactCat(c); } finally { c.napAsk = false; } }
+        };
+      });
+      petOf = c;
+      pel.classList.add('show');
       return;
     }
     if (s.day === clock.day) {
@@ -1861,7 +1888,7 @@ export function createExplore(scene, { city, world, save, clock, game, player, n
     thoughts.say(`睡醒了。${pick(Math.random, DREAMS)}`);
     if (isNew) setTimeout(() => thoughts.say(`午睡圖鑑多了一個地方：「${n.spot.name}」。（${e.naps.length}/${NAP_SPOTS.length}）`), 2800);
     // a thank-you now and then (only after a real nap)
-    if (slept >= 50 && Math.random() < (f1 ? 0.35 : 0.15)) {
+    if (slept >= 50 && s.friend && Math.random() < (f1 ? 0.35 : 0.15)) {
       const g = Math.random() < 0.6 ? { kind: 'fish', n: 8 + Math.floor(Math.random() * 8) } : { kind: 'item', key: '罐罐', n: 1 };
       setTimeout(() => {
         give?.(g);

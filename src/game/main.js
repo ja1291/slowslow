@@ -2425,7 +2425,9 @@ function openAfternoon() {
   const ex = save.data.explore || {};
   // the nearest street friend out in the open (its patch, if it's off somewhere)
   const friend = explore.cats.filter((c) => ex.cats?.[c.def.id]?.friend && c.m?.group.visible !== false).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]
-    || explore.cats.filter((c) => ex.cats?.[c.def.id]?.friend).sort((a, b) => Math.hypot(a.hx - p.x, a.hz - p.z) - Math.hypot(b.hx - p.x, b.hz - p.z))[0];
+    || explore.cats.filter((c) => ex.cats?.[c.def.id]?.friend).sort((a, b) => Math.hypot(a.hx - p.x, a.hz - p.z) - Math.hypot(b.hx - p.x, b.hz - p.z))[0]
+    // (any street animal can nap now, friend or not: James 2026-12-06)
+    || explore.cats.filter((c) => c.m?.group.visible).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
   const shop = craft.places().slice().sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
   const cs = save.data.craft || {};
   const kilnReady = (cs.kiln || []).filter((k) => clock.day >= k.ready).length;
@@ -2434,7 +2436,7 @@ function openAfternoon() {
   const craftOn = hm >= 720 && hm < 1080;
   const rows = [
     { k: 'nap', icon: '💤', name: '陪街貓街犬睡午覺', when: '12:00～15:00', on: napOn,
-      sub: friend ? `最近的朋友：${friend.def.name}。走到牠旁邊點牠，選「一起午睡」，可以睡 1、2 小時或睡到 18:00。` : '還沒有街貓街犬朋友：在路上遇到牠們，餵三天就會變成朋友。',
+      sub: friend ? `${ex.cats?.[friend.def.id]?.friend ? '最近的朋友' : '最近的街貓街犬'}：${friend.def.name}。走到牠旁邊點牠，選「一起午睡」，可以睡 1、2 小時或睡到 18:00。` : '附近沒有街貓街犬，到街上走走看。',
       more: `午睡圖鑑 ${(ex.naps || []).length}/11`, ok: !!friend,
       go: () => friend && goToLot({ name: friend.def.name, x: friend.x, z: friend.z }) },
     { k: 'craft', icon: '🏺', name: '慢慢手作工坊', when: '12:00～18:00', on: craftOn,
