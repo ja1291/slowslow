@@ -13,6 +13,11 @@ export const MRT_LINES = {
   BR: { name: '文湖線', color: '#a0703a', stops: ['zoo', 'techbuilding', 'zxfx'] },
   Y: { name: '環狀線', color: '#e8c22e', stops: ['xinbeiind', 'banqiao', 'zhonghe', 'dapinglin'] },
 };
+// 分線 (James 2026-12-06「不同起始點的玩家 能做的路線不一樣 先以目前兩個起始點來分配」): which start builds
+// which lines. 金門街's districts lie north and west (板橋、三重、士林、蘆洲、淡水、大同、中山…), 永和's
+// south (永和、中和、新店、中正、大安、景美、木柵). A stop on two lines of different starts can be built
+// from either (先捐先得). Alone, the other three open once a player's own three run end to end.
+export const MRT_SIDE = { BL: 'kinmen', R: 'kinmen', O: 'kinmen', G: 'yonghe', Y: 'yonghe', BR: 'yonghe' };
 // area: the district the station is in (areas: either of two, 台北車站). hub: a 轉乘站 (800 條, three
 // entrances). 溪崑 is the game's own stop at 金門街 (the real line ends further east).
 export const MRT_STATIONS = {

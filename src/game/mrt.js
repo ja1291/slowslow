@@ -513,6 +513,12 @@ export function createMrt(scene, { city, civic = null, save = null, clock = null
     return civic.lotOpen(id) ? 'open' : 'locked';
   };
   civic.setMrtView?.(({ list, row, open, status, rush, rushCost }) => {
+    // 分線 (James 2026-12-06): which lines are this player's to build
+    const sp = civic.mrtSplit?.();
+    if (sp) {
+      const names = (ls) => ls.map((ln) => `<span class="mrt-chip" style="background:${MRT_LINES[ln].color}"></span>${MRT_LINES[ln].name}`).join('　');
+      row(`我的路線（${sp.side === 'yonghe' ? '永和' : '金門街'}起始）`, `${names(sp.mine)}<br>${sp.partner ? `另外三條是${sp.partner}的路線，由${sp.partner}來蓋；兩邊共用的轉乘站先捐先得。蓋好通車的段大家都能搭。` : sp.otherOpen ? `自己的三條都全線通車了，另外三條也可以蓋：${names(sp.other)}` : `另外三條（${names(sp.other)}）要等自己的三條全線通車才開放：${sp.full}/3。`}`, []);
+    }
     const li = document.createElement('li');
     li.className = 'mrt-map-row';
     li.innerHTML = mapSvg({ state: stateOfStop, running }) + '<p class="mrt-legend"><span><i class="d built"></i>蓋好</span><span><i class="d busy"></i>施工中</span><span><i class="d open"></i>可以捐建</span><span><i class="d locked"></i>還沒開放</span><span><i class="l on"></i>通車</span><span><i class="l off"></i>未通</span>　點車站看細節</p>';
