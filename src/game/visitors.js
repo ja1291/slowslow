@@ -418,11 +418,14 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
     return [{ name: '慢慢公車', color: null, every: BUS_EVERY, ids }];
   }
   const stopCache = new Map();
+  let stopNote = null;
   function kerbOf(site) {
     if (stopCache.has(site.lot.id)) return stopCache.get(site.lot.id);
     const f = site.W(0, site.lot.d / 2 + 2);
     const r = planner.nearestRoad(f.x, f.z, 120);
-    const st = { x: r ? r.x : f.x, z: r ? r.z : f.z, site, id: site.lot.id, name: site.lot.id === 'bus' ? '本里公車亭' : site.lot.name };
+    const base = site.lot.id === 'bus' ? '本里公車亭' : site.lot.name;
+    // (a stop beside a 捷運 station that runs says so, James 2026-12-06 慢慢捷運)
+    const st = { x: r ? r.x : f.x, z: r ? r.z : f.z, site, id: site.lot.id, get name() { return base + (site.lot.kind === 'mrt' ? '' : stopNote?.(this.x, this.z) || ''); } };
     stopCache.set(site.lot.id, st);
     return st;
   }
@@ -671,6 +674,7 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
   return {
     update, obstacles, usedToday, people, freeSpots: (id) => freeSpots(civic.sites[id]),
     setLines: (f) => { lineSpec = f; specKey = ''; },
+    setStopNote: (f) => { stopNote = f; },
     stopIds: () => allStops().map((s) => s.id),
     get bus() { const L = lines[0]; return { lines, stops: L ? L.stops : [], loopT: L ? L.loopT : 0, buses: lines.flatMap(busesOf), route: L?.route || null }; },
   };

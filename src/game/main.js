@@ -2975,6 +2975,7 @@ const mrtTravel = (pos, heading, min, mid) => {
   return true;
 };
 mrtRef = createMrt(scene, { city, civic: civicRef, save, clock, mail, phone, thoughts, player, world, needs, travel: mrtTravel, inVehicle: () => !!ride, panel: $('mrt-panel'), card: $('mrt-card'), previewAll: new URLSearchParams(location.search).get('mrt') === '1' });
+visitorsRef.setStopNote((x, z) => { const s = mrtRef?.stationNear?.({ x, z }, 120); return s && mrtRef.stationRuns(s.station) ? `（捷運${mrtName(s.station)}站）` : ''; });
 shelterRef = createShelter(scene, { civic: civicRef, world, city, save, clock, needs, thoughts, player, pick: pickMenu });
 $('btn-civic').onclick = () => { $('menu').classList.remove('show'); civicRef.open(); };
 shared.attach({ civic: civicRef, mail });
