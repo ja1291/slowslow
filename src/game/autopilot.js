@@ -304,6 +304,7 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
   // a while it escalates: ask the way clear, plan round the street, turn the blockers round,
   // and as a last resort hop past.
   const prog = { best: Infinity, t: 0, lvl: 0 };
+  const crawl = { t: 0, from: Infinity };
   const dbg = {};
   const tmpS = [];
   const hooks = { onArrive: null, onFail: null, onHop: null, onStuck: null };
@@ -315,6 +316,8 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     const r = plan(p.x, p.z, car.heading, d.x, d.z, !!d.park);
     if (!r) { if (!again) hooks.onFail?.(d); return false; }
     if (!again) { prog.t = 0; prog.lvl = 0; avoid.clear(); }
+    crawl.t = 0;
+    crawl.from = r.length;
     prog.best = r.length;
     route = r;
     dest = d;
@@ -574,6 +577,18 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
   }
 
   function watchdog(dt, remaining) {
+    // (James 2026-12-06「北投區的地標有自動尋路 但是無法順利抵達」: at the five-way junction by 新北投
+    // the car crept a car's length every few seconds through a knot of standing traffic; each
+    // little bit of headway started the count below again, so it never got as far as planning
+    // round or hopping, and sat there for minutes.) Headway over a longer stretch: less than 25
+    // in 10 seconds, anywhere but the last metres, and it goes straight to the hop past the knot.
+    crawl.t += dt;
+    if (crawl.t >= 10) {
+      const made = crawl.from - remaining;
+      crawl.t = 0;
+      crawl.from = remaining;
+      if (made >= 0 && made < 25 && remaining >= 40 && hop()) { prog.best = Infinity; prog.t = 0; prog.lvl = 0; crawl.from = Infinity; return true; }
+    }
     if (remaining < prog.best - 8) { prog.best = remaining; prog.t = 0; prog.lvl = 0; return false; }
     if (remaining < 40) return false; // parking up
     // still rolling (working round something at a junction): give it longer
