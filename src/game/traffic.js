@@ -35,7 +35,114 @@ const CAR_COLORS = ['#f2f2ef', '#c9ccd0', '#2c2e33', '#8c9096', '#a33a32', '#2f4
 const SCOOTER_COLORS = ['#d8564c', '#4f86c6', '#e0c45c', '#7fb07a', '#f2f2ef', '#2c2e33', '#c27ab0'];
 const HELMETS = ['#f2f2ef', '#2c2e33', '#e0c45c', '#d8564c', '#4f86c6', '#f0a0b0'];
 
-export function makeVehicle(type, rand) {
+// 公車 (James 2026-12-06: 「公車建模太簡陋、整台藍色」). A Taipei-style low-floor city bus: white body,
+// the line's colour as the skirt and stripes (never the whole bus), window panes with pillars,
+// a big windscreen, a lit destination sign, two doors on the kerb side (−x is the right-hand side),
+// round wheels with hubs, mirrors, bumpers, lamps and the roof air-con. Front is +z.
+// Liveries: a hex colour, or 'cat' (彩繪貓咪公車: ears on the roof, paw prints) / 'panda' (貓熊: black ears and eye patches).
+const BUS_LIVERIES = ['#3f7fc0', '#3f7fc0', '#5aa86a', '#c8463a', '#e08a2e'];
+export function busGeo(livery = '#3f7fc0') {
+  const cat = livery === 'cat';
+  const panda = livery === 'panda';
+  const accent = cat ? '#f0b040' : panda ? '#2a2a2c' : livery;
+  const white = '#f4f2ec';
+  const roofC = '#e4e2db';
+  const glass = '#26343f';
+  const dark = '#2e3036';
+  const geos = [];
+  const tint = (g, color) => {
+    const c = new THREE.Color(color);
+    const n = g.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.deleteAttribute('uv');
+    geos.push(g);
+  };
+  const box = (w, h, l, x, y, z, color) => { const g = new THREE.BoxGeometry(w, h, l); g.translate(x, y, z); tint(g, color); };
+  // a round thing lying on its side (wheels, hubs), axis along x
+  const disc = (r, w, x, y, z, color, seg = 14) => { const g = new THREE.CylinderGeometry(r, r, w, seg); g.rotateZ(Math.PI / 2); g.translate(x, y, z); tint(g, color); };
+  const L = 21;
+  const H = L / 2;
+  // body: coloured skirt, white upper, slightly narrower roof cap
+  box(4.8, 1.45, L, 0, 1.2, 0, accent);
+  box(4.8, 3.3, L - 0.2, 0, 3.55, 0, white);
+  box(4.5, 0.35, L - 0.8, 0, 5.35, 0, roofC);
+  box(4.84, 0.3, L - 0.3, 0, 2.05, 0, accent); // stripe under the windows
+  box(4.84, 0.14, L - 0.4, 0, 4.95, 0, accent); // thin stripe above them
+  // side windows: panes with white pillars between, both sides (the doors interrupt the right side)
+  const panes = [[-9.1, -6.6], [-6.2, -3.7], [-3.3, -1.3], [1.3, 3.6], [4.0, 6.4], [-0.9, 0.9]];
+  for (const side of [1, -1]) {
+    for (const [a, b] of panes) {
+      if (side < 0 && a === -0.9) continue; // middle door on the kerb side
+      box(0.08, 2.0, b - a, side * 2.42, 3.6, (a + b) / 2, glass);
+    }
+    // the driver's window
+    box(0.08, 2.0, 1.4, side * 2.42, 3.6, side > 0 ? 7.6 : 6.95, glass);
+  }
+  // doors on the kerb side (−x): front by the driver, one in the middle; tall glass with a frame
+  for (const [z0, z1] of [[7.8, 9.6], [-1.1, 1.1]]) {
+    box(0.1, 4.0, z1 - z0 + 0.2, -2.42, 2.65, (z0 + z1) / 2, '#9aa0a6');
+    box(0.12, 3.6, (z1 - z0) / 2 - 0.12, -2.44, 2.75, z0 + (z1 - z0) * 0.25, '#3a4b57');
+    box(0.12, 3.6, (z1 - z0) / 2 - 0.12, -2.44, 2.75, z0 + (z1 - z0) * 0.75, '#3a4b57');
+  }
+  // front: windscreen, destination sign, lamps, bumper, wipers
+  box(4.3, 2.7, 0.1, 0, 3.4, H + 0.02, glass);
+  box(3.9, 0.6, 0.12, 0, 5.0, H + 0.03, '#17181b');
+  box(2.6, 0.26, 0.14, 0, 5.0, H + 0.04, '#ffb43a');
+  box(1.0, 0.36, 0.1, 1.65, 1.35, H + 0.04, '#fff6d8');
+  box(1.0, 0.36, 0.1, -1.65, 1.35, H + 0.04, '#fff6d8');
+  box(0.5, 0.2, 0.1, 1.65, 1.0, H + 0.04, '#f0a030');
+  box(0.5, 0.2, 0.1, -1.65, 1.0, H + 0.04, '#f0a030');
+  box(4.9, 0.55, 0.35, 0, 0.62, H + 0.08, dark);
+  box(1.8, 0.4, 0.06, 0, 0.95, H + 0.1, '#f2f2ee'); // number plate
+  box(0.08, 1.2, 0.06, 0.7, 2.6, H + 0.09, dark);
+  box(0.08, 1.2, 0.06, -0.7, 2.6, H + 0.09, dark);
+  // mirrors on arms
+  for (const s of [1, -1]) { box(0.5, 0.12, 0.12, s * 2.6, 4.2, H - 0.3, dark); box(0.25, 0.9, 0.4, s * 2.88, 3.75, H - 0.2, dark); }
+  // back: small window, lamps, bumper, engine grille
+  box(3.6, 1.4, 0.1, 0, 4.0, -H - 0.02, glass);
+  box(0.5, 0.9, 0.1, 1.95, 1.7, -H - 0.03, '#c8322c');
+  box(0.5, 0.9, 0.1, -1.95, 1.7, -H - 0.03, '#c8322c');
+  box(2.6, 0.9, 0.08, 0, 2.3, -H - 0.03, '#8d9298');
+  box(4.9, 0.55, 0.35, 0, 0.62, -H - 0.08, dark);
+  // wheels with hubs and dark arches
+  for (const z of [6.4, -6.0]) {
+    for (const s of [1, -1]) {
+      box(0.06, 1.8, 2.5, s * 2.42, 1.0, z, '#1d1e22');
+      disc(0.85, 0.6, s * 2.2, 0.85, z, '#222327');
+      disc(0.45, 0.08, s * 2.52, 0.85, z, '#b9bcc2', 10);
+    }
+  }
+  // roof: air-con unit and a small route-number box
+  box(2.8, 0.45, 5.2, 0, 5.72, -1.5, '#cfd2d4');
+  box(2.4, 0.2, 4.6, 0, 6.0, -1.5, '#bfc3c6');
+  // the line colour on the roof edge, so a bus seen from above still says which line it is
+  for (const s of [1, -1]) box(0.35, 0.08, L - 0.9, s * 2.08, 5.55, 0, accent);
+  if (cat) {
+    // 彩繪貓咪公車: two ears on the roof front, paw prints along the sides
+    for (const s of [1, -1]) {
+      const g = new THREE.ConeGeometry(0.75, 1.3, 4); g.rotateY(Math.PI / 4); g.scale(1, 1, 0.5); g.translate(s * 1.4, 6.15, H - 1.6); tint(g, '#f0b040');
+      const g2 = new THREE.ConeGeometry(0.4, 0.75, 4); g2.rotateY(Math.PI / 4); g2.scale(1, 1, 0.5); g2.translate(s * 1.4, 6.0, H - 1.3); tint(g2, '#f4a0a8');
+    }
+    for (const side of [1, -1]) for (const z of [-7.8, -4.9, 2.4, 5.2]) {
+      box(0.06, 0.42, 0.5, side * 2.44, 1.2, z, '#7a4a1e');
+      for (const dz of [-0.32, 0, 0.32]) box(0.06, 0.18, 0.18, side * 2.44, 1.62, z + dz, '#7a4a1e');
+    }
+  }
+  if (panda) {
+    // 貓熊彩繪: round black ears on the roof, black patches round the front lamps
+    for (const s of [1, -1]) {
+      const g = new THREE.CylinderGeometry(0.75, 0.75, 0.35, 14); g.rotateX(Math.PI / 2); g.translate(s * 1.5, 6.1, H - 1.4); tint(g, '#1d1d1f');
+      box(1.4, 0.8, 0.06, s * 1.65, 1.35, H + 0.03, '#1d1d1f');
+    }
+    box(1.0, 0.36, 0.1, 1.65, 1.35, H + 0.07, '#fff6d8');
+    box(1.0, 0.36, 0.1, -1.65, 1.35, H + 0.07, '#fff6d8');
+  }
+  return mergeGeometries(geos);
+}
+
+export function makeVehicle(type, rand, opts = {}) {
   const pick = (a) => a[Math.floor(rand() * a.length)];
   const tyre = '#232428';
   const glass = '#3d4c59';
@@ -62,14 +169,7 @@ export function makeVehicle(type, rand) {
     };
   }
   if (type === 'bus') {
-    return {
-      geo: boxes([
-        [4.8, 4.6, 21, 0, 3.0, 0, '#f1f0ea'], [4.85, 1.6, 20.2, 0, 3.9, 0.2, glass], [4.85, 0.8, 21.05, 0, 1.4, 0, '#3f7fc0'],
-        [4.4, 0.4, 18, 0, 5.45, 0, '#d9d8d2'],
-        [0.6, 1.6, 1.6, 2.1, 0.8, 6.5, tyre], [0.6, 1.6, 1.6, -2.1, 0.8, 6.5, tyre], [0.6, 1.6, 1.6, 2.1, 0.8, -6.5, tyre], [0.6, 1.6, 1.6, -2.1, 0.8, -6.5, tyre],
-      ]),
-      len: 21, wid: 4.8, speed: 19 + rand() * 4, r: 2.4,
-    };
+    return { geo: busGeo(opts.livery || pick(BUS_LIVERIES)), len: 21, wid: 4.8, speed: 19 + rand() * 4, r: 2.4 };
   }
   const taxi = type === 'taxi';
   const body = taxi ? '#f2c230' : pick(CAR_COLORS);

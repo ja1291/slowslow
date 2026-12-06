@@ -512,8 +512,10 @@ export function createVisitors(scene, { civic, city, clock, player, traffic, pla
   const busMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   function meshFor(L, k) {
     if (!L.meshes[k]) {
-      const m = makeVehicle('bus', rand);
-      const mesh = new THREE.Mesh(m.geo, L.color ? new THREE.MeshLambertMaterial({ color: L.color }) : busMat);
+      // the line colour is the bus's livery (stripes and skirt), never a flat tint over the whole body (James 2026-12-06)
+      const livery = !L.color ? '#3f7fc0' : L.color === '#f0b040' ? 'cat' : L.color === '#4a4a4a' ? 'panda' : L.color;
+      const m = makeVehicle('bus', rand, { livery });
+      const mesh = new THREE.Mesh(m.geo, busMat);
       mesh.castShadow = true;
       group.add(mesh);
       L.meshes[k] = mesh;
