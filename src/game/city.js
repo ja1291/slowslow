@@ -1153,7 +1153,12 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   const seenNames = new Set();
   for (const lm of MAP.landmarks) {
     if (seenNames.has(lm.n)) continue;
-    const poly = lm.p ? lm.p.map(g) : null;
+    let poly = lm.p ? lm.p.map(g) : null;
+    // James 2026-12-06「碧潭吊橋附近大破圖 整個灰色」: 新店溪、景美溪、貓空纜車 and the bridges come from
+    // the map as open lines (a river's centre line, a cable), not footprints. Closing one into a
+    // polygon and raising it made a 12-high grey slab over all of 新店. A line has no footprint:
+    // no block, no wall, no zone (lots still find it by name through MAP.landmarks)
+    if (poly && (poly.length < 3 || Math.hypot(poly[0][0] - poly[poly.length - 1][0], poly[0][1] - poly[poly.length - 1][1]) > 0.5)) poly = null;
     if (!poly) continue;
     seenNames.add(lm.n);
     const xs = poly.map((p) => p[0]);
