@@ -1,0 +1,35 @@
+name: Build MRT station data from OpenStreetMap
+
+# Re-fetches src/data/mrt.json (慢慢捷運: stations and their street entrances) whenever the fetch
+# script changes (or by hand), and commits it to the branch it ran on.
+on:
+  push:
+    paths: [tools/fetch-mrt.mjs]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: osm-mrt
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/fetch-mrt.mjs
+      - name: Commit station data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
+          git add src/data/mrt.json
+          git diff --cached --quiet && exit 0
+          git commit -m "更新捷運站點資料（OpenStreetMap）"
+          git pull --rebase
+          git push
