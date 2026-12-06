@@ -73,6 +73,33 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
   // never drawn and could never be picked up, yet it kept counting. Piles now always belong to the
   // family's house, and any pile left outside it (old saves, after moving house) goes to the
   // kitchen pile, by the sink or the stove, where it can be seen and washed.
+  // 碗盤卡在櫃子上 (James 2026-12-06 「家人把碗盤丟在櫃子裝飾 導致卡住無法運走」): they put the dishes
+  // down a step in front of where they sat, which can be on top of (inside) a cabinet or an ornament
+  // the cat can't get round. A pile now goes on the nearest open floor, clear of every piece of
+  // furniture by a cat's width and inside the room's walls.
+  function clearSpot(x, z) {
+    const rects = [...(home.floorRects?.() || []), ...(home.fixedRects?.() || [])];
+    const R = home.room?.();
+    const pad = 0.6;
+    const free = (px, pz) => (!R || (px > R.x0 + pad && px < R.x1 - pad && pz > R.z0 + pad && pz < R.z1 - pad)) && !rects.some((r) => px > r[0] - pad && px < r[1] + pad && pz > r[2] - pad && pz < r[3] + pad);
+    if (free(x, z)) return { x, z };
+    for (let d = 0.5; d <= 6; d += 0.5) {
+      const n = Math.max(8, Math.round(d * 10));
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; const px = x + Math.cos(a) * d; const pz = z + Math.sin(a) * d; if (free(px, pz)) return { x: px, z: pz }; }
+    }
+    return { x, z };
+  }
+  // piles already sitting on furniture in the room showing now: moved down onto the floor
+  function unstick() {
+    let moved = false;
+    for (const t of T()) {
+      if (tableRoom(t) !== active()) continue;
+      const c = clearSpot(t.x, t.z);
+      if (c.x !== t.x || c.z !== t.z) { t.x = c.x; t.z = c.z; moved = true; }
+    }
+    if (moved) save.update({ dishes: S() });
+    return moved;
+  }
   function rescue() {
     const s = S();
     const lost = T().filter((t) => !inFam(tableRoom(t)));
@@ -95,8 +122,8 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     const s = S();
     if (!total()) s.day = clock.day; // the oldest dirty dish sets how long it's been
     if (at) {
-      const x = at.x - H;
-      const z = at.z;
+      const room0 = inFam(active()) ? active() : fam();
+      const { x, z } = room0 === active() ? clearSpot(at.x - H, at.z) : { x: at.x - H, z: at.z };
       const room = inFam(active()) ? active() : fam();
       const t = T().find((q) => tableRoom(q) === room && Math.hypot(q.x - x, q.z - z) < 2.5) || (T().length >= 4 ? T()[T().length - 1] : null);
       if (t) t.n = Math.min(12, t.n + n); else T().push({ x, z, n, room });
@@ -297,9 +324,9 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
   // a pile in the living room: stack it up and carry it to the kitchen
   const pickItem = {
     name: 'dishesTable', label: '收碗盤（拿去廚房）', x: 0, z: 0, y: 0, r: 0,
-    test: (pp) => !washing && isHome() && familyHouse() && Math.abs(pp.y) < 1.6 && !!nearestTable(pp, 2.8),
+    test: (pp) => !washing && isHome() && familyHouse() && Math.abs(pp.y) < 1.6 && !!nearestTable(pp, 3.4),
     run: () => {
-      const t = nearestTable(player.pos, 2.8);
+      const t = nearestTable(player.pos, 3.4);
       if (!t) return;
       const s = S();
       s.carry = Math.min(24, (s.carry || 0) + takeTable(t));
@@ -461,6 +488,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
   setInterval(() => {
     tryCook();
     rescue();
+    if (isHome()) unstick();
     refresh();
     const pen = penalty();
     if (pen !== lastPen) { lastPen = pen; onComfort?.(); }

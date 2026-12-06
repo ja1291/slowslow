@@ -1096,6 +1096,8 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     // floor footprints (flat-local) of placed furniture, and the built-in pieces, for 拉拉's walking
     floorRects: () => placed.filter((p) => !p.rec.preview && !p.rec.wall && !p.rec.parent && !CATALOG[p.rec.id].flat).map((p) => rectOf(p.rec.id, p.rec.x, p.rec.z, p.rec.q)),
     fixedRects: () => FIXED,
+    // the floor of the layout showing now (flat-local), inside its walls
+    room: () => ({ ...ROOM }),
     // show how dirty the litter box is
     setLitter(n) {
       for (const p of placed) {
