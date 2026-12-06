@@ -1,6 +1,7 @@
 // 慢慢捷運 (James 2026-12-06「我接下來想做開通捷運的計畫」, then「捷運地下化，移動方式為傳送」).
 //
-// The whole network is underground: on the street there is only each station's entrances (a kiosk
+// Every station is entered from the street (the stretches that are raised in reality also get a
+// viaduct to look at, mrt-viaduct.js): on the street there is each station's entrances (a kiosk
 // over the stairs down, a name post with the lines' colours). No tracks, no trains. A station is a
 // 城市建設 lot of its own kind (civic.js `kind: 'mrt'`): the player pays for it like any other lot,
 // and when two neighbouring stops of a line are both built, that stretch runs from 07:00 the next
@@ -14,6 +15,7 @@ import { toon } from '../parts.js';
 import { MRT_LINES, MRT_STATIONS, entrancesOf, entranceLot, stationAt } from './mrt-data.js';
 import { play as sfx } from './sfx.js';
 import { makePerson } from './npc.js';
+import { createMrtViaducts } from './mrt-viaduct.js';
 
 export { MRT_LINES, MRT_STATIONS };
 
@@ -399,7 +401,9 @@ export function createMrt(scene, { city, civic = null, save = null, clock = null
       const themes = Object.keys(MRT_THEMES);
       for (const e of entrances) { const k = Object.keys(MRT_STATIONS).indexOf(e.station); place(e, opts[k % 3], themes[Math.floor(k / 3) % 3]); }
     }
-    return { entrances, mainOf, place, update(dt, { indoors = false } = {}) { root.visible = !indoors; void dt; } };
+    const viaducts = createMrtViaducts(root, city);
+    if (previewAll) viaducts.sync(() => true);
+    return { entrances, mainOf, place, viaducts, update(dt, { indoors = false } = {}) { root.visible = !indoors; void dt; } };
   }
 
   const lotId = (k) => `mrt_${k}`;
@@ -770,6 +774,7 @@ export function createMrt(scene, { city, civic = null, save = null, clock = null
     }
   }
 
+  const viaducts = createMrtViaducts(root, city);
   let tick = 0;
   function update(dt, { indoors = false } = {}) {
     root.visible = !indoors;
@@ -777,12 +782,13 @@ export function createMrt(scene, { city, civic = null, save = null, clock = null
     if (tick > 0) return;
     tick = 1;
     drawSeconds();
+    viaducts.sync((k) => !!built(k)); // (the raised stretches, mrt-viaduct.js)
     drawStaff();
     checkOpen();
     fullLines();
   }
   return {
-    entrances, mainOf, place, update, segments, running, stationNear, stationRuns, built, stateOfStop, route, reachable, openRide, exitOf, planTo, rideTo,
+    entrances, mainOf, place, update, segments, running, stationNear, stationRuns, built, stateOfStop, route, reachable, openRide, exitOf, planTo, rideTo, viaducts,
     // (the big map: a stop that runs within reach of a place, and where to walk to for it)
     debug: {
       // build stations at once (a test): civic records as if paid and finished today

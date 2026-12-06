@@ -5,7 +5,7 @@ import { Grid, pointInPoly, polyTester, closestOnSeg } from './collide.js';
 import BASE_MAP from '../data/map.json';
 import DISTRICT_MAP from '../data/districts.json';
 import { buildCampus, inCampus } from './campus.js';
-import { MRT_STATIONS, stationAt, stationExits, entrancesOf, entranceLot } from './mrt-data.js';
+import { MRT_RAISED, coursePart, MRT_STATIONS, stationAt, stationExits, entrancesOf, entranceLot } from './mrt-data.js';
 
 // The real map (板橋, 新莊 and the commute to 東吳大學外雙溪校區), built from OpenStreetMap data
 // that tools/fetch-osm.mjs already projected to metres. Geography is shrunk (GEO units per metre)
@@ -2348,6 +2348,29 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
         if (b.dead) continue;
         for (const k of mine) if (Math.abs(b.x - k.x) < 40 && Math.hypot(b.x - k.x, b.z - k.z) < k.r + b.r + 1) { b.dead = 1; mrtCleared++; break; }
       }
+      // the 捷運 viaducts (mrt-viaduct.js, James 2026-12-06「現實高架的路段畫高架橋」): a filler building
+      // tall enough to stick through the deck, right on the line's course, comes down the same way
+      // (the low ones stay: the deck passes over them, like under the road viaducts)
+      for (const [ln, a, b2, dive] of MRT_RAISED) {
+        const pts = coursePart(ln, a, b2, dive === 'past' ? 145 / GEO : 0).map((p) => [p[0] * GEO, p[1] * GEO]);
+        let total = 0;
+        for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        let run = 0;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const [ax, az] = pts[i];
+          const [bx, bz] = pts[i + 1];
+          const L = Math.hypot(bx - ax, bz - az) || 1;
+          for (const b of bldgs) {
+            if (b.dead || b.x < Math.min(ax, bx) - 30 || b.x > Math.max(ax, bx) + 30 || b.z < Math.min(az, bz) - 30 || b.z > Math.max(az, bz) + 30) continue;
+            const t = Math.max(0, Math.min(1, ((b.x - ax) * (bx - ax) + (b.z - az) * (bz - az)) / (L * L)));
+            if (Math.hypot(b.x - ax - (bx - ax) * t, b.z - az - (bz - az) * t) > 4.4 + Math.min(b.w, b.d) / 2) continue;
+            // (where the line comes down to the street, everything in the way)
+            const ramp = dive && total - (run + L * t) < 160;
+            if (ramp || b.h > ROAD_DECK) { b.dead = 1; mrtCleared++; }
+          }
+          run += L;
+        }
+      }
     }
   }
   // 補祕密景點 (James 2026-12-06「補上」): 中和/新店/中正/大安's three named places (explore.js
@@ -2486,7 +2509,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     root, solids, roads, route, zones, bounds, roadAt, inWater, inPark, segGrid, updateOccluders,
     addSolid, addColliders, buildingCount: bldgs.length, landmarks: lmSolids, home, homes: { kinmen: home, ...(homeYonghe ? { yonghe: homeYonghe } : {}) }, campus,
     waterPolys: water, parkPolys: parks.map((p) => p.poly), parkNames: parks.map((p) => p.name || ''), lots, routeLen,
-    toCache, fromCache: !!cache && cacheOk && fromCache, wakeDistricts, sightRoom, addSightDeck, mrtCleared,
+    toCache, fromCache: !!cache && cacheOk && fromCache, wakeDistricts, sightRoom, addSightDeck, roadDeck: ROAD_DECK, mrtCleared,
   };
 }
 

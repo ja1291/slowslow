@@ -70,3 +70,49 @@ export function lineCourse(ln, at = stationAt) {
   if (first && d(first, pts[0]) > 300) pts.unshift(first);
   return pts;
 }
+
+// ---- the stretches that run on a viaduct in reality (James 2026-12-06「現實高架的路段畫高架橋」) ----
+// [line, a, b, where it dives: 'b' = down to the ground just before b, 'past' = just after b]
+export const MRT_RAISED = [
+  ['R', 'tamsui', 'beitou'], ['R', 'beitou', 'shilin'], ['R', 'shilin', 'yuanshan', 'past'],
+  ['BR', 'zoo', 'techbuilding'], ['BR', 'techbuilding', 'zxfx'],
+  ['Y', 'xinbeiind', 'banqiao'], ['Y', 'banqiao', 'zhonghe'], ['Y', 'zhonghe', 'dapinglin', 'b'],
+];
+// the line's course from stop a to stop b (and `past` metres on), in map metres, a first
+export function coursePart(ln, a, b, past = 0) {
+  const pts = lineCourse(ln);
+  const A = stationAt(a);
+  const B = stationAt(b);
+  if (!A || !B || pts.length < 2) return [];
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const along = (p) => {
+    let best = 0;
+    let bd = Infinity;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, az] = pts[i];
+      const [bx, bz] = pts[i + 1];
+      const L2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1;
+      const t = Math.max(0, Math.min(1, ((p[0] - ax) * (bx - ax) + (p[1] - az) * (bz - az)) / L2));
+      const d = (p[0] - ax - (bx - ax) * t) ** 2 + (p[1] - az - (bz - az) * t) ** 2;
+      if (d < bd) { bd = d; best = cum[i] + Math.sqrt(L2) * t; }
+    }
+    return best;
+  };
+  const at = (s) => {
+    const q = Math.max(0, Math.min(cum[cum.length - 1], s));
+    let i = 1;
+    while (i < cum.length - 1 && cum[i] < q) i++;
+    const t = (q - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1);
+    return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t];
+  };
+  const s0 = along(A);
+  const sB = along(B);
+  const dir = sB > s0 ? 1 : -1;
+  const s1 = Math.max(0, Math.min(cum[cum.length - 1], sB + dir * past));
+  const lo = Math.min(s0, s1);
+  const hi = Math.max(s0, s1);
+  const mid = pts.filter((_, i) => cum[i] > lo + 1 && cum[i] < hi - 1);
+  if (dir < 0) mid.reverse();
+  return [at(s0), ...mid, at(s1)];
+}
