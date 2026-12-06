@@ -1173,6 +1173,77 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     }
     const h = Math.max(8, (lm.h || KIND.heights[lm.k] || 30) * GEO);
     const color = KIND.colors[lm.k] || '#d6d1c6';
+    // A 捷運站 whose outline lies across the street (James 2026-12-06「捷運站是在地面上的 也需要架高 而不是
+    // 直接擋在馬路上 車子可以穿越過去??」: the map's outline of a station is the whole of it, also what
+    // is under or over the road, and it was drawn as a block on the ground that cars drove through).
+    // It is lifted clear of the street on pillars that stand beside the carriageway; nothing of it
+    // is left on the road. Its outline stays in the landmark list, so no lot or building moves.
+    if (/站$/.test(lm.n)) {
+      const b0 = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+      const inside = [];
+      for (let x = b0[0] + 1; x <= b0[1]; x += 2.5) for (let z = b0[2] + 1; z <= b0[3]; z += 2.5) if (pointInPoly(x, z, poly)) inside.push([x, z]);
+      const onRoad = inside.filter(([x, z]) => roadAt(x, z, -0.5)).length;
+      if (inside.length && onRoad > inside.length * 0.1) {
+        const LIFT = 9; // (a bus and the street trees pass under)
+        const D = 7;
+        const shape = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
+        const mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: D, bevelEnabled: false }).rotateX(-Math.PI / 2), toon(color));
+        mesh.position.y = LIFT;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        root.add(mesh);
+        const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.7, bevelEnabled: true, bevelSize: 0.8, bevelThickness: 0.3, bevelSegments: 1 }).rotateX(-Math.PI / 2), toon('#8fa3ad'));
+        roof.position.y = LIFT + D;
+        root.add(roof);
+        // pillars: under the block, off the road and the pavement's edge, well apart
+        const legs = [];
+        for (const [x, z] of inside) {
+          if (roadAt(x, z, 2.4) || legs.some((q) => Math.hypot(q[0] - x, q[1] - z) < 13)) continue;
+          if (![[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].every(([dx, dz]) => pointInPoly(x + dx, z + dz, poly))) continue;
+          legs.push([x, z]);
+        }
+        // (a station that is all over the carriageway: legs on the pavement beside it, each with a
+        // beam in under the block)
+        if (legs.length < 4) {
+          const M = 9;
+          const ring = [];
+          for (let x = b0[0] - M; x <= b0[1] + M; x += 2.5) for (let z = b0[2] - M; z <= b0[3] + M; z += 2.5) {
+            if (pointInPoly(x, z, poly) || roadAt(x, z, 2.4)) continue;
+            let near = null;
+            let nd = M * M;
+            for (const q of inside) { const d = (q[0] - x) ** 2 + (q[1] - z) ** 2; if (d < nd) { nd = d; near = q; } }
+            if (near) ring.push([x, z, near, nd]);
+          }
+          ring.sort((a, b) => a[3] - b[3]);
+          for (const [x, z, near] of ring) {
+            if (legs.length >= 8) break;
+            if (legs.some((q) => Math.hypot(q[0] - x, q[1] - z) < 13)) continue;
+            legs.push([x, z]);
+            const bl = Math.hypot(near[0] - x, near[1] - z) + 3;
+            const beam = new THREE.Mesh(new THREE.BoxGeometry(bl, 1.2, 1.8), toon('#b4b5b8'));
+            beam.position.set((x + near[0]) / 2, LIFT - 0.6, (z + near[1]) / 2);
+            beam.rotation.y = -Math.atan2(near[1] - z, near[0] - x);
+            root.add(beam);
+          }
+        }
+        if (legs.length) {
+          const im = new THREE.InstancedMesh(new THREE.BoxGeometry(2, LIFT, 2).translate(0, LIFT / 2, 0), toon('#b4b5b8'), legs.length);
+          const mm = new THREE.Matrix4();
+          legs.forEach(([x, z], i) => { im.setMatrixAt(i, mm.makeTranslation(x, 0, z)); addSolid([[x - 1, z - 1], [x + 1, z - 1], [x + 1, z + 1], [x - 1, z + 1]], 0, LIFT); });
+          im.castShadow = true;
+          root.add(im);
+        }
+        const s = addSolid(poly, LIFT, LIFT + D, { mesh, occluder: true, landmark: lm.n });
+        lmSolids.push({ name: lm.n, poly, solid: s, raised: true, newd: lm.d === 'new' || lm.d === 'new2' || lm.d === 'new3' || lm.d === 'new4', gen: genOf(lm) });
+        // (the camera pulls in under it like under a viaduct)
+        const longX = b0[1] - b0[0] >= b0[3] - b0[2];
+        const a = longX ? { x: b0[0], z: cz, h: LIFT + D } : { x: cx, z: b0[2], h: LIFT + D };
+        const e = longX ? { x: b0[1], z: cz, h: LIFT + D } : { x: cx, z: b0[3], h: LIFT + D };
+        addSightDeck(a, e, (longX ? b0[3] - b0[2] : b0[1] - b0[0]) / 2, D, 1);
+        label(lm.n, cx, LIFT + D + 8, cz, Math.min(40, Math.max(16, lm.n.length * 4)));
+        continue;
+      }
+    }
     const shape = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
     const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
     geo.rotateX(-Math.PI / 2);
