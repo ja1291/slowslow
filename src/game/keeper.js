@@ -1,18 +1,18 @@
-// 管家 (James 2026-12-06): 芳姐, an old white-haired gentleman in a suit, takes the menu's place of
-// 角色檢視. He is hired by the day, service by service, and works every morning at 07:00:
+// 管家 (James 2026-12-06): 芳姐, a tidy auntie housekeeper (first 福伯, an old gentleman; James renamed her and made her a woman), takes the menu's place of
+// 角色檢視. She is hired by the day, service by service, and works every morning at 07:00:
 //
 //   1. 菜園   pick what's ripe (into the bag, never sold), plant every empty plot, 肥料, water.
-//             Seeds and 肥料 come out of the bag first; when there are none he buys them at the
+//             Seeds and 肥料 come out of the bag first; when there are none she buys them at the
 //             shop price with 小咪's 小魚乾. 2 條 a plot a day.
 //   2. 街貓街犬 visits the friends living nearest home (at most 10): their bond grows as when 小咪
-//             visits (one a day each). 2 條 a friend he saw.
-//   3. 打掃   拉拉 and 高市長 each +10 好感度, outside the daily 20 cap. He washes the dishes too
+//             visits (one a day each). 2 條 a friend she saw.
+//   3. 打掃   拉拉 and 高市長 each +10 好感度, outside the daily 20 cap. She washes the dishes too
 //             (with a 流理台 or a 洗碗機); with a 洗碗機 at home they each get +2 more, outside the cap.
 //             15 條 a day.
 //   All three at once: 10% off each.
 // The money comes out at 07:00 (or as soon as a service is switched on, for today). If there isn't
-// enough, he doesn't come that day and leaves a letter; once there is enough he comes after all.
-// He is seen walking in through the gate to the garden and the house while the cat is near home.
+// enough, she doesn't come that day and leaves a letter; once there is enough she comes after all.
+// She is seen walking in through the gate to the garden and the house while the cat is near home.
 import * as THREE from 'three';
 import { toon, withOutline } from '../parts.js';
 import { buildPerson } from './lala.js';
@@ -35,9 +35,11 @@ const SERVICES = [
   { k: 'pets', ic: '🐾', name: '摸摸街貓街犬', what: `去看家附近已經是朋友的街貓街犬（最多 ${KEEPER.maxPets} 隻），好感跟小咪自己去一樣會增加，一天一次。` },
   { k: 'clean', ic: '🧹', name: '打掃家裡', what: `拉拉、高市長好感度各 +${KEEPER.plus.clean}（不算在每天的上限裡）。順便洗碗盤；家裡有洗碗機的話，兩人再各 +${KEEPER.plus.dishwasher}。` },
 ];
+// (James 2026-12-06: first an old gentleman 福伯, then renamed 芳姐 and 「改為女性」: a tidy auntie in
+// a navy housekeeper's dress with a white apron, grey hair, reading glasses)
 const LOOK = {
-  pants: true, shortHair: true, glasses: true, topPrint: { kind: 'placket', ink: '#d8c07a' },
-  colors: { skin: '#f0d4bf', hair: '#eeeae4', top: '#2e3440', skirt: '#2a2d34', shoe: '#1c1c1f', shoeAccent: '#3a2a20', blush: '#e8b0a4', sock: '#2a2d34' },
+  glasses: true, topPrint: { kind: 'placket', ink: '#f2ede4' },
+  colors: { skin: '#f2d8c6', hair: '#a8a29c', top: '#34506b', skirt: '#2f4258', shoe: '#2a2524', shoeAccent: '#6a4a3a', blush: '#efb0a8', sock: '#e9e2d6' },
 };
 const LINES = {
   hello: ['早安，小咪小姐。今天也交給芳姐吧。', '早。天氣不錯，適合做事。', '芳姐來上班了。'],
@@ -138,7 +140,7 @@ export function createKeeper(scene, { save, clock, world, player, bubbles, thoug
     return log;
   }
 
-  // ---- the man himself: in through the gate, round the garden and the house, out again ----
+  // ---- the housekeeper herself: in through the gate, round the garden and the house, out again ----
   const F = world.homeFrame;
   let root = null;
   let L = null;
@@ -157,19 +159,20 @@ export function createKeeper(scene, { save, clock, world, player, bubbles, thoug
     toWorld = (x, z) => { const v = new THREE.Vector3(x, 0, z).applyMatrix4(root.matrixWorld); return { x: v.x, z: v.z }; };
     toLocal = (x, z) => { const v = new THREE.Vector3(x, 0, z).applyMatrix4(inv); return { x: v.x, z: v.z }; };
     L = buildPerson(LOOK);
-    // a bow tie and a white shirt front under the jacket, a pocket square
-    const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.5, 0.05), toon('#f6f3ec'));
-    const tie = new THREE.Group();
-    for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.18, 4), toon('#7a2232')); w.rotation.z = (s * Math.PI) / 2; w.position.x = s * 0.08; tie.add(w); }
-    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), toon('#7a2232'));
-    tie.add(knot);
-    withOutline(knot, 0.012);
+    // a white apron over the dress (bib and skirt) and its pocket
+    const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 0.04), toon('#f6f3ec'));
+    withOutline(shirt, 0.012);
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.8, 0.04), toon('#f6f3ec'));
+    withOutline(tie, 0.012);
+    const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.18, 0.02), toon('#e8dfd0'));
+    pocket.position.set(0, -0.1, 0.03);
+    tie.add(pocket);
     L.group.add(shirt, tie);
     L.group.userData.keeperFront = { shirt, tie };
     L.group.visible = false;
     root.add(L.group);
   }
-  // where the shirt and tie sit: just under the chin, on the front of the chest (measured once)
+  // where the apron sits: bib on the chest, skirt from the waist (measured once)
   let fitted = false;
   function fitFront() {
     if (fitted || !L) return;
@@ -185,8 +188,8 @@ export function createKeeper(scene, { save, clock, world, player, bubbles, thoug
     const top = Math.max(a.y, b.y);
     const front = Math.max(a.z, b.z);
     const { shirt, tie } = L.group.userData.keeperFront;
-    shirt.position.set(0, top - 0.42, front - 0.02);
-    tie.position.set(0, top - 0.2, front + 0.02);
+    shirt.position.set(0, top - 0.45, front + 0.01); // the bib
+    tie.position.set(0, top - 1.1, front + 0.05); // the apron skirt, from the waist down
   }
   const near = () => !!F && !world.isIndoors(player.pos) && Math.hypot(player.pos.x - toWorld(0, 0).x, player.pos.z - toWorld(0, 0).z) < 120;
   function gate() {
@@ -200,13 +203,13 @@ export function createKeeper(scene, { save, clock, world, player, bubbles, thoug
     if (h < KEEPER.at || h > 10 * 60) return; // only in the morning
     shownDay = dayNow();
     // (local frame: x along the street, z from the front of the 埕 in toward the hall; the street's
-    // pavement at z -10. He comes along the pavement, works the garden beside the right wing from the
+    // pavement at z -10. She comes along the pavement, works the garden beside the right wing from the
     // apron side, walking between the beds, then crosses the 埕 to the hall door, and leaves.)
     const g = gate();
     const P = [{ x: 34, z: -10 }];
     const spots = did.includes('farm') ? (farm.plotSpots?.() || []).map((p) => toLocal(p.x, p.z)).filter((p) => p.z > -2 && Math.abs(p.x) < 45 && p.z < 30).sort((a, b) => a.z - b.z).slice(0, 3) : [];
     if (spots.length) {
-      // (the beds run front to back inside a low bamboo fence: he stops at the front corner, then
+      // (the beds run front to back inside a low bamboo fence: she stops at the front corner, then
       // goes along each bed in turn, a moment at each)
       const s0 = spots[0];
       P.push({ x: s0.x, z: -9.5 }, { x: s0.x, z: -1.7, say: pick(LINES.hello), wait: 1.6 });
@@ -287,7 +290,7 @@ export function createKeeper(scene, { save, clock, world, player, bubbles, thoug
     }).join('');
     const total = SERVICES.filter((s) => st.on[s.k]).reduce((a, s) => a + feeOf(s.k, s.k === 'pets' ? pets.length : null), 0);
     const log = st.log && st.log.day === clock.day ? `<div class="kp-log"><b>今天的工作（${st.log.paid} 條）</b>${st.log.lines.map((l) => `<small>${l}</small>`).join('')}</div>` : '';
-    body.innerHTML = `<div class="kp-head"><img src="${face()}" alt=""><div><b>${KEEPER.name}</b><small>白髮、西裝、說話慢慢的。每天早上 7 點來上班，按天收工錢；三樣都請有 9 折。工錢不夠那天她會留信，等小魚乾夠了當天再來。</small></div></div>
+    body.innerHTML = `<div class="kp-head"><img src="${face()}" alt=""><div><b>${KEEPER.name}</b><small>灰白頭髮、深藍制服配白圍裙，說話溫溫的、做事很俐落。每天早上 7 點來上班，按天收工錢；三樣都請有 9 折。工錢不夠那天她會留信，等小魚乾夠了當天再來。</small></div></div>
       ${rows}<div class="kp-total">每天大約 <b>${total}</b> 條${allOn() ? '（全包 9 折）' : ''}，種子、肥料不夠時另外照商店價格算。</div>${log}`;
     body.querySelectorAll('[data-tog]').forEach((b) => { b.onclick = () => { const k = b.dataset.tog; st.on[k] = !st.on[k]; persist(); render(); if (st.on[k]) setTimeout(() => work(), 400); }; });
     body.querySelectorAll('[data-crop]').forEach((b) => { b.onclick = () => { st.crop = b.dataset.crop; persist(); render(); }; });
