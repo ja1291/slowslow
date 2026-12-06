@@ -303,7 +303,115 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
   const quiz = dom.quiz;
   const summary = dom.summary;
 
+  // 自動模式 (James 2026-12-06): a switch on the class bar. While it's on, 小咪 runs (at running
+  // speed, without tiring) to whichever student has something going on, the most urgent first, and
+  // deals with it; the board too. A raised hand still opens the question card and the player picks
+  // the answer: the cat waits there until they do. Pushing the stick takes over for as long as it's
+  // held, then the auto mode carries on. Rewards are the same as playing by hand.
+  let hudStats = null;
+  let autoBtn = null;
+  const autoOn = () => !!save.data.classAuto;
+  function buildHud() {
+    if (hudStats) return;
+    hud.innerHTML = '<span class="ch-stats"></span><button class="ch-auto" type="button"></button>';
+    hudStats = hud.querySelector('.ch-stats');
+    autoBtn = hud.querySelector('.ch-auto');
+    autoBtn.onclick = (e) => {
+      e.stopPropagation();
+      autoBtn.blur(); // Enter / Space are the action keys
+      save.update({ classAuto: !autoOn() });
+      auto.target = null;
+      paintAuto();
+      game.say(autoOn() ? '自動模式：我自己跑去處理，學生提問再請你選答案。' : '自動模式關掉，換你帶我走。');
+    };
+    paintAuto();
+  }
+  function paintAuto() {
+    if (!autoBtn) return;
+    autoBtn.textContent = autoOn() ? '🐾 自動：開' : '🐾 自動：關';
+    autoBtn.classList.toggle('on', autoOn());
+  }
+  // the aisles between the desk columns (and along the walls); rows of desks sit at z = -6 + 7·row
+  const AISLES = [-22, -10.75, -0.25, 10.25, 21.8].map((a) => X + a);
+  const auto = { target: null, path: [], stuckT: 0, lastD: Infinity, tries: 0, skip: new Set() };
+  // where to stand for a student: just behind their chair, in the gap between two desk rows
+  const spotOf = (st) => ({ x: st.wx, z: st.wz + 1.4 });
+  const BOARD_SPOT = { x: X + 3, z: Z - D / 2 + 3.7 }; // between the lectern and the board, to its right
+  function planTo(from, to) {
+    // the board: round the lectern on its right-hand side
+    if (to === BOARD_SPOT) return [...planTo(from, { x: X + 5.5, z: Z - 9 }), { x: X + 5.5, z: to.z }, to];
+    // same gap between rows (or the open front): straight there; otherwise along the nearest aisle
+    const band = (z) => (z < Z - 7.5 ? -1 : Math.floor((z - Z + 5) / 7));
+    if (band(from.z) === band(to.z)) return [to];
+    let ax = AISLES[0];
+    for (const a of AISLES) if (Math.abs(a - from.x) + Math.abs(a - to.x) < Math.abs(ax - from.x) + Math.abs(ax - to.x)) ax = a;
+    return [{ x: ax, z: from.z }, { x: ax, z: to.z }, to];
+  }
+  function pickTarget(pos) {
+    let best = null;
+    let bestK = Infinity;
+    for (const st of students) {
+      if (!st.ev || st.t > 50 || auto.skip.has(st)) continue;
+      const sp = spotOf(st);
+      const eta = (Math.abs(sp.x - pos.x) + Math.abs(sp.z - pos.z)) / 17;
+      const left = st.t - eta;
+      // the most urgent one that can still be reached in time; any one if none can
+      const k = left > 0.3 ? left : 100 + eta;
+      if (k < bestK) { bestK = k; best = st; }
+    }
+    if (cls.boardOn && !auto.skip.has('board')) {
+      const eta = (Math.abs(BOARD_SPOT.x - pos.x) + Math.abs(BOARD_SPOT.z - pos.z)) / 17;
+      // the board doesn't run out, so it waits unless nothing else is going on
+      if (!best || bestK > 60) return { board: true, spot: BOARD_SPOT, eta };
+    }
+    return best ? { st: best, spot: spotOf(best) } : null;
+  }
+  // called by main.js each frame while on foot: where to push the stick, or null to stand still
+  function autoSteer(dt, pos) {
+    if (!cls || !autoOn() || quiz.classList.contains('show')) return null;
+    const t = auto.target;
+    if (t && ((t.st && !t.st.ev) || (t.board && !cls.boardOn))) auto.target = null;
+    if (!auto.target) {
+      auto.target = pickTarget(pos);
+      if (!auto.target) return null;
+      auto.path = planTo(pos, auto.target.spot);
+      auto.stuckT = 0;
+      auto.lastD = Infinity;
+      auto.tries = 0;
+    }
+    const tg = auto.target;
+    // close enough: deal with it, as if the action button were pressed
+    const reach = tg.board ? Math.hypot(pos.x - X, pos.z - (Z - D / 2 + 3)) < 4.2 : Math.hypot(pos.x - tg.st.wx, pos.z - tg.st.wz) < 2.9;
+    if (reach) {
+      auto.target = null;
+      if (tg.board) boardItem.run();
+      else if (tg.st.ev === 'hand') askQuestion(tg.st);
+      else resolve(tg.st, true, EVENTS[tg.st.ev].pts);
+      return null;
+    }
+    let wp = auto.path[0];
+    while (wp && auto.path.length > 1 && Math.hypot(wp.x - pos.x, wp.z - pos.z) < 1.2) { auto.path.shift(); wp = auto.path[0]; auto.lastD = Infinity; }
+    if (!wp) { auto.target = null; return null; }
+    const dx = wp.x - pos.x;
+    const dz = wp.z - pos.z;
+    const d = Math.hypot(dx, dz) || 1;
+    // not getting any closer (a desk in the way): plan again from here
+    if (d < auto.lastD - 0.05) { auto.lastD = d; auto.stuckT = 0; } else if ((auto.stuckT += dt) > 0.8) {
+      // still stuck after a few tries: leave that one to the player for a few seconds
+      if (++auto.tries > 3) { const k = tg.board ? 'board' : tg.st; auto.skip.add(k); setTimeout(() => auto.skip.delete(k), 4000); auto.target = null; return null; }
+      auto.path = planTo(pos, tg.spot);
+      auto.stuckT = 0;
+      auto.lastD = Infinity;
+    }
+    // ease off at the very end so she doesn't overshoot
+    const m = auto.path.length === 1 && d < 2 ? Math.max(0.35, d / 2) : 1;
+    return { x: (dx / d) * m, y: (-dz / d) * m, run: true, tireless: true };
+  }
+
   function startClass() {
+    buildHud();
+    paintAuto();
+    auto.target = null;
     const n = job().done;
     cls = { t: 0, score: 0, handled: 0, missed: 0, combo: 0, best: 0, spawn: 1.5, boardDue: 12 + rand() * 8, boardOn: false, lines: [COURSE[clock.day % COURSE.length]], n };
     drawBoard(cls.lines);
@@ -464,7 +572,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
       startClass();
     },
   });
-  items.push({
+  const boardItem = {
     name: 'board', x: X, z: Z - D / 2 + 3, y: 0, r: 4.5, label: '寫黑板重點',
     enabled: () => !!cls && cls.boardOn,
     run: () => {
@@ -479,7 +587,8 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
       player.setMood('smile', 1.5);
       game.say('寫好了。粉筆灰好嗆。');
     },
-  });
+  };
+  items.push(boardItem);
   for (const st of students) {
     items.push({
       name: 'student', y: 0, r: 3.2,
@@ -543,7 +652,7 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     if (!cls) return;
     cls.t += dt;
     const left = Math.max(0, CLASS_LEN - cls.t);
-    hud.innerHTML = `<b>${COURSE[clock.day % COURSE.length].replace('班級輔導：', '')}</b><span>⏱ ${Math.ceil(left)}</span><span>⭐ ${cls.score}</span>${cls.combo > 1 ? `<span class="combo">連擊 ${cls.combo}</span>` : ''}`;
+    hudStats.innerHTML = `<b>${COURSE[clock.day % COURSE.length].replace('班級輔導：', '')}</b><span>⏱ ${Math.ceil(left)}</span><span>⭐ ${cls.score}</span>${cls.combo > 1 ? `<span class="combo">連擊 ${cls.combo}</span>` : ''}`;
     cls.spawn -= dt;
     if (cls.spawn <= 0 && cls.t < CLASS_LEN - 5) {
       spawnEvent();
@@ -575,6 +684,8 @@ export function createClassroom(scene, { save, bubbles, game, player, needs, dom
     backDoor: { pos: new THREE.Vector3(X + W / 2 - 7, 0, Z + D / 2 - 4), heading: Math.PI },
     talkEntrance: { pos: new THREE.Vector3(TX - TW / 2 + 5, 0, TZ + TD / 2 - 4), heading: Math.PI },
     get busy() { return !!cls; },
+    autoSteer,
+    get autoActive() { return !!cls && autoOn(); },
     // the camera during a class (James 2026-12-05): pulled back and up behind the back row so the
     // whole class, the lectern and the board are on screen at once, whatever the screen's shape
     overview(aspect, fovDeg, out) {

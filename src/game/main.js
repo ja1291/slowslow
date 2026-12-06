@@ -2600,6 +2600,13 @@ function frame(now) {
         if (w) { inp.x = w.x; inp.y = w.y; inp.run = w.run && !player.stamina().exhausted; }
       }
     }
+    if (classroom.autoActive) {
+      // the lecture's 自動模式 (classroom.js): the stick overrides it only while it's held
+      if (Math.hypot(inp.x, inp.y) <= 0.35 && !home.editing && !fading) {
+        const w = classroom.autoSteer(dt, player.pos);
+        if (w) { inp.x = w.x; inp.y = w.y; inp.run = w.run; inp.tireless = w.tireless; }
+      }
+    }
     if (walkPilot.active) {
       // pushing the stick yourself takes over
       if (Math.hypot(inp.x, inp.y) > 0.35 || home.editing) { walkPilot.stop(); input.setRun(false); thoughts.say('好，我自己走。'); } else {

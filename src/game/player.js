@@ -147,7 +147,8 @@ export function createPlayer(cat, world, hooks) {
     vel.z += (want.z - vel.z) * (1 - Math.exp(-dt * rate));
     const speed = Math.hypot(vel.x, vel.z);
     // stamina drains only while actually running fast; it refills the rest of the time
-    if (speed > RUNNING && canRun) {
+    // (input.tireless: the lecture's 自動模式 runs her between students without wearing her out, James 2026-12-06)
+    if (speed > RUNNING && canRun && !input.tireless) {
       stamina = Math.max(0, stamina - dt);
       if (stamina === 0) {
         exhausted = true;

@@ -389,6 +389,10 @@ body.editing .hud, body.editing .top, body.editing .minimap, body.editing .deco-
 .class-hud.show { display: flex; }
 .class-hud span { background: rgba(255, 255, 255, 0.16); border-radius: 10px; padding: 2px 8px; }
 .class-hud .combo { background: #f2c230; color: #2f3440; font-weight: 700; }
+/* 自動模式 switch on the class bar (James 2026-12-06) */
+.class-hud .ch-stats { display: contents; }
+.class-hud .ch-auto { border: 0; border-radius: 10px; padding: 4px 10px; font: inherit; font-weight: 700; background: rgba(255, 255, 255, 0.22); color: #fff; cursor: pointer; pointer-events: auto; }
+.class-hud .ch-auto.on { background: #8fd19e; color: #23402c; }
 .quiz, .class-sum { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); display: none; flex-direction: column; gap: 8px; width: min(340px, calc(88vw / var(--vz, 1))); background: #fffaf0; color: #2f3440; border-radius: 18px; padding: 16px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25); z-index: 60; }
 .quiz.show, .class-sum.show { display: flex; }
 .quiz .q { font-weight: 700; margin: 0 0 4px; }
