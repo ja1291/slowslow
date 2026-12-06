@@ -393,6 +393,10 @@ export const MORE_SPOTS = {
     ['roof', '#d9c2c2', '景美老街的屋頂', '紅磚屋頂上長了一叢小草，在風裡點頭。', '景美老街老房子的屋頂。'],
     ['garden', 'shrine', '巷口的小土地公', '小小的土地公廟前面，有人放了一顆橘子。', '景美巷子裡的小土地公廟。', 'basil'],
     ['roof', '#bfc9b8', '看得到捷運的屋頂', '綠色的捷運從地下鑽出來，又鑽進去。', '看得到景美站出口的頂樓。'],
+    // 補到 11 個 (James 2026-12-06「補上」)
+    ['garden', 'pond', '景美溪的河堤草地', '河堤上的草好軟，躺下來看得到好多雲。', '景美溪河堤下的一小片草地。', 'sunflower'],
+    ['roof', '#e3c9a8', '景美市場的屋頂', '早上的菜市場好熱鬧，屋頂上聽得到叫賣聲。', '景美市場樓上的屋頂。'],
+    ['garden', 'shrine', '仙跡岩的半山腰', '爬到一半回頭看，整個景美都在腳下。', '仙跡岩步道半山腰的小平台。', 'lavender'],
   ],
   muzha: [
     ['garden', 'plain', '動物園外的草坡', '圍牆後面傳來大象的叫聲，好近好近。', '動物園圍牆外的小草坡。', 'sunflower'],
@@ -403,6 +407,10 @@ export const MORE_SPOTS = {
     ['roof', '#d9c2c2', '茶行的老屋頂', '屋頂上曬著一竹篩的茶葉，聞起來好香。', '木柵老茶行的屋頂。'],
     ['garden', 'plain', '貓空的茶園小徑', '一排排的茶樹，山下的台北好小。', '貓空山上的茶園小徑。', 'lavender'],
     ['roof', '#bfc9b8', '看得到河堤的頂樓', '河堤上的人在慢跑，狗狗跑在最前面。', '看得到景美溪河堤的頂樓。'],
+    // 補到 11 個 (James 2026-12-06「補上」)
+    ['garden', 'plain', '動物園外的竹林小路', '竹林後面傳來猴子的叫聲，好像在聊天。', '動物園圍牆外的小竹林。', 'basil'],
+    ['roof', '#d9c2c2', '政大旁的老公寓頂樓', '大學生在樓下彈吉他，唱得有點走音。', '政大附近老公寓的頂樓。'],
+    ['garden', 'pond', '木柵公園的小池塘', '池塘裡的烏龜排成一排曬太陽。', '木柵公園裡的小池塘。', 'lily'],
   ],
   shenkeng: [
     ['garden', 'plain', '老茄苳樹下', '好大好老的茄苳樹，樹下比冷氣房還涼。', '深坑老街口的老茄苳樹下。', 'sunflower'],
@@ -413,6 +421,10 @@ export const MORE_SPOTS = {
     ['roof', '#e3c9a8', '豆腐店的頂樓', '頂樓上一排一排的木盤，在曬豆皮。', '深坑豆腐店的頂樓。'],
     ['garden', 'plain', '山邊的竹林小路', '竹林裡有一條小路，走到底是一片菜園。', '深坑山邊的竹林小路。', 'basil'],
     ['roof', '#bfc9b8', '看得到群山的屋頂', '四面都是山，雲停在山頂上不走了。', '看得到深坑群山的頂樓。'],
+    // 補到 11 個 (James 2026-12-06「補上」)
+    ['garden', 'shrine', '老街尾的小土地公', '小小的土地公廟前面，擺了一盤豆腐。', '深坑老街尾的小土地公廟。', 'marigold'],
+    ['roof', '#cfd6dc', '炭烤攤樓上的屋頂', '炭火的煙一陣一陣飄上來，聞得好餓。', '深坑炭烤豆腐攤樓上的屋頂。'],
+    ['garden', 'plain', '溪邊的老榕樹下', '老榕樹的根伸進溪裡，小魚在根旁邊游。', '景美溪邊的老榕樹下。', 'hydrangea'],
   ],
 };
 const MORE_DISTRICT = { sanchong: 'sanchong', shilin: 'shilin', luzhou: 'luzhou', tamsui: 'tamsui', datong: 'datong', zhongshan: 'zhongshan', yonghe: 'yonghe', wanhua: 'wanhua', beitou: 'beitou', xinyi: 'xinyi', zhonghe: 'zhonghe', xindian: 'xindian', zhongzheng: 'zhongzheng', daan: 'daan', jingmei: 'jingmei', muzha: 'muzha', shenkeng: 'shenkeng' };

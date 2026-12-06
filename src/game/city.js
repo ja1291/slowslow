@@ -2350,6 +2350,34 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       }
     }
   }
+  // 補祕密景點 (James 2026-12-06「補上」): 中和/新店/中正/大安's three named places (explore.js
+  // gardenZhonghe…, purpose spotGardenZhonghe…) never had a lot, and 景美/木柵/深坑 had only eight; every
+  // district now has eleven like the rest. Found after the 捷運 entrances, last of all, so nothing older
+  // moves: where nothing stands first, else the nearest street side, taking down the filler building
+  // standing there (like the 捷運 lots).
+  {
+    const o = { late: true, extra: true, gen5: true, post: true };
+    const SPOT_FILL = [
+      ['spotGardenZhonghe', [1180, 2150]], ['spotRoofZhonghe', [1500, 2080]], ['spotRiverZhonghe', [1340, 1560]],
+      ['spotRiverXindian', [2660, 3200]], ['spotGardenXindian', [2580, 3460]], ['spotRoofXindian', [2880, 2950]],
+      ['spotRiverZhongzheng', [2380, 790]], ['spotGardenZhongzheng', [2000, 420]], ['spotRoofZhongzheng', [1960, -120]],
+      ['spotGardenDaan', [2520, 30]], ['spotRoofDaan', [2440, -100]], ['spotPondDaan', [2740, 260]],
+      ['spot_jingmei_8', [2960, 1720]], ['spot_jingmei_9', [2800, 1480]], ['spot_jingmei_10', [3080, 1640]],
+      ['spot_muzha_8', [4380, 1500]], ['spot_muzha_9', [4180, 1820]], ['spot_muzha_10', [3880, 1660]],
+      ['spot_shenkeng_8', [5900, 1140]], ['spot_shenkeng_9', [5780, 1280]], ['spot_shenkeng_10', [5960, 1320]],
+    ];
+    const mine = [];
+    for (const [purpose, t] of SPOT_FILL) {
+      const got = findLot(t[0], t[1], 16, 14, { ...o, purpose, free5: true, search: 160 }) || findLot(t[0], t[1], 16, 14, { ...o, purpose, search: 320 });
+      if (got) mine.push(got);
+    }
+    if (!(cacheOk && fromCache)) {
+      for (const b of bldgs) {
+        if (b.dead) continue;
+        for (const k of mine) if (Math.abs(b.x - k.x) < 40 && Math.hypot(b.x - k.x, b.z - k.z) < k.r + b.r + 1) { b.dead = 1; mrtCleared++; break; }
+      }
+    }
+  }
   rec.bldgs = bldgs;
   rec.nRand = fromCache ? cache.nRand : nRand;
   const TINTS = ['#e6dfd2', '#d9d4ca', '#cfc7b8', '#e9e3d6', '#c3c8ca', '#ddd1bd', '#cdc3b3', '#e3d7c3', '#d3d6d2'].map((c) => new THREE.Color(c));
