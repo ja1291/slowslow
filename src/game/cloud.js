@@ -85,7 +85,54 @@ export function createCloud({ save, onStatus = () => {} }) {
     try { n = (+localStorage.getItem('slowslow.markslot') || 0) + 1; localStorage.setItem('slowslow.markslot', n); } catch { n = Math.floor(at / 1000); }
     return `m${n % SLOTS.mark}`;
   }
-  const snapEntry = (s) => ({ json: JSON.stringify(s.data), at: s.at, kind: s.kind, label: s.label || '', savedAt: s.data.savedAt || 0 });
+  // 雲端存檔塞滿 (James 2026-12-06): the account's document holds the save and up to 17 snapshots,
+  // each a full copy of the save. A late-game save is ~80 KB (Chinese text is 3 bytes a character),
+  // so a player's document reached Firestore's 1 MB limit and every upload after that was refused:
+  // their cloud save stayed on day 36 while they played on to day 46. Snapshots are now stored
+  // gzipped (`gz`, base64, about a fifth of the size), and a document that still holds plain ones is
+  // packed the next time the game signs in, or as soon as a write is refused for its size.
+  const canZip = typeof CompressionStream === 'function' && typeof DecompressionStream === 'function';
+  async function zip(str) {
+    const buf = await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    const b = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  async function unzip(b64) {
+    const bin = atob(b64);
+    const b = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+    return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  }
+  const snapEntry = async (s) => {
+    const json = JSON.stringify(s.data);
+    const base = { at: s.at, kind: s.kind, label: s.label || '', savedAt: s.data.savedAt || 0 };
+    if (canZip) { try { return { ...base, gz: await zip(json) }; } catch { /* plain below */ } }
+    return { ...base, json };
+  };
+  const entryData = async (e) => JSON.parse(e.gz ? await unzip(e.gz) : e.json);
+  const tooBig = (e) => e?.code === 'invalid-argument' || /maximum|too large|exceeds|size/i.test(String(e?.message || ''));
+  // the plain snapshots in the account's document, gzipped in place (one write)
+  let slimming = null;
+  async function slim(doc = null) {
+    if (!canZip || !user) return false;
+    if (slimming) return slimming;
+    slimming = (async () => {
+      try {
+        if (!doc) { const snap = await fetchDoc(true); if (!snap.exists()) return false; doc = snap.data(); }
+        const up = {};
+        for (const [k, e] of Object.entries(doc.snaps || {})) if (e && e.json && !e.gz) up[k] = { gz: await zip(e.json), json: api.F.deleteField() };
+        if (!Object.keys(up).length) return false;
+        return await timed(api.F.setDoc(ref(), { snaps: up }, { merge: true }));
+      } catch (e) { console.error('slim', e); return false; }
+    })();
+    const p = slimming;
+    p.finally(() => { if (slimming === p) slimming = null; });
+    return p;
+  }
+  // a write refused because the document is too big: pack the snapshots and send the save again
+  const watch = (p) => { p.catch((e) => { if (tooBig(e)) slim().then((ok) => ok && upload(true)); }); return p; };
 
   async function upload(force) {
     if (!user || busy || save.locked) return false;
@@ -95,7 +142,7 @@ export function createCloud({ save, onStatus = () => {} }) {
     busy = true;
     try {
       // merge: the snapshots kept next to the save survive ordinary syncs
-      const ok = await timed(api.F.setDoc(ref(), { json: JSON.stringify(d), savedAt: d.savedAt || Date.now(), ...meta() }, { merge: true }));
+      const ok = await timed(watch(api.F.setDoc(ref(), { json: JSON.stringify(d), savedAt: d.savedAt || Date.now(), ...meta() }, { merge: true })));
       lastUploaded = d.savedAt;
       set(ok ? `已同步到雲端（${new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}）` : '網路不穩，存檔先留在這台裝置，連上網路會自動補傳');
       return ok;
@@ -113,7 +160,8 @@ export function createCloud({ save, onStatus = () => {} }) {
     // keep the account's document well under Firestore's 1 MB: big saves skip the hourly ones
     if (s.kind === 'hour' && JSON.stringify(s.data).length > 40000) return false;
     try {
-      return await timed(api.F.setDoc(ref(), { snaps: { [slot(s.kind, s.at, day)]: snapEntry(s) } }, { merge: true }));
+      const entry = await snapEntry(s);
+      return await timed(watch(api.F.setDoc(ref(), { snaps: { [slot(s.kind, s.at, day)]: entry } }, { merge: true })));
     } catch { return false; }
   }
   // every snapshot the account holds, newest first
@@ -123,7 +171,8 @@ export function createCloud({ save, onStatus = () => {} }) {
       const snap = await fetchDoc();
       if (!snap.exists()) return [];
       const doc = snap.data();
-      const list = Object.values(doc.snaps || {}).map((e) => ({ kind: e.kind, label: e.label, at: e.at, data: JSON.parse(e.json), where: 'cloud' }));
+      const list = [];
+      for (const e of Object.values(doc.snaps || {})) { try { list.push({ kind: e.kind, label: e.label, at: e.at, data: await entryData(e), where: 'cloud' }); } catch { /* a broken one is left out */ } }
       if (doc.backup) list.push({ kind: 'mark', label: '從頭開始前', at: doc.backup.at, data: JSON.parse(doc.backup.json), where: 'cloud' });
       return list.sort((a, b) => b.at - a.at);
     } catch { return []; }
@@ -141,8 +190,8 @@ export function createCloud({ save, onStatus = () => {} }) {
       const doc = snap.exists() ? snap.data() : {};
       const cur = doc.json ? JSON.parse(doc.json) : null;
       const at = Date.now();
-      const snaps = { [slot('mark', at)]: snapEntry({ kind: 'mark', label, at, data: save.data }) };
-      if (cur && cur.savedAt !== save.data.savedAt) snaps[slot('mark', at)] = snapEntry({ kind: 'mark', label: `${label}（雲端那份）`, at, data: cur });
+      const snaps = { [slot('mark', at)]: await snapEntry({ kind: 'mark', label, at, data: save.data }) };
+      if (cur && cur.savedAt !== save.data.savedAt) snaps[slot('mark', at)] = await snapEntry({ kind: 'mark', label: `${label}（雲端那份）`, at, data: cur });
       const ok = await timed(api.F.setDoc(ref(), { json: JSON.stringify(next), savedAt: next.savedAt, snaps, ...meta() }, { merge: true }));
       if (!ok) { set('雲端沒有回應，這次先不動'); return false; }
       lastUploaded = next.savedAt;
@@ -160,6 +209,7 @@ export function createCloud({ save, onStatus = () => {} }) {
       const snap = await fetchDoc();
       if (!snap.exists()) { await upload(true); return; }
       const cloud = snap.data();
+      await slim(cloud); // (old plain snapshots: packed before anything else is written)
       const theirs = JSON.parse(cloud.json);
       const mine = save.data;
       const cloudNewer = cloud.savedAt > Math.max(loadedAt, lastUploaded) + 2000;

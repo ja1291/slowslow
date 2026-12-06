@@ -67,6 +67,21 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
   const canWash = () => !!(sink() || find('dishwasher'));
   const kitchenReady = () => !!(find('gasStove') && find('kitchenCounter') && find('fridge'));
   const tableRoom = (t) => t.room || fam();
+  const inFam = (id) => id === fam() || String(id).startsWith(`${fam()}:`);
+  // 看不到的碗盤 (James 2026-12-06, a player lost comfort to dishes nowhere to be found): a meal
+  // eaten while the cat was in another house left its pile tagged with that house, where it was
+  // never drawn and could never be picked up, yet it kept counting. Piles now always belong to the
+  // family's house, and any pile left outside it (old saves, after moving house) goes to the
+  // kitchen pile, by the sink or the stove, where it can be seen and washed.
+  function rescue() {
+    const s = S();
+    const lost = T().filter((t) => !inFam(tableRoom(t)));
+    if (!lost.length) return false;
+    s.table = T().filter((t) => inFam(tableRoom(t)));
+    s.n = Math.min(40, s.n + lost.reduce((a, t) => a + t.n, 0));
+    save.update({ dishes: s });
+    return true;
+  }
   const people = { lala, gao };
   const nameOf = { lala: '拉拉', gao: '高市長' };
 
@@ -82,7 +97,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     if (at) {
       const x = at.x - H;
       const z = at.z;
-      const room = active();
+      const room = inFam(active()) ? active() : fam();
       const t = T().find((q) => tableRoom(q) === room && Math.hypot(q.x - x, q.z - z) < 2.5) || (T().length >= 4 ? T()[T().length - 1] : null);
       if (t) t.n = Math.min(12, t.n + n); else T().push({ x, z, n, room });
     } else s.n = Math.min(40, s.n + n);
@@ -445,6 +460,7 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
   let lastPen = 0;
   setInterval(() => {
     tryCook();
+    rescue();
     refresh();
     const pen = penalty();
     if (pen !== lastPen) { lastPen = pen; onComfort?.(); }
@@ -452,9 +468,13 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
     if (pen > 0 && s.nagged !== clock.day && isHome()) {
       s.nagged = clock.day;
       save.update({ dishes: s });
-      thoughts.say(canWash() ? `碗盤堆了好幾天，開始有味道了（舒適度 -${pen}）。自己洗，或請高市長幫忙。` : `地上的碗盤堆到第三天，蒼蠅來了（舒適度 -${pen}）。要先買流理台或洗碗機才能洗。`);
+      // (James 2026-12-06) say where they are, so they can be found
+      const tn = T().reduce((a, t) => a + t.n, 0);
+      const at = [s.n ? `${sink() ? '廚房水槽' : '廚房地上'} ${s.n} 個` : '', tn ? `客廳 ${tn} 個` : '', s.carry ? `背上 ${s.carry} 個` : ''].filter(Boolean).join('、');
+      thoughts.say(canWash() ? `碗盤堆了好幾天，開始有味道了（舒適度 -${pen}；${at}）。自己洗，或請高市長幫忙。` : `碗盤堆到第三天，蒼蠅來了（舒適度 -${pen}；${at}）。要先買流理台或洗碗機才能洗。`);
     }
   }, 3000);
+  rescue();
   refresh();
 
   return { find, selfClear, add, clear, penalty, askOption, get n() { return S().n; }, get total() { return total(); }, get table() { return T(); }, canWash, kitchenReady, tryCook, catWash, ask, refresh };

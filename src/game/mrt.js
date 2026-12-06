@@ -487,7 +487,10 @@ export function createMrt(scene, { city, civic = null, save = null, clock = null
   civic.setOnTheme?.(() => drawSeconds());
 
   // ---- 捷運沿線: +0.5% 回饋金 for this player's places near a station that runs ----
-  let nearCache = null;
+  // (starts as {}: with no station running the key stays '' and the cache was never made, so
+  // `id in null` threw inside the morning 回饋金 letter and that day's letter was lost.
+  // Player report 2026-12-06, days 44–46)
+  let nearCache = {};
   let nearKey = '';
   civic.setRateBonus2?.((id) => {
     if (id.startsWith('mrt_')) return 0;

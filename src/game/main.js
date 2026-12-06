@@ -502,7 +502,7 @@ const drawer = createDrawer({ panel: $('drawer'), tabs: $('drawer-tabs'), list: 
 const build = createBuild(scene, { city, world, save, game, camera, dom: renderer.domElement, home, player, lalaPos: () => (lala ? { x: lala.group.position.x - HOME.x, z: lala.group.position.z } : null) });
 home.setBlockers((r) => build.blocks(r), (ax, az, bx, bz) => build.crossesWall(ax, az, bx, bz));
 home.setPartitionFaces(() => build.wallFaces());
-home.setExtraComfort(() => { const st = build.stats(); return st.floorPts + st.doors * 2 + st.windows * 3 + (st.painted ? 5 : 0) - (kitchenRef?.penalty() || 0) - (hungerRef?.comfort() || 0) - (bathingRef?.comfort() || 0); }); // old dishes count against it (James 2026-12-05)
+home.setExtraComfort(() => { const st = build.stats(); return st.floorPts + st.doors * 2 + st.windows * 3 + (st.painted ? 5 : 0) - (atFamilyHome() ? kitchenRef?.penalty() || 0 : 0) - (hungerRef?.comfort() || 0) - (bathingRef?.comfort() || 0); }); // old dishes count against it (James 2026-12-05), only in the family's own house (2026-12-06)
 home.setReward((v) => { const got = { wood: Math.ceil(v / 5), cement: Math.ceil(v / 10), paint: Math.max(1, Math.floor(v / 30)) }; build.give(got); return build.costText(got); });
 home.recheck();
 // ---- 林慢慢's needs (tamagotchi) and 大遠百's inside -------------------------------------

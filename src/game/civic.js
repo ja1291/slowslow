@@ -2756,14 +2756,56 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     const note = luck > 1.15 ? pickOne(S.good) : luck < 0.8 ? pickOne(S.bad) : weekend ? '週末人比較多。' : '';
     return { people, take, share: Math.max(1, Math.round(take * SHOP_SHARE)), note };
   }
+  // (James 2026-12-06, a player's 回饋金 for days 44–46 never came: the 捷運沿線 bonus hook threw,
+  // and the day had already been marked paid, so the letter for it was lost for good. Now the letter
+  // is written first and the day is only marked once it's in the box; a hook that throws counts 0.)
+  let payErr = false;
+  const safeRate = (f, id) => { try { return +f(id) || 0; } catch (e) { console.error(e); return 0; } };
   function payShops() {
     if (!mail) return;
     const cv = CV();
     const upTo = clock.day - 1; // report whole days only
     if (cv.shopDay == null) { cv.shopDay = upTo; persist(); return; }
+    repayLost();
     if (upTo <= cv.shopDay) return;
     const from = Math.max(cv.shopDay + 1, upTo - 6);
+    let out;
+    try { out = shopLetter(from, upTo); } catch (e) { if (!payErr) { payErr = true; console.error('回饋金', e); } return; } // tried again next second, the day not lost
     cv.shopDay = upTo;
+    persist();
+    if (!out.total) return;
+    mail.post({
+      id: `civicShopDay-${upTo}`, title: `城市建設回饋金（第 ${upTo} 天）`, from: '高市長', date: `第 ${clock.day} 天`,
+      body: `林慢慢你好：\n\n${from === upTo ? `第 ${upTo} 天` : `第 ${from}～${upTo} 天`}各區建設的回饋金：\n\n${out.sections.join('\n\n')}\n\n合計 ${out.total} 條。每天提撥花費的 3%，一區全部蓋完變成 6%。你捐的店買東西一律 8 折喔！${out.today.length ? `\n\n今天的活動：\n${out.today.join('\n')}` : ''}`,
+      gifts: [{ kind: 'fish', n: out.total }],
+    });
+  }
+  // 補發 (James 2026-12-06): the days whose letter the 捷運 bug ate. Going back from the last day
+  // marked paid, every day with no 回饋金 letter in the box (read or not) is paid now in one
+  // letter, at most 10 days; it stops at the first day that did get its letter. Once per save.
+  function repayLost() {
+    const cv = CV();
+    if (cv.lostFix1 || cv.shopDay == null) return;
+    cv.lostFix1 = true;
+    const m = save.data.mail || {};
+    const seen = new Set([...(m.own || []).map((x) => x.id), ...(m.read || []), ...(m.claimed || [])]);
+    if (![...seen].some((id) => String(id).startsWith('civicShopDay-'))) { persist(); return; } // never had one: nothing was lost
+    let from = cv.shopDay + 1;
+    for (let d = cv.shopDay; d > cv.shopDay - 10 && d >= 1; d--) { if (seen.has(`civicShopDay-${d}`)) break; from = d; }
+    persist();
+    if (from > cv.shopDay) return;
+    const upTo = cv.shopDay;
+    let out;
+    try { out = shopLetter(from, upTo); } catch (e) { cv.lostFix1 = false; if (!payErr) { payErr = true; console.error('回饋金補發', e); } return; }
+    if (!out.total) return;
+    mail.post({
+      id: `civicLost-${upTo}`, title: `城市建設回饋金補發（第 ${from === upTo ? upTo : `${from}～${upTo}`} 天）`, from: '高市長', date: `第 ${clock.day} 天`,
+      body: `林慢慢你好：\n\n對不起！市府系統出了點問題，${from === upTo ? `第 ${upTo} 天` : `第 ${from}～${upTo} 天`}的回饋金信沒有寄出去。現在補發給你：\n\n${out.sections.join('\n\n')}\n\n合計 ${out.total} 條。謝謝你的耐心！`,
+      gifts: [{ kind: 'fish', n: out.total }],
+    });
+  }
+  // the 回饋金 for days from..upTo: one section a district, the 津貼, and today's events
+  function shopLetter(from, upTo) {
     // 回饋金 (James 2026-12-05: "每一區有建設後，會依照已開啟的建設程度每天早上彙整一封回饋金（彙整所有
     // 項目提撥並加總的總額）給玩家"). Every finished lot gives back a share of what it cost each day:
     // 2% a day, 4% once its whole district is built (James's numbers, the same day).
@@ -2787,7 +2829,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
         const n = span(r);
         if (!n) continue;
         const spent = fishOf(lot.id) + (lot.levels || []).slice(0, levelOf(lot.id) - 1).reduce((a, q) => a + q.fish, 0);
-        const plus = Math.min(0.01, rateBonus(lot.id) + rateBonus2(lot.id)); // (縫合計畫: places on the bus network, stitch.js; 捷運沿線, mrt.js; together at most +1%)
+        const plus = Math.min(0.01, safeRate(rateBonus, lot.id) + safeRate(rateBonus2, lot.id)); // (縫合計畫: places on the bus network, stitch.js; 捷運沿線, mrt.js; together at most +1%)
         let give = spent * (rate + plus) * n;
         let extra = '';
         if (lot.shop) {
@@ -2802,14 +2844,16 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
         // (人流, James 2026-12-05: how many people used it, so the money has somewhere to come from)
         const kind = lot.id.startsWith('shelter_') ? 'shelter' : lot.use || lot.kind || lot.id;
         const used = !lot.shop && DAILY_USE[kind] ? Math.round(DAILY_USE[kind] * n * (0.8 + Math.random() * 0.4)) : 0;
-        rows.push(`・${name}${lot.free ? '（市府代建，照 ' + lot.fish + ' 條計）' : ''}：${fmt(give)} 條${plus ? `（${rateBonus(lot.id) ? '公車' : ''}${rateBonus2(lot.id) ? '捷運' : ''}沿線 +${(plus * 100).toFixed(1)}%）` : ''}${extra}${used ? `（${n > 1 ? `${n} 天` : '昨天'}約 ${used} 人使用）` : ''}`);
+        rows.push(`・${name}${lot.free ? '（市府代建，照 ' + lot.fish + ' 條計）' : ''}：${fmt(give)} 條${plus ? `（${safeRate(rateBonus, lot.id) ? '公車' : ''}${safeRate(rateBonus2, lot.id) ? '捷運' : ''}沿線 +${(plus * 100).toFixed(1)}%）` : ''}${extra}${used ? `（${n > 1 ? `${n} 天` : '昨天'}約 ${used} 人使用）` : ''}`);
       }
       if (!rows.length) continue;
       total += sub;
       sections.push(`【${DISTRICTS[d].name}】${d === 'mrt' ? '車站' : '建設'} ${done.length}/${lots.length}，每天提撥 ${(rate * 100).toFixed(1)}%\n${rows.join('\n')}\n小計 ${fmt(sub)} 條`);
     }
     // 幕僚津貼 and the like (stitch.js), once a day whatever was built
-    for (const x of extraPay(upTo - from + 1)) { total += x.n; sections.push(`【${x.head}】\n・${x.text}：${x.n} 條`); }
+    let extras = [];
+    try { extras = extraPay(upTo - from + 1) || []; } catch (e) { console.error(e); }
+    for (const x of extras) { total += x.n; sections.push(`【${x.head}】\n・${x.text}：${x.n} 條`); }
     // 今天的活動 (③ 定期活動): what's on today at the places 小咪 built
     const today = [];
     for (const lot of LOTS) {
@@ -2817,14 +2861,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
       const e = b && eventOn(lot.kind || lot.id, b, clock.day);
       if (e && !today.some((q) => q.startsWith(`・${e.name}`))) today.push(`・${e.name}（${optName(lot.id, b)}，${e.from}:00～${e.to}:00）`);
     }
-    persist();
-    total = Math.round(total);
-    if (!total) return;
-    mail.post({
-      id: `civicShopDay-${upTo}`, title: `城市建設回饋金（第 ${upTo} 天）`, from: '高市長', date: `第 ${clock.day} 天`,
-      body: `林慢慢你好：\n\n${from === upTo ? `第 ${upTo} 天` : `第 ${from}～${upTo} 天`}各區建設的回饋金：\n\n${sections.join('\n\n')}\n\n合計 ${total} 條。每天提撥花費的 3%，一區全部蓋完變成 6%。你捐的店買東西一律 8 折喔！${today.length ? `\n\n今天的活動：\n${today.join('\n')}` : ''}`,
-      gifts: [{ kind: 'fish', n: total }],
-    });
+    return { sections, today, total: Math.round(total) };
   }
 
   // 補發 (James 2026-12-05: "用信件補發 5 天份的城市回饋金給玩家"): once per save, from what that
