@@ -33,13 +33,24 @@ export function createCloud({ save, onStatus = () => {} }) {
     const [{ initializeApp }, A, F] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore')]);
     const app = initializeApp(CLOUD);
     const auth = A.getAuth(app);
+    // local test only: `localStorage['slowslow.emu'] = '1'` talks to the Firebase emulators
+    // (firestore 8085, auth 9099, memory cache) and signs in as `slowslow.emuUid`; never set on real devices
+    let emu = null;
+    try { emu = localStorage.getItem('slowslow.emu') && (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? localStorage.getItem('slowslow.emuUid') || 'emu' : null; } catch { /* no storage */ }
     let db;
     try {
-      db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
+      db = emu ? F.initializeFirestore(app, { experimentalForceLongPolling: true }) : F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
     } catch {
       db = F.getFirestore(app); // private mode / no IndexedDB: online only
     }
     api = { A, F, auth, db };
+    if (emu) {
+      F.connectFirestoreEmulator(db, '127.0.0.1', 8085);
+      A.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+      const b64 = (o) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+      const now = Math.floor(Date.now() / 1000);
+      A.signInWithCustomToken(auth, `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit', iat: now, exp: now + 3600, iss: 'x', sub: 'x', uid: emu })}.`).catch((e) => console.error('emu sign-in', e));
+    }
     A.getRedirectResult(auth).catch(() => {});
     A.onAuthStateChanged(auth, (u) => {
       user = u;
@@ -116,7 +127,7 @@ export function createCloud({ save, onStatus = () => {} }) {
   // the plain snapshots in the account's document, gzipped in place (one write)
   let slimming = null;
   async function slim(doc = null) {
-    if (!canZip || !user) return false;
+    if (!canZip || !user || split) return false;
     if (slimming) return slimming;
     slimming = (async () => {
       try {
@@ -133,6 +144,74 @@ export function createCloud({ save, onStatus = () => {} }) {
   }
   // a write refused because the document is too big: pack the snapshots and send the save again
   const watch = (p) => { p.catch((e) => { if (tooBig(e)) slim().then((ok) => ok && upload(true)); }); return p; };
+
+  // 存檔拆分 (James 2026-12-06 「思考如何設計存檔」, then 「開始，…還是要留一份目前最新的檔案當做備份」):
+  // the account's document holds only the save; each snapshot is its own document in
+  // saves/{uid}/snaps/{slot} (gzipped, ~30 KB each, the same 17 slots), so no document gets near
+  // Firestore's 1 MB again. Moving an account over happens once, at sign-in:
+  //   1. a backup that is never changed or deleted: saves/{uid}/backup/{at}-cloud (the account's
+  //      save as the server has it) and {at}-device (this device's save), both listed in 存檔紀錄;
+  //   2. every old snapshot copied to its own document;
+  //   3. all of them read back from the server and checked (same time, same save inside);
+  //   4. only then the old snapshots are taken out of the account's document and it is marked
+  //      `split: 1`. Anything failing (no network, rules not published yet) leaves the account as it
+  //      was, still working the old way (snapshots gzipped inside the document), and it is tried
+  //      again next time.
+  let split = false;
+  const snapRef = (k) => api.F.doc(api.db, 'saves', user.uid, 'snaps', k);
+  const snapsCol = () => api.F.collection(api.db, 'saves', user.uid, 'snaps');
+  const backupCol = () => api.F.collection(api.db, 'saves', user.uid, 'backup');
+  async function migrate(doc) {
+    if (split) return true;
+    if (doc?.split) { split = true; return true; }
+    if (!canZip || !navigator.onLine) return false;
+    const { F } = api;
+    try {
+      const at = Date.now();
+      const backups = [];
+      if (doc?.json) backups.push({ id: `${at}-cloud`, json: doc.json, savedAt: doc.savedAt || 0, at, label: '拆分前備份（雲端那份）' });
+      backups.push({ id: `${at}-device`, json: JSON.stringify(save.data), savedAt: save.data.savedAt || 0, at, label: '拆分前備份（這台裝置）' });
+      // (a try that stopped halfway already left its backup: kept, not made again)
+      const had = (await F.getDocsFromServer(backupCol())).docs.filter((x) => /拆分前/.test(x.data().label || ''));
+      if (had.length >= 2) backups.length = 0;
+      for (const b of backups) {
+        const { id, ...rest } = b;
+        if (!(await timed(F.setDoc(F.doc(backupCol(), id), rest)))) return false;
+      }
+      const old = doc?.snaps || {};
+      const copies = {};
+      for (const [k, e] of Object.entries(old)) {
+        if (!e || !/^[dhm]\d+$/.test(k) || (!e.gz && !e.json)) continue;
+        copies[k] = { at: e.at || 0, kind: e.kind || 'mark', label: e.label || '', savedAt: e.savedAt || 0, gz: e.gz || await zip(e.json) };
+      }
+      for (const [k, e] of Object.entries(copies)) if (!(await timed(F.setDoc(snapRef(k), e)))) return false;
+      // read everything back from the server before anything is removed
+      for (const b of backups) {
+        const got = await F.getDocFromServer(F.doc(backupCol(), b.id));
+        if (!got.exists() || got.data().json !== b.json) return false;
+        JSON.parse(got.data().json);
+      }
+      const there = await F.getDocsFromServer(snapsCol());
+      const byId = Object.fromEntries(there.docs.map((x) => [x.id, x.data()]));
+      for (const [k, e] of Object.entries(copies)) {
+        const g = byId[k];
+        if (!g || g.at !== e.at || g.gz !== e.gz) return false;
+        const data = JSON.parse(await unzip(g.gz));
+        if ((data.savedAt || 0) !== (e.savedAt || data.savedAt || 0)) return false;
+      }
+      if (!(await timed(F.setDoc(ref(), { split: 1, snaps: F.deleteField() }, { merge: true })))) return false;
+      split = true;
+      return true;
+    } catch (e) {
+      console.warn('存檔拆分先不做', e?.code || e);
+      return false;
+    }
+  }
+  // one snapshot written to where this account keeps them
+  function writeSnap(k, entry) {
+    if (split) return api.F.setDoc(snapRef(k), entry);
+    return api.F.setDoc(ref(), { snaps: { [k]: entry } }, { merge: true });
+  }
 
   async function upload(force) {
     if (!user || busy || save.locked) return false;
@@ -157,11 +236,11 @@ export function createCloud({ save, onStatus = () => {} }) {
   // a snapshot from this device goes into the account's slots too
   async function pushSnap(s, day = 0) {
     if (!user || !lastUploaded || !s) return false;
-    // keep the account's document well under Firestore's 1 MB: big saves skip the hourly ones
-    if (s.kind === 'hour' && JSON.stringify(s.data).length > 40000) return false;
+    // (old layout only) keep the account's document well under Firestore's 1 MB: big saves skip the hourly ones
+    if (!split && s.kind === 'hour' && JSON.stringify(s.data).length > 40000) return false;
     try {
       const entry = await snapEntry(s);
-      return await timed(watch(api.F.setDoc(ref(), { snaps: { [slot(s.kind, s.at, day)]: entry } }, { merge: true })));
+      return await timed(watch(writeSnap(slot(s.kind, s.at, day), entry)));
     } catch { return false; }
   }
   // every snapshot the account holds, newest first
@@ -174,6 +253,10 @@ export function createCloud({ save, onStatus = () => {} }) {
       const list = [];
       for (const e of Object.values(doc.snaps || {})) { try { list.push({ kind: e.kind, label: e.label, at: e.at, data: await entryData(e), where: 'cloud' }); } catch { /* a broken one is left out */ } }
       if (doc.backup) list.push({ kind: 'mark', label: '從頭開始前', at: doc.backup.at, data: JSON.parse(doc.backup.json), where: 'cloud' });
+      // the snapshots in their own documents, and the backups made when the account was split
+      const more = async (col) => { try { return (await api.F.getDocs(col)).docs.map((x) => x.data()); } catch { return []; } };
+      if (doc.split) for (const e of await more(snapsCol())) { try { list.push({ kind: e.kind, label: e.label, at: e.at, data: await entryData(e), where: 'cloud' }); } catch { /* left out */ } }
+      for (const e of await more(backupCol())) { try { list.push({ kind: 'mark', label: e.label || '備份', at: e.at, data: JSON.parse(e.json), where: 'cloud' }); } catch { /* left out */ } }
       return list.sort((a, b) => b.at - a.at);
     } catch { return []; }
   }
@@ -188,11 +271,18 @@ export function createCloud({ save, onStatus = () => {} }) {
     try {
       const snap = await fetchDoc(true);
       const doc = snap.exists() ? snap.data() : {};
+      if (doc.split) split = true;
       const cur = doc.json ? JSON.parse(doc.json) : null;
       const at = Date.now();
       const snaps = { [slot('mark', at)]: await snapEntry({ kind: 'mark', label, at, data: save.data }) };
       if (cur && cur.savedAt !== save.data.savedAt) snaps[slot('mark', at)] = await snapEntry({ kind: 'mark', label: `${label}（雲端那份）`, at, data: cur });
-      const ok = await timed(api.F.setDoc(ref(), { json: JSON.stringify(next), savedAt: next.savedAt, snaps, ...meta() }, { merge: true }));
+      let ok;
+      if (split || doc.split) { // one batch: the two snapshots in their own documents, the save in the account's
+        const b = api.F.writeBatch(api.db);
+        for (const [k, e] of Object.entries(snaps)) b.set(snapRef(k), e);
+        b.set(ref(), { json: JSON.stringify(next), savedAt: next.savedAt, ...meta() }, { merge: true });
+        ok = await timed(b.commit());
+      } else ok = await timed(api.F.setDoc(ref(), { json: JSON.stringify(next), savedAt: next.savedAt, snaps, ...meta() }, { merge: true }));
       if (!ok) { set('雲端沒有回應，這次先不動'); return false; }
       lastUploaded = next.savedAt;
       return true;
@@ -207,9 +297,11 @@ export function createCloud({ save, onStatus = () => {} }) {
   async function syncOnLogin() {
     try {
       const snap = await fetchDoc();
-      if (!snap.exists()) { await upload(true); return; }
+      if (!snap.exists()) { if (await upload(true)) await migrate({}); return; }
       const cloud = snap.data();
-      await slim(cloud); // (old plain snapshots: packed before anything else is written)
+      // move the account over to its own snapshot documents (backup first); until that works, the
+      // old plain snapshots are at least packed so the document fits again
+      if (!(await migrate(cloud))) await slim(cloud);
       const theirs = JSON.parse(cloud.json);
       const mine = save.data;
       const cloudNewer = cloud.savedAt > Math.max(loadedAt, lastUploaded) + 2000;

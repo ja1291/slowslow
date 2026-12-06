@@ -7,6 +7,21 @@ service cloud.firestore {
       allow read, delete: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid
         && request.resource.data.json.size() < 900000;
+      // 存檔拆分 (James 2026-12-06, cloud.js migrate): each snapshot in its own document
+      match /snaps/{slot} {
+        allow read, delete: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null && request.auth.uid == uid
+          && slot.matches('[dhm][0-9]+')
+          && (!('gz' in request.resource.data) || request.resource.data.gz.size() < 900000)
+          && (!('json' in request.resource.data) || request.resource.data.json.size() < 900000);
+      }
+      // the backups made before an account is split: written once, never changed or deleted
+      match /backup/{id} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow create: if request.auth != null && request.auth.uid == uid
+          && request.resource.data.json is string && request.resource.data.json.size() < 900000;
+        allow update, delete: if false;
+      }
     }
     // 共享世界 (James 2026-12-05, src/game/shared.js): up to 2 players in one city. Only members
     // read a world; a member writes only their own player record and gifts; a district (claims/{d})
