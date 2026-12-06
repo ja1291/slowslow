@@ -275,7 +275,7 @@ export function createKeeper(scene, { save, clock, world, player, bubbles, thoug
     const rows = SERVICES.map((s) => {
       const on = !!st.on[s.k];
       const fee = s.k === 'farm' ? `${farm.plotCount()} 格 × ${KEEPER.fee.farm} 條` : s.k === 'pets' ? `${pets.length} 隻 × ${KEEPER.fee.pets} 條` : `${KEEPER.fee.clean} 條`;
-      const today = st.done[s.k] === day ? '<em class="kp-done">今天做好了 ✓</em>' : on ? '<em>等早上 7 點</em>' : '';
+      const today = st.done[s.k] === day ? '<em class="kp-done">今天做好了 ✓</em>' : on && st.miss === day ? '<em>小魚乾不夠，等夠了今天就來</em>' : on ? '<em>等早上 7 點</em>' : '';
       let extra = '';
       if (s.k === 'farm') {
         const bag = save.data.bag || {};
