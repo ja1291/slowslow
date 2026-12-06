@@ -30,7 +30,7 @@ export const BANK = {
 };
 const KIND = { cash: '小額信貸', house: '房貸' };
 const KINDS = ['cash', 'house'];
-const r1 = (v) => Math.round(v * 10) / 10;
+const r1 = (v) => Math.round(v); // whole 小魚乾 (James 2026-12-07 「把小魚乾的小數點刪除」; was tenths)
 
 export function createBank({ save, clock, mail, thoughts, wage, assets = () => ({ stocks: [], gold: null }), panel, onChange }) {
   const B = () => {

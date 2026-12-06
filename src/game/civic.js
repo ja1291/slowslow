@@ -2794,7 +2794,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     if (!out.total) return;
     mail.post({
       id: `civicShopDay-${upTo}`, title: `城市建設回饋金（第 ${upTo} 天）`, from: '高市長', date: `第 ${clock.day} 天`,
-      body: `林慢慢你好：\n\n${from === upTo ? `第 ${upTo} 天` : `第 ${from}～${upTo} 天`}各區建設的回饋金：\n\n${out.sections.join('\n\n')}\n\n合計 ${out.total} 條。每天提撥花費的 3%，一區全部蓋完變成 6%。你捐的店買東西一律 8 折喔！${out.today.length ? `\n\n今天的活動：\n${out.today.join('\n')}` : ''}`,
+      body: `林慢慢你好：\n\n${from === upTo ? `第 ${upTo} 天` : `第 ${from}～${upTo} 天`}各區建設的回饋金：\n\n${out.sections.join('\n\n')}\n\n合計 ${out.total} 條。每天提撥花費的 3%，一區全部蓋完變成 6%。你捐的店買東西一律對折喔！${out.today.length ? `\n\n今天的活動：\n${out.today.join('\n')}` : ''}`,
       gifts: [{ kind: 'fish', n: out.total }],
     });
   }
@@ -2828,7 +2828,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
     // 項目提撥並加總的總額）給玩家"). Every finished lot gives back a share of what it cost each day:
     // 2% a day, 4% once its whole district is built (James's numbers, the same day).
     // Storefronts add their 3% of the day's takings. One letter, district by district, with the total.
-    const fmt = (x) => (Math.round(x * 10) / 10).toString();
+    const fmt = (x) => String(Math.round(x)); // (whole 小魚乾, James 2026-12-07)
     const sections = [];
     let total = 0;
     const span = (r) => { if (r.since == null) r.since = clock.day - 1; return Math.max(0, upTo - Math.max(from, r.since) + 1); };
@@ -2857,6 +2857,7 @@ export function createCivic(scene, { city, world, save, clock, game, player, nee
           give += sum('share');
           extra = `（來客 ${sum('people')} 人、營收 ${sum('take')} 條，含 3% 分紅 ${sum('share')} 條${n === 1 && days[0].note ? `；${days[0].note}` : ''}）`;
         }
+        give = Math.round(give); // (each line a whole number so the lines add up to the total, James 2026-12-07)
         sub += give;
         const name = lot.shop ? SHOP_POOL[r.built]?.name || lot.name : lot.name;
         // (人流, James 2026-12-05: how many people used it, so the money has somewhere to come from)

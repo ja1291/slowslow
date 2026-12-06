@@ -33,10 +33,11 @@ export const styleTag = (o) => (o.style ? `${{ ...STYLE_NAMES, eu: '歐式' }[o.
 
 export function createShop({ panel, list, title, balance, close, save, home, say, garage = null, homeLevel = null }) {
   let current = null;
-  // 8折 (James 2026-12-05: "玩家在該店面買物資應該要有8折優惠"): at the storefronts the player funded
-  const off = () => (SHOPS[current]?.funded ? 0.8 : 1);
-  const cost = (p) => Math.round(p * off() * 10) / 10;
-  const tag = (p) => (off() < 1 ? `8折 ${cost(p)} 條（原價 ${p}）` : `售價 ${p} 條`);
+  // 對折 at the storefronts the player funded (James 2026-12-05 gave 8折; James 2026-12-07: 8折 left
+  // decimals, so 對折 instead and every price a whole number, 四捨五入: 2 → 1, 3 → 2)
+  const off = () => (SHOPS[current]?.funded ? 0.5 : 1);
+  const cost = (p) => Math.round(p * off());
+  const tag = (p) => (off() < 1 ? `對折 ${cost(p)} 條（原價 ${p}）` : `售價 ${p} 條`);
   let realty = null; // set once the real estate is up (James 2026-12-04)
   let headlines = null; // 房價指數 (James 2026-12-06, headlines.js)
   let seller = null; // 賣房子 (James 2026-12-06, sell.js)
@@ -123,7 +124,7 @@ export function createShop({ panel, list, title, balance, close, save, home, say
     const vk = SHOPS[current].vehicles;
     const farmShopFoot = (k) => (SHOPS[k].farm ? '種子和肥料放進背包；公園每天也撿得到幾包。菜圃在三合院右邊。' : '');
     const foot = document.getElementById('shop-foot');
-    if (foot) foot.textContent = (SHOPS[current].funded ? '這家店是你捐的，買東西一律 8 折。' : '') + ((SHOPS[current].realty ? '房子和地都在地圖上標「售」。買了可以請家人搬過去，或直接按「出租」租出去（不用先搬進去）；也可以在選單設定停車的家。' : '') || (SHOPS[current].stall ? '家人肚子餓時會傳訊息點餐，買回家走到他們旁邊就能一起吃。' : '') || (SHOPS[current].clothes ? (SHOPS[current].clothes === 'cat' ? '在選單的「換衣服」幫小咪戴上。' : SHOPS[current].clothes === 'glasses' ? '家人的：回家走到拉拉或高市長旁邊選「換衣服」。小咪的：選單的「換衣服」。' : '回家走到拉拉或高市長旁邊，選「換衣服」幫他們換上。') : '') || farmShopFoot(current) || (vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' || SHOPS[current].mats ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。'));
+    if (foot) foot.textContent = (SHOPS[current].funded ? '這家店是你捐的，買東西一律對折。' : '') + ((SHOPS[current].realty ? '房子和地都在地圖上標「售」。買了可以請家人搬過去，或直接按「出租」租出去（不用先搬進去）；也可以在選單設定停車的家。' : '') || (SHOPS[current].stall ? '家人肚子餓時會傳訊息點餐，買回家走到他們旁邊就能一起吃。' : '') || (SHOPS[current].clothes ? (SHOPS[current].clothes === 'cat' ? '在選單的「換衣服」幫小咪戴上。' : SHOPS[current].clothes === 'glasses' ? '家人的：回家走到拉拉或高市長旁邊選「換衣服」。小咪的：選單的「換衣服」。' : '回家走到拉拉或高市長旁邊，選「換衣服」幫他們換上。') : '') || farmShopFoot(current) || (vk ? '買了直接停在門口；買過的都在車庫，回來這裡隨時換。顏色在選單裡改。' : current === 'hardware' || SHOPS[current].mats ? '材料直接送到家，布置→施工時用。' : '買的東西會直接送到家，回家按「布置」拿出來擺。'));
     if (vk && garage) {
       head(vk === 'car' ? '汽車（買了直接停在門口，舊的收進車庫，隨時可以換回來）' : '機車（買了直接停在門口，舊的收進車庫，隨時可以換回來）');
       const base = MODELS[vk][0];

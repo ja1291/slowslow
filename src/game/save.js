@@ -105,9 +105,14 @@ export function fresh() {
   };
 }
 
+// 小魚乾 are whole numbers, 四捨五入 (James 2026-12-07 「把小魚乾的小數點刪除 如果會有小數點都四捨五入」);
+// −1.5 rounds to −2 like 1.5 rounds to 2
+export const wholeFish = (v) => { const n = Number(v) || 0; return Math.sign(n) * Math.round(Math.abs(n)); };
+
 export function createSave(store = localStore) {
   const loaded = store.load();
   let data = { ...fresh(), ...(loaded.data || {}) };
+  data.fish = Math.max(0, wholeFish(data.fish)); // old saves kept tenths (8折 shops): round them once
   data.storage = data.storage || {};
   data.homeItems = data.homeItems || [];
   data.colors = { car: '#a9cbb8', scooter: '#f4f3ee', ...(data.colors || {}) };
@@ -156,7 +161,7 @@ export function createSave(store = localStore) {
     get recovered() { return loaded.from ? { from: loaded.from, at: loaded.at } : null; },
     // the game calls this with live state; it is written out every few seconds
     update(patch) { Object.assign(data, patch); dirty = true; },
-    addFish(n) { data.fish = Math.max(0, Math.round((data.fish + n) * 10) / 10); // (tenths: 8折 at the shops the player funded)
+    addFish(n) { data.fish = Math.max(0, wholeFish(data.fish) + wholeFish(n)); // 小魚乾 are whole numbers (James 2026-12-07 「把小魚乾的小數點刪除」)
       dirty = true; listeners.forEach((f) => f(data)); },
     addItem(name, n = 1) {
       data.bag[name] = (data.bag[name] || 0) + n;
