@@ -136,7 +136,8 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
   // the crew takes no other job on the 三合院 (one job at a time).
   let reno = null;
   const RENO_JOB = ['sanheyuan', { name: '三合院整體擴建' }];
-  const busyOne = (base) => list(base).find(([k]) => stateOf(base, k) === 'busy') || (base === 'home' && reno?.busy() ? RENO_JOB : undefined);
+  // (the job's own name: 三合院整體擴建, or 三合院加蓋二樓. James 2026-12-06 三合院擴建)
+  const busyOne = (base) => list(base).find(([k]) => stateOf(base, k) === 'busy') || (base === 'home' && reno?.busy() ? [RENO_JOB[0], { name: reno.jobName?.() || RENO_JOB[1].name }] : undefined);
   // The crew counts days the way the clock on screen does (James 2026-12-05: "為什麼我的廚房過了
   // 遊戲日 2 日還在維修？" It was counting 48 hours from the minute of the order, so an evening order
   // on 第 3 天 was still "施工中" all through 第 5 天). Now: ordered on 第 N 天, any time of day, a
@@ -148,7 +149,7 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
   const whenText = (done) => {
     const d = Math.floor(done / 1440) + 1;
     const hh = Math.ceil((done % 1440) / 60);
-    return `${d <= clock.day ? '今天' : d === clock.day + 1 ? `明天（第 ${d} 天）` : `第 ${d} 天`}${hh < 12 ? '早上' : hh < 18 ? '下午' : '晚上'} ${hh > 12 ? hh - 12 : hh} 點`;
+    return `${d <= clock.day ? '今天' : d === clock.day + 1 ? `明天（第 ${d} 天）` : `第 ${d} 天`}${hh === 0 ? '半夜 12' : `${hh < 5 ? '凌晨' : hh < 12 ? '早上' : hh < 18 ? '下午' : '晚上'} ${hh > 12 ? hh - 12 : hh}`} 點`; // (a rush can end at midnight: not 「早上 0 點」)
   };
   const leftText = (base, k) => whenText(E()[base][k].done);
   // jobs ordered under the old count: never later than they were promised, usually earlier
@@ -466,6 +467,9 @@ export function createExpand(scene, { world, save, game, thoughts, realty, home,
   }
   function start(base, k) {
     const x = EXPANSIONS[base]?.[k];
+    // (the crew is on the whole house: said, since a wing can be asked for while the second floor
+    // is built, the house being open. James 2026-12-06 三合院擴建)
+    if (x && stateOf(base, k) === 'none' && base === 'home' && reno?.busy()) { thoughts.say(`師傅還在忙${busyOne(base)[1].name}，等那邊完工再來。`); return; }
     if (!x || stateOf(base, k) !== 'none' || busyOne(base) || save.data.fish < x.fish) return;
     if (x.via && stateOf(base, x.via) !== 'built') return;
     if (!realty.houseOf(parentOf(base, k))) return;

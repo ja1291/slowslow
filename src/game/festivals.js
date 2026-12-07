@@ -103,6 +103,14 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
   const PX = FD ? sc(14.5) : 14.5; // the street posts: just outside the compound's width
   const IN = FD ? FD.inner : 8; // the wings' faces on the 埕 (x = ±IN)
   const ZF = FD ? FD.ZF : 11.9; // the main door's face
+  // two storeys (James 2026-12-06 三合院擴建): each wing carries a gallery over the 埕 (its floor at
+  // wallH1.wing, standing out GAL.depth, a balustrade GAL.rail high on its edge). Three things that hang
+  // on the wings' faces would pass through it, so they move: the 福 comes down under the slab, the
+  // firecrackers and the 中秋 string hang on the gallery's rail, just outside it. One storey: as ever.
+  const GAL = FD?.storeys === 2 ? FD.balcony : null;
+  const FU_Y = GAL ? Math.round((FD.wallH1.wing - GAL.slab - 0.69) * 1000) / 1000 : 3.5; // (its tip 0.05 under the slab)
+  const CRACK_X = GAL ? IN - GAL.depth - 0.15 : IN - 0.4;
+  const MOON_X = GAL ? IN - GAL.depth - 0.05 : IN - 0.1;
   if (F) {
     root = new THREE.Group();
     const [ox, oz] = F.at(0, F.front);
@@ -122,7 +130,10 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
       lanternString(g, [-PX, street], [PX, street], 4.9, 12, ['#d0342c'], false);
       for (const sd of [-1, 1]) {
         const fu = new THREE.Group();
-        fu.position.set(sd * (IN - 0.28), 3.5, sc(9));
+        // (two storeys: the slab comes down to 0.12 over the door's lintel, so the 福 cannot sit over the
+        // door any more without covering its frame; it hangs beside the door instead, centred on the wall
+        // between the door's frame and the 正身's corner, under the gallery. James 2026-12-06 三合院擴建)
+        fu.position.set(sd * (IN - 0.28), FU_Y, GAL && FD.wingDoor && FD.WL ? Math.round(((FD.wingDoor[1] + 1.72 + FD.WL[3]) / 2) * 1000) / 1000 : sc(9));
         fu.rotation.y = -sd * Math.PI / 2;
         g.add(fu);
         const d = add(fu, B(0.9, 0.9, 0.04), M('#d0342c'), 0, 0, 0);
@@ -131,8 +142,8 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
         add(fu, B(0.07, 0.42, 0.05), M('#1d1d1d'), 0, -0.06, 0.02);
         add(fu, B(0.3, 0.07, 0.05), M('#1d1d1d'), 0, -0.12, 0.02);
         // firecrackers down the wing's corner
-        for (let k = 0; k < 9; k++) add(g, B(0.14, 0.28, 0.14), M(k % 2 ? '#e8463a' : '#c8332c'), sd * (IN - 0.4), 4.6 - k * 0.32, sc(0.4));
-        add(g, B(0.1, 0.4, 0.1), M('#e2b23a'), sd * (IN - 0.4), 1.6, sc(0.4));
+        for (let k = 0; k < 9; k++) add(g, B(0.14, 0.28, 0.14), M(k % 2 ? '#e8463a' : '#c8332c'), sd * CRACK_X, 4.6 - k * 0.32, sc(0.4));
+        add(g, B(0.1, 0.4, 0.1), M('#e2b23a'), sd * CRACK_X, 1.6, sc(0.4));
       }
       root.add(g);
       out.cny = g;
@@ -158,7 +169,7 @@ export function createFestivals(scene, { world, save, clock, phone, game, needs,
     // 中秋: round lanterns over the 埕 and along the street, a grill for the barbecue
     {
       const g = new THREE.Group();
-      lanternString(g, [-(IN - 0.1), sc(7)], [IN - 0.1, sc(7)], 4.6, 10, ['#f2b134', '#e8632f', '#f6e27a', '#d6377a'], true);
+      lanternString(g, [-MOON_X, sc(7)], [MOON_X, sc(7)], 4.6, 10, ['#f2b134', '#e8632f', '#f6e27a', '#d6377a'], true);
       for (const x of [-PX, PX]) add(g, new THREE.CylinderGeometry(0.1, 0.1, 5, 6), M('#6b5040'), x, 2.5, street);
       lanternString(g, [-PX, street], [PX, street], 4.9, 12, ['#f2b134', '#e8632f', '#f6e27a'], true);
       const grill = new THREE.Group();

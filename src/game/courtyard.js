@@ -188,7 +188,13 @@ export function createCourtyard(scene, { world, city, save, game, clock, interac
   // the spots follow the size of the house (James 2026-12-06 三合院擴建)
   const f = F.dims?.f || 1;
   const sc = (v) => (f === 1 ? v : Math.round(v * f * 1000) / 1000);
-  const SLOTS = Object.fromEntries(Object.entries(SLOTS0).map(([k, S]) => [k, { ...S, x: sc(S.x), z: sc(S.z) }]));
+  // two storeys (James 2026-12-06 三合院擴建): each wing carries a gallery that stands out over the 埕
+  // (dims.balcony.depth), so the four side spots come in toward the middle by as much: a piece keeps
+  // the distance it had to the face of the building (a 老榕樹's crown reaches 2.6 from its spot and
+  // would otherwise sit in the balustrade). One storey: the spots as ever.
+  const GAL = F.dims?.storeys === 2 ? F.dims.balcony?.depth || 0 : 0;
+  const sx = (S) => (GAL && S.spot === 'side' ? Math.round((sc(S.x) - Math.sign(S.x) * GAL) * 1000) / 1000 : sc(S.x));
+  const SLOTS = Object.fromEntries(Object.entries(SLOTS0).map(([k, S]) => [k, { ...S, x: sx(S), z: sc(S.z) }]));
   const Y = () => {
     const y = save.data.yard || (save.data.yard = {});
     y.pave = y.pave || 'brick';

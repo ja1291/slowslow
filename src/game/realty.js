@@ -2,7 +2,7 @@ import { offerErrand } from './errand.js';
 import * as THREE from 'three';
 import { toon } from '../parts.js';
 import { freshHouse } from './build.js';
-import { jobOf } from './sanheyuan.js';
+import { closedJob } from './sanheyuan.js';
 import BASE_MAP from '../data/map.json';
 
 // Real estate (James 2026-12-04): houses and empty land for sale round the city, sold at 慢慢房屋
@@ -524,7 +524,7 @@ export function createRealty(scene, { city, world, save, game, home, build, play
   // ---- the family moves; the vehicles park ----
   function moveFamily(id) {
     if (!built(id)) return false;
-    if (id === 'home' && jobOf(save.data)) return false; // 三合院 being enlarged (= reno.busy()): 「等三合院完工再搬」 (James 2026-12-06 三合院擴建)
+    if (id === 'home' && closedJob(save.data)) return false; // 三合院 being enlarged and closed (= reno.closed()): 「等三合院完工再搬」; allowed while the second floor is built (James 2026-12-06 三合院擴建)
     if (R().rent?.[id]) return false; // let to a tenant: take it back at 慢慢房屋 first (James 2026-12-05)
     R().family = id;
     save.update({ realty: R() });

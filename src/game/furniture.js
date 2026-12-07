@@ -1428,10 +1428,16 @@ export function footprint(id, q) {
 // footprint after turning, and whether it hangs on a wall or lies flat like a rug. null for an id
 // that is not in the catalog (a piece from a newer build). sanheyuan.js imports nothing, so this is
 // handed to it as `fp`.
+// `use` (only on a piece the family uses: 拉拉's desk, the bed, the beanbag): the spots she steps
+// up to it from, [x, z] from its middle, already turned. The stair plan of the second floor keeps
+// them free when it has to move the piece (sanheyuan.js stairPlan); nothing else reads it.
 export function footprintOf(id, q) {
   if (!CATALOG[id]) return null;
   const [w, d] = footprint(id, q || 0);
-  return { hw: w / 2, hd: d / 2, wall: !!CATALOG[id].wall, flat: !!CATALOG[id].flat };
+  const out = { hw: w / 2, hd: d / 2, wall: !!CATALOG[id].wall, flat: !!CATALOG[id].flat };
+  const fam = CATALOG[id].lala;
+  if (fam) { const use = Object.values(fam).filter((s) => s && Array.isArray(s.at)).map((s) => rotPoint(s.at[0], s.at[1], q || 0)); if (use.length) out.use = use; }
+  return out;
 }
 
 // 祕密景點的限定寶物 (James 2026-12-05: 「解鎖秘密基地的好處是裡面會隨機刷出一些好東西 好的獎勵有特殊裝飾品」):

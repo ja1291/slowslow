@@ -2,7 +2,7 @@ import { buffOn } from './buffs.js';
 import { play } from './sfx.js';
 import * as THREE from 'three';
 import { FOOD, rotPoint } from './furniture.js';
-import { homeP, jobOf } from './sanheyuan.js';
+import { homeP, closedJob, UP_IDS } from './sanheyuan.js';
 
 // 林慢慢's daily needs, tamagotchi style. Four meters run down in real time, also while the game
 // is closed (gently: they never drop below a floor while you're away, and nothing bad ever
@@ -54,8 +54,14 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
   const bigHome = () => save.data.house?.size?.nx === 22;
   const spotsNow = () => (bigHome() ? SPOTS1 : SPOTS0);
   let SPOTS = spotsNow();
+  // Nothing is ever on the floor upstairs (James 2026-12-06 三合院擴建): the three spots are
+  // downstairs in the 正身, so in a room of the second floor she goes down for it, or into a litter
+  // box in the room she is in. Always false for a save without a second floor.
+  const up = () => UP_IDS.includes(save.data.realty?.active);
+  let wasUp = up();
   function syncPoops() {
-    const onFloor = home.has('litter') ? 0 : N.poops;
+    wasUp = up();
+    const onFloor = home.has('litter') || wasUp ? 0 : N.poops;
     home.setLitter(home.has('litter') ? N.poops : 0);
     SPOTS = spotsNow();
     for (let i = 0; i < 3; i++) {
@@ -64,7 +70,7 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
         m.scale.set(1, 0.7, 1.3);
         scene.add(m);
         poopMeshes[i] = m;
-        const it = { name: 'poop', label: '清掉便便', get x() { return H + SPOTS[i][0]; }, get z() { return SPOTS[i][1]; }, y: 0, r: 2, enabled: () => i < (home.has('litter') ? 0 : N.poops), run: () => cleanLitter() };
+        const it = { name: 'poop', label: '清掉便便', get x() { return H + SPOTS[i][0]; }, get z() { return SPOTS[i][1]; }, y: 0, r: 2, enabled: () => i < (home.has('litter') || up() ? 0 : N.poops), run: () => cleanLitter() };
         poopItems.push(it);
         world.interactables.push(it);
       }
@@ -177,11 +183,11 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
     if (N.poopClock >= POOP_EVERY_H && N.poops < 3) {
       N.poopClock -= POOP_EVERY_H;
       N.poops += 1;
-      if (isHome()) game.say(home.has('litter') ? '（去貓砂盆上了個廁所）' : '……（地上多了一坨）');
+      if (isHome()) game.say(home.has('litter') ? '（去貓砂盆上了個廁所）' : up() ? '……（跑下樓上了廁所）' : '……（地上多了一坨）');
       syncPoops();
     }
     N.clean = clamp(N.clean - N.poops * 6 * h + (N.poops ? 0 : 3 * h));
-    if (spotsNow() !== SPOTS) syncPoops(); // (another layout is showing: its own spots)
+    if (spotsNow() !== SPOTS || up() !== wasUp) syncPoops(); // (another layout is showing: its own spots; up or down a floor)
 
     // what it does to her
     // 很餓 (James 2026-12-05): no running and a little slower under 10
@@ -192,7 +198,7 @@ export function createNeeds({ save, player, cat, home, world, scene, game, isHom
     if (nagT <= 0) {
       nagT = 45 + Math.random() * 30;
       // (James 2026-12-06 三合院擴建: while the crew has the house, home is 慢慢旅社: its bowl, its sofa, its tray)
-      const inn = !!jobOf(save.data);
+      const inn = !!closedJob(save.data); // (the tier-1 job only: while the second floor is built home is home)
       const low = [['food', 30, ['肚子好餓……', '好想吃罐罐。', '咕嚕咕嚕（肚子在叫）', inn ? '有點餓了，旅社大廳有碗可以吃飯。' : '有點餓了，回家碗裡應該還有乾乾。']], ['energy', 20, inn ? ['好睏……', '想回旅社睡一下。'] : ['好睏……', '想找個紙箱睡一下。']], ['fun', 25, ['好無聊喔。', '想玩毛線球。']], ['clean', 35, inn ? ['身上有點臭……', '旅社大廳有貓砂可以借用。'] : ['家裡有點臭……', '貓砂該清了。']]]
         .filter(([k, lim]) => N[k] < lim);
       if (low.length) {

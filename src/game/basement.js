@@ -200,8 +200,9 @@ export function createBasement(scene, { world, city, save, game, thoughts, realt
     if (reno?.closing) return; // (the crew has just started on the whole house: nothing opens in those seconds)
     const busy = B().busy || (reno?.busy() ? { kind: 'sanheyuan' } : null);
     // (the crew's greeting first, then the 三合院's card, then the dig quotes. James 2026-12-06 三合院擴建)
+    // (while the second floor is built the greeting names it; once it is finished, it says to open it first. James 2026-12-06 三合院擴建)
     const card = reno?.cardHtml() || '';
-    let html = card ? `<p>施工隊：${reno.busy() ? '三合院這邊還在忙，地下室要等這邊做完。' : '三合院和地下室我們都看過了，報價如下。'}一次只能做一項喔。</p>${card}<p><b>地下室</b></p>` : `<p>施工隊：${reno ? '地下室' : ''}我們看過了，報價如下。一次只能做一項喔。</p>`;
+    let html = card ? `<p>施工隊：${reno.busy() ? (reno.jobName?.() === '三合院加蓋二樓' ? (reno.crewLabel?.() ? '二樓已經蓋好了，先看看二樓，地下室再接著做。' : '三合院正在加蓋二樓，地下室要等這邊做完。') : '三合院這邊還在忙，地下室要等這邊做完。') : '三合院和地下室我們都看過了，報價如下。'}一次只能做一項喔。</p>${card}<p><b>地下室</b></p>` : `<p>施工隊：${reno ? '地下室' : ''}我們看過了，報價如下。一次只能做一項喔。</p>`;
     for (const [k, q] of Object.entries(QUOTES)) {
       const done = B()[k];
       const lack = lackOf(q);
@@ -216,7 +217,7 @@ export function createBasement(scene, { world, city, save, game, thoughts, realt
   }
   function start(k) {
     const q = QUOTES[k];
-    if (reno?.busy()) { thoughts.say('師傅還在忙三合院整體擴建，等那邊完工再來。'); return; }
+    if (reno?.busy()) { thoughts.say(`師傅還在忙${reno.jobName?.() || '三合院整體擴建'}，等那邊完工再來。`); return; } // (加蓋二樓 as well. James 2026-12-06 三合院擴建)
     if (B().busy || B()[k] || save.data.fish < q.fish) return;
     if (lackOf(q).length) { offerErrand(q.mats, { then: () => start(k) }); return; }
     save.addFish(-q.fish);
@@ -252,7 +253,8 @@ export function createBasement(scene, { world, city, save, game, thoughts, realt
   if (fr) {
     const [cx0, cz0] = fr.dims?.crew || [-5, 10]; // (by the 正身's door, wherever that is at this size)
     const [qx, qz] = fr.at(cx0, fr.front + cz0);
-    world.interactables.push({ name: 'basementCrew', x: qx, z: qz, y: 0, r: 2.6, label: '找施工隊（擴建、地下室）', run: openQuote });
+    // (the second floor finished and not yet opened: the crew's label says so. James 2026-12-06 三合院擴建)
+    world.interactables.push({ name: 'basementCrew', x: qx, z: qz, y: 0, r: 2.6, get label() { return reno?.crewLabel?.() || '找施工隊（擴建、地下室）'; }, run: openQuote });
   }
   // the stairs inside: down from the 三合院, up from the basement
   function chooseDown() {
@@ -288,9 +290,9 @@ export function createBasement(scene, { world, city, save, game, thoughts, realt
   // world.places.homeOut is reno.js's. James 2026-12-06 三合院擴建)
   world.interactables.push({
     name: 'garageUp', x: garageStair.pos.x, z: garageStair.pos.z - 1.5, y: 0, r: 2.6,
-    get label() { return reno?.busy() ? '走車道上去（樓上施工中）' : '走樓梯上樓（客廳）'; },
+    get label() { return reno?.closed() ? '走車道上去（樓上施工中）' : '走樓梯上樓（客廳）'; }, // (closed: the tier-1 job only; while the second floor is built the stairs lead up as usual)
     enabled: () => B().garage,
-    run: () => (reno?.busy() && world.places.homeOut ? game.travel('homeOut', '樓上在施工，從車道走上去。') : goUp()),
+    run: () => (reno?.closed() && world.places.homeOut ? game.travel('homeOut', '樓上在施工，從車道走上去。') : goUp()),
   });
 
   // driving: down the ramp from outside, up the ramp from the garage

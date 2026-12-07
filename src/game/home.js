@@ -78,7 +78,9 @@ function applyRoom(h) {
   Object.assign(PAN, h?.size ? sh : { x0: -14, x1: 14, z0: -10, z1: 10 });
   Object.assign(ROOM, { x0: sh.x0 + 0.1, x1: sh.x1 - 0.1, z0: sh.z0 + 0.1, z1: sh.z1 - 0.1 });
   const ws = windowSpec(h);
-  const cut = (k) => [...(ws[k] ? [[ws[k][0] - 0.4, ws[k][1] + 0.4]] : []), ...(h?.exits || []).filter((e) => e.wall === k).map((e) => [e.at - EXIT_HALF, e.at + EXIT_HALF])];
+  // (house.stairCut: the stretch of outside wall the flight up to the second floor stands against;
+  // the same span sanheyuan.js wallDefsOf blocks. James 2026-12-06 三合院擴建)
+  const cut = (k) => [...(ws[k] ? [[ws[k][0] - 0.4, ws[k][1] + 0.4]] : []), ...(h?.exits || []).filter((e) => e.wall === k).map((e) => [e.at - EXIT_HALF, e.at + EXIT_HALF]), ...(h?.stairCut?.[k] ? [[h.stairCut[k][0], h.stairCut[k][1]]] : [])];
   Object.assign(WALLS.n, { min: sh.x0 + 0.2, max: sh.x1 - 0.2, blocked: [[-2.8, 2.8], ...cut('n')] });
   Object.assign(WALLS.w, { at: sh.x0, min: sh.z0 + 0.2, max: sh.z1 - 0.2, blocked: cut('w') });
   Object.assign(WALLS.e, { at: sh.x1, min: sh.z0 + 0.2, max: sh.z1 - 0.2, blocked: cut('e') });
@@ -258,7 +260,7 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
       if (W.axis === 'x') { out.x = along; out.z = W.at + W.dir * off; } else { out.z = along; out.x = W.at + W.dir * off; }
       const span = [along - half, along + half];
       if (span[0] < seg[0] - 0.01 || span[1] > seg[1] + 0.01) { out.ok = false; out.why = '這段牆不夠長'; }
-      if (W.blocked.some(([a, b]) => span[0] < b && span[1] > a)) { out.ok = false; out.why = key === 'n' && span[0] < 2.8 && span[1] > -2.8 ? '大門上面不能掛東西' : (save.data.house?.exits || []).some((e) => e.wall === key && span[0] < e.at + EXIT_HALF && span[1] > e.at - EXIT_HALF) ? '通往別間的門不能掛東西' : '窗戶的位置不能掛東西（不管窗戶裝了沒）'; }
+      if (W.blocked.some(([a, b]) => span[0] < b && span[1] > a)) { const sc = save.data.house?.stairCut?.[key]; out.ok = false; out.why = sc && span[0] < sc[1] && span[1] > sc[0] ? '樓梯旁邊的牆不能掛東西' : key === 'n' && span[0] < 2.8 && span[1] > -2.8 ? '大門上面不能掛東西' : (save.data.house?.exits || []).some((e) => e.wall === key && span[0] < e.at + EXIT_HALF && span[1] > e.at - EXIT_HALF) ? '通往別間的門不能掛東西' : '窗戶的位置不能掛東西（不管窗戶裝了沒）'; }
       for (const p of placed) {
         if (skip(p) || p.rec.wall !== key) continue;
         const o = CATALOG[p.rec.id];
@@ -303,6 +305,9 @@ export function createHome(scene, { city, world, save, game, camera, dom }) {
     let ok = !(r[0] < ROOM.x0 || r[1] > ROOM.x1 || r[2] < ROOM.z0 || r[3] > ROOM.z1);
     // (the reason goes to the player, James 2026-12-04: "why can I tile here but not put things?")
     let why = ok ? '' : '超出房間了';
+    // (a rug cannot lie under the solid flight up, nor over the stairwell upstairs: house.stairs[0]
+    // only, never the basement's house.stair, where a rug may lie as before. James 2026-12-06 三合院擴建)
+    if (ok && it.flat && save.data.house?.stairs?.[0] && overlap(r, save.data.house.stairs[0])) { ok = false; why = '樓梯那裡鋪不了'; }
     if (ok && !it.flat) {
       if (overlap(r, ENTRY)) { ok = false; why = '大門口要留一塊空地進出（地上有斜線的範圍）'; }
       else if (FIXED.some((f) => overlap(r, f))) { ok = false; why = '那裡是牆'; }

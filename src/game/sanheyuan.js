@@ -2,9 +2,10 @@
 // indoors into the bigger rooms.
 //
 // Tier 1 makes the 正身 and both 護龍 wider and deeper (indoors ×1.5: 正身 28×20 → 44×30, a wing
-// 12×14 → 20×22, the 收藏室 12×12 → 20×18); tier 2 puts a second floor on. What a save has is
-// save.data.sanheyuan = { tier, job, done, reveal, hotel, fail }; no key means tier 0 and nothing
-// here does anything.
+// 12×14 → 20×22, the 收藏室 12×12 → 20×18); tier 2 puts a second floor on (a staircase in the 正身
+// and three new rooms above: stairPlan / applyTier2 below). What a save has is
+// save.data.sanheyuan = { tier, job, stair, done, reveal, hotel, fail }; no key means tier 0 and
+// nothing here does anything.
 //
 // This module imports NOTHING (no THREE, no save, no DOM): it runs before the world is built, when
 // the page loads, and in node for the unit tests. What a piece of furniture measures comes in as
@@ -36,8 +37,12 @@ export const tierOf = (d) => d?.sanheyuan?.tier || 0;
 // the highest tier this build can build. A job of a tier this build does not know (a save that came
 // over the cloud from a newer build) is left alone: no closed house, no apply, the job stays in the
 // save for the build that knows it (James 2026-12-06 三合院擴建; the second-floor build says 2)
-export const MAX_TIER = 1;
+export const MAX_TIER = 2;
 export const jobOf = (d) => { const j = d?.sanheyuan?.job; return j && (j.tier || 1) <= MAX_TIER ? j : null; };
+// the job that CLOSES the house: only the tier-1 enlargement does (nobody can go in while every
+// room is rebuilt). While the second floor is built the house is lived in as usual, so whatever
+// means "nobody can go in" asks this, not jobOf (James 2026-12-06 三合院擴建)
+export const closedJob = (d) => { const j = jobOf(d); return j && (j.tier || 1) === 1 ? j : null; };
 
 // every number of the house outdoors: written by the exterior package (P2), merged in by the lead
 // 慢慢旅社 behind the house: the same place for every tier (a street that wants to be a home street
@@ -63,17 +68,25 @@ export function homeDims(tier = 0) {
   // where the fence is open: at its front corner on the house's side (as always), or, once it stands
   // behind the 擴建菜圃 (whose back fence is 1.5 away along z0), on the −x side facing the open ground
   const gate = big ? { side: 'x0', z0: 29, z1: 33 } : { side: 'x0', z0: rect.z0, z1: rect.z0 + 3 };
+  // tier 2 (James 2026-12-06 三合院擴建): one more storey of 3.6 on every hall. The footprint, the 埕,
+  // the 菜圃, the ramp and the hotel are tier 1's; only the heights below change.
+  const two = tier >= 2;
+  const up = (v) => (two ? Math.round((v + 3.6) * 1000) / 1000 : v);
   return {
     tier, f,
     MAIN, WL, WR,
     BAY: s(4.4), // half the width of the 正廳 (the taller middle bay)
     ZF,
-    // (tier 2 raises these; the shell builder takes them as parameters and hangs the door dressing
-    // from wallH.mid)
-    wallH: { mid: 5.6, side: 4.6, wing: 4.0 },
-    rise: s(2.2), // the roof's rise grows with the depth, so the pitch stays
-    solidH: { main: 7, wing: 6.2 },
-    storeys: 1,
+    // wallH1: the ground storey, the same at every tier (the door dressing hangs from wallH1.mid).
+    // wallH: the eaves (tier 2: 9.2 / 8.2 / 7.6); the shell builder takes them as parameters.
+    wallH1: { mid: 5.6, side: 4.6, wing: 4.0 },
+    wallH: { mid: up(5.6), side: up(4.6), wing: up(4.0) },
+    rise: s(2.2), // the roof's rise grows with the depth, so the pitch stays (tier 2: simply carried up)
+    solidH: { main: up(7), wing: up(6.2) },
+    storeys: two ? 2 : 1,
+    // tier 2: the gallery on the faces toward the 埕 (its floor at wallH1): how far it stands out,
+    // how thick its slab is, how high its balustrade
+    balcony: two ? { depth: 0.8, slab: 0.18, rail: 0.9 } : null,
     // windows and doors on the faces toward the 埕: [x, z] of the +x one, the −x one mirrors it
     sideWin: [s(6.3), ZF],
     wingWin: [big ? inner - 0.1 : 7.9, s(4)],
@@ -124,6 +137,9 @@ export function homeDims(tier = 0) {
 // - doorways to other rooms: 廚房 e@2 → e@8, 浴室 w@3 → w@9, 收藏室 e@2 → e@8 (each new cut lies
 //   inside the image of the old one)
 // - the basement stair keeps its size and its corner: [x1 - 4.6, x1 - 0.4, -9.8, -6.6]
+// Tier 2 adds the three rooms upstairs (James 2026-12-06 三合院擴建): 正身二樓 the size of the 正身,
+// its two doorways right above the 正身's own (廚房 e@8, 浴室 w@9), and a room over each 護龍 the
+// size of a wing.
 export function interiorSpec(tier, id) {
   if (tier < 1) return null; // callers fall back to today's literals
   return {
@@ -136,12 +152,18 @@ export function interiorSpec(tier, id) {
     'home:kitchen': { size: { nx: 10, nz: 11 }, winSpec: { w: [-5, 4], e: [-5, 4] } },
     'home:bath': { size: { nx: 10, nz: 11 }, winSpec: { w: [1, 7] }, exits: { collection: { wall: 'e', at: 8 } } },
     'home:collection': { size: { nx: 10, nz: 9 }, noWindows: true },
+    ...(tier >= 2 ? {
+      'home:up': { size: { nx: 22, nz: 15 }, winSpec: { n: [10, 18], w: [-5, 4], e: [-5, 4] }, exits: { upR: { wall: 'e', at: 8 }, upL: { wall: 'w', at: 9 } } },
+      'home:upL': { size: { nx: 10, nz: 11 }, winSpec: { w: [-5, 4], e: [-5, 4] } },
+      'home:upR': { size: { nx: 10, nz: 11 }, winSpec: { w: [-5, 4], e: [-5, 4] } },
+    } : null),
   }[id] || null;
 }
 // Indoors nobody asks "what tier is the save": they ask the HOUSE in front of them. A house that
 // carries `size` is in tier-1 geometry; one that does not is a plain 14 × 10 layout, also after a
-// migration that failed or in a half-old cloud copy.
-export const specFor = (h, id) => (h?.size ? interiorSpec(1, id) : null);
+// migration that failed or in a half-old cloud copy. (Asked with tier 2 so the rooms upstairs are
+// found too; the four rows of tier 1 are the same at both.)
+export const specFor = (h, id) => (h?.size ? interiorSpec(2, id) : null);
 // a home-base room the table does not know (an old 儲藏室): the same ×1.5, the half width in
 // squares rounded so the room stays centred on the door
 export function genericSpec(room) {
@@ -267,7 +289,9 @@ export function wallDefsOf(h) {
   const { g, walls, doors } = edgeSets(h);
   const sh = shellOfH(h);
   const ws = windowSpecH(h);
-  const cut = (k) => [...(ws[k] ? [[ws[k][0] - 0.4, ws[k][1] + 0.4]] : []), ...(h?.exits || []).filter((e) => e.wall === k).map((e) => [e.at - EXIT_HALF, e.at + EXIT_HALF])];
+  // (house.stairCut: the stretch of outside wall the flight up stands against, nothing hangs there.
+  // James 2026-12-06 三合院擴建)
+  const cut = (k) => [...(ws[k] ? [[ws[k][0] - 0.4, ws[k][1] + 0.4]] : []), ...(h?.exits || []).filter((e) => e.wall === k).map((e) => [e.at - EXIT_HALF, e.at + EXIT_HALF]), ...(h?.stairCut?.[k] ? [[h.stairCut[k][0], h.stairCut[k][1]]] : [])];
   const out = {
     n: { axis: 'x', at: -10, dir: 1, segs: [[sh.x0 + 0.2, sh.x1 - 0.2]], blocked: [[-2.8, 2.8], ...cut('n')] },
     w: { axis: 'z', at: sh.x0, dir: 1, segs: [[sh.z0 + 0.2, sh.z1 - 0.2]], blocked: cut('w') },
@@ -294,8 +318,16 @@ export function wallDefsOf(h) {
 // The rooms of a house: its squares, flood-filled, stopped by partitions, doorways (counted as
 // walls) and the fixed wall. → { g, i0, i1, nz, id: Int16Array (one per grid square, -1 outside the
 // room), n }
-export function regionsOf(h) {
-  const { g, walls } = edgeSets(h);
+export function regionsOf(h) { return regionsBy(h, false); }
+// The same squares with the doorways OPEN: squares she can walk between have the same id (a room
+// and the room behind its doorway are one; a closed box of partitions is its own).
+// (James 2026-12-06 三合院擴建: can the foot of the stair be walked to from the front door?)
+export function walkRegions(h) { return regionsBy(h, true); }
+// (shut: a Set of squares, j * g.nx + i, that are not floor at all: they get no id and nothing
+// passes through them. Only the staircase asks with it; without it the answer is what it always
+// was. James 2026-12-06 三合院擴建)
+function regionsBy(h, open, shut = null) {
+  const { g, walls, doors } = edgeSets(h);
   const sh = shellOfH(h);
   const i0 = Math.round((sh.x0 - g.x0) / 2);
   const i1 = Math.round((sh.x1 - g.x0) / 2);
@@ -303,14 +335,14 @@ export function regionsOf(h) {
   const id = new Int16Array(g.nx * Math.max(g.nz, nz)).fill(-1);
   let n = 0;
   for (let j = 0; j < nz; j++) for (let i = i0; i < i1; i++) {
-    if (id[j * g.nx + i] >= 0) continue;
+    if (id[j * g.nx + i] >= 0 || shut?.has(j * g.nx + i)) continue;
     const stack = [[i, j]];
     id[j * g.nx + i] = n;
     while (stack.length) {
       const [a, b] = stack.pop();
       const nb = [[a + 1, b, `v,${a + 1},${b}`], [a - 1, b, `v,${a},${b}`], [a, b + 1, `h,${a},${b + 1}`], [a, b - 1, `h,${a},${b}`]];
       for (const [x, z, k] of nb) {
-        if (x < i0 || x >= i1 || z < 0 || z >= nz || id[z * g.nx + x] >= 0 || walls.has(k)) continue;
+        if (x < i0 || x >= i1 || z < 0 || z >= nz || id[z * g.nx + x] >= 0 || shut?.has(z * g.nx + x) || (walls.has(k) && !(open && doors.has(k)))) continue;
         id[z * g.nx + x] = n;
         stack.push([x, z]);
       }
@@ -319,7 +351,8 @@ export function regionsOf(h) {
   }
   return { g, i0, i1, nz, id, n };
 }
-const regionAt = (R, x, z) => {
+// which region a spot is in (-1 outside the room)
+export const regionAt = (R, x, z) => {
   const i = Math.floor((x - R.g.x0) / 2);
   const j = Math.floor((z - R.g.z0) / 2);
   return i >= R.i0 && i < R.i1 && j >= 0 && j < R.nz ? R.id[j * R.g.nx + i] : -1;
@@ -535,22 +568,20 @@ function wallOk(W, key, a, half, y, hung, self) {
   return true;
 }
 
-function moveItems(list, h0, h1, M, fp, itemsDone, doorTo) {
-  const moved = [];
-  const nudged = [];
-  const stored = [];
-  const S1 = staticsOf(h1);
-  const defs = wallDefsOf(h1);
-  const defs0 = itemsDone ? null : wallDefsOf(h0);
+// Who is what, for moveItems and stairPlan (lifted out of moveItems for the second floor, James
+// 2026-12-06 三合院擴建): one entry per record, a copy of it in `r`, its footprint `f`, and `cls`:
+// unknown (not in the catalog) / wall / child (riding on `host`) / orphan (its host is gone) /
+// flat / floor; with keepPreview a 試擺 piece is kept as 'preview' (moveItems drops them).
+function classify(list, fp, keepPreview = false) {
   const E = [];
   for (const [idx, raw] of (list || []).entries()) {
-    if (!raw || raw.preview) continue; // a 試擺 piece was never bought: it just goes
+    if (!raw || (raw.preview && !keepPreview)) continue; // a 試擺 piece was never bought: it just goes
     const r = { ...raw };
     E.push({ r, idx, f: fp(r.id, r.q || 0), cls: '', host: null, ox: r.x, oz: r.z, gone: false });
   }
-  // ---- who is what
   for (const e of E) {
-    if (!e.f) e.cls = 'unknown'; // not in the catalog: carried through untouched, takes part in nothing
+    if (e.r.preview) e.cls = 'preview'; // (only with keepPreview)
+    else if (!e.f) e.cls = 'unknown'; // not in the catalog: carried through untouched, takes part in nothing
     else if (e.r.wall) e.cls = 'wall';
     else if (e.r.parent != null) {
       e.host = E.find((o) => o !== e && o.f && o.r.uid === e.r.parent) || null;
@@ -565,6 +596,52 @@ function moveItems(list, h0, h1, M, fp, itemsDone, doorTo) {
     if (e.host) e.cls = 'child';
   }
   for (const e of E) if (!e.cls) e.cls = e.f.flat ? 'flat' : 'floor';
+  return E;
+}
+// A wall piece that does not fit at `a` on the face W: along the same face, the nearest spot where
+// it fits. First just back onto a stretch of wall (what the game does with a piece dropped past
+// the end), then a tenth or a hundredth beside it (`near`: two pieces side by side can read as
+// overlapping by the last bit of a float), then in half-unit steps. → { a, near } or null.
+function slideOnWall(W, key, a, half, y, hung, e) {
+  let found = null;
+  let near = false;
+  if (W) {
+    const ends = W.segs.filter((sg) => sg[1] - sg[0] >= 2 * half).map((sg) => r2(Math.min(sg[1] - half, Math.max(sg[0] + half, a)))).sort((p, q) => Math.abs(p - a) - Math.abs(q - a));
+    for (const t of ends) if (Math.abs(t - a) < 0.5 && wallOk(W, key, t, half, y, hung, e)) { found = t; break; }
+    for (const d of [0.1, 0.01]) for (const sg of [1, -1]) {
+      const t = r2(a + sg * d);
+      if (found == null && wallOk(W, key, t, half, y, hung, e)) { found = t; near = true; }
+    }
+    const far = Math.max(...W.segs.map((sg) => Math.max(Math.abs(sg[0] - a), Math.abs(sg[1] - a)))) + 0.5;
+    for (let d = 0.5; d <= far && found == null; d += 0.5) for (const sg of [1, -1]) {
+      const t = Math.round((a + sg * d) * 2) / 2;
+      if (wallOk(W, key, t, half, y, hung, e)) { found = t; break; }
+    }
+  }
+  return found == null ? null : { a: found, near };
+}
+// What stands on something goes where that goes, into storage too. `onlyMoved` (stairPlan): a
+// thing whose host stayed is not touched, nor one whose chain of hosts cannot be followed.
+function followHosts(E, put, stow, onlyMoved = false) {
+  const root = (e) => { let h = e; for (let n = 0; n < 6 && h.cls === 'child'; n++) h = h.host; return h.cls === 'child' ? null : h; };
+  for (const e of E.filter((x) => x.cls === 'child').sort(byUid)) {
+    const h = root(e);
+    if (onlyMoved && !h) continue;
+    if (!h || h.gone) { stow(e); continue; }
+    if (onlyMoved && h.r.x === h.ox && h.r.z === h.oz) continue;
+    put(e, r2(e.ox + (h.r.x - h.ox)), r2(e.oz + (h.r.z - h.oz)));
+  }
+}
+
+function moveItems(list, h0, h1, M, fp, itemsDone, doorTo) {
+  const moved = [];
+  const nudged = [];
+  const stored = [];
+  const S1 = staticsOf(h1);
+  const defs = wallDefsOf(h1);
+  const defs0 = itemsDone ? null : wallDefsOf(h0);
+  // ---- who is what
+  const E = classify(list, fp);
   const put = (e, x, z) => { e.r.x = x; e.r.z = z; };
   const stow = (e) => { if (e.gone) return; e.gone = true; stored.push({ uid: e.r.uid, id: e.r.id }); };
   for (const e of E) if (e.cls === 'orphan') stow(e); // (what the game does with it when it loads)
@@ -600,26 +677,11 @@ function moveItems(list, h0, h1, M, fp, itemsDone, doorTo) {
     const ideal = a;
     let near = false;
     if (!wallOk(W, key, a, half, y, hung, e)) {
-      // along the same face, the nearest spot where it fits: first just back onto a stretch of
-      // wall (what the game does with a piece dropped past the end), then in half-unit steps
-      let found = null;
-      if (W) {
-        const ends = W.segs.filter((sg) => sg[1] - sg[0] >= 2 * half).map((sg) => r2(Math.min(sg[1] - half, Math.max(sg[0] + half, a)))).sort((p, q) => Math.abs(p - a) - Math.abs(q - a));
-        for (const t of ends) if (Math.abs(t - a) < 0.5 && wallOk(W, key, t, half, y, hung, e)) { found = t; break; }
-        // (two pieces side by side on a wall can read as overlapping by the last bit of a float
-        // at their new numbers, as on the floor: a tenth, or a hundredth, is not "moved")
-        for (const d of [0.1, 0.01]) for (const sg of [1, -1]) {
-          const t = r2(a + sg * d);
-          if (found == null && wallOk(W, key, t, half, y, hung, e)) { found = t; near = true; }
-        }
-        const far = Math.max(...W.segs.map((sg) => Math.max(Math.abs(sg[0] - a), Math.abs(sg[1] - a)))) + 0.5;
-        for (let d = 0.5; d <= far && found == null; d += 0.5) for (const sg of [1, -1]) {
-          const t = Math.round((a + sg * d) * 2) / 2;
-          if (wallOk(W, key, t, half, y, hung, e)) { found = t; break; }
-        }
-      }
-      if (found == null) { stow(e); continue; }
-      a = found;
+      // along the same face, the nearest spot where it fits (a tenth or a hundredth is not "moved")
+      const hit = slideOnWall(W, key, a, half, y, hung, e);
+      if (!hit) { stow(e); continue; }
+      a = hit.a;
+      near = hit.near;
     }
     if (W.axis === 'x') x = a; else z = a;
     e.r.wall = key;
@@ -704,12 +766,7 @@ function moveItems(list, h0, h1, M, fp, itemsDone, doorTo) {
     put(e, x, z);
   }
   // ---- what stands on something goes where that goes, into storage too
-  const root = (e) => { let h = e; for (let n = 0; n < 6 && h.cls === 'child'; n++) h = h.host; return h.cls === 'child' ? null : h; };
-  for (const e of E.filter((x) => x.cls === 'child').sort(byUid)) {
-    const h = root(e);
-    if (!h || h.gone) { stow(e); continue; }
-    put(e, r2(e.ox + (h.r.x - h.ox)), r2(e.oz + (h.r.z - h.oz)));
-  }
+  followHosts(E, put, stow);
   // where a spot beside the layout went (a pile of dishes on a table): with the piece it is on
   const at = (x, z) => {
     if (itemsDone) return [x, z];
@@ -759,6 +816,369 @@ export function migrateLayout(layout, from, to, opt = {}) {
   return { layout: { ...src, house: h1, homeItems: res.items }, moved: res.moved, stored: res.stored, nudged: res.nudged, at: res.at };
 }
 
+// ------------------------------------------------------------------ the second floor (tier 2)
+// (James 2026-12-06 三合院擴建「二樓，樓梯在屋裡，擋到的家具要合理處理」) One staircase in the
+// 正身's 客廳, at one of three fixed places, chosen before paying; at the boot that opens the
+// floor, what stands in its way is pushed aside (stairPlan) and three empty rooms are made above
+// (upLayout). Everything indoors keys on the HOUSES afterwards: the flight is the 正身's
+// house.stairs[0], the stairwell is home:up's house.stairs[0] (spotOfRect says which spot each is).
+//
+// Flat-local numbers of the enlarged 正身 (x -22..22, z -10..20). Per spot:
+//   body   the flight (solid, 10 treads of 0.5 rising 0.45), climbing along `dir`
+//   foot   floor kept clear on 1F in front of the first step (none for `door`: its foot is the
+//          entry, which is always clear)
+//   top    floor kept clear on 2F where she steps off
+//   wall / cut   the outside wall the flight stands against, and the stretch of it nothing may hang on
+//   portal the wall the doorway drawn at the top is on (null: a hanging sign instead)
+//   at1 / at2    where she stands after coming down / going up
+// The order of the keys is the order ties are broken in: `corner` is the brief's spot.
+// The names say where without 左 / 右: walking in, the camera looks from the door into the room, so
+// the door-side +x corner is on the LEFT of the screen, while the picker's plan (door at the top)
+// has it on the right. Front (the door) and back read the same either way. (James 2026-12-06 三合院擴建)
+export const STAIR_SPOTS = {
+  corner: { id: 'corner', name: '客廳靠大門的牆角', room: '客廳',
+    body: [12.2, 17.2, -9.8, -7.2], dir: [1, 0], wall: 'n', cut: [12.2, 17.2],
+    foot: [10.2, 12.2, -9.8, -7.2], top: [17.2, 19.2, -9.8, -7.2], portal: null,
+    at1: [11.2, -8.5], at2: [18.2, -8.5] },
+  door: { id: 'door', name: '大門旁邊', room: '客廳',
+    body: [3.2, 8.2, -9.8, -7.2], dir: [1, 0], wall: 'n', cut: [3.2, 8.2],
+    foot: null, top: [8.2, 10.2, -9.8, -7.2], portal: 'n',
+    at1: [2.2, -8.5], at2: [9.2, -8.5] },
+  right: { id: 'right', name: '客廳後面的牆角', room: '客廳',
+    body: [19.2, 21.8, 12.8, 17.8], dir: [0, 1], wall: 'e', cut: [12.8, 17.8],
+    foot: [19.2, 21.8, 10.8, 12.8], top: [19.2, 21.8, 17.8, 19.8], portal: 'e',
+    at1: [20.5, 11.8], at2: [20.5, 18.8] },
+};
+// (the table is shared by every plan: stairPlan hands the entry itself back as `spot`, so nothing
+// may write into it. Whoever needs a rect to change takes a copy. James 2026-12-06 三合院擴建)
+for (const sp of Object.values(STAIR_SPOTS)) { for (const v of Object.values(sp)) if (Array.isArray(v)) Object.freeze(v); Object.freeze(sp); }
+Object.freeze(STAIR_SPOTS);
+export const UP_IDS = ['home:up', 'home:upL', 'home:upR'];
+// which spot a house's stairs[0] is (each number within 0.01), or null
+export function spotOfRect(r) {
+  if (!Array.isArray(r) || r.length < 4) return null;
+  return Object.values(STAIR_SPOTS).find((sp) => sp.body.every((v, i) => Math.abs(v - r[i]) <= 0.01 + 1e-9)) || null;
+}
+const spotById = (id) => (typeof id === 'string' && Object.hasOwn(STAIR_SPOTS, id) ? STAIR_SPOTS[id] : null);
+const STAIR_DOOR = [0, -7.5]; // world.places.flat: where she stands inside the front door
+// furniture.js BUILD_COST.wall / .door (the game passes BUILD_COST itself; a test pins the equality)
+const STAIR_COST = { wall: { brick: 2, cement: 1 }, door: { wood: 4 } };
+const addCostTo = (out, c, n = 1) => { for (const [k, v] of Object.entries(c || {})) out[k] = (out[k] || 0) + v * n; };
+
+// The squares the flight stands in: every grid square `body` reaches into, but for the one she
+// stands in at the foot (`door`: its first step is flush with the entry, so the square of at1 holds
+// a strip of the flight). None of them is floor she can walk between: the flight stops 1.2 short
+// of the next grid line, and a partition on that line (0.25 to its face) leaves 0.95 between the
+// two, the cat is 1.2 across. With no partition there, the way round is through the squares of the
+// next row anyway.
+// (James 2026-12-06 三合院擴建: review round 1. The first version asked the partitions only, so an
+// alcove whose open side the flight then filled counted as reachable, and a doorway could be
+// opened into the strip beside the flight.)
+function flightSquares(g, sp) {
+  const out = new Set();
+  const b = sp.body;
+  const sq = (v, o) => Math.floor((v - o) / 2);
+  for (let j = Math.max(0, sq(b[2], g.z0)); g.z0 + 2 * j < b[3]; j++) for (let i = Math.max(0, sq(b[0], g.x0)); i < g.nx && g.x0 + 2 * i < b[1]; i++) out.add(j * g.nx + i);
+  out.delete(sq(sp.at1[1], g.z0) * g.nx + sq(sp.at1[0], g.x0));
+  return out;
+}
+// Can the foot of the flight at `spot` (a STAIR_SPOTS entry or its id) be walked to from the front
+// door in house `h`, doorways open, the flight standing? Partitions and the flight only: furniture
+// is the player's own doing (and nothing can stand in `foot`).
+export function footReachable(h, spot) {
+  const sp = typeof spot === 'string' ? spotById(spot) : spot;
+  if (!sp?.body) return false;
+  const R = regionsBy(h, true, flightSquares(gridOfH(h), sp));
+  const a = regionAt(R, sp.at1[0], sp.at1[1]);
+  return a >= 0 && a === regionAt(R, STAIR_DOOR[0], STAIR_DOOR[1]);
+}
+
+// The fewest partitions between two squares of a house (crossing a partition that is not a
+// doorway costs 1, anything else 0; the fixed wall and the room's outline are never crossed, and
+// no square of `shut` is entered).
+// → the edge keys to open, or null when there is no way at all.
+function fewestWalls(h, from, to, shut = null) {
+  const { g, walls, doors } = edgeSets(h);
+  const fx = fixedOfH(h);
+  const fixedKeys = new Set(fx ? Array.from({ length: g.nz }, (_, j) => `v,${fx.i},${j}`) : []);
+  const R = walkRegions(h);
+  const sq = ([x, z]) => [Math.floor((x - g.x0) / 2), Math.floor((z - g.z0) / 2)];
+  const [si, sj] = sq(from);
+  const [ti, tj] = sq(to);
+  const N = g.nx * R.nz;
+  const dist = new Float64Array(N).fill(Infinity);
+  const prev = new Int32Array(N).fill(-1);
+  const via = new Array(N).fill(null);
+  const inside = (i, j) => i >= R.i0 && i < R.i1 && j >= 0 && j < R.nz;
+  if (!inside(si, sj) || !inside(ti, tj)) return null;
+  const dq = [si + sj * g.nx];
+  let head = 0;
+  dist[dq[0]] = 0;
+  // (a 0-1 search: cost-0 steps go to the front of the queue, cost-1 steps to the back)
+  const front = [];
+  while (front.length || head < dq.length) {
+    const k = front.length ? front.pop() : dq[head++];
+    const a = k % g.nx;
+    const b = (k - a) / g.nx;
+    for (const [x, z, e] of [[a + 1, b, `v,${a + 1},${b}`], [a - 1, b, `v,${a},${b}`], [a, b + 1, `h,${a},${b + 1}`], [a, b - 1, `h,${a},${b}`]]) {
+      if (!inside(x, z) || shut?.has(x + z * g.nx)) continue;
+      let c = 0;
+      if (walls.has(e) && !doors.has(e)) { if (fixedKeys.has(e)) continue; c = 1; }
+      const nk = x + z * g.nx;
+      if (dist[k] + c < dist[nk]) {
+        dist[nk] = dist[k] + c;
+        prev[nk] = k;
+        via[nk] = c ? e : null;
+        if (c) dq.push(nk); else front.push(nk);
+      }
+    }
+  }
+  const tk = ti + tj * g.nx;
+  if (dist[tk] === Infinity) return null;
+  const out = [];
+  for (let k = tk; prev[k] >= 0; k = prev[k]) if (via[k]) out.unshift(via[k]);
+  return out;
+}
+
+// The dead end behind a flight, with its mouth: where the flight stops less than DEAD_DEEP short of
+// the outside wall ahead of it (`right`: 2.2 to the back wall), the strip between the two is a pocket
+// that opens only to the room side. → the strip widened by DEAD_MOUTH on that side (the cat is 1.2
+// across), or null for a flight with open floor behind it (`corner`, `door`).
+// (James 2026-12-06 三合院擴建, review round 1 of the interior package: the plan itself pushed the 太師椅
+// across that mouth, and the pocket behind the stairs had no way out on foot.)
+const DEAD_DEEP = 3;
+const DEAD_MOUTH = 1.4;
+function deadEndOf(sp, sh) {
+  const [dx, dz] = sp.dir;
+  const b = sp.body;
+  if (dx) {
+    const end = dx > 0 ? b[1] : b[0];
+    const wall = dx > 0 ? sh.x1 : sh.x0;
+    if (Math.abs(wall - end) >= DEAD_DEEP) return null;
+    return [Math.min(end, wall), Math.max(end, wall), sp.wall === 'n' ? sh.z0 : b[2] - DEAD_MOUTH, sp.wall === 'n' ? b[3] + DEAD_MOUTH : sh.z1];
+  }
+  const end = dz > 0 ? b[3] : b[2];
+  const wall = dz > 0 ? sh.z1 : sh.z0;
+  if (Math.abs(wall - end) >= DEAD_DEEP) return null;
+  return [sp.wall === 'e' ? b[0] - DEAD_MOUTH : sh.x0, sp.wall === 'e' ? sh.x1 : b[1] + DEAD_MOUTH, Math.min(end, wall), Math.max(end, wall)];
+}
+// how much clear floor the place a piece is used from keeps round it (`use` of fp: half a path
+// square more than navgrid.js PAD.furniture, so the square 拉拉 walks to is free)
+const USE_CLEAR = 0.9;
+
+// The staircase at `spot` in a 正身 in tier-1 geometry: dry run AND the real thing (the same
+// function shows the preview and builds at the boot). Pure: `layout` is not touched.
+//   layout  { house, homeItems, wall }    the 正身 (a 施工預覽 left open is dropped)
+//   spot    a STAIR_SPOTS entry or its id
+//   opt     { fp, cost }   cost = BUILD_COST (the refund of what is taken down)
+// → { spot, layout, moved: [{ uid, id, from, to, why }], stored: [{ uid, id }],
+//     rehung: [{ uid, id, from, to }], walls: [edge keys taken down], doors: [doorways taken down],
+//     opened: [partitions given a doorway so the foot can be reached], refund: { brick, cement, wood },
+//     at(x, z) }
+// Only what the stair touches is moved: a piece standing badly somewhere else stays as it is.
+// A piece in the way goes to the nearest free spot in its room that is also SENSIBLE, and only
+// when there is none to the nearest free spot whatever it is (review round 1 of the interior
+// package, James 2026-12-06 三合院擴建). Sensible:
+//  - not in the dead end behind the flight nor across its mouth (deadEndOf);
+//  - the place the family uses it from stays free: fp may give `use`, points [x, z] from the
+//    piece's middle, already turned (furniture.js footprintOf: where 拉拉 steps up to her desk, her
+//    bed, the beanbag). A square of USE_CLEAR round each must be in the room and clear of the
+//    flight, the fixed wall, partitions and the other pieces. (The first version put her desk with
+//    its chair side against the `door` flight: she never worked at it again.)
+// An fp without `use` (every piece but those three) asks the first rule only.
+export function stairPlan(layout, spot, { fp, cost = STAIR_COST } = {}) {
+  if (typeof fp !== 'function') throw new Error('sanheyuan: stairPlan needs fp');
+  const sp = typeof spot === 'string' ? spotById(spot) : spot;
+  if (!sp?.body) throw new Error(`sanheyuan: no stair spot ${spot}`);
+  const src = JSON.parse(JSON.stringify(layout));
+  const h0 = committedHouse(src.house);
+  if (!h0?.size || h0.size.nx !== 22) throw new Error('sanheyuan: the stair needs the 正身 in tier-1 geometry');
+  const site = [sp.body, ...(sp.foot ? [sp.foot] : [])];
+  const g = gridOfH(h0);
+  // ---- partitions in the site come down, with a full refund (build.js clearRect's rule)
+  const fx = fixedOfH(h0);
+  const fixedKeys = new Set(fx ? Array.from({ length: g.nz }, (_, j) => `v,${fx.i},${j}`) : []);
+  const doors0 = new Set(h0.doors || []);
+  const takeWalls = [];
+  const takeDoors = [];
+  for (const k of h0.walls || []) {
+    if (fixedKeys.has(k) || takeWalls.includes(k) || !site.some((r) => overlap(edgeRectOf(g, k), r))) continue;
+    takeWalls.push(k);
+    if (doors0.has(k)) takeDoors.push(k);
+  }
+  const refund = {};
+  for (const c of [cost.wall, cost.door]) for (const k of Object.keys(c || {})) refund[k] = 0;
+  addCostTo(refund, cost.wall, takeWalls.length);
+  addCostTo(refund, cost.door, takeDoors.length);
+  const walls = (h0.walls || []).filter((k) => !takeWalls.includes(k));
+  const doors = (h0.doors || []).filter((k) => !takeDoors.includes(k));
+  // ---- the foot must be walkable from the front door, WITH the flight standing: a box of
+  // partitions round it, or an alcove whose open side the flight fills, gets a doorway in one of
+  // its own walls (never one that leads into the strip beside the flight)
+  const opened = [];
+  {
+    const hw = { ...h0, walls, doors };
+    if (!footReachable(hw, sp)) {
+      const way = fewestWalls(hw, sp.at1, STAIR_DOOR, flightSquares(g, sp));
+      if (!way) throw new Error('sanheyuan: the stair cannot be reached from the door');
+      for (const k of way) { opened.push(k); doors.push(k); }
+    }
+  }
+  const h1 = { ...h0, walls, doors, stairs: site.map((r) => [...r]), stairCut: { [sp.wall]: [...sp.cut] } };
+  const S1 = staticsOf(h1);
+  const defs0 = wallDefsOf(h0);
+  const defs = wallDefsOf(h1);
+  const R1 = regionsOf(h1);
+  // ---- the pieces
+  const E = classify(src.homeItems, fp, true);
+  const moved = [];
+  const stored = [];
+  const rehung = [];
+  const put = (e, x, z) => { e.r.x = x; e.r.z = z; };
+  const stow = (e) => { if (e.gone) return; e.gone = true; stored.push({ uid: e.r.uid, id: e.r.id }); };
+  const inSite = (rc) => site.some((r) => overlap(rc, r));
+  const along = (W, e) => (W.axis === 'x' ? e.r.x : e.r.z);
+  // does a wall piece hang well on its face, other pieces aside?
+  const hangsOn = (D, e) => { const W = D[e.r.wall]; return !!W && wallOk(W, e.r.wall, along(W, e), (fp(e.r.id, 0) || e.f || { hw: 0 }).hw, e.r.y || 0, [], e); };
+  // 試擺 pieces in the site: dropped (never bought); elsewhere they stay
+  for (const e of E.filter((x) => x.cls === 'preview')) {
+    if (!e.f) continue;
+    const hit = e.r.wall ? hangsOn(defs0, e) && !hangsOn(defs, e) : inSite(rectAt(e.ox, e.oz, e.f));
+    if (hit) e.gone = true;
+  }
+  // floor pieces
+  const placed = [];
+  for (const e of E) if (e.cls === 'floor') { e.rect = rectAt(e.ox, e.oz, e.f); placed.push(e); }
+  const hit = placed.filter((e) => inSite(e.rect)).sort(byUid);
+  for (const e of hit) placed.splice(placed.indexOf(e), 1);
+  const dead = deadEndOf(sp, S1.sh);
+  const sensible = (e, x, z) => {
+    if (dead && overlap(rectAt(x, z, e.f), dead)) return false;
+    for (const u of e.f.use || []) {
+      const c = [x + u[0] - USE_CLEAR, x + u[0] + USE_CLEAR, z + u[1] - USE_CLEAR, z + u[1] + USE_CLEAR];
+      if (c[0] < S1.sh.x0 || c[1] > S1.sh.x1 || c[2] < S1.sh.z0 || c[3] > S1.sh.z1) return false;
+      if (overlap(c, sp.body) || S1.fixed.some((f) => overlap(c, f)) || S1.walls.some((f) => overlap(c, f))) return false;
+      if (placed.some((p) => p !== e && overlap(c, p.rect))) return false;
+    }
+    return true;
+  };
+  for (const e of hit) {
+    const want = regionAt(R1, e.ox, e.oz);
+    const okRegion = (x, z) => regionAt(R1, x, z) === want;
+    const from = { kind: 'stair', rect: sp.body };
+    const found = want < 0 ? null : nearestFree(e, e.ox, e.oz, from, S1, placed, (x, z) => okRegion(x, z) && sensible(e, x, z), false) || nearestFree(e, e.ox, e.oz, from, S1, placed, okRegion, false);
+    if (!found) { stow(e); continue; }
+    put(e, found.at[0], found.at[1]);
+    e.rect = rectAt(found.at[0], found.at[1], e.f);
+    placed.push(e);
+    moved.push({ uid: e.r.uid, id: e.r.id, from: [e.ox, e.oz], to: [...found.at], why: 'stair' });
+  }
+  // rugs and other flat things: off the solid flight (a rug in the foot is ordinary floor)
+  const R = S1.room;
+  const b = sp.body;
+  for (const e of E.filter((x) => x.cls === 'flat').sort(byUid)) {
+    if (!overlap(rectAt(e.ox, e.oz, e.f), b)) continue;
+    const { hw, hd } = e.f;
+    const tries = [
+      [Math.floor((b[0] - hw) * 10) / 10, e.oz, -1, 0], [Math.ceil((b[1] + hw) * 10) / 10, e.oz, 1, 0],
+      [e.ox, Math.floor((b[2] - hd) * 10) / 10, 0, -1], [e.ox, Math.ceil((b[3] + hd) * 10) / 10, 0, 1],
+    ].map(([x, z, dx, dz]) => {
+      // (the last bit of a float can still read as "touching": a tenth further)
+      for (let n = 0; n < 3 && overlap(rectAt(x, z, e.f), b); n++) { x = r1(x + dx * 0.1); z = r1(z + dz * 0.1); }
+      return [r1(x), r1(z)];
+    }).filter(([x, z]) => { const rc = rectAt(x, z, e.f); return !overlap(rc, b) && rc[0] >= R.x0 && rc[1] <= R.x1 && rc[2] >= R.z0 && rc[3] <= R.z1; })
+      .sort((p, q) => Math.hypot(p[0] - e.ox, p[1] - e.oz) - Math.hypot(q[0] - e.ox, q[1] - e.oz));
+    if (!tries.length) { stow(e); continue; }
+    put(e, tries[0][0], tries[0][1]);
+    moved.push({ uid: e.r.uid, id: e.r.id, from: [e.ox, e.oz], to: [...tries[0]], why: 'stair' });
+  }
+  // wall pieces: a face taken down or opened, or the stretch behind the flight: along the same face
+  const walled = E.filter((x) => x.cls === 'wall');
+  const affected = walled.filter((e) => (defs0[e.r.wall] && !defs[e.r.wall]) || (hangsOn(defs0, e) && !hangsOn(defs, e))).sort(byUid);
+  const hung = [];
+  for (const e of walled) {
+    const W = defs[e.r.wall];
+    if (!W || affected.includes(e)) continue;
+    e.key = e.r.wall; e.a = along(W, e); e.half = (fp(e.r.id, 0) || e.f).hw;
+    hung.push(e);
+  }
+  for (const e of affected) {
+    const W = defs[e.r.wall];
+    const half = (fp(e.r.id, 0) || e.f).hw;
+    const y = e.r.y || 0;
+    const res = W ? slideOnWall(W, e.r.wall, along(W, e), half, y, hung, e) : null;
+    if (!res) { stow(e); continue; }
+    if (W.axis === 'x') put(e, res.a, e.oz); else put(e, e.ox, res.a);
+    e.key = e.r.wall; e.a = res.a; e.half = half;
+    hung.push(e);
+    rehung.push({ uid: e.r.uid, id: e.r.id, from: [e.ox, e.oz], to: [e.r.x, e.r.z] });
+  }
+  // what stands on something that moved goes with it (into storage too)
+  followHosts(E, put, stow, true);
+  // a spot beside the layout (a pile of dishes) on a table that moved goes with it
+  const at = (x, z) => {
+    let best = null;
+    for (const e of E) {
+      if (e.gone || !e.f || e.cls !== 'floor') continue;
+      const rc = rectAt(e.ox, e.oz, e.f);
+      if (x < rc[0] - 0.05 || x > rc[1] + 0.05 || z < rc[2] - 0.05 || z > rc[3] + 0.05) continue;
+      if (!best || e.f.hw * e.f.hd < best.f.hw * best.f.hd) best = e;
+    }
+    return best && (best.r.x !== best.ox || best.r.z !== best.oz) ? [r2(x + (best.r.x - best.ox)), r2(z + (best.r.z - best.oz))] : [x, z];
+  };
+  // the list in its order; a record nothing happened to is the very same record
+  const byIdx = new Map(E.map((e) => [e.idx, e]));
+  const homeItems = [];
+  for (const [idx, raw] of (src.homeItems || []).entries()) {
+    const e = byIdx.get(idx);
+    if (!e) { homeItems.push(raw); continue; }
+    if (e.gone) continue;
+    homeItems.push(e.r.x === e.ox && e.r.z === e.oz ? raw : e.r);
+  }
+  return { spot: sp, layout: { ...src, house: h1, homeItems }, moved, stored, rehung, walls: takeWalls, doors: takeDoors, opened, refund, at };
+}
+// one number for a plan, lower is better (reno.js adds `lost`: path squares the flight cuts off)
+export function stairScore(plan, { lost = 0 } = {}) {
+  const fam = plan.moved.concat(plan.stored).filter((p) => p.id === 'bigBed').length;
+  return 100 * plan.stored.length + 10 * plan.moved.length + 6 * plan.rehung.length
+    + 4 * plan.walls.length + 8 * plan.doors.length + 12 * plan.opened.length + 40 * fam + (lost > 8 ? 50 : 0);
+}
+// the three plans, best first (each with its `score`); ties in the order corner, door, right.
+// opt = { fp, cost, lostOf?(plan) → number }
+export function bestStair(layout, opt = {}) {
+  const plans = Object.values(STAIR_SPOTS).map((sp) => stairPlan(layout, sp, opt));
+  for (const p of plans) p.score = stairScore(p, { lost: opt.lostOf ? opt.lostOf(p) : 0 });
+  return plans.map((p, i) => [p, i]).sort((a, b) => a[0].score - b[0].score || a[1] - b[1]).map(([p]) => p);
+}
+// A new room upstairs: build.js freshHouse(size) written out (this module imports nothing), floored
+// in wood, painted, windows fitted; no fixed wall. 正身二樓 carries the two doorways to the wing
+// rooms (born clear) and the stairwell over the flight at `spot`; its front door leads nowhere.
+export function upLayout(id, spot) {
+  const sp = interiorSpec(2, id);
+  if (!sp) throw new Error(`sanheyuan: no upstairs room ${id}`);
+  const { nx, nz } = sp.size;
+  const house = { v: 1, walls: [], doors: [], floor: 'w'.repeat(nx * nz), painted: true,
+    windows: Object.keys(sp.winSpec), winSpec: JSON.parse(JSON.stringify(sp.winSpec)),
+    size: { nx, nz }, room: { x0: -nx, x1: nx, z1: -10 + 2 * nz }, noFixed: true };
+  if (id === 'home:up') {
+    const s = typeof spot === 'string' ? spotById(spot) : spot;
+    if (!s?.body) throw new Error('sanheyuan: home:up needs a stair spot');
+    Object.assign(house, { noDoor: true,
+      exits: [{ wall: 'e', at: 8, room: 'upR', clear: 1 }, { wall: 'w', at: 9, room: 'upL', clear: 1 }],
+      stairs: [[...s.body], [...s.top]] });
+  }
+  return { house, homeItems: [], wall: 'plain' };
+}
+// tier ≥ 2 and the second floor is not all there (a room upstairs missing, or no flight in the
+// 正身). A save with no 正身 at all: false.
+export function needsTier2(d) {
+  if ((d?.sanheyuan?.tier || 0) < 2) return false;
+  const slot = slotOf(d, 'home');
+  if (!slot) return false;
+  if (!committedHouse(slot.get().house)?.stairs) return true;
+  return UP_IDS.some((id) => !slotOf(d, id));
+}
+
 // ------------------------------------------------------------------ every layout of the 三合院 (C6)
 // the ids of the home base's layouts: the 正身 and EVERY room under realty.rooms.home, whatever it
 // is called (an old save can still have a 儲藏室)
@@ -777,12 +1197,14 @@ export function needsMigration(d) {
   return homeBaseIds(d).some((id) => { const s = slotOf(d, id); return !!s && !(s.get().house.size && done[id]); });
 }
 // 'apply' (the player pressed the door of a finished job), 'heal' (tier ≥ 1 but a layout is still
-// old: a hand-made or damaged copy; given up after three failures), or null
+// old, or tier ≥ 2 and the second floor is not all there: a hand-made or damaged copy, or a job an
+// old build dropped; given up after three failures), or null
 export function wantsApply(d) {
   const s = d?.sanheyuan;
   if (!s) return null;
   if (jobOf(d)?.apply) return 'apply';
-  return (s.tier || 0) >= 1 && (s.fail?.n || 0) < 3 && needsMigration(d) ? 'heal' : null;
+  const t = s.tier || 0;
+  return (s.fail?.n || 0) < 3 && ((t >= 1 && needsMigration(d)) || (t >= 2 && needsTier2(d))) ? 'heal' : null;
 }
 // Moves every layout of the home base in `d` (a working copy: it IS changed) into tier-1
 // geometry, by the two markers: the house carries `size`, the furniture is listed in
@@ -843,39 +1265,55 @@ export function idMultiset(d) {
 }
 const sameCount = (a, b) => { const ka = Object.keys(a); return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]); };
 const uniqueUids = (list) => { const s = new Set(); for (const r of list || []) { if (!r || r.preview) continue; if (s.has(r.uid)) return false; s.add(r.uid); } return true; };
-const KEYS = ['house', 'homeItems', 'styles', 'realty', 'storage', 'dishes', 'basement', 'sanheyuan'];
+// the top-level keys a patch may hold. 'mats' (the refund of partitions the stair took down,
+// James 2026-12-06 三合院擴建) is only in a patch whose boot built the flight.
+export const KEYS = ['house', 'homeItems', 'styles', 'realty', 'storage', 'dishes', 'basement', 'sanheyuan', 'mats'];
 
 // Applies a finished tier (a job the player has pressed the door of: job.apply), or heals a save
 // whose tier is ≥ 1 with a layout still old. Transactional: it works on a copy of the part of the
 // save it touches and returns that as a patch for save.update(), or it changes nothing.
 //   → { tier }                              nothing to do
-//   → { tier, applied, healed, patch }      patch = the eight top-level keys it may have changed
-//   → { tier, failed: true, patch }         it threw: `d` is as it was, the tier is the old one,
+//   → { tier, from, applied, healed, patch } patch = the top-level keys (KEYS) it may have changed;
+//                                           from = the tier before
+//   → { tier, from, failed: true, patch }   it threw: `d` is as it was, the tier is the old one,
 //                                           the patch holds only `sanheyuan` (fail: { n, msg, at };
 //                                           a job goes back to "ready" so the door can be pressed again)
 // `d` itself is never changed. A save may carry sanheyuan.debugFail to make it throw (tests only).
-export function applySanheyuan(d, { fp, now = 0 } = {}) {
+// cost: furniture.js BUILD_COST (what a partition / a doorway the stair takes down gives back).
+// Tier 2 (James 2026-12-06 三合院擴建): after the tier-1 step, the staircase and the three rooms
+// upstairs (applyTier2), for the apply and the heal alike.
+export function applySanheyuan(d, { fp, cost, now = 0 } = {}) {
   const s = d?.sanheyuan;
   if (!s) return { tier: 0 };
-  const apply = !!jobOf(d)?.apply; // NOT "the job's time is up": a finished job waits for the door
+  const job = jobOf(d); // (a job of a tier this build does not know is left alone)
+  const apply = !!job?.apply; // NOT "the job's time is up": a finished job waits for the door
   const heal = !apply && wantsApply(d) === 'heal';
   if (!apply && !heal) return { tier: s.tier || 0 };
+  const from = s.tier || 0;
   try {
     const w = {};
-    for (const k of KEYS) if (d[k] !== undefined) w[k] = JSON.parse(JSON.stringify(d[k]));
+    for (const k of KEYS) if (k !== 'mats' && d[k] !== undefined) w[k] = JSON.parse(JSON.stringify(d[k]));
     if (s.debugFail) throw new Error('debugFail');
     const before = idMultiset(w);
     const unique = {};
     for (const id of homeBaseIds(w)) { const sl = slotOf(w, id); if (sl) unique[id] = uniqueUids(sl.get().homeItems); }
     let report = null;
     if (apply) {
-      w.sanheyuan.tier = Math.max(s.tier || 0, s.job.tier || 0);
+      w.sanheyuan.tier = Math.max(s.tier || 0, job.tier || 0);
       w.sanheyuan.job = null;
       report = { tier: w.sanheyuan.tier, moved: [], stored: [], day: Math.floor((now || 0) / 1440) + 1 };
     }
     if (w.sanheyuan.tier >= 1) migrateHomeBase(w, report, { fp });
+    // the second floor (read the choice from the original: the job is gone from the copy)
+    let t2 = null;
+    if (w.sanheyuan.tier >= 2 && needsTier2(w)) t2 = applyTier2(w, report, { fp, cost, apply, now, wanted: job?.stair || s.stair?.id || null, mats: d.mats });
     // nothing lost, nothing made twice: checked before anything is handed back
     if (!sameCount(idMultiset(w), before)) throw new Error('sanheyuan: the furniture count changed');
+    if (t2?.built) {
+      // the materials: what there was + the refund, key by key, and nothing else
+      const m0 = d.mats || {};
+      for (const k of new Set([...Object.keys(m0), ...Object.keys(w.mats)])) if ((w.mats[k] || 0) !== (m0[k] || 0) + (t2.refund[k] || 0)) throw new Error(`sanheyuan: the refund of ${k} does not add up`);
+    }
     for (const id of homeBaseIds(w)) {
       const sl = slotOf(w, id);
       if (!sl) continue;
@@ -885,12 +1323,100 @@ export function applySanheyuan(d, { fp, now = 0 } = {}) {
     }
     if (apply) w.sanheyuan.reveal = report;
     w.sanheyuan.fail = null;
-    return { tier: w.sanheyuan.tier || 0, applied: apply, healed: heal, patch: w };
+    return { tier: w.sanheyuan.tier || 0, from, applied: apply, healed: heal, patch: w };
   } catch (e) {
     // `d` is untouched: the old layouts, the old tier
     const fail = { n: (s.fail?.n || 0) + 1, msg: String(e).slice(0, 200), at: now };
-    let job = s.job || null;
-    if (apply) { job = { ...s.job, ready: true }; delete job.apply; }
-    return { tier: s.tier || 0, failed: true, patch: { sanheyuan: { ...JSON.parse(JSON.stringify(s)), job, fail } } };
+    let j = s.job || null;
+    if (apply) { j = { ...s.job, ready: true }; delete j.apply; }
+    return { tier: s.tier || 0, from, failed: true, patch: { sanheyuan: { ...JSON.parse(JSON.stringify(s)), job: j, fail } } };
   }
+}
+
+// The second floor, on the working copy `w` (A3 of the tier-2 design, James 2026-12-06 三合院擴建).
+// Throws on anything wrong; never for want of a spot or of a container.
+//   1 the containers (realty, realty.rooms.home: a save that never built a room has none)
+//   2 the 正身 as it is committed (a 施工預覽 left open is dropped); it must be in tier-1 geometry
+//   3 which spot: where the flight already stands, else under the stairwell upstairs, else the
+//     player's choice (job.stair / sanheyuan.stair), else the least in the way
+//   4 the flight, only if the 正身 has none: stairPlan; storage, the refund, piles of dishes
+//   5 the three rooms upstairs that are missing (an existing room is never overwritten); done
+//   6 what is told when the flight was built at this boot: into the reveal (apply), or a reveal of
+//     its own (heal: shown unless an old reveal is still waiting to be tapped)
+// → { built, refund, spot }
+function applyTier2(w, report, opt) {
+  const { fp, apply, now = 0 } = opt;
+  const s = w.sanheyuan;
+  if (!w.realty) w.realty = { owned: {}, active: 'home', family: 'home', park: 'home' }; // (realty.js's default)
+  w.realty.rooms = w.realty.rooms || {};
+  const rooms = (w.realty.rooms.home = w.realty.rooms.home || {});
+  const slot = slotOf(w, 'home');
+  if (!slot) throw new Error('sanheyuan: no 正身');
+  const L = slot.get();
+  const h = committedHouse(L.house);
+  if (h?.size?.nx !== 22) throw new Error('sanheyuan: the 正身 is not in tier-1 geometry');
+  const upSlot = slotOf(w, 'home:up');
+  const upHouse = upSlot ? committedHouse(upSlot.get().house) : null;
+  const spot = spotOfRect(h.stairs?.[0]) || spotOfRect(upHouse?.stairs?.[0]) || spotById(opt.wanted) || bestStair({ ...L, house: h }, opt)[0].spot;
+  let plan = null;
+  if (!h.stairs) {
+    plan = stairPlan({ ...L, house: h }, spot, opt);
+    // the checks of the flight, before anything is handed back
+    const E1 = classify(plan.layout.homeItems, fp);
+    const st = plan.layout.house.stairs;
+    for (const e of E1) {
+      if (e.cls === 'floor' && st.some((r) => overlap(rectAt(e.r.x, e.r.z, e.f), r))) throw new Error(`sanheyuan: ${e.r.id} stands on the stair`);
+      if (e.cls === 'flat' && overlap(rectAt(e.r.x, e.r.z, e.f), st[0])) throw new Error(`sanheyuan: ${e.r.id} lies under the stair`);
+    }
+    const D0 = wallDefsOf(h);
+    const D1 = wallDefsOf(plan.layout.house);
+    const hangs = (D, r) => { const W = D[r.wall]; const f = fp(r.id, 0); return !!W && !!f && wallOk(W, r.wall, W.axis === 'x' ? r.x : r.z, f.hw, r.y || 0, [], null); };
+    // (not keyed by uid: a damaged save can hold one uid twice, or none; a record the plan left alone is
+    // byte-identical, so one that already hung badly is known by its text and is not this boot's business)
+    const badBefore = new Set((L.homeItems || []).filter((r) => r?.wall && !r.preview && !hangs(D0, r)).map((r) => JSON.stringify(r)));
+    for (const r of plan.layout.homeItems) if (r?.wall && !r.preview && !hangs(D1, r) && !badBefore.has(JSON.stringify(r))) throw new Error(`sanheyuan: ${r.id} hangs where it cannot`);
+    const want = {};
+    addCostTo(want, (opt.cost || STAIR_COST).wall, plan.walls.length);
+    addCostTo(want, (opt.cost || STAIR_COST).door, plan.doors.length);
+    for (const k of new Set([...Object.keys(want), ...Object.keys(plan.refund)])) if ((want[k] || 0) !== (plan.refund[k] || 0)) throw new Error('sanheyuan: the refund is not what came down');
+    if (!footReachable(plan.layout.house, spot)) throw new Error('sanheyuan: the stair cannot be reached');
+    // written
+    slot.set(plan.layout);
+    if (plan.stored.length && !w.storage) w.storage = {};
+    for (const p of plan.stored) w.storage[p.id] = (w.storage[p.id] || 0) + 1;
+    w.mats = JSON.parse(JSON.stringify(opt.mats || {}));
+    for (const [k, n] of Object.entries(plan.refund)) if (n) w.mats[k] = (w.mats[k] || 0) + n;
+    for (const t of w.dishes?.table || []) {
+      if ((t.room || w.realty.family || 'home') !== 'home') continue;
+      if (Number.isFinite(t.x) && Number.isFinite(t.z)) [t.x, t.z] = plan.at(t.x, t.z);
+    }
+  }
+  for (const id of UP_IDS) {
+    const k = id.split(':')[1];
+    if (!rooms[k] && !slotOf(w, id)) rooms[k] = upLayout(id, spot);
+  }
+  const done = s.done || (s.done = {});
+  for (const id of UP_IDS) {
+    const sl = slotOf(w, id);
+    if (!sl) throw new Error(`sanheyuan: ${id} was not made`);
+    const uh = sl.get().house;
+    if (uh.size && uh.floor.length !== uh.size.nx * uh.size.nz) throw new Error(`sanheyuan: ${id} floor string of the wrong length`);
+    done[id] = 1;
+  }
+  s.stair = { id: spot.id }; // (the record follows what stands)
+  if (!plan) return { built: false, refund: {}, spot: spot.id };
+  // what is told: the pieces moved (a painting hung along is moved too), stored, and the stair's cost
+  const moved = [...plan.moved, ...plan.rehung].map((m) => ({ id: m.id, where: 'home' }));
+  const stored = [];
+  for (const p of plan.stored) { const row = stored.find((q) => q.id === p.id); if (row) row.n++; else stored.push({ id: p.id, n: 1, where: 'home' }); }
+  const t2 = { spot: spot.id, walls: plan.walls.length, doors: plan.doors.length, opened: plan.opened.length, refund: { ...plan.refund } };
+  if (apply && report) {
+    report.moved.push(...moved);
+    for (const r of stored) { const row = report.stored.find((q) => q.id === r.id && q.where === 'home'); if (row) row.n += r.n; else report.stored.push(r); }
+    report.t2 = t2;
+  } else {
+    const old = s.reveal;
+    s.reveal = { tier: 2, moved, stored, day: Math.floor((now || 0) / 1440) + 1, t2, ...(old && !old.shown ? {} : { shown: 1 }) };
+  }
+  return { built: true, refund: plan.refund, spot: spot.id };
 }

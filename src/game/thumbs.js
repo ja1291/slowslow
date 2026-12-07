@@ -26,12 +26,15 @@ function init() {
   cam = new THREE.PerspectiveCamera(30, 1, 0.01, 200);
 }
 
-// render `obj` (or just the `focus` part of it) from three-quarters above, return a data URL
-export function snap(key, make, { focus = null, angle = 0.55, tilt = 0.45, pad = 1.25 } = {}) {
+// render `obj` (or just the `focus` part of it) from three-quarters above, return a data URL.
+// `px`: the picture's pixels (default SIZE; the second floor's card asks for a bigger one, so its
+// two-storey house is sharp at the size it is shown. James 2026-12-06 三合院擴建)
+export function snap(key, make, { focus = null, angle = 0.55, tilt = 0.45, pad = 1.25, px = SIZE } = {}) {
   if (cache.has(key)) return cache.get(key);
   let url = '';
   try {
     init();
+    if (px !== SIZE) r.setSize(px, px, false);
     const obj = make();
     obj.traverse((o) => { if (o.isLight) o.intensity = 0; });
     scene.add(obj);
@@ -54,6 +57,7 @@ export function snap(key, make, { focus = null, angle = 0.55, tilt = 0.45, pad =
   } catch {
     url = '';
   }
+  if (px !== SIZE && r) r.setSize(SIZE, SIZE, false);
   cache.set(key, url);
   return url;
 }

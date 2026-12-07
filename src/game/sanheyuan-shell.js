@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toon } from '../parts.js';
 import { homeDims } from './sanheyuan.js';
 
@@ -9,7 +10,8 @@ import { homeDims } from './sanheyuan.js';
 // - `frame` = { at, front, u, n } as world.homeFrame gives it: at(a, b) is the world point `a` along
 //   the street and `b` in from its centre line, `front` is where the 埕 starts.
 // - `tier`: 0 = the house as it always was, 1 = every hall ×1.3 on the ground (sanheyuan.js homeDims),
-//   2 = two storeys (later: dims.storeys and the wall heights are the hook).
+//   2 = two storeys: the same halls with their walls one storey higher, and on each hall group ONE
+//   more mesh (storey2 below) that makes the upper floor look like one.
 // - `opt.plaque`: the name on the 匾額 (default 林慢慢的家).
 // It adds ONE group to `group` (the three halls with their roofs and ridge ends, the main door's
 // dressing, the wing doors and windows, the 埕's brick paving with the jar and the bench, the apron
@@ -121,6 +123,184 @@ const hm = (c) => once(`toon:${c}`, () => toon(c));
 const basicMap = (key, tex) => once(`board:${key}`, () => new THREE.MeshBasicMaterial({ map: tex() }));
 
 const Bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+
+// ---- tier 2: the upper storey (James 2026-12-06 三合院擴建) ----
+// Everything that makes a hall's upper floor look like one, in the manner of a two-storey 閩南 house,
+// as ONE merged vertex-coloured mesh added to that hall's group (so the hall cut-away, which hides
+// the group, hides it too; one draw call a hall, no shadow pass):
+//   - toward the 埕: a gallery (走馬廊) on a plaster slab with a tile-red edge, brick piers with stone
+//     caps, a stone rail on green-glazed vase balusters; its floor is at the hall's own ground-storey
+//     height (D.wallH1), so it steps up from the wings to the side bays to the 正廳, with stone steps
+//     between; over each ground-floor window and wing door a second 竹節窗; in the 正廳 a wooden door
+//     onto the gallery between two windows
+//   - on the outer faces (the back, the ends, the wings' street gables): a plaster string course at
+//     the same height and windows upstairs
+// The gallery never stands further out than D.balcony.depth nor higher than D.balcony.rail above its
+// floor: festivals.js hangs things just outside that box. mesh.userData.gallery lists the slab and
+// balustrade boxes [x0, x1, y0, y1, z0, z1] in the compound's frame (for tests).
+const S2 = { brick: '#b8614a', plaster: '#efe6d6', tile: '#a5492f', granite: '#cbc4b6', glaze: '#3f8f6a', dim: '#2e211b', door: '#6e452e', panel: '#8a5a3a', gold: '#e2b23a' };
+const tmpC = new THREE.Color();
+function tinted(geo, color) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  if (g !== geo) geo.dispose();
+  tmpC.set(color);
+  const n = g.attributes.position.count;
+  const a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { a[i * 3] = tmpC.r; a[i * 3 + 1] = tmpC.g; a[i * 3 + 2] = tmpC.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return g;
+}
+// one baluster: a glazed vase, turned (unit height; six sides are enough at the size it is seen)
+const VASE = [[0.075, 0], [0.04, 0.13], [0.105, 0.42], [0.04, 0.86], [0.075, 1]];
+function storey2(g, D, which) {
+  const b = D.balcony;
+  const { MAIN, WL, WR, BAY, ZF } = D;
+  const H1 = D.wallH1;
+  const UP = 1.9; // a window upstairs: its middle above the floor (sill at 1.1, as high as the one below is wide open)
+  const list = [];
+  const notes = [];
+  // a wall face: `axis` is the axis of its normal, `sign` the way out of the wall, `at` where it stands.
+  // On it: s = along the wall (the other axis), y = up, o = out from the face.
+  const face = (axis, sign, at) => ({ axis, sign, at });
+  const xz = (f, s, o) => (f.axis === 'x' ? [f.at + f.sign * o, s] : [s, f.at + f.sign * o]);
+  // a box `a` along the wall, `h` high, `t` out of it, its middle at (s, y, o)
+  const box = (f, a, h, t, s, y, o, color) => {
+    const geo = f.axis === 'x' ? new THREE.BoxGeometry(t, h, a) : new THREE.BoxGeometry(a, h, t);
+    const [x, z] = xz(f, s, o);
+    list.push(tinted(geo.translate(x, y, z), color));
+  };
+  const rod = (f, r, h, s, y, o, color) => {
+    const [x, z] = xz(f, s, o);
+    list.push(tinted(new THREE.CylinderGeometry(r, r, h, 6, 1, true).translate(x, y, z), color));
+  };
+  const note = (k, f, s0, s1, o0, o1, y0, y1) => {
+    const [xa, za] = xz(f, s0, o0);
+    const [xb, zb] = xz(f, s1, o1);
+    notes.push({ k, b: [Math.min(xa, xb), Math.max(xa, xb), y0, y1, Math.min(za, zb), Math.max(za, zb)] });
+  };
+  let vase = null;
+  // the gallery along a face from s0 to s1, its floor at y1; the balustrade runs r0..r1 (default: all of it)
+  const gallery = (f, s0, s1, y1, r0 = s0, r1 = s1) => {
+    const E = 0.06; // the tile-red edge
+    box(f, s1 - s0, b.slab, b.depth - E, (s0 + s1) / 2, y1 - b.slab / 2, (b.depth - E) / 2, S2.plaster);
+    box(f, s1 - s0, b.slab, E, (s0 + s1) / 2, y1 - b.slab / 2, b.depth - E / 2, S2.tile);
+    note('slab', f, s0, s1, 0, b.depth, y1 - b.slab, y1);
+    const o = b.depth - 0.15; // the balustrade's centre line: 0.3 wide on the slab's edge
+    const n = Math.max(1, Math.ceil((r1 - r0 - 0.3) / 5));
+    const step = (r1 - r0 - 0.3) / n;
+    const hb = b.rail - 0.24; // a baluster: from the kerb to the rail
+    if (!vase) vase = tinted(new THREE.LatheGeometry(VASE.map(([r, y]) => new THREE.Vector2(r, y * hb)), 6), S2.glaze);
+    for (let k = 0; k <= n; k++) {
+      const p = r0 + 0.15 + k * step;
+      box(f, 0.3, b.rail - 0.08, 0.3, p, y1 + (b.rail - 0.08) / 2, o, S2.brick); // a brick pier
+      box(f, 0.36, 0.08, 0.3, p, y1 + b.rail - 0.04, o, S2.granite); // its stone cap
+      box(f, 0.2, 0.14, 0.6, p, y1 - b.slab - 0.07, 0.3, S2.granite); // a stone corbel under the slab, in two steps
+      box(f, 0.2, 0.14, 0.32, p, y1 - b.slab - 0.21, 0.16, S2.granite);
+      if (k === n) break;
+      const a = step - 0.3;
+      box(f, a, 0.1, 0.2, p + step / 2, y1 + b.rail - 0.13, o, S2.granite); // the rail
+      box(f, a, 0.06, 0.2, p + step / 2, y1 + 0.03, o, S2.plaster); // the kerb the balusters stand on
+      const m = Math.max(1, Math.round(a / 0.45));
+      for (let j = 0; j < m; j++) {
+        const [x, z] = xz(f, p + 0.15 + ((j + 0.5) * a) / m, o);
+        list.push(vase.clone().translate(x, y1 + 0.06, z));
+      }
+    }
+    note('rail', f, r0, r1, b.depth - 0.3, b.depth, y1, y1 + b.rail);
+  };
+  // a 竹節窗 like the ones downstairs (2.2 x 1.6): dark pane, stone frame, five glazed bars; `joints`:
+  // with the bamboo joints (the windows that are seen from close)
+  const win = (f, s, yc, joints) => {
+    const ww = 2.2;
+    const hh = 1.6;
+    box(f, ww, hh, 0.16, s, yc, 0.08, S2.dim);
+    for (const k of [-1, 1]) box(f, 0.16, hh + 0.32, 0.26, s + k * (ww / 2 + 0.08), yc, 0.13, S2.granite);
+    for (const k of [-1, 1]) box(f, ww + 0.5, 0.18, 0.3, s, yc + k * (hh / 2 + 0.09), 0.15, S2.granite);
+    for (let k = -2; k <= 2; k++) {
+      rod(f, 0.075, hh, s + k * 0.4, yc, 0.2, S2.glaze);
+      if (joints) for (const yy of [-0.4, 0, 0.4]) rod(f, 0.1, 0.06, s + k * 0.4, yc + yy, 0.2, S2.glaze);
+    }
+  };
+  // a plaster string course at the upper floor's height
+  const course = (f, s0, s1, y) => box(f, s1 - s0, 0.25, 0.08, (s0 + s1) / 2, y, 0.04, S2.plaster);
+  if (which === 'main') {
+    const mid = face('z', -1, ZF);
+    const side = face('z', -1, MAIN[2]);
+    const back = face('z', 1, MAIN[3]);
+    // the 正廳: its gallery, the door onto it (two leaves, lattice above, a panel below, a stone frame) and a window either side
+    gallery(mid, -BAY, BAY, H1.mid);
+    const y0 = H1.mid;
+    box(mid, 2.2, 2.8, 0.14, 0, y0 + 1.4, 0.07, S2.door);
+    box(mid, 0.05, 2.8, 0.02, 0, y0 + 1.4, 0.15, S2.dim);
+    for (const k of [-1, 1]) {
+      box(mid, 0.76, 1.2, 0.02, k * 0.55, y0 + 1.95, 0.15, S2.dim); // the lattice
+      for (const q of [-1, 1]) box(mid, 0.05, 1.2, 0.03, k * 0.55 + q * 0.13, y0 + 1.95, 0.165, S2.panel);
+      for (const q of [-1, 0, 1]) box(mid, 0.76, 0.05, 0.03, k * 0.55, y0 + 1.95 + q * 0.3, 0.165, S2.panel);
+      box(mid, 0.76, 0.9, 0.03, k * 0.55, y0 + 0.7, 0.15, S2.panel);
+      box(mid, 0.07, 0.16, 0.05, k * 0.1, y0 + 1.2, 0.17, S2.gold); // the pulls
+      box(mid, 0.22, 2.8, 0.3, k * 1.21, y0 + 1.4, 0.15, S2.granite); // jambs
+    }
+    box(mid, 2.9, 0.26, 0.34, 0, y0 + 2.93, 0.17, S2.granite); // lintel
+    box(mid, 2.4, 0.08, 0.3, 0, y0 + 0.04, 0.15, S2.granite); // threshold
+    for (const sd of [-1, 1]) win(mid, sd * BAY * 0.6, H1.mid + UP, true);
+    box(mid, BAY * 2, 0.3, 0.12, 0, D.wallH.mid - 0.15, 0.02, S2.plaster); // the plaster band under the eave, as downstairs
+    const rise = (H1.mid - H1.side) / 4;
+    for (const sd of [-1, 1]) {
+      // a side bay, as far as it shows between the 正廳 and the wing: gallery, three stone steps up to
+      // the 正廳's, the block that carries its end over the wing's gallery, a window over the one below
+      const a = sd * BAY;
+      const e = sd * D.inner;
+      gallery(side, Math.min(a, e), Math.max(a, e), H1.side, Math.min(a, e - sd * 0.5), Math.max(a, e - sd * 0.5));
+      for (let k = 0; k < 3; k++) { const top = H1.mid - rise * (k + 1); box(side, 0.28, top - H1.side, 0.45, a + sd * (0.14 + 0.28 * k), (top + H1.side) / 2, 0.275, S2.granite); }
+      box(side, b.depth, H1.side - H1.wing, b.depth, e - sd * b.depth / 2, (H1.side + H1.wing) / 2 - b.slab, b.depth / 2, S2.brick);
+      win(side, sd * D.sideWin[0], H1.side + UP, true);
+      // outside: the end and the back
+      const end = face('x', sd, sd < 0 ? MAIN[0] : MAIN[1]);
+      course(end, MAIN[2], MAIN[3] + 0.08, H1.side);
+      box(end, 0.25, H1.side - H1.wing + 0.25, 0.08, MAIN[2] + 0.125, (H1.side + H1.wing) / 2, 0.04, S2.plaster); // (the course steps up from the wing's)
+      win(end, (MAIN[2] + MAIN[3]) / 2, H1.side + UP, false);
+      const x1 = sd < 0 ? MAIN[0] : MAIN[1];
+      course(back, Math.min(a, x1 + sd * 0.08), Math.max(a, x1 + sd * 0.08), H1.side);
+      box(back, 0.25, H1.mid - H1.side + 0.25, 0.08, a + sd * 0.125, (H1.mid + H1.side) / 2, 0.04, S2.plaster); // (and up again to the 正廳's)
+      for (const t of [0.3, 0.72]) win(back, a + (x1 - a) * t, H1.side + UP, false);
+      win(back, sd * BAY * 0.5, H1.mid + UP, false);
+    }
+    course(back, -BAY, BAY, H1.mid);
+  } else {
+    const sd = which === 'left' ? -1 : 1;
+    const W = sd < 0 ? WL : WR;
+    const inner = face('x', -sd, sd < 0 ? W[1] : W[0]);
+    const outer = face('x', sd, sd < 0 ? W[0] : W[1]);
+    const gable = face('z', -1, W[2]);
+    const [, wwz] = D.wingWin;
+    const [, wdz] = D.wingDoor;
+    // the gallery along the face on the 埕, from the street end to where the 正身's begins; a brick
+    // end wall at the street end, a stone step up to the side bay's gallery at the other
+    const zEnd = W[3] - b.depth;
+    gallery(inner, W[2], zEnd, H1.wing);
+    box(inner, 0.3, b.rail - 0.08, b.depth - 0.3, W[2] + 0.15, H1.wing + (b.rail - 0.08) / 2, (b.depth - 0.3) / 2, S2.brick);
+    box(inner, 0.36, 0.08, b.depth - 0.3, W[2] + 0.15, H1.wing + b.rail - 0.04, (b.depth - 0.3) / 2, S2.granite);
+    box(inner, 0.3, (H1.side - H1.wing) / 2, b.depth - 0.3, zEnd - 0.15, H1.wing + (H1.side - H1.wing) / 4, (b.depth - 0.3) / 2, S2.granite);
+    win(inner, wwz, H1.wing + UP, true);
+    win(inner, wdz, H1.wing + UP, true);
+    // outside: the long face and the street gable
+    course(outer, W[2] - 0.08, W[3], H1.wing);
+    win(outer, wwz, H1.wing + UP, false);
+    win(outer, wdz, H1.wing + UP, false);
+    course(gable, Math.min(W[0], W[1]), Math.max(W[0], W[1]) + (sd > 0 ? 0.08 : 0), H1.wing);
+    win(gable, (W[0] + W[1]) / 2, H1.wing + UP, true);
+  }
+  const geo = mergeGeometries(list);
+  for (const q of list) q.dispose();
+  vase?.dispose();
+  const mesh = new THREE.Mesh(geo, once('storey2', () => { const m = toon('#ffffff'); m.vertexColors = true; return m; }));
+  mesh.name = 'storey2';
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  mesh.userData.gallery = notes;
+  g.add(mesh);
+  return mesh;
+}
 
 export function buildSanheyuanShell(group, frame, tier = 0, opt = {}) {
   const D = homeDims(tier);
@@ -249,7 +429,8 @@ export function buildSanheyuanShell(group, frame, tier = 0, opt = {}) {
   // 正身 at the back, the two 護龍 wings. The 正身 is three bays (James 2026-12-05, "讓他看起來像真的
   // 三合院"): the 正廳 in the middle is taller with its own swallowtail ridge, a lower bay either side.
   const { MAIN, WL, WR, BAY, ZF } = D;
-  const HM = D.wallH.mid; // (the door's dressing hangs from the 正廳's wall height)
+  const HM = D.wallH.mid; // the 正廳's wall height (tier 2: two storeys)
+  const HM1 = D.wallH1.mid; // its ground storey: what the door's dressing hangs from (James 2026-12-06 三合院擴建; the same number below tier 2)
   const [swx, swz] = D.sideWin;
   const [wwx, wwz] = D.wingWin;
   const [wdx, wdz] = D.wingDoor;
@@ -258,6 +439,8 @@ export function buildSanheyuanShell(group, frame, tier = 0, opt = {}) {
   hall(BAY, MAIN[1], MAIN[2], MAIN[3], D.wallH.side, 'x', [[swx, swz, 'z', 'window']], { into: mainG, ends: [0, 1] });
   const leftG = hall(...WL, D.wallH.wing, 'z', [[-wwx, wwz, 'x', 'window'], [-wdx, wdz, 'x', 'door']]);
   const rightG = hall(...WR, D.wallH.wing, 'z', [[wwx, wwz, 'x', 'window'], [wdx, wdz, 'x', 'door']]);
+  // tier 2: each hall's upper storey, one mesh in its group (James 2026-12-06 三合院擴建)
+  if (D.storeys === 2) { storey2(mainG, D, 'main'); storey2(leftG, D, 'left'); storey2(rightG, D, 'right'); }
   // ---- the main door (正門): two red leaves in a stone frame, a threshold and drum stones, the
   // 匾額 over the lintel, 春聯 either side, lanterns under the eave ----
   const DW = 3.2;
@@ -271,7 +454,7 @@ export function buildSanheyuanShell(group, frame, tier = 0, opt = {}) {
   };
   // the stone skirt along the bay, either side of the door
   for (const sd of [-1, 1]) part(Bx(BAY - DW / 2 - 0.3, 1.1, 0.2), granite, sd * (BAY + DW / 2 + 0.3) / 2, 0.55, ZF - 0.02, mainG);
-  part(Bx(BAY * 2, 0.3, 0.12), plaster, 0, HM - 0.15, ZF - 0.02, mainG); // the plaster band under the eave
+  part(Bx(BAY * 2, 0.3, 0.12), plaster, 0, HM1 - 0.15, ZF - 0.02, mainG); // the plaster band under the eave
   // the dim hall behind the doors: what shows when they swing in
   const hallDark = new THREE.Mesh(new THREE.PlaneGeometry(DW, DH), once('hallDark', () => new THREE.MeshBasicMaterial({ color: '#241812' })));
   hallDark.position.set(0, DH / 2, ZF - 0.05);
@@ -301,9 +484,9 @@ export function buildSanheyuanShell(group, frame, tier = 0, opt = {}) {
   }
   // 橫批 on the lintel, the 匾額 above it
   board(basicMap('歲歲平安', () => signTexture('歲歲平安', '#c8352c', '#2a1712', 256, 44)), 1.9, 0.33, 0, DH + 0.21, ZF - 0.37);
-  part(Bx(3.7, 1.1, 0.14), gold, 0, HM - 1.04, ZF - 0.08, mainG);
+  part(Bx(3.7, 1.1, 0.14), gold, 0, HM1 - 1.04, ZF - 0.08, mainG);
   const name = opt.plaque || '林慢慢的家';
-  board(basicMap(`plaque:${name}`, () => plaqueTexture(name)), 3.56, 0.96, 0, HM - 1.04, ZF - 0.16);
+  board(basicMap(`plaque:${name}`, () => plaqueTexture(name)), 3.56, 0.96, 0, HM1 - 1.04, ZF - 0.16);
   // 春聯: 上聯 on the right as you face the door
   const right = mirrored ? 1 : -1;
   board(basicMap('聯:上', () => coupletTexture('慢慢走路平安到')), 0.62, 2.8, right * (DW / 2 + 0.8), 2.56, ZF - 0.02);
@@ -313,11 +496,11 @@ export function buildSanheyuanShell(group, frame, tier = 0, opt = {}) {
   for (const sd of [-1, 1]) {
     const lx = sd * (BAY - 0.75);
     const lz = ZF - 0.5;
-    part(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 5), dim, lx, HM - 0.35, lz, mainG);
-    const body = part(new THREE.SphereGeometry(0.42, 14, 10), lanternRed, lx, HM - 1.15, lz, mainG);
+    part(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 5), dim, lx, HM1 - 0.35, lz, mainG);
+    const body = part(new THREE.SphereGeometry(0.42, 14, 10), lanternRed, lx, HM1 - 1.15, lz, mainG);
     body.scale.y = 1.12;
-    for (const k of [-1, 1]) part(new THREE.CylinderGeometry(0.2, 0.2, 0.1, 12), gold, lx, HM - 1.15 + k * 0.46, lz, mainG);
-    part(new THREE.CylinderGeometry(0.035, 0.05, 0.5, 6), gold, lx, HM - 1.9, lz, mainG);
+    for (const k of [-1, 1]) part(new THREE.CylinderGeometry(0.2, 0.2, 0.1, 12), gold, lx, HM1 - 1.15 + k * 0.46, lz, mainG);
+    part(new THREE.CylinderGeometry(0.035, 0.05, 0.5, 6), gold, lx, HM1 - 1.9, lz, mainG);
   }
   // the 埕: brick paving between the wings, open to the street
   const Y = D.yard;

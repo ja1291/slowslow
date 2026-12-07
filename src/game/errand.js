@@ -28,8 +28,13 @@ export function errandQuote(need) {
   return { lack, goods, fee, total: goods + fee };
 }
 
-// returns true when it asked (the caller has nothing more to say)
-export function offerErrand(need, { then } = {}) {
+// returns true when it asked (the caller has nothing more to say).
+// `then` is called when the materials arrive while the page is still open. `resume` ({ kind, … },
+// plain data) is kept in the save with the run, for a page reloaded before they arrive: then the
+// function registered with onErrandResume(kind, fn) is called with it instead. A run without
+// `resume` is saved exactly as before. (James 2026-12-06 三合院擴建: the second floor's start, with
+// the chosen stair place, survives a reload.)
+export function offerErrand(need, { then, resume } = {}) {
   if (!ctx) return false;
   const q = errandQuote(need);
   if (!q.lack.length) return false;
@@ -37,16 +42,16 @@ export function offerErrand(need, { then } = {}) {
   const list = q.lack.map(([k, n]) => `${MATERIALS[k].name} ${n}（${n * MATERIALS[k].price} 條）`).join('、');
   const fish = ctx.save.data.fish;
   const text = `🛵 材料不夠，還差：<br><b>${list}</b><br>要請「跑跑腿」幫你去五金行買嗎？<br>材料 ${q.goods} 條＋服務費 ${q.fee} 條（5%）＝ <b>${q.total} 條</b>，5 秒就送到。${fish < q.total ? `<br><span class="warn">小魚乾持有 ${fish} 條，不夠付。</span>` : ''}`;
-  ctx.confirm(text, () => run(q, then), null, { yes: fish < q.total ? '小魚乾不夠' : `請跑跑腿（${q.total} 條）`, no: '不用了' });
+  ctx.confirm(text, () => run(q, then, resume), null, { yes: fish < q.total ? '小魚乾不夠' : `請跑跑腿（${q.total} 條）`, no: '不用了' });
   return true;
 }
 
-function run(q, then) {
+function run(q, then, resume) {
   const { save } = ctx;
   if (save.data.errand) return;
   if (save.data.fish < q.total) { ctx.say(`小魚乾不夠，跑跑腿要 ${q.total} 條。`); return; }
   save.addFish(-q.total);
-  save.data.errand = { at: Date.now() + ERRAND_WAIT, mats: Object.fromEntries(q.lack) };
+  save.data.errand = { at: Date.now() + ERRAND_WAIT, mats: Object.fromEntries(q.lack), ...(resume ? { resume } : {}) };
   save.update({ errand: save.data.errand });
   save.flush?.();
   ctx.onChange?.();
@@ -57,6 +62,12 @@ function run(q, then) {
 }
 
 let pendingThen = null;
+const resumers = new Map(); // kind → fn(resume)
+let orphan = null; // a resume that arrived before its kind was registered
+export function onErrandResume(kind, fn) {
+  resumers.set(kind, fn);
+  if (orphan?.kind === kind) { const r = orphan; orphan = null; fn(r); }
+}
 function arriveIn(ms) {
   clearTimeout(timer);
   timer = setTimeout(arrive, ms);
@@ -75,5 +86,6 @@ function arrive() {
   ctx.onChange?.();
   const t = pendingThen;
   pendingThen = null;
-  t?.();
+  if (t) t();
+  else if (e.resume) { const fn = resumers.get(e.resume.kind); if (fn) fn(e.resume); else orphan = e.resume; }
 }

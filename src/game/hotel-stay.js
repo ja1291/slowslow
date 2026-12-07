@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { play } from './sfx.js';
-import { jobOf } from './sanheyuan.js';
+import { closedJob } from './sanheyuan.js';
 import { snap, img } from './thumbs.js';
 
 // 慢慢旅社，住宿 (James 2026-12-06 三合院擴建): what happens at the inn behind the 三合院. hotel.js is
@@ -51,7 +51,7 @@ export function createHotelStay({
   const panel = dom.panel;
   const F = world.homeFrame;
   const S = () => save.data.sanheyuan || null;
-  const offers = () => jobOf(save.data)?.tier === 1;
+  const offers = () => closedJob(save.data)?.tier === 1; // (the tier-1 job only: while the second floor is built the house is lived in, no room is offered. James 2026-12-06 三合院擴建)
   const paidUntil = () => S()?.hotel?.until || 0;
   const paid = () => offers() && clock.total < paidUntil();
   const lines = []; // what was said here, newest last (for tests)

@@ -56,6 +56,7 @@ import { createRealty } from './realty.js';
 import { createBasement } from './basement.js';
 import { createExpand } from './expand.js';
 import { createReno } from './reno.js';
+import { createUpstairs } from './upstairs.js';
 import { CLOTHES, CAT_WEAR, PERSON_SLOTS, CAT_SLOTS, SLOT_NAMES, STYLE_NAMES, catWear, putOn } from './wardrobe.js';
 import { thumbOf } from './shop.js';
 import { LALA_FOOD, MATERIALS, STYLES } from './furniture.js';
@@ -77,8 +78,8 @@ import { createFestCity, decoFor, festIndex } from './festcity.js';
 import { createEventsBoard } from './events-board.js';
 import { createOffice } from './office.js';
 import { inCampus } from './campus.js';
-import { CATALOG, footprintOf } from './furniture.js';
-import { applySanheyuan, wantsApply } from './sanheyuan.js';
+import { CATALOG, footprintOf, BUILD_COST } from './furniture.js';
+import { applySanheyuan, wantsApply, jobOf } from './sanheyuan.js';
 const CATALOG_NAME = (id) => CATALOG[id].name;
 import { createAutopilot } from './autopilot.js';
 import { createShop, createDrawer } from './shop.js';
@@ -181,11 +182,13 @@ function bootSanheyuan() {
   if (wantsApply(save.data) === 'apply' && !save.data.sanheyuan.fail) {
     const pre = JSON.parse(JSON.stringify(save.data));
     delete pre.sanheyuan.job.apply;
-    save.snapshot('mark', '三合院擴建前（完工未入住）', pre);
+    // (the second floor has its own label. James 2026-12-06 三合院擴建)
+    save.snapshot('mark', jobOf(save.data)?.tier === 2 ? '加蓋二樓前（完工未開放）' : '三合院擴建前（完工未入住）', pre);
   }
-  const r = applySanheyuan(save.data, { fp: footprintOf, now: save.data.clock?.min ?? 0 });
+  // (cost: what a partition the staircase takes down gives back. James 2026-12-06 三合院擴建)
+  const r = applySanheyuan(save.data, { fp: footprintOf, cost: BUILD_COST, now: save.data.clock?.min ?? 0 });
   if (r.patch) { save.update(r.patch); save.flush(); } // (update first: flush alone writes nothing)
-  return r; // { tier, applied?, healed?, failed? }
+  return r; // { tier, from?, applied?, healed?, failed? }
 }
 const sanheyuanBoot = bootSanheyuan();
 let sharedPanel = null;
@@ -297,9 +300,11 @@ const input = createInput({
 // fade to black and back, for the elevator
 const fadeEl = $('fade');
 let fading = null;
-function fade(mid) {
+// `end` (optional): called once the picture is back (James 2026-12-06 三合院擴建: the stairs count
+// her rest from when she can see the floor she came onto)
+function fade(mid, end = null) {
   if (fading) return;
-  fading = { t: 0, mid, done: false };
+  fading = { t: 0, mid, done: false, end };
 }
 function updateFade(dt) {
   if (!fading) return;
@@ -308,7 +313,7 @@ function updateFade(dt) {
   if (!fading.done && fading.t >= T) { fading.done = true; fading.mid(); }
   const k = fading.t < T ? fading.t / T : Math.max(0, 1 - (fading.t - T - 0.25) / T);
   fadeEl.style.opacity = k.toFixed(3);
-  if (fading.t > T * 2 + 0.25) { fading = null; fadeEl.style.opacity = 0; }
+  if (fading.t > T * 2 + 0.25) { const end = fading.end; fading = null; fadeEl.style.opacity = 0; end?.(); }
 }
 
 let cookingRef = null;
@@ -540,7 +545,7 @@ function switchTo(kind, id, bought) {
 }
 const drawer = createDrawer({ panel: $('drawer'), tabs: $('drawer-tabs'), list: $('drawer-list'), home, save });
 // 施工: building the flat up from a bare shell (walls, doors, windows, floors, paint)
-const build = createBuild(scene, { city, world, save, game, camera, dom: renderer.domElement, home, player, lalaPos: () => (lala ? { x: lala.group.position.x - HOME.x, z: lala.group.position.z } : null) });
+const build = createBuild(scene, { city, world, save, game, camera, dom: renderer.domElement, home, player, lalaPos: () => (lala?.group.visible ? { x: lala.group.position.x - HOME.x, z: lala.group.position.z } : null) });
 home.setBlockers((r) => build.blocks(r), (ax, az, bx, bz) => build.crossesWall(ax, az, bx, bz));
 home.setPartitionFaces(() => build.wallFaces());
 home.setExtraComfort(() => { const st = build.stats(); return st.floorPts + st.doors * 2 + st.windows * 3 + (st.painted ? 5 : 0) - (atFamilyHome() ? kitchenRef?.penalty() || 0 : 0) - (hungerRef?.comfort() || 0) - (bathingRef?.comfort() || 0) + (atFamilyHome() ? upkeepRef?.comfort() || 0 : 0); }); // 家電保養 (James 2026-12-06): −1 a day per appliance left waiting, +5 with none // old dishes count against it (James 2026-12-05), only in the family's own house (2026-12-06)
@@ -794,7 +799,7 @@ function statusPanel() {
   const N = needs.state;
   const tips = [];
   // (James 2026-12-06 三合院擴建: while the crew has the house, home is 慢慢旅社 behind it)
-  const inn = !!renoRef?.busy();
+  const inn = !!renoRef?.closed(); // (not while the second floor is built: the house is lived in)
   if (N.food < 50) tips.push(inn ? '肚子餓：旅社大廳有碗可以吃飯（背包沒有食物也有一點免費乾乾）。' : '肚子餓：回家在碗那邊吃飯（背包要有乾乾、罐罐或肉泥）。');
   if (N.energy < 50) tips.push(inn ? '想睡：到屋後的慢慢旅社住一晚（100 條，住到隔天中午），或在大廳沙發免費瞇一下。' : '想睡：去床、紙箱、沙發或貓窩墊睡一下。');
   if (N.fun < 50) tips.push('無聊：玩毛線球、貓抓板、爬貓跳台、看魚缸，或出門逛逛。');
@@ -1447,7 +1452,9 @@ const S = save.data;
 // compound's outline (the 埕's trees and pond moved too) and in the moved 菜圃.
 {
   const hf = world.homeFrame;
-  const reveal = !!sanheyuanBoot.applied; // (this boot applied a tier)
+  // (this boot applied tier 1: the compound's outline grew. Tier 2 builds upward only, so a car
+  // parked in the 埕 stays where it is. James 2026-12-06 三合院擴建)
+  const reveal = !!sanheyuanBoot.applied && sanheyuanBoot.from === 0;
   const buried = (x, z, cat) => {
     if (hf.reserved(x, z, { farm: false, lobby: !cat })) return true;
     if (!reveal) return false;
@@ -2371,6 +2378,9 @@ function nearestInteractable() {
   let bestD = Infinity;
   for (const it of world.interactables) {
     if (it.enabled && !it.enabled()) continue;
+    // (三合院二樓, James 2026-12-06 三合院擴建: on the stairs and on the floor kept clear in front of them the
+    // stairs are what is pressed, whatever furniture stands beside them. Only upstairs.js gives a `first`.)
+    if (it.first && it.first(player.pos)) return it;
     if (it.test) {
       if (it.test(player.pos) && bestD > 0.5) { best = it; bestD = 0.5; }
       continue;
@@ -2532,31 +2542,47 @@ syncHouses = () => {
 syncHouses();
 atFamilyHome = () => realty.base === realty.family || (realty.active === 'basement' && realty.family === 'home');
 const elevator = world.interactables.find((i) => i.name === 'elevatorDown');
+// 三合院二樓 (James 2026-12-06 三合院擴建): the family lives downstairs and is not drawn in the three rooms
+// upstairs, but several of their lines only ask "is the cat indoors?" (高市長's 「借過一下～」 and 「我回來了～」,
+// the thank-yous…), so a bubble would hang in the empty room right above them. Up there nothing of theirs
+// is shown. Everywhere else, and in a house without a second floor, every bubble shows as before.
+const familySays = new Set([lala.item, lala.speaker, gao.item, gao.speaker]);
+{
+  const show = bubbles.show;
+  bubbles.show = (owner, text, height, seconds) => { if (familySays.has(owner) && upstairsRef?.isUp(realty.active)) return; show(owner, text, height, seconds); };
+}
 function onHouse() {
   const here = realty.active === realty.family;
   lala.setPresent(here);
   gao.setPresent(here);
-  if (elevator) elevator.label = realty.room ? expandRef?.backLabel() || '回屋裡' : realty.active === 'home' ? '出門到埕' : `出門（${realty.nameOf(realty.active)}）`;
+  if (upstairsRef?.isUp(realty.active)) for (const who of familySays) bubbles.drop(who); // (a line said on the way up does not follow the cat. James 2026-12-06 三合院擴建)
+  // (a wing room upstairs goes back to 正身二樓, not to the room below it. James 2026-12-06 三合院擴建)
+  if (elevator) elevator.label = upstairsRef?.backLabel() || (realty.room ? expandRef?.backLabel() || '回屋裡' : realty.active === 'home' ? '出門到埕' : `出門（${realty.nameOf(realty.active)}）`);
   basementRef?.drawStairs();
+  upstairsRef?.redraw();
   expandRef?.redraw();
 }
 let basementRef = null;
 let expandRef = null;
+let upstairsRef = null; // 三合院二樓 (James 2026-12-06 三合院擴建, upstairs.js), made after the crews further down
 let moneyRef = null; // { stocks, landlord }, made further down
 let civicRef = null; // 城市建設 (civic.js), made further down
 let visitorsRef = null;
 let stitchRef = null;
 let mrtRef = null;
 let shelterRef = null; // 動物之家 (shelter.js)
-if (elevator) elevator.enabled = () => realty.active !== 'basement';
+// (正身二樓, like the basement room, has no way out by the house door: the stairs are. James 2026-12-06 三合院擴建)
+if (elevator) elevator.enabled = () => realty.active !== 'basement' && realty.active !== 'home:up';
 realty.hooks.onSwitch = onHouse;
 onHouse();
 // in a home the family doesn't live in: ask them to move here
 world.interactables.push({
-  name: 'moveFamily', x: HOME.x + 4, z: -8.6, y: 0, r: 2.6,
+  // (James 2026-12-06 三合院擴建: a flight up to the second floor at the spot right of the door
+  // stands over (4, -8.6); only then is this on the other side of the door)
+  name: 'moveFamily', get x() { const b = save.data.house?.stairs?.[0]; return HOME.x + (b && b[0] < 4 && b[1] > 4 && b[2] < -8.6 && b[3] > -8.6 ? -4 : 4); }, z: -8.6, y: 0, r: 2.6,
   get label() { return `請拉拉和高市長搬來${realty.nameOf(realty.active)}住`; },
   enabled: () => world.isFlat(player.pos) && realty.active !== realty.family && realty.active !== 'basement' && !realty.room,
-  run: () => { if (!realty.moveFamily(realty.active)) { thoughts.say(realty.active === 'home' && renoRef?.busy() ? '等三合院完工再搬。' : '這間房子出租中，要先到慢慢房屋收回來，家人才能搬進來。'); return; } thoughts.say(home.has('bigBed') ? '拉拉和高市長搬過來了！' : '拉拉和高市長搬過來了！……這個家還沒有床，要擺一張雙人床（倉庫，或大遠百 1F 家具館）。'); setTimeout(() => phone.receive('lala', pick2(['新家好漂亮！謝謝小咪❤️', '搬家完成～我們的新家！', '市長說他要睡靠窗那邊😂'])), 2500); },
+  run: () => { if (!realty.moveFamily(realty.active)) { thoughts.say(realty.active === 'home' && renoRef?.closed() ? '等三合院完工再搬。' : '這間房子出租中，要先到慢慢房屋收回來，家人才能搬進來。'); return; } thoughts.say(home.has('bigBed') ? '拉拉和高市長搬過來了！' : '拉拉和高市長搬過來了！……這個家還沒有床，要擺一張雙人床（倉庫，或大遠百 1F 家具館）。'); setTimeout(() => phone.receive('lala', pick2(['新家好漂亮！謝謝小咪❤️', '搬家完成～我們的新家！', '市長說他要睡靠窗那邊😂'])), 2500); },
 });
 const pick2 = (a) => a[Math.floor(Math.random() * a.length)];
 // where the vehicles park
@@ -2582,6 +2608,7 @@ expandRef = expansion;
 const reno = createReno(scene, {
   world, save, clock, game, thoughts, phone, mail, audit, realty, home, build, player, expand: expansion, basement, trips, hotel, car, moto, lala, gao,
   wishes: () => wishesRef, landlord: () => landlord, bento: () => bento, // (made further down; asked only when the player does something)
+  upstairs: () => upstairsRef, // (the stair picker's outlines on the 正身's floor)
   isFamilyHome: () => world.isFlat(player.pos) && atFamilyHome(),
   dom: { panel: $('basement-pick') },
   setEditing,
@@ -2597,11 +2624,22 @@ const reno = createReno(scene, {
 renoRef = reno;
 expansion.setReno(reno);
 basement.setReno(reno);
+// ---- 三合院二樓 (James 2026-12-06 三合院擴建, upstairs.js): the flight in the 正身, the stairwell and
+// the two doorways upstairs, the travel between them. Keyed on the houses in the save, so a save
+// without a second floor makes nothing. Before the onHouse() below, which draws it ----
+const upstairs = createUpstairs(scene, {
+  world, city, save, realty, home, build, player, thoughts, camera,
+  reno: () => renoRef,
+  fade: (mid, end) => { if (fading) return false; fade(mid, end); return true; },
+  land: (p) => { player.teleport(p.pos, p.heading); placeCamera(0, true); persist(true); },
+  heading: () => cat.object.rotation.y, // (which way she faces: the stairs take the button in front of the first step only when she faces them)
+});
+upstairsRef = upstairs;
 // (a reload inside a room: the usual indoor spot is behind the back wall of the smaller rooms, and
-// the way out was labelled before the rooms were known)
-if (realty.room && world.isFlat(player.pos)) player.teleport(world.places.flat.pos, world.places.flat.heading);
+// the way out was labelled before the rooms were known. In 正身二樓 she starts on the landing.)
+if (realty.room && world.isFlat(player.pos)) { const p = upstairs.bootSpot() || world.places.flat; player.teleport(p.pos, p.heading); }
 onHouse();
-if (elevator) { const out = elevator.run; elevator.run = (g) => (realty.room ? expansion.leave() : out(g)); }
+if (elevator) { const out = elevator.run; elevator.run = (g) => (upstairs.isUp(realty.active) ? upstairs.leave() : realty.room ? expansion.leave() : out(g)); }
 {
   // 布置 → 施工 → 擴建: the same offer without walking up to the wall
   const b = document.createElement('button');
@@ -2867,6 +2905,7 @@ function frame(now) {
   basement.update(dt);
   expansion.update(dt);
   reno.update(dt);
+  upstairs.update(dt, inp); // (inp: walking up the flight carries her upstairs. James 2026-12-06 三合院擴建)
   moneyRef?.stocks.update(dt);
   moneyRef?.gold?.update(dt);
   moneyRef?.bank?.update(dt);
@@ -3232,7 +3271,7 @@ partnerHome = createPartnerHome({ scene, city, shared, myHomeAt: HOME_AT });
 document.querySelectorAll('#world-emotes button').forEach((b) => { b.onclick = () => presence.emote(b.dataset.k); });
 // ---- what the cat gets flies into the backpack / the 🐟 counter (James 2026-12-04) ----
 const gains = createGains({ save, bagEl: bagBtn, fishEl, iconByName, matName: (k) => MATERIALS[k]?.name || k });
-window.__game = { get partnerHome() { return partnerHome; }, hotel, reno, craft, temple, outing, get upkeep() { return upkeepRef; }, get keeper() { return keeperRef; }, minimap, get mrt() { return mrtRef; }, shared, get presence() { return presence; }, get sharedPanel() { return sharedPanel; }, collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, headlines, get sell() { return moneyRef?.sell; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
+window.__game = { get partnerHome() { return partnerHome; }, hotel, reno, upstairs, craft, temple, outing, get upkeep() { return upkeepRef; }, get keeper() { return keeperRef; }, minimap, get mrt() { return mrtRef; }, shared, get presence() { return presence; }, get sharedPanel() { return sharedPanel; }, collect, nian, bento, get bentoStall() { return bentoStall; }, eventsBoard, get shelter() { return shelterRef; }, get visitors() { return visitorsRef; }, get stitch() { return stitchRef; }, career, get civic() { return civicRef; }, headlines, get sell() { return moneyRef?.sell; }, festivals, festCity, explore, fishing, stocks, gold, bank, landlord, courtyard, fppChase: FPP_CHASE, camera, getIn, getOut, setFpp: (on) => { viewFpp.checked = on; viewFpp.onchange(); }, get fppT() { return fppT; }, gains, sideJobs, luck, affinity, kitchen: kitchenRef, wishes: wishesRef, hunger: hungerRef, bathing: bathingRef, homeLevel: homeLevelRef, allowance: allowanceRef, cinema, gachaCounter, mallFront, THREE, scene, renderer, expand: expansion, album, alumni: alumniRef, mail, walkPilot, goByMap, basement, realty, parks, stalls, fuel, drawPhoto, trips, mall2, applyWear, openDress, gao, farm, office, build, clock, callVehicle, summonPilot, get summon() { return summon; }, phone, classroom, env, view, lala, player, cat, world, city, camera, car, moto, game, autopilot, destinations, needs, mallInside, traffic, people, save, pickups, events, home, shop };
 // 檢查更新 in the menu (James 2026-12-05: 有沒有主動檢查版本更新的按鈕)
 $('btn-update-check').onclick = async () => {
   $('menu').classList.remove('show');

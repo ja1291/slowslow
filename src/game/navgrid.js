@@ -331,3 +331,18 @@ export function pathOut(b, sx, sz, tx, tz) {
   const bi = best % NX;
   return findPath(b, X0 + bi * G, Z0 + ((best - bi) / NX) * G, tx, tz);
 }
+
+// How many path squares the front door reached BEFORE that it does not reach AFTER (James
+// 2026-12-06 三合院擴建: the squares a staircase cuts off, for the preview's warning). `before` and
+// `after` are rect lists as blockedGridOf takes them ([x0, x1, z0, z1, pad]); the squares the
+// new things themselves cover (blocked after) are not counted. sh = the room's shell.
+export function lostCells(sh, before, after, from = [0, -7.5]) {
+  const nav = navOf(sh);
+  const b0 = blockedGridOf(nav, before);
+  const b1 = blockedGridOf(nav, after);
+  const r0 = flood(b0, from[0], from[1]);
+  const r1 = flood(b1, from[0], from[1]);
+  let n = 0;
+  for (let k = 0; k < r0.length; k++) if (r0[k] && !r1[k] && !b1[k]) n++;
+  return n;
+}

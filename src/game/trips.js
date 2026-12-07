@@ -1,6 +1,6 @@
 import { freeFurniture } from './audit.js';
 import { dressLook } from './wardrobe.js';
-import { jobOf } from './sanheyuan.js';
+import { closedJob } from './sanheyuan.js';
 
 // Trips (James 2026-12-04, after 旅行青蛙): now and then 拉拉 and 高市長 go off somewhere — a day
 // out in Taiwan, or abroad for a few days to one of 30 places. While they're gone the house is
@@ -103,7 +103,7 @@ export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHo
     const m = clock.dayMin;
     const weekend = ((clock.day - 1) % 7) >= 5;
     if (st.active || st.plan) return;
-    if (jobOf(save.data)) return; // (James 2026-12-06 三合院擴建: the crew is at the house, nobody plans anything new)
+    if (closedJob(save.data)) return; // (James 2026-12-06 三合院擴建: the crew has the house closed, nobody plans anything new; not while the second floor is built, the house is lived in then)
     if (st.rolled === clock.day) return;
     if (m < 455 || m > 560) return;
     st.rolled = clock.day;
@@ -199,7 +199,7 @@ export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHo
   // (James 2026-12-06 三合院擴建) The words that ask after home ask after the inn instead; once the
   // crew is done (the job is gone, they are on their way back) they ask about the new house.
   function renoAsk(gao = false) {
-    if (!jobOf(save.data)) return gao ? '新家驗收過了嗎？回去市長要親自看看。' : '聽說完工了！新家漂不漂亮？我們快到家了～';
+    if (!closedJob(save.data)) return gao ? '新家驗收過了嗎？回去市長要親自看看。' : '聽說完工了！新家漂不漂亮？我們快到家了～';
     return gao ? pick(['師傅有沒有準時來？', '旅社的沙發不要抓喔。']) : pick(['旅社住得習慣嗎？', '師傅有沒有準時來？', '旅社的沙發不要抓喔。']);
   }
   // They leave because of the work, the moment the crew is paid. Only the save and the two walkers
@@ -314,7 +314,7 @@ export function createTrips({ save, clock, phone, lala, gao, home, bubbles, isHo
     // (三合院擴建: a trip for the work ends when reno.js says so; its far-off `end` is only a last net)
     // (while the job is still in the save, finished or not, the house is closed: the net waits a day
     // more, and reno.js brings them home after the door. James 2026-12-06 三合院擴建)
-    if (clock.total >= a.end && a.reno && jobOf(save.data)) { a.end = clock.total + 1440; persist(); return; }
+    if (clock.total >= a.end && a.reno && closedJob(save.data)) { a.end = clock.total + 1440; persist(); return; } // (closedJob: a second-floor job begun before they are back does not keep them away)
     if (clock.total >= a.end) { if (a.reno) endReno({ seen: false }); else comeHome(); return; }
     if (a.outing) {
       const o = outing();

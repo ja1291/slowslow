@@ -52,7 +52,8 @@ function paint(geo, color) {
   g.setAttribute('color', new THREE.BufferAttribute(a, 3));
   return g;
 }
-function bag() {
+// (exported: upstairs.js builds the flight up to the second floor the same way. James 2026-12-06 三合院擴建)
+export function bag() {
   const list = [];
   const put = (geo, color, x, y, z, rot) => {
     if (rot) geo.rotateX(rot[0] || 0).rotateY(rot[1] || 0).rotateZ(rot[2] || 0);

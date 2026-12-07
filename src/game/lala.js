@@ -7,6 +7,7 @@ import { HOME } from './world.js';
 import { LALA_FOOD, CATALOG, MATERIALS, rotPoint, BED_LIE, BED_TOP } from './furniture.js';
 import { G, PAD, NAV0, navOf, gridFor, cellOf, freeCell, findPath, pathOut, flood } from './navgrid.js';
 import { shellOf } from './build.js';
+import { UP_IDS } from './sanheyuan.js';
 
 // 拉拉: 林慢慢's human (James 2026-12-04). She lives in the flat and keeps to her own day:
 // asleep in bed at night, otherwise watching TV from the beanbag, scrolling her phone, working at
@@ -1808,7 +1809,11 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
     }
     const gm = Math.max(0, now - lastMin); // game minutes since last frame
     lastMin = now;
-    const asleep = state.kind === 'do' && state.act === 'sleep';
+    // (小咪 asleep in a room of the second floor: nobody is seen downstairs and her routine stands
+    // still in whatever she was doing, so through her bedtime she counts as asleep. Otherwise a night
+    // upstairs would cost her four times the hunger and she would ask for food at 3 a.m.
+    // James 2026-12-06 三合院擴建)
+    const asleep = (state.kind === 'do' && state.act === 'sleep') || (!present && UP_IDS.includes(save.data.realty?.active) && sleepTime());
     // 家人別吵!! (James 2026-12-05, buffs.js): she gets hungry half as fast, so half the meals
     const calm = buffOn('familyHunger');
     st.hunger = Math.max(3, st.hunger - (gm / 60) * (asleep ? 2 : 8) * (calm ? 0.5 : 1));
@@ -2439,6 +2444,7 @@ export function createLala(scene, { door = null, city, home, bubbles, needs, pla
 
   return {
     update, item, solid, group: L.group, options, petMe, goSleep, eatWith,
+    get speaker() { return speaker; }, // (James 2026-12-06 三合院擴建: what her bubbles hang on, as gao.js gives his)
     // 做飯、洗碗 (James 2026-12-05): off to the stove or the sink; `done` once it's finished there
     chore(kind, done, at = null) { collectAt = at; if (!(kind === 'collect' ? collectSpot() : choreSpot(kind))) return false; choreDone = done; go(kind); return true; },
     get choreAct() { return state.act === 'cook' || state.act === 'wash' ? state.act : null; },

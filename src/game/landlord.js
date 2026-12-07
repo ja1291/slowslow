@@ -63,8 +63,9 @@ export function createLandlord({ save, clock, realty, world, player, mail, thoug
   // it, so it only counts while she is really indoors.
   const indoors = () => (player ? world.isFlat(player.pos) : true);
   // (the 三合院 while the crew is enlarging it, = reno.busy(): one job at a time, and the family is
-  // only away for the work. James 2026-12-06 三合院擴建)
-  const why = (id) => (!realty.built(id) ? '還沒蓋好' : id === 'home' && jobOf(save.data) ? '施工中，等完工再出租' : id === R().family ? '家人住在這裡，要先請他們搬到別間' : realty.base === id && indoors() ? '小咪還在屋裡' : '');
+  // only away for the work. James 2026-12-06 三合院擴建; the second floor finished and not yet
+  // opened says so, review round 1)
+  const why = (id) => (!realty.built(id) ? '還沒蓋好' : id === 'home' && jobOf(save.data) ? (jobOf(save.data).tier === 2 ? (jobOf(save.data).ready ? '二樓蓋好了，先去看看二樓再出租' : '正在加蓋二樓，等完工再出租') : '施工中，等完工再出租') : id === R().family ? '家人住在這裡，要先請他們搬到別間' : realty.base === id && indoors() ? '小咪還在屋裡' : '');
   function persist() { save.update({ realty: R() }); save.flush(); onChange?.(); }
   function start(id) {
     if (isLet(id) || why(id)) return false;

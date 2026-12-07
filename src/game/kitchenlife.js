@@ -9,7 +9,7 @@
 // 3. Washing needs a sink (流理台) or a 洗碗機. The cat can do it (about 5 game minutes), or ask:
 //    拉拉 says yes about 1 time in 20, 高市長 about 1 in 2–3; they take about 10 game minutes.
 import { play } from './sfx.js';
-import { jobOf } from './sanheyuan.js';
+import { closedJob } from './sanheyuan.js';
 import * as THREE from 'three';
 import { HOME } from './world.js';
 import { rotPoint } from './furniture.js';
@@ -169,7 +169,8 @@ export function createKitchenLife({ scene, save, clock, home, lala, gao, affinit
   // get in to wash up, so a pile left before the work neither smells nor costs comfort, and the
   // days the house was closed are taken off its age when the family comes back (s.held = the last
   // day already taken off; kept in the save because the new house is moved into by a reload).
-  const closed = () => { const j = jobOf(save.data); return !!j && (j.tier || 1) === 1 && fam() === 'home'; };
+  // (closedJob: the tier-1 job only. While the second floor is built the family is at home and the dishes go on as usual)
+  const closed = () => !!closedJob(save.data) && fam() === 'home';
   function hold() {
     const s = S();
     const c = closed();

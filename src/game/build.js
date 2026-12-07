@@ -1059,7 +1059,8 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     const pts = room.map(([i, j]) => mid(i, j));
     const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
     const cz = pts.reduce((a, p) => a + p[1], 0) / pts.length;
-    const feet = (home.footprints?.() || []);
+    // (the flight up, its foot, the stairwell upstairs: never a spot to be put back on. James 2026-12-06 三合院擴建)
+    const feet = [...(home.footprints?.() || []), ...(S().stairs || [])];
     const free = (p) => !feet.some((r) => p[0] > r[0] - 0.6 && p[0] < r[1] + 0.6 && p[1] > r[2] - 0.6 && p[1] < r[3] + 0.6);
     const near = (a, b) => Math.hypot(a[0] - cx, a[1] - cz) - Math.hypot(b[0] - cx, b[1] - cz);
     const open = pts.filter(free).sort(near);
@@ -1117,6 +1118,10 @@ export function createBuild(scene, { city, world, save, game, camera, dom, home,
     blockRects() {
       const out = [];
       for (const k of walls) { if (doors.has(k)) out.push(...postRects(k)); else out.push(edgeRect(k)); }
+      // (the solid flight up to the second floor, or the stairwell upstairs: nobody walks through
+      // it. Never house.stair, the basement's, so a house without a second floor gives today's list.
+      // James 2026-12-06 三合院擴建)
+      if (S().stairs?.[0]) out.push(S().stairs[0]);
       return out;
     },
     // take down any partition standing in a rect (a doorway to a new room goes there); the
