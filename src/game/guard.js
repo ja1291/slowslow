@@ -277,7 +277,7 @@ export function createGuard({ onBlock = () => {}, onWarn = () => {}, say = () =>
 
   // ---------- settings panel (選單 → 🌙 作息守護) ----------
   let panel = null;
-  const capOpts = [30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
+  const capOpts = [30, 45, 60, 75, 90, 120, 150, 180, 240, 300, 360, 420, 480, 540, 600, 660, 720]; // up to 12 h (James 2026-12-07)
   const sel = (v) => capOpts.map((n) => `<option value="${n}"${n === v ? ' selected' : ''}>${hm(n)}</option>`).join('');
   function statusText() {
     if (!S.on) return '目前沒有開啟，可以隨時玩。';
