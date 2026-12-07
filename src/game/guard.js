@@ -104,10 +104,18 @@ export function createGuard({ save = null, onBlock = () => {}, onWarn = () => {}
   // site), so setting the phone's clock forward or back no longer moves the curfew. The hours are
   // read in the time zone the parent saved, so changing the phone's time zone doesn't either.
   // Checked at start, every 10 minutes, when the page comes back, and right away when the phone's
-  // clock jumps (Date.now() drifting away from performance.now()). Offline: the phone's own clock,
-  // with the old 「時間被調回去」 check.
+  // clock jumps (Date.now() drifting away from performance.now()).
+  // 沒網路就不能玩 (James 2026-12-07 「沒網路理論上本來就不能玩不是嗎」): the game itself opens
+  // offline (sw.js keeps the last copy, and an open tab keeps running when the Wi-Fi drops), so with
+  // 作息守護 on the time MUST come from the server: two failed checks in a row (a few seconds apart)
+  // show 小咪 sleeping 「小咪在等網路」; it retries every 15 s and as soon as the phone is online.
+  // A parent's PIN can let this session go on without a connection.
   let offset = 0; // server − device, ms
   let serverOk = false;
+  let net = 'pending'; // 'pending' (first check running) | 'ok' | 'down'
+  let netFails = 0;
+  let retry = 0;
+  let offlinePass = false;
   let checking = null;
   const drift0 = () => Date.now() - performance.now();
   let drift = drift0();
@@ -118,16 +126,25 @@ export function createGuard({ save = null, onBlock = () => {}, onWarn = () => {}
         const base = (import.meta.env && import.meta.env.BASE_URL) || '/';
         const t0 = Date.now();
         const p0 = performance.now();
-        const r = await fetch(`${base}mail.json?time=${t0}`, { method: 'HEAD', cache: 'no-store' });
+        const ac = new AbortController();
+        const kill = setTimeout(() => ac.abort(), 8000);
+        const r = await fetch(`${base}mail.json?time=${t0}`, { method: 'HEAD', cache: 'no-store', signal: ac.signal }).finally(() => clearTimeout(kill));
         const half = (performance.now() - p0) / 2;
         const srv = Date.parse(r.headers.get('date') || '');
-        if (!Number.isFinite(srv)) return;
+        if (!Number.isFinite(srv)) throw new Error('no server time');
         const off = srv + 500 - (t0 + half); // the header is whole seconds: aim for the middle
         offset = Math.abs(off) > 90000 ? off : 0; // within 1.5 min is just a slightly fast phone
         serverOk = true;
+        net = 'ok';
+        netFails = 0;
         drift = drift0();
         if ((S.maxSeen || 0) > Date.now() + offset) S.maxSeen = Date.now() + offset; // the server's time is right: forget a time from a clock set forward
-      } catch { /* offline: the phone's clock */ } finally { checking = null; }
+      } catch {
+        netFails++;
+        if (netFails >= 2) net = 'down';
+        clearTimeout(retry);
+        if (S.on) retry = setTimeout(() => checkTime().then(() => tick()), netFails >= 2 ? 15000 : 3000);
+      } finally { checking = null; }
     })();
     return checking;
   }
@@ -135,7 +152,7 @@ export function createGuard({ save = null, onBlock = () => {}, onWarn = () => {}
   const tzOf = () => (Number.isFinite(S.tz) ? S.tz : new Date().getTimezoneOffset());
   const wall = (t = trusted()) => new Date(t - tzOf() * 60000); // read with getUTC*: the family's wall clock
 
-  let blocked = null; // null | 'curfew' | 'cap' | 'clock'
+  let blocked = null; // null | 'curfew' | 'cap' | 'clock' | 'offline'
   let lastTick = performance.now();
   let dirty = 0;
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* full or private */ } dirty = 0; try { toSave(); } catch { /* save not ready */ } };
@@ -201,6 +218,10 @@ export function createGuard({ save = null, onBlock = () => {}, onWarn = () => {}
       q('.gn-title').textContent = '今天玩得好開心！';
       q('.gn-line').textContent = `今天的遊戲時間（${hm(capMin() + (S.used.extra || 0) / 60)}）用完囉，小咪也累了，先去睡個好覺。`;
       q('.gn-when').textContent = `${resumeText('cap')}再來陪小咪`;
+    } else if (r === 'offline') {
+      q('.gn-title').textContent = '小咪在等網路';
+      q('.gn-line').textContent = '開著作息守護的時候，要連上網路才能確認現在幾點。小咪先趴著打個盹，連上網路就會自動繼續。';
+      q('.gn-when').textContent = '';
     } else if (r === 'clock') {
       q('.gn-title').textContent = '咦，時鐘怪怪的';
       q('.gn-line').textContent = '這台裝置的時間好像被調回去了，小咪搞不清楚現在幾點。把時間調回正確的就能繼續玩。';
@@ -240,6 +261,7 @@ export function createGuard({ save = null, onBlock = () => {}, onWarn = () => {}
     const d = wall(now);
     // the clock was set back (only matters when the server can't be asked)
     if (!serverOk && S.maxSeen && now < S.maxSeen - TOL) { setBlocked('clock'); return; }
+    if (net === 'down' && !offlinePass) { setBlocked('offline'); return; }
     if (now > S.maxSeen) { S.maxSeen = now; dirty = 1; }
     const day = dayKey(d);
     if (S.used.day !== day) { S.used = { day, sec: 0, extra: 0 }; S.warned = {}; dirty = 1; }
@@ -270,7 +292,8 @@ export function createGuard({ save = null, onBlock = () => {}, onWarn = () => {}
   }
   setInterval(tick, 1000);
   setInterval(() => { if (S.on) checkTime(); }, 10 * 60000);
-  addEventListener('online', () => checkTime());
+  addEventListener('online', () => { if (S.on) checkTime().then(() => tick()); });
+  addEventListener('offline', () => { if (S.on) checkTime().then(() => tick()); });
   if (S.on) checkTime().then(() => tick());
   addEventListener('pagehide', store);
   document.addEventListener('visibilitychange', () => { lastTick = performance.now(); if (document.hidden) { store(); toSave(); } else { if (S.on) checkTime().then(() => tick()); tick(); } });
@@ -340,7 +363,7 @@ export function createGuard({ save = null, onBlock = () => {}, onWarn = () => {}
     if (!r) return;
     const box = document.createElement('div');
     box.className = 'ui-scrim guard-scrim';
-    const opts = r === 'clock' ? [['ok', '時間沒問題，繼續玩']] : [['15', '再玩 15 分鐘'], ['30', '再玩 30 分鐘'], ['all', r === 'curfew' ? '今晚不限制' : '今天不限制']];
+    const opts = r === 'clock' ? [['ok', '時間沒問題，繼續玩']] : r === 'offline' ? [['net', '這次不用網路，繼續玩']] : [['15', '再玩 15 分鐘'], ['30', '再玩 30 分鐘'], ['all', r === 'curfew' ? '今晚不限制' : '今天不限制']];
     box.innerHTML = `<div class="guard-card"><h3>家長解鎖</h3><div class="guard-opts">${opts.map(([k, t]) => `<button type="button" class="chip buy" data-o="${k}">${t}</button>`).join('')}<button type="button" class="chip" data-x>關閉</button></div></div>`;
     document.body.appendChild(box);
     box.addEventListener('click', (e) => {
@@ -351,6 +374,7 @@ export function createGuard({ save = null, onBlock = () => {}, onWarn = () => {}
       if (!o) return;
       const now = trusted();
       if (o === 'ok') S.maxSeen = now;
+      else if (o === 'net') offlinePass = true;
       else if (r === 'curfew') {
         if (o === 'all') { const m = nowMin(wall(now)); const to = toMin(S.curfew.to); S.snooze = now + (((to - m + 1440) % 1440) || 1440) * 60000; } else S.snooze = now + Number(o) * 60000;
       } else if (r === 'cap') S.used.extra = (S.used.extra || 0) + (o === 'all' ? 24 * 3600 : Number(o) * 60);
@@ -383,7 +407,7 @@ export function createGuard({ save = null, onBlock = () => {}, onWarn = () => {}
       <div class="gs-sec"><label class="gs-row"><input type="checkbox" data-f="cap"${c.cap.on ? ' checked' : ''}> <b>每天可以玩多久</b></label>
         <div class="gs-row gs-sub">平日（一～五）<select data-f="weekday">${sel(c.cap.weekday)}</select></div><div class="gs-row gs-sub">假日（六、日）<select data-f="weekend">${sel(c.cap.weekend)}</select></div>
         <p class="gs-note">剩 10、3、1 分鐘時會提醒，讓孩子把手上的事收尾。</p></div>
-      <p class="gs-note">有網路時會跟伺服器核對時間，改手機時間或時區都沒用；沒網路時用手機時間，被調回去會先停下來。有登入 Google 的話，設定和今天玩了多久會跟著雲端存檔走，換手機、換瀏覽器、清除資料都一樣有效。停下來的時候，遊戲裡的時間也一起暫停，不會被扣房租、不會餓肚子。</p>
+      <p class="gs-note">會跟伺服器核對時間，改手機時間或時區都沒用；開著作息守護時要連上網路才能玩。有登入 Google 的話，設定和今天玩了多久會跟著雲端存檔走，換手機、換瀏覽器、清除資料都一樣有效。停下來的時候，遊戲裡的時間也一起暫停，不會被扣房租、不會餓肚子。</p>
       <div class="gs-foot"><button type="button" class="chip" data-pin>${c.pin ? '更改家長密碼' : '設定家長密碼'}</button><button type="button" class="chip buy" data-save>儲存</button></div>` : `
       <div class="gs-foot"><button type="button" class="chip buy" data-edit>${S.on ? '家長修改設定' : '開始設定'}</button></div>`}
     </div>`;
@@ -450,7 +474,7 @@ export function createGuard({ save = null, onBlock = () => {}, onWarn = () => {}
     // tests: replace the settings, reset the clock memory
     _set(p) { S = { ...S, ...p }; store(); tick(); },
     _reload() { S = load(); tick(); },
-    get timeInfo() { return { offset, serverOk }; },
+    get timeInfo() { return { offset, serverOk, net, fails: netFails }; },
     checkTime,
   };
 }
