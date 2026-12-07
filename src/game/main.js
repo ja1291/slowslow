@@ -40,6 +40,7 @@ import { createNeeds } from './needs.js';
 import { createLala } from './lala.js';
 import { createGao } from './gao.js';
 import { startUpdateCheck } from './update-check.js';
+import { createGuard } from './guard.js';
 import { setupInstall } from './install.js';
 import { createWalkPilot } from './walkpilot.js';
 import { hingeDoor, through, pairDoor } from './doors.js';
@@ -3006,8 +3007,19 @@ $('report-send').onclick = async () => {
   $('report-send').disabled = false;
   if (ok) { box.value = ''; reportShot = null; $('report').classList.remove('show'); }
 };
+// 作息守護 (James 2026-12-07, guard.js): 禁玩時段 + 每日時數 on this device's clock. While it blocks,
+// frame() is not called at all, so the game clock, rent, hunger and every timer in the world wait.
+const guard = createGuard({
+  say: (t) => thoughts.say(t),
+  onWarn: () => { try { if (!player.restKind()) player.setMood('sleepy', 4); sfx.meow?.(); } catch { /* still loading */ } },
+  onBlock: () => { try { persist(true); save.flush?.(); cloud.upload?.()?.catch?.(() => {}); } catch (e) { console.warn('guard save', e); } },
+});
+window.__guard = guard;
+setTimeout(() => guard.firstRun(), 6000);
+$('btn-guard').onclick = () => { $('menu').classList.remove('show'); guard.open(); };
 const frameErrs = new Set();
 renderer.setAnimationLoop((now) => {
+  if (guard.blocked) { timer.update(now); return; } // asleep: nothing moves, nothing is drawn
   try {
     frame(now);
   } catch (e) {
