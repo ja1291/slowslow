@@ -304,6 +304,16 @@ export function createCloud({ save, onStatus = () => {} }) {
       if (!(await migrate(cloud))) await slim(cloud);
       const theirs = JSON.parse(cloud.json);
       const mine = save.data;
+      // 作息守護跟著帳號走 (James 2026-12-07): whichever save wins below, the parent's newest lock
+      // settings and today's larger used time are kept, so 「用這台裝置的進度」 can't drop the lock
+      if (theirs.guard && (theirs.guard.setAt || 0) > (mine.guard?.setAt || 0)) save.update({ guard: theirs.guard });
+      else if (mine.guard && (mine.guard.setAt || 0) > (theirs.guard?.setAt || 0)) theirs.guard = mine.guard;
+      {
+        const a = mine.guardUsed;
+        const b = theirs.guardUsed;
+        const best = !a ? b : !b ? a : a.day !== b.day ? (a.day > b.day ? a : b) : { day: a.day, sec: Math.max(a.sec || 0, b.sec || 0), extra: Math.max(a.extra || 0, b.extra || 0) };
+        if (best) { save.update({ guardUsed: best }); theirs.guardUsed = best; }
+      }
       const cloudNewer = cloud.savedAt > Math.max(loadedAt, lastUploaded) + 2000;
       // this device has barely been played (a new phone, or just started over here before signing
       // in) and the account has real progress: take the account's save, no question to get wrong

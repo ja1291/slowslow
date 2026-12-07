@@ -3010,6 +3010,7 @@ $('report-send').onclick = async () => {
 // 作息守護 (James 2026-12-07, guard.js): 禁玩時段 + 每日時數 on this device's clock. While it blocks,
 // frame() is not called at all, so the game clock, rent, hunger and every timer in the world wait.
 const guard = createGuard({
+  save,
   say: (t) => thoughts.say(t),
   onWarn: () => { try { if (!player.restKind()) player.setMood('sleepy', 4); sfx.meow?.(); } catch { /* still loading */ } },
   onBlock: () => { try { persist(true); save.flush?.(); cloud.upload?.()?.catch?.(() => {}); } catch (e) { console.warn('guard save', e); } },

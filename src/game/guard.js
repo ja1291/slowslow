@@ -27,16 +27,18 @@ const DEF = () => ({
   cap: { on: false, weekday: 90, weekend: 180 }, // minutes
   used: { day: '', sec: 0, extra: 0 },
   maxSeen: 0,
+  tz: null, // the family's time zone (minutes, as getTimezoneOffset) fixed when the parent saves
+  setAt: 0, // when a parent last saved the settings: the newest copy wins (this device / the save)
   snooze: 0, // parent's 「再玩一下」 during the night window: until this time
   warned: {},
 });
 
 const pad = (n) => String(n).padStart(2, '0');
-const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dayKey = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 const toMin = (s) => { const [h, m] = String(s || '0:0').split(':').map(Number); return ((h || 0) * 60 + (m || 0)) % 1440; };
-const nowMin = (d = new Date()) => d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+const nowMin = (d) => d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60;
 export const inWindow = (m, from, to) => (from === to ? false : from < to ? m >= from && m < to : m >= from || m < to);
-const weekend = (d = new Date()) => d.getDay() === 0 || d.getDay() === 6;
+const weekend = (d) => d.getUTCDay() === 0 || d.getUTCDay() === 6;
 export const hm = (min) => { min = Math.max(0, Math.round(min)); const h = Math.floor(min / 60); const m = min % 60; return h ? (m ? `${h} 小時 ${m} 分` : `${h} 小時`) : `${m} 分鐘`; };
 // not cryptography, just so the digits are not readable in storage
 const hash = (pin) => { let h = 2166136261; for (const c of `slowslow:${pin}`) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); };
@@ -58,18 +60,91 @@ const LALA_BED = (t) => [`拉拉：「快 ${t} 囉，該準備睡覺了～」`, 
 const CAP_LINES = ['拉拉：「今天玩得差不多囉，把手上的事收個尾吧。」', '拉拉：「眼睛要休息一下了，快收尾喔。」'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-export function createGuard({ onBlock = () => {}, onWarn = () => {}, say = () => {} } = {}) {
+export function createGuard({ save = null, onBlock = () => {}, onWarn = () => {}, say = () => {} } = {}) {
   let S = load();
-  let blocked = null; // null | 'curfew' | 'cap' | 'clock'
-  let lastTick = Date.now();
-  let dirty = 0;
-  const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* full or private */ } dirty = 0; };
+  // ---------- 跟著存檔走 (James 2026-12-07 「跟著存檔走…主要是防止同一個帳號有漏洞可繞」) ----------
+  // The parent's settings and today's used time are also kept in the save (`guard`, `guardUsed`),
+  // so they travel with the Google account's cloud save: another phone, another browser or
+  // clearing the site data brings the lock back as soon as the account's save is loaded. Whichever
+  // copy a parent saved last (setAt) wins; used time is the larger of the two for the same day.
+  const CONF = ['on', 'pin', 'curfew', 'cap', 'tz', 'setAt'];
+  function absorb(d) {
+    if (!d) return false;
+    let changed = false;
+    const g = d.guard;
+    if (g && (g.setAt || 0) > (S.setAt || 0)) {
+      for (const k of CONF) if (g[k] !== undefined) S[k] = JSON.parse(JSON.stringify(g[k]));
+      S.asked = true;
+      changed = true;
+    }
+    const u = d.guardUsed;
+    if (u && u.day) {
+      if (u.day > (S.used.day || '')) { S.used = { day: u.day, sec: u.sec || 0, extra: u.extra || 0 }; changed = true; }
+      else if (u.day === S.used.day && ((u.sec || 0) > S.used.sec + 1 || (u.extra || 0) > (S.used.extra || 0))) {
+        S.used.sec = Math.max(S.used.sec, u.sec || 0);
+        S.used.extra = Math.max(S.used.extra || 0, u.extra || 0);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+  function toSave() {
+    if (!save) return;
+    const g = {};
+    for (const k of CONF) g[k] = S[k];
+    const cur = save.data.guard;
+    if (!cur || (cur.setAt || 0) < (S.setAt || 0)) save.update({ guard: JSON.parse(JSON.stringify(g)) });
+    const u = save.data.guardUsed;
+    if (S.used.day && (!u || u.day !== S.used.day || Math.abs((u.sec || 0) - S.used.sec) >= 10 || (u.extra || 0) !== (S.used.extra || 0))) save.update({ guardUsed: { day: S.used.day, sec: Math.round(S.used.sec), extra: S.used.extra || 0 } });
+  }
+  if (save) absorb(save.data);
 
-  const capMin = (d = new Date()) => (weekend(d) ? S.cap.weekend : S.cap.weekday);
+  // ---------- 時間檢查 (James 2026-12-07 「時間檢查也需要」) ----------
+  // When online, the time comes from the web server (the Date header of a tiny request to this
+  // site), so setting the phone's clock forward or back no longer moves the curfew. The hours are
+  // read in the time zone the parent saved, so changing the phone's time zone doesn't either.
+  // Checked at start, every 10 minutes, when the page comes back, and right away when the phone's
+  // clock jumps (Date.now() drifting away from performance.now()). Offline: the phone's own clock,
+  // with the old 「時間被調回去」 check.
+  let offset = 0; // server − device, ms
+  let serverOk = false;
+  let checking = null;
+  const drift0 = () => Date.now() - performance.now();
+  let drift = drift0();
+  async function checkTime() {
+    if (checking) return checking;
+    checking = (async () => {
+      try {
+        const base = (import.meta.env && import.meta.env.BASE_URL) || '/';
+        const t0 = Date.now();
+        const p0 = performance.now();
+        const r = await fetch(`${base}mail.json?time=${t0}`, { method: 'HEAD', cache: 'no-store' });
+        const half = (performance.now() - p0) / 2;
+        const srv = Date.parse(r.headers.get('date') || '');
+        if (!Number.isFinite(srv)) return;
+        const off = srv + 500 - (t0 + half); // the header is whole seconds: aim for the middle
+        offset = Math.abs(off) > 90000 ? off : 0; // within 1.5 min is just a slightly fast phone
+        serverOk = true;
+        drift = drift0();
+        if ((S.maxSeen || 0) > Date.now() + offset) S.maxSeen = Date.now() + offset; // the server's time is right: forget a time from a clock set forward
+      } catch { /* offline: the phone's clock */ } finally { checking = null; }
+    })();
+    return checking;
+  }
+  const trusted = () => Date.now() + offset;
+  const tzOf = () => (Number.isFinite(S.tz) ? S.tz : new Date().getTimezoneOffset());
+  const wall = (t = trusted()) => new Date(t - tzOf() * 60000); // read with getUTC*: the family's wall clock
+
+  let blocked = null; // null | 'curfew' | 'cap' | 'clock'
+  let lastTick = performance.now();
+  let dirty = 0;
+  const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* full or private */ } dirty = 0; try { toSave(); } catch { /* save not ready */ } };
+
+  const capMin = (d = wall()) => (weekend(d) ? S.cap.weekend : S.cap.weekday);
   const left = () => (S.cap.on ? capMin() * 60 + (S.used.extra || 0) - S.used.sec : Infinity); // seconds
   // when play opens again, as words
   function resumeText(reason) {
-    const d = new Date();
+    const d = wall();
     const to = S.curfew.on ? S.curfew.to : '00:00';
     const at = (t) => `${toMin(t) < 720 ? '早上' : ''} ${t}`;
     if (reason === 'curfew') return `${nowMin(d) < toMin(S.curfew.to) ? '今天' : '明天'}${at(S.curfew.to)} 以後`;
@@ -153,13 +228,18 @@ export function createGuard({ onBlock = () => {}, onWarn = () => {}, say = () =>
   // ---------- the clock check, once a second ----------
   function warnOnce(key, fn) { if (S.warned[key]) return; S.warned[key] = 1; dirty = 1; fn(); }
   function tick() {
-    const now = Date.now();
-    const d = new Date(now);
-    const step = Math.max(0, Math.min(3, (now - lastTick) / 1000)); // a sleeping tab never counts
-    lastTick = now;
-    if (!S.on) { if (blocked) setBlocked(null); return; }
-    // the clock was set back
-    if (S.maxSeen && now < S.maxSeen - TOL) { setBlocked('clock'); return; }
+    // (performance.now: changing the phone's clock never adds or takes away play time)
+    const pn = performance.now();
+    const step = Math.max(0, Math.min(3, (pn - lastTick) / 1000)); // a sleeping tab never counts
+    lastTick = pn;
+    if (save && absorb(save.data)) dirty = 1; // another device's copy came in with the cloud save
+    if (!S.on) { if (blocked) setBlocked(null); if (dirty) { store(); toSave(); } return; }
+    // the phone's clock jumped while playing: ask the server again
+    if (Math.abs(drift0() - drift) > 60000) { drift = drift0(); checkTime().then(() => tick()); }
+    const now = trusted();
+    const d = wall(now);
+    // the clock was set back (only matters when the server can't be asked)
+    if (!serverOk && S.maxSeen && now < S.maxSeen - TOL) { setBlocked('clock'); return; }
     if (now > S.maxSeen) { S.maxSeen = now; dirty = 1; }
     const day = dayKey(d);
     if (S.used.day !== day) { S.used = { day, sec: 0, extra: 0 }; S.warned = {}; dirty = 1; }
@@ -186,11 +266,14 @@ export function createGuard({ onBlock = () => {}, onWarn = () => {}, say = () =>
       else if (l <= 10) warnOnce(`${k}10`, () => { say(`今天的遊戲時間還有 10 分鐘。${pick(CAP_LINES)}`); onWarn('cap', 10); });
     }
     setBlocked(r);
-    if (dirty && (Math.floor(now / 1000) % 10 === 0 || r)) store();
+    if (dirty && (Math.floor(now / 1000) % 10 === 0 || r)) { store(); toSave(); }
   }
   setInterval(tick, 1000);
+  setInterval(() => { if (S.on) checkTime(); }, 10 * 60000);
+  addEventListener('online', () => checkTime());
+  if (S.on) checkTime().then(() => tick());
   addEventListener('pagehide', store);
-  document.addEventListener('visibilitychange', () => { lastTick = Date.now(); if (document.hidden) store(); else tick(); });
+  document.addEventListener('visibilitychange', () => { lastTick = performance.now(); if (document.hidden) { store(); toSave(); } else { if (S.on) checkTime().then(() => tick()); tick(); } });
 
   // ---------- the 4-digit PIN pad ----------
   let pinBox = null;
@@ -245,6 +328,7 @@ export function createGuard({ onBlock = () => {}, onWarn = () => {}, say = () =>
     if (b == null) return false;
     if (a !== b) { say('兩次輸入的密碼不一樣，再試一次。'); return false; }
     S.pin = hash(a);
+    S.setAt = trusted();
     store();
     return true;
   }
@@ -265,10 +349,10 @@ export function createGuard({ onBlock = () => {}, onWarn = () => {}, say = () =>
       const o = b?.dataset.o;
       box.remove();
       if (!o) return;
-      const now = Date.now();
+      const now = trusted();
       if (o === 'ok') S.maxSeen = now;
       else if (r === 'curfew') {
-        if (o === 'all') { const m = nowMin(); const to = toMin(S.curfew.to); S.snooze = now + (((to - m + 1440) % 1440) || 1440) * 60000; } else S.snooze = now + Number(o) * 60000;
+        if (o === 'all') { const m = nowMin(wall(now)); const to = toMin(S.curfew.to); S.snooze = now + (((to - m + 1440) % 1440) || 1440) * 60000; } else S.snooze = now + Number(o) * 60000;
       } else if (r === 'cap') S.used.extra = (S.used.extra || 0) + (o === 'all' ? 24 * 3600 : Number(o) * 60);
       store();
       tick();
@@ -299,7 +383,7 @@ export function createGuard({ onBlock = () => {}, onWarn = () => {}, say = () =>
       <div class="gs-sec"><label class="gs-row"><input type="checkbox" data-f="cap"${c.cap.on ? ' checked' : ''}> <b>每天可以玩多久</b></label>
         <div class="gs-row gs-sub">平日（一～五）<select data-f="weekday">${sel(c.cap.weekday)}</select></div><div class="gs-row gs-sub">假日（六、日）<select data-f="weekend">${sel(c.cap.weekend)}</select></div>
         <p class="gs-note">剩 10、3、1 分鐘時會提醒，讓孩子把手上的事收尾。</p></div>
-      <p class="gs-note">用的是這台裝置的時間；時間被調回去會先停下來。停下來的時候，遊戲裡的時間也一起暫停，不會被扣房租、不會餓肚子。</p>
+      <p class="gs-note">有網路時會跟伺服器核對時間，改手機時間或時區都沒用；沒網路時用手機時間，被調回去會先停下來。有登入 Google 的話，設定和今天玩了多久會跟著雲端存檔走，換手機、換瀏覽器、清除資料都一樣有效。停下來的時候，遊戲裡的時間也一起暫停，不會被扣房租、不會餓肚子。</p>
       <div class="gs-foot"><button type="button" class="chip" data-pin>${c.pin ? '更改家長密碼' : '設定家長密碼'}</button><button type="button" class="chip buy" data-save>儲存</button></div>` : `
       <div class="gs-foot"><button type="button" class="chip buy" data-edit>${S.on ? '家長修改設定' : '開始設定'}</button></div>`}
     </div>`;
@@ -325,8 +409,8 @@ export function createGuard({ onBlock = () => {}, onWarn = () => {}, say = () =>
           cap: { on: f('cap').checked, weekday: Number(f('weekday').value) || 90, weekend: Number(f('weekend').value) || 180 },
         };
         if (next.on && !S.pin && !(await newPin())) { say('要先設定家長密碼，孩子才不能自己關掉。'); return; }
-        Object.assign(S, next, { asked: true, snooze: 0 });
-        if (S.on) S.maxSeen = Math.max(S.maxSeen || 0, Date.now());
+        Object.assign(S, next, { asked: true, snooze: 0, tz: new Date().getTimezoneOffset(), setAt: trusted() });
+        if (S.on) { S.maxSeen = Math.max(S.maxSeen || 0, trusted()); checkTime(); }
         store();
         say(S.on ? '作息守護設定好了，晚安的時候小咪會提醒你。' : '作息守護關掉了。');
         closePanel();
@@ -366,5 +450,7 @@ export function createGuard({ onBlock = () => {}, onWarn = () => {}, say = () =>
     // tests: replace the settings, reset the clock memory
     _set(p) { S = { ...S, ...p }; store(); tick(); },
     _reload() { S = load(); tick(); },
+    get timeInfo() { return { offset, serverOk }; },
+    checkTime,
   };
 }
