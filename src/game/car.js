@@ -429,7 +429,9 @@ export function createCar(world, scene, opts = {}) {
     }
     // speed
     const target = (throttle >= 0 ? throttle * MAX_SPEED * (api.boost || 1) : throttle * REVERSE_SPEED) * (api.fuelMul ?? 1) * (throttle > 0 ? api.express ?? 1 : 1); // empty tank: a crawl; the commute's expressway: faster
-    const braking = Math.sign(target) !== Math.sign(speed) && Math.abs(speed) > 0.3;
+    // (self-driving: asked to go slower than it is going, it brakes properly instead of just
+    // lifting off; James 2026-12-08「不要撞到車才停…前方有車就自動提前閃避」)
+    const braking = (Math.sign(target) !== Math.sign(speed) && Math.abs(speed) > 0.3) || (api.assist && speed > 0.3 && target < speed - 1);
     const rate = throttle === 0 ? DRAG : braking ? BRAKE / MAX_SPEED * 4 : ACCEL / MAX_SPEED * 3;
     speed += (target - speed) * (1 - Math.exp(-dt * rate));
     if (Math.abs(speed) < 0.05 && throttle === 0) speed = 0;

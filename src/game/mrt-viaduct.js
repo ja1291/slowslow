@@ -50,7 +50,7 @@ export function createMrtViaducts(root, city) {
   const X = new THREE.Vector3(1, 0, 0);
   const m4 = new THREE.Matrix4();
   const q4 = new THREE.Quaternion();
-  const boxes = (list, mat, shadow = false) => {
+  const boxes = (list, mat, shadow = false, into = root) => {
     if (!list.length) return null;
     const im = new THREE.InstancedMesh(unit, mat, list.length);
     list.forEach((b, i) => im.setMatrixAt(i, b));
@@ -58,7 +58,7 @@ export function createMrtViaducts(root, city) {
     im.castShadow = shadow;
     im.receiveShadow = true;
     im.frustumCulled = false; // (kilometres long: its own bounds would be the whole line anyway)
-    root.add(im);
+    into.add(im);
     return im;
   };
   // a box from a to b (points with y), `w` wide and `h` tall, its top on the line a–b, moved `side` sideways
@@ -158,13 +158,83 @@ export function createMrtViaducts(root, city) {
     city.addSightDeck?.({ x: a[0], z: a[1], h: TOP }, { x: b[0], z: b[1], h: TOP }, W, THICK + 0.3, 6);
   }
 
+  // The end of a stretch where the line goes on but the next stretch is not built yet (or the
+  // line's last stop up on the deck): it used to stop dead in mid-air (James 2026-12-08「這個空中
+  // 消失的快速道路是怎麼回事」, 淡水信義線). Now it ends like a viaduct still being built: a last
+  // pillar under the far end, an end wall in the line's colour and a row of orange barriers. It
+  // goes away by itself when the next stretch is drawn on from there.
+  const caps = new Map(); // `${ln}:${a}-${b}:${end}` → group
+  const capMat = toon('#f08a24');
+  function drawCap(ln, a, b, dive, end) {
+    const C = courseOf(ln, a, b, dive);
+    const total = C.cum[C.cum.length - 1];
+    if (total < 10) return null;
+    const s = end ? total : 0;
+    const back = end ? total - 6 : 6;
+    const [x, z] = pointAt(C, s);
+    const [bx, bz] = pointAt(C, back);
+    const ux = (x - bx) / 6;
+    const uz = (z - bz) / 6;
+    const nx = -uz;
+    const nz = ux;
+    const g = new THREE.Group();
+    // (the wall a touch past the slab's own end and the colour band a touch past the wall, so no
+    // two faces lie in one plane)
+    const A = [x - ux * 0.5, TOP, z - uz * 0.5];
+    const B = [x + ux * 0.25, TOP, z + uz * 0.25];
+    boxes([span(A, B, HALF * 2, THICK + RAIL + 0.6, 0, RAIL + 0.6)], concrete, true, g);
+    boxes([span([A[0] - ux * 0.1, TOP, A[2] - uz * 0.1], [B[0] + ux * 0.1, TOP, B[2] + uz * 0.1], HALF * 2 + 0.1, 0.5, 0, RAIL + 0.2)], toon(MRT_LINES[ln].color), false, g);
+    // barriers a little back from the wall, square to the deck
+    const bar = [];
+    q4.setFromUnitVectors(X, new THREE.Vector3(ux, 0, uz).normalize());
+    for (let k = -2; k <= 2; k++) bar.push(m4.clone().compose(new THREE.Vector3(x - ux * 3 + nx * k * 1.3, TOP + 0.45, z - uz * 3 + nz * k * 1.3), q4, new THREE.Vector3(0.9, 0.9, 0.9)));
+    boxes(bar, capMat, false, g);
+    // the far end has no pillar of its own near it (the stretch's pillars start from its first
+    // end): one as close under the end as the street allows. Only a look, and it goes with the
+    // cap: when the line goes on, the next stretch stands its own first pillar right there.
+    if (end === 1) {
+      for (const d of [2, 5, 9, 14, 20]) {
+        let done = false;
+        for (const off of [0, 2.6, -2.6, 5, -5]) {
+          const px = x - ux * d + nx * off;
+          const pz = z - uz * d + nz * off;
+          if (city.roadAt(px, pz, 2.2) || city.inWater?.(px, pz)) continue;
+          const h = TOP - THICK;
+          boxes([m4.clone().compose(new THREE.Vector3(px, (h - 1) / 2, pz), q4.identity(), new THREE.Vector3(2.2, h - 1, 2.2))], pillarMat, true, g);
+          q4.setFromUnitVectors(X, new THREE.Vector3(nx, 0, nz).normalize());
+          boxes([m4.clone().compose(new THREE.Vector3(x - ux * d + nx * off * 0.5, h - 0.5, z - uz * d + nz * off * 0.5), q4, new THREE.Vector3(HALF * 2 - 1 + Math.abs(off), 1, 2.4))], pillarMat, false, g);
+          done = true;
+          break;
+        }
+        if (done) break;
+      }
+    }
+    root.add(g);
+    return g;
+  }
+
   // draws whatever became built since the last time (built: station → bool)
   function sync(built) {
+    let changed = false;
     for (const [ln, a, b, dive] of MRT_RAISED) {
       const key = `${ln}:${a}-${b}`;
       if (drawn.has(key) || !built(a) || !built(b)) continue;
       drawn.add(key);
       drawStretch(ln, a, b, dive);
+      changed = true;
+    }
+    if (changed) {
+      for (const [ln, a, b, dive] of MRT_RAISED) {
+        if (!drawn.has(`${ln}:${a}-${b}`)) continue;
+        [[0, a], [1, b]].forEach(([end, k]) => {
+          // (an end that dives under the street is not open)
+          if (end === 1 && (dive === 'past' || dive === 'b')) return;
+          const goesOn = MRT_RAISED.some((o) => o[0] === ln && `${o[1]}-${o[2]}` !== `${a}-${b}` && (o[1] === k || o[2] === k) && drawn.has(`${o[0]}:${o[1]}-${o[2]}`));
+          const ck = `${ln}:${a}-${b}:${end}`;
+          if (goesOn) { const g = caps.get(ck); if (g) { root.remove(g); caps.delete(ck); } return; }
+          if (!caps.has(ck)) { const g = drawCap(ln, a, b, dive, end); if (g) caps.set(ck, g); }
+        });
+      }
     }
     for (const [ln, k] of PLATFORMS) {
       if (!built(k)) continue;

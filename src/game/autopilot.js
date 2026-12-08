@@ -371,7 +371,7 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
   const hooks = { onArrive: null, onFail: null, onHop: null, onStuck: null };
 
   function start(d, vehicle = car, again = false) {
-    if (route && vehicle !== car) car.ghostTraffic = false;
+    if (route && vehicle !== car) { car.ghostTraffic = false; car.assist = false; car.boost = 1; }
     car = vehicle;
     const p = car.object.position;
     const r = plan(p.x, p.z, car.heading, d.x, d.z, !!d.park, p.y, d.y || 0);
@@ -394,6 +394,7 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     dest = null;
     car.ghostTraffic = false;
     car.boost = 1;
+    car.assist = false;
     boostK = 0;
   }
 
@@ -410,6 +411,10 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
   }
 
   const out = { x: 0, y: 0, jump: false, act: false, run: false, zoom: 0 };
+  // how wide a vehicle is across a direction (ux, uz): its width when in line, more when slanted
+  const across = (v, ux, uz) => { const cs = Math.abs((v.ux || 0) * ux + (v.uz || 0) * uz); return v.wid * cs + v.len * Math.sqrt(Math.max(0, 1 - cs * cs)); };
+  const AHEAD_T = [0.4, 0.8, 1.2, 1.6, 2.0, 2.5, 3.0]; // (seconds ahead looked at for traffic crossing our way)
+  const aheadPts = AHEAD_T.map(() => ({ x: 0, z: 0, ux: 0, uz: 1 }));
   function update(dt) {
     if (!route) return null;
     const pts = route.pts;
@@ -490,7 +495,8 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
           if (lat > Math.min(from, off) - m && lat < Math.max(from, off) + m) near = Math.min(near, ahead);
         }
       };
-      for (const v of traffic.vehicles) test(v.x, v.z, v.wid, v.speed * (v.ux * fx + v.uz * fz || 0), v.y || 0);
+      // (a vehicle standing at a slant across the lane is as wide as its corners reach)
+      for (const v of traffic.vehicles) test(v.x, v.z, across(v, here.ux, here.uz), v.speed * (v.ux * fx + v.uz * fz || 0), v.y || 0);
       if (people) for (const p of people.people) test(p.x, p.z, 1.2, 0, p.y || 0);
       return near;
     };
@@ -564,7 +570,70 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
       const ahead = dx * fx + dz * fz;
       if (ahead < (car.halfL || 4) * 0.6 || ahead > 12 + speed) continue;
       const side = dx * fz - dz * fx;
-      if (Math.abs(side) < v.wid / 2 + myHalf + 0.3) gap = Math.min(gap, ahead);
+      if (Math.abs(side) < across(v, fx, fz) / 2 + myHalf + 0.3) gap = Math.min(gap, ahead);
+    }
+
+    // whatever is about to cross our way (traffic coming out of a side street, turning across, a
+    // car changing lanes into ours): where it will be over the next few seconds against where we
+    // will be. A meeting counts as something in the way that far ahead, so we slow in time instead
+    // of finding out on contact (James 2026-12-08「不要撞到車才停，如果自動尋路前方有車就自動提前閃避
+    // 以不撞到為主」)
+    {
+      // (where we will be at each moment: worked out once, not per vehicle. Our own advance counts
+      // as at least a slow roll, so a car held by this keeps being held: no creeping into them)
+      const adv = Math.max(speed, 6);
+      for (let k = 0; k < AHEAD_T.length; k++) {
+        const q = sample(Math.min(route.length, bestS + adv * AHEAD_T[k]));
+        const o = aheadPts[k];
+        o.x = q.x - q.uz * lane;
+        o.z = q.z + q.ux * lane;
+        o.ux = q.ux;
+        o.uz = q.uz;
+      }
+      const hl = car.halfL || 4;
+      for (const v of traffic.vehicles) {
+        if (Math.abs((v.y || 0) - c.y) > 3) continue;
+        const dx0 = v.x - c.x;
+        const dz0 = v.z - c.z;
+        if (dx0 * dx0 + dz0 * dz0 > 90 * 90) continue;
+        const vs = v.speed || 0;
+        const vux = v.ux || 0;
+        const vuz = v.uz || 0;
+        for (let k = 0; k < AHEAD_T.length; k++) {
+          const t = AHEAD_T[k];
+          const d = adv * t;
+          if (d > gap) break;
+          const o = aheadPts[k];
+          const sameWay = vux * o.ux + vuz * o.uz;
+          // (oncoming traffic goes by in its own lane; drawn on in a straight line it would cut
+          // across ours on a bend, so only the next moment counts for it)
+          if (sameWay < -0.8 && t > 1.2) break;
+          const rx = v.x + vux * vs * t - o.x;
+          const rz = v.z + vuz * vs * t - o.z;
+          const al = rx * o.ux + rz * o.uz;
+          // (coming up behind us, going our way: theirs to brake for, and they do)
+          if (al < -hl && sameWay > 0.5) continue;
+          const side = Math.abs(rx * o.uz - rz * o.ux);
+          const lenHit = hl + v.len / 2 + 1.5;
+          // (in a lane of its own beside ours, either way: the same room as the lane choice gives,
+          // never as wide as a lane, so a bus abreast is not a meeting)
+          const sideHit = Math.abs(sameWay) > 0.8 ? Math.min(LANE - 0.4, myHalf + v.wid / 2 + 0.2) : myHalf + v.len / 2 + 0.6;
+          if (Math.abs(al) < lenHit && side < sideHit) { gap = Math.min(gap, Math.max(0, speed * t)); break; }
+        }
+      }
+    }
+
+    // someone right alongside, closer than a door's width (squeezing past a stopped scooter, an
+    // oncoming car brushing by): ease away from them instead of scraping along their side
+    // (not while turning round: the lane is measured along the route, the side from the car)
+    if (backUp <= 0 && here.ux * fx + here.uz * fz > 0.3) for (const v of traffic.vehicles) {
+      if (Math.abs((v.y || 0) - c.y) > 3) continue;
+      const ax = v.x - c.x;
+      const az = v.z - c.z;
+      if (Math.abs(ax * fx + az * fz) > (car.halfL || 4) + v.len / 2) continue;
+      const side = ax * fz - az * fx; // (+: on our right)
+      const room = Math.abs(side) - (myHalf + v.wid / 2);
+      if (room < 0.9) lane -= Math.sign(side || 1) * Math.min(1, 0.9 - room) * 4 * dt;
     }
 
     // ---- steer at a point ahead on the route, shifted into the chosen lane ----
@@ -585,10 +654,14 @@ export function createAutopilot({ city, car: firstCar, traffic, people = null })
     if (turn > 0.45) mag = Math.min(mag, Math.max(0.32, 1 - (turn - 0.45) / 1.3));
     if (remaining < 45) mag = Math.min(mag, Math.max(0.12, remaining / 45));
     if (gap < Infinity) {
-      // something right ahead of us: keep a gap (wait behind it, or ease off while swinging out)
-      const room = gap - (car.halfL || 4) - 4;
-      mag = room <= 0 ? 0 : Math.min(mag, room / 22);
+      // something right ahead of us: keep a gap (wait behind it, or ease off while swinging out).
+      // The speed it may have is what it can still stop from in the room left (it brakes hard, see
+      // car.assist), so it never runs up to the car in front before slowing.
+      const room = gap - (car.halfL || 4) - 5;
+      const top = (car.maxSpeed || 40) * (car.boost || 1);
+      mag = room <= 0 ? 0 : Math.min(mag, (room * 1.3) / top, room / 22 + 0.15);
     }
+    car.assist = true;
 
     // ---- turning round: never reverse all the way to something behind us ----
     const wantH = Math.atan2(dx, dz);
