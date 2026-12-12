@@ -137,13 +137,59 @@ export function createMinimap(canvas, city, world) {
     for (const wx of v.kind === 'car' ? [-3, 3] : [-3.2, 3.2]) { c.beginPath(); c.arc(wx * u, 2.4 * u, 1.3 * u, 0, Math.PI * 2); c.fill(); }
     c.restore();
   }
+  // 捷運線 (James 2026-12-12「小地圖上的捷運線」): the stretches that run, in each line's colour, drawn
+  // into the city picture as they open (they only ever get more), the stops as white dots
+  let mrtFn = null;
+  let mrtKey = null;
+  let mrtT = 0;
+  const mrtDone = new Set();
+  function mrtInto(c, tx, tz, wide, dot) {
+    const v = mrtFn?.();
+    if (!v) return;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    for (const pass of [0, 1]) {
+      for (const l of v.lines) {
+        c.beginPath();
+        l.pts.forEach(([x, z], i) => (i ? c.lineTo(tx(x), tz(z)) : c.moveTo(tx(x), tz(z))));
+        c.lineWidth = pass ? wide : wide + Math.max(1, wide * 0.7);
+        c.strokeStyle = pass ? l.color : 'rgba(255,255,255,0.85)';
+        c.stroke();
+      }
+    }
+    for (const s of v.stops) {
+      c.beginPath();
+      c.arc(tx(s.x), tz(s.z), dot, 0, Math.PI * 2);
+      c.fillStyle = '#ffffff';
+      c.fill();
+      c.lineWidth = Math.max(1, dot * 0.45);
+      c.strokeStyle = s.colors.length > 1 ? '#2b2d33' : s.colors[0] || '#2b2d33';
+      c.stroke();
+    }
+  }
+  function mrtCheck(dt) {
+    mrtT -= dt;
+    if (!mrtFn || mrtT > 0) return;
+    mrtT = 1;
+    const v = mrtFn();
+    if (!v || v.key === mrtKey) return;
+    mrtKey = v.key;
+    const fresh = v.lines.filter((l) => !mrtDone.has(l.key));
+    if (!fresh.length) return;
+    fresh.forEach((l) => mrtDone.add(l.key));
+    mrtInto(g, X, Z, 1.3, 1.6);
+  }
   const ctx = canvas.getContext('2d');
   const size = canvas.width;
   const home = world.carSpot.pos;
   let path = null;
+  let lastT = performance.now();
   function update(pos, heading, indoors) {
     canvas.parentElement.classList.toggle('hide', indoors);
     if (indoors) return;
+    const nowT = performance.now();
+    try { mrtCheck((nowT - lastT) / 1000); } catch { mrtFn = null; } // (never stop the map for it)
+    lastT = nowT;
     const s = size / (VIEW * SCALE);
     ctx.save();
     ctx.fillStyle = '#e6e1d6';
@@ -238,6 +284,7 @@ export function createMinimap(canvas, city, world) {
       bx.strokeStyle = r.elevated ? '#c4bfb5' : '#ffffff';
       bx.stroke();
     }
+    try { mrtInto(bx, sx, sz, Math.max(3, Math.min(7, 7 * k)), view.span > 2600 ? 3 : 4.5); } catch { /* (the map without them) */ }
     if (autoPath) {
       path(autoPath.map((p) => [p.x, p.z]));
       bx.lineWidth = Math.max(3, 4 * k);
@@ -479,6 +526,7 @@ export function createMinimap(canvas, city, world) {
     isOpen: () => big.classList.contains('show'),
     setPlaces(f) { placesFn = f; },
     setFishSpots(f) { fishFn = f; },
+    setMrt(f) { mrtFn = f; mrtT = 0; },
     // centre the open big map on a point (tests, and anything that wants to show a place)
     focus(x, z, span = view.span) { view = { x, z, span }; if (big.classList.contains('show')) draw(); },
     onPick(f) { onPick = f; },

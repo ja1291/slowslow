@@ -2,7 +2,8 @@
 //
 // Every station is entered from the street (the stretches that are raised in reality also get a
 // viaduct to look at, mrt-viaduct.js): on the street there is each station's entrances (a kiosk
-// over the stairs down, a name post with the lines' colours). No tracks, no trains. A station is a
+// over the stairs down, a name post with the lines' colours). Trains are only seen up on the raised
+// stretches (mrt-trains.js, James 2026-12-12). A station is a
 // 城市建設 lot of its own kind (civic.js `kind: 'mrt'`): the player pays for it like any other lot,
 // and when two neighbouring stops of a line are both built, that stretch runs from 07:00 the next
 // morning. Riding is a teleport: walk up to an entrance, pick a stop, fade out, fade in there with
@@ -12,10 +13,11 @@
 // come with a station besides its 預定地, which stretches run, and the ride. Tables: mrt-data.js.
 import * as THREE from 'three';
 import { toon } from '../parts.js';
-import { MRT_LINES, MRT_STATIONS, entrancesOf, entranceLot, stationAt } from './mrt-data.js';
+import { MRT_LINES, MRT_STATIONS, entrancesOf, entranceLot, stationAt, coursePart } from './mrt-data.js';
 import { play as sfx } from './sfx.js';
 import { makePerson } from './npc.js';
 import { createMrtViaducts } from './mrt-viaduct.js';
+import { createMrtTrains } from './mrt-trains.js';
 
 export { MRT_LINES, MRT_STATIONS };
 
@@ -403,7 +405,8 @@ export function createMrt(scene, { city, civic = null, save = null, clock = null
     }
     const viaducts = createMrtViaducts(root, city);
     if (previewAll) viaducts.sync(() => true);
-    return { entrances, mainOf, place, viaducts, update(dt, { indoors = false } = {}) { root.visible = !indoors; void dt; } };
+    const trains = createMrtTrains(root, viaducts);
+    return { entrances, mainOf, place, viaducts, trains, deckAt: viaducts.deckAt, mapLines: () => ({ key: '', lines: [], stops: [] }), update(dt, { indoors = false } = {}) { root.visible = !indoors; if (previewAll) trains.update(dt, { running: () => true, cat: player?.pos }); } };
   }
 
   const lotId = (k) => `mrt_${k}`;
@@ -784,9 +787,57 @@ export function createMrt(scene, { city, civic = null, save = null, clock = null
   }
 
   const viaducts = createMrtViaducts(root, city);
+  // 真的列車 + 在高架上走 (James 2026-12-12): trains on the raised stretches that run (mrt-trains.js),
+  // and the decks under the cat's feet (main.js hands deckAt to player.js beside the road viaducts' own)
+  const trains = createMrtTrains(root, viaducts);
+  // the lift between the street and a raised platform: at the station's first entrance (beside the
+  // stairs down) and on the platform's edge. A teleport like the ride, a few seconds, no fare.
+  if (world) {
+    for (const k of new Set(viaducts.PLATFORMS.map(([, st]) => st))) {
+      const e = mainOf(k);
+      if (!e) continue;
+      const side = e.L.w / 2 + 0.6;
+      const out = e.L.d / 2 + 1.2;
+      const lift = { x: e.x + e.L.ux * side - e.L.nx * out, z: e.z + e.L.uz * side - e.L.nz * out };
+      const plat = () => viaducts.platforms.find((p) => p.k === k);
+      world.interactables.push({
+        name: `mrtLiftUp_${k}`, x: lift.x, z: lift.z, y: 0, r: 2.4,
+        enabled: () => !!built(k) && !!plat(),
+        label: `🛗 搭電梯上月台（${MRT_STATIONS[k].name}站高架）`,
+        run: () => {
+          const p = plat();
+          if (!p || inVehicle()) return;
+          sfx('elevator');
+          travel?.({ x: p.lift.x, y: viaducts.top, z: p.lift.z }, Math.atan2(p.ux, p.uz), 0, () => thoughts?.say(`${MRT_STATIONS[k].name}站的月台好高，風好大！走在軌道上要小心列車喔。`));
+        },
+      });
+      world.interactables.push({
+        name: `mrtLiftDown_${k}`, get x() { return plat()?.lift.x ?? 0; }, get z() { return plat()?.lift.z ?? 0; }, y: viaducts.top, r: 2.6,
+        enabled: () => !!plat(),
+        label: `🛗 搭電梯下樓（${MRT_STATIONS[k].name}站）`,
+        run: () => { sfx('elevator'); const o = exitOf(k); if (o) travel?.(o, o.heading, 0, () => {}); },
+      });
+    }
+  }
+  // the lines on the minimap and the big map (James 2026-12-12「小地圖上的捷運線」): only stretches
+  // that run, in the line's colour, along the real course; the stops on them as dots. In game units.
+  const mapCache = { key: '', v: { lines: [], stops: [] } };
+  function mapLines() {
+    const segs = segments();
+    const key = segs.map((x) => x.join(':')).join(',');
+    if (key === mapCache.key) return mapCache.v;
+    const lines = segs.map(([ln, a, b]) => ({ key: `${ln}:${a}-${b}`, color: MRT_LINES[ln].color, pts: coursePart(ln, a, b).map((p) => [p[0] * 0.4, p[1] * 0.4]) })).filter((l) => l.pts.length > 1);
+    const ks = [...new Set(segs.flatMap(([, a, b]) => [a, b]))];
+    const stops = ks.map((k) => { const p = stationAt(k); return p && { k, name: MRT_STATIONS[k].name, x: p[0] * 0.4, z: p[1] * 0.4, colors: MRT_STATIONS[k].lines.filter((ln) => segs.some((x) => x[0] === ln && (x[1] === k || x[2] === k))).map((ln) => MRT_LINES[ln].color) }; }).filter(Boolean);
+    mapCache.key = key;
+    mapCache.v = { key, lines, stops };
+    return mapCache.v;
+  }
   let tick = 0;
   function update(dt, { indoors = false } = {}) {
     root.visible = !indoors;
+    trains.update(dt, { running, cat: player?.pos });
+    if (player) viaducts.roofs.visible = !(player.pos.y > viaducts.top - 1 && player.pos.y < viaducts.top + 4);
     tick -= dt;
     if (tick > 0) return;
     tick = 1;
@@ -797,7 +848,7 @@ export function createMrt(scene, { city, civic = null, save = null, clock = null
     fullLines();
   }
   return {
-    entrances, mainOf, place, update, segments, running, stationNear, stationRuns, built, stateOfStop, route, reachable, openRide, exitOf, planTo, rideTo, viaducts,
+    entrances, mainOf, place, update, segments, running, stationNear, stationRuns, built, stateOfStop, route, reachable, openRide, exitOf, planTo, rideTo, viaducts, trains, mapLines, deckAt: viaducts.deckAt,
     // (the big map: a stop that runs within reach of a place, and where to walk to for it)
     debug: {
       // build stations at once (a test): civic records as if paid and finished today

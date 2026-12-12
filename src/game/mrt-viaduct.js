@@ -1,8 +1,9 @@
 // 慢慢捷運的高架橋 (James 2026-12-06「捷運高架、快速道路可留 但再架高一點」, and on the card:
 // 「現實高架的路段畫高架橋」). Only a look: the stretches that run above the street in reality
 // (淡水信義線 north of 圓山, 文湖線, 環狀線) get a raised deck on pillars along the real course
-// (src/data/mrt.json), with a little platform roof where a station is. No tracks to walk on, no
-// trains: riding is still the teleport from the street entrance (mrt.js).
+// (src/data/mrt.json), with a little platform roof where a station is. Since James 2026-12-12 the
+// trains run on it (mrt-trains.js) and the cat can walk it (deckAt below; up and down by the lift
+// at a raised station, mrt.js). Riding is still the teleport from the street entrance (mrt.js).
 //
 // A stretch between two neighbouring stops appears when both are built, like the stretch itself
 // starting to run. Every piece of deck is handed to city.addSightDeck, so the camera pulls in
@@ -15,6 +16,7 @@ const GEO = 0.4; // (city.js: map metres → game units)
 const HALF = 3.6; // half the deck's width
 const THICK = 1.4;
 const RAIL = 0.9;
+const TRACK_AT = 1.8; // each track's middle from the deck's (the same in mrt-trains.js)
 const RAMP = 120; // a stretch that goes underground comes down over this far
 // the stops that sit on a deck: [line, station]
 const PLATFORMS = [['R', 'tamsui'], ['R', 'beitou'], ['R', 'shilin'], ['R', 'yuanshan'], ['BR', 'zoo'], ['BR', 'techbuilding'], ['BR', 'zxfx'], ['Y', 'xinbeiind'], ['Y', 'banqiao'], ['Y', 'zhonghe']];
@@ -46,6 +48,7 @@ export function createMrtViaducts(root, city) {
 
   const concrete = toon('#c3c4c6');
   const pillarMat = toon('#b4b5b8');
+  const trackMat = toon('#8d8f94');
   const unit = new THREE.BoxGeometry(1, 1, 1);
   const X = new THREE.Vector3(1, 0, 0);
   const m4 = new THREE.Matrix4();
@@ -75,6 +78,75 @@ export function createMrtViaducts(root, city) {
   }
 
   const drawn = new Set();
+  const roofs = new THREE.Group();
+  root.add(roofs);
+  // 在高架上走 (James 2026-12-12「在高架上走」): the decks at full height and the platforms, for the cat
+  // on foot only (player.js through world.extraDecks; cars and traffic never come up here)
+  const walk = new Map(); // grid cell → [{ ax, az, bx, bz, w }]
+  const CELL = 40;
+  const platforms = []; // [{ ln, k, x, z, ux, uz, lift }]
+  function addWalk(ax, az, bx, bz, w) {
+    const sg = { ax, az, bx, bz, w };
+    for (let i = Math.floor((Math.min(ax, bx) - w) / CELL); i <= Math.floor((Math.max(ax, bx) + w) / CELL); i++) {
+      for (let j = Math.floor((Math.min(az, bz) - w) / CELL); j <= Math.floor((Math.max(az, bz) + w) / CELL); j++) {
+        const k = `${i},${j}`;
+        if (!walk.has(k)) walk.set(k, []);
+        walk.get(k).push(sg);
+      }
+    }
+  }
+  // like city.deckAt: { h, slope, ux, uz } of the walkable 捷運 deck under (x, z) near height y, or null
+  function deckAt(x, z, y, reach = 2.5, edge = 0) {
+    if (Math.abs(TOP - y) > reach || !walk.size) return null;
+    const list = walk.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`);
+    if (!list) return null;
+    for (const g of list) {
+      const dx = g.bx - g.ax;
+      const dz = g.bz - g.az;
+      const L2 = dx * dx + dz * dz || 1;
+      const t = ((x - g.ax) * dx + (z - g.az) * dz) / L2;
+      if (t < -0.01 || t > 1.01) continue;
+      const qx = g.ax + dx * t;
+      const qz = g.az + dz * t;
+      const in2 = g.w - 0.55 + edge;
+      if ((x - qx) ** 2 + (z - qz) ** 2 > in2 * in2) continue;
+      const L = Math.sqrt(L2);
+      return { h: TOP, slope: 0, ux: dx / L, uz: dz / L, mrt: true };
+    }
+    return null;
+  }
+  // a stretch's run along the line at its own heights, for the trains: [[x, y, z], …] from a to b
+  // (a stretch that goes underground goes on a little under the street, where a train can vanish)
+  function profile(ln, a, b, dive) {
+    const C = courseOf(ln, a, b, dive);
+    if (C.pts.length < 2) return [];
+    const total = C.cum[C.cum.length - 1];
+    let down = null;
+    if (dive === 'past') down = [Math.max(0, total - RAMP), total];
+    else if (dive === 'b') down = [Math.max(0, total - 30 - RAMP), total - 30];
+    const end = down ? down[1] : total;
+    const out = [];
+    const n = Math.max(1, Math.ceil(end / 6));
+    for (let i = 0; i <= n; i++) {
+      const u = (end * i) / n;
+      const [x, z] = pointAt(C, u);
+      out.push([x, down && u > down[0] ? TOP * Math.max(0, 1 - (u - down[0]) / (down[1] - down[0])) : TOP, z]);
+    }
+    if (down && out.length > 1) {
+      // on into the tunnel: 60 more, sinking out of sight
+      const [x0, , z0] = out[out.length - 2];
+      const [x1, , z1] = out[out.length - 1];
+      const l = Math.hypot(x1 - x0, z1 - z0) || 1;
+      for (let i = 1; i <= 10; i++) out.push([x1 + ((x1 - x0) / l) * 6 * i, -Math.min(9, i * 1.5), z1 + ((z1 - z0) / l) * 6 * i]);
+    }
+    return out;
+  }
+  // where a stop sits along its stretch (game units from a), for the trains to pull up at
+  function stopAlong(ln, a, b, dive, k) {
+    const C = courseOf(ln, a, b, dive);
+    const total = C.cum[C.cum.length - 1];
+    return k === a ? 0 : total - (dive === 'past' ? PAST : 0);
+  }
   function drawStretch(ln, a, b, dive) {
     const C = courseOf(ln, a, b, dive);
     if (C.pts.length < 2) return;
@@ -95,6 +167,7 @@ export function createMrtViaducts(root, city) {
       P.push([x, heightAt(u), z, u]);
     }
     const slab = [];
+    const tracks = [];
     const rails = [];
     const pillars = [];
     const caps = [];
@@ -104,8 +177,12 @@ export function createMrtViaducts(root, city) {
       const q = P[i + 1];
       if (Math.max(p[1], q[1]) < 0.3) continue;
       slab.push(span(p, q, HALF * 2, THICK));
+      // (the two tracks the trains run on, mrt-trains.js: a darker bed each, a finger above the slab)
+      tracks.push(span(p, q, 2.3, 0.1, TRACK_AT, 0.12), span(p, q, 2.3, 0.1, -TRACK_AT, 0.12));
       rails.push(span(p, q, 0.35, RAIL + 0.2, HALF - 0.17, RAIL), span(p, q, 0.35, RAIL + 0.2, -(HALF - 0.17), RAIL));
       city.addSightDeck?.({ x: p[0], z: p[2], h: p[1] }, { x: q[0], z: q[2], h: q[1] }, HALF, THICK, RAIL);
+      // (walkable where it is at full height: the slope down into the ground is not, see deckAt)
+      if (Math.min(p[1], q[1]) > TOP - 0.01) addWalk(p[0], p[2], q[0], q[2], HALF);
       // a pillar about every 30: under the deck, or a step to one side when a street is right below
       if (p[3] - lastPillar < 29 || p[1] < 5) continue;
       const ux = (q[0] - p[0]);
@@ -128,6 +205,7 @@ export function createMrtViaducts(root, city) {
       }
     }
     boxes(slab, concrete, true);
+    boxes(tracks, trackMat);
     boxes(rails, toon(MRT_LINES[ln].color));
     boxes(pillars, pillarMat, true);
     boxes(caps, pillarMat);
@@ -147,7 +225,8 @@ export function createMrtViaducts(root, city) {
     const B = [b[0], TOP, b[1]];
     const W = HALF + 2.4;
     boxes([span(A, B, W * 2, THICK + 0.3, 0, 0.05)], concrete, true);
-    boxes([span(A, B, W * 2 + 1, 0.5, 0, 5.6)], toon(MRT_LINES[ln].color), true);
+    // (the roof on its own: hidden while the cat is up on the decks, or the camera would look at its top)
+    boxes([span(A, B, W * 2 + 1, 0.5, 0, 5.6)], toon(MRT_LINES[ln].color), true, roofs);
     const posts = [];
     for (const t of [0.08, 0.36, 0.64, 0.92]) for (const side of [-1, 1]) {
       const m = [a[0] + (b[0] - a[0]) * t, TOP, a[1] + (b[1] - a[1]) * t];
@@ -156,6 +235,15 @@ export function createMrtViaducts(root, city) {
     boxes(posts, toon('#eef0f2'));
     boxes([span(A, B, 0.3, 1.5, W - 0.15, 1.5), span(A, B, 0.3, 1.5, -(W - 0.15), 1.5)], toon('#eef0f2'));
     city.addSightDeck?.({ x: a[0], z: a[1], h: TOP }, { x: b[0], z: b[1], h: TOP }, W, THICK + 0.3, 6);
+    addWalk(a[0], a[1], b[0], b[1], W);
+    // the lift up from the street lands on the platform's edge, beside the tracks (mrt.js)
+    if (!platforms.some((p) => p.ln === ln && p.k === k)) {
+      const [x, z] = pointAt(C, s);
+      const [x2, z2] = pointAt(C, s + (s < total / 2 ? 6 : -6));
+      const ux = (x2 - x) / (Math.hypot(x2 - x, z2 - z) || 1);
+      const uz = (z2 - z) / (Math.hypot(x2 - x, z2 - z) || 1);
+      platforms.push({ ln, k, x, z, ux, uz, lift: { x: x - uz * (HALF + 1.3), z: z + ux * (HALF + 1.3) } });
+    }
   }
 
   // The end of a stretch where the line goes on but the next stretch is not built yet (or the
@@ -246,5 +334,5 @@ export function createMrtViaducts(root, city) {
       }
     }
   }
-  return { sync, drawn, top: TOP };
+  return { sync, drawn, top: TOP, roofs, deckAt, platforms, profile, stopAlong, PLATFORMS };
 }

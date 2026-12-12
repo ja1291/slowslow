@@ -272,6 +272,17 @@ const env = {
   blocked: (x, z) => x > -5000 && city.inWater(x, z) && !city.roadAt(x, z, SIDEWALK),
   // the top of a road viaduct under (x, z) near height y (James 2026-12-06 上快速道路, city.deckAt)
   deckAt: (x, z, y, reach, edge, prefer) => city.deckAt(x, z, y, reach, edge, prefer),
+  // the cat on foot also walks decks that cars never use: the 捷運 viaducts (James 2026-12-12「在高架上走」,
+  // main.js adds mrt.deckAt here). The nearest in height wins.
+  extraDecks: [],
+  footDeckAt(x, z, y, reach, edge) {
+    let d = city.deckAt(x, z, y, reach, edge);
+    for (const f of this.extraDecks) {
+      const e = f(x, z, y, reach, edge);
+      if (e && (!d || Math.abs(e.h - y) < Math.abs(d.h - y))) d = e;
+    }
+    return d;
+  },
 };
 
 // ---- OS bubble, input, player --------------------------------------------------
@@ -3238,7 +3249,7 @@ const mrtTravel = (pos, heading, min, mid) => {
   walkPilotRef?.stop?.();
   city.wakeDistricts(pos.x, pos.z);
   fade(() => {
-    player.teleport(new THREE.Vector3(pos.x, 0, pos.z), heading);
+    player.teleport(new THREE.Vector3(pos.x, pos.y || 0, pos.z), heading); // (y: the lift up to a raised platform)
     city.wakeDistricts(pos.x, pos.z);
     placeCamera(0, true);
     if (min > 0) { const m = clock.total + min; clock.set(Math.floor(m / 1440) + 1, Math.floor((m % 1440) / 60), Math.floor(m % 60)); }
@@ -3247,6 +3258,8 @@ const mrtTravel = (pos, heading, min, mid) => {
   return true;
 };
 mrtRef = createMrt(scene, { city, civic: civicRef, save, clock, mail, phone, thoughts, player, world, needs, travel: mrtTravel, inVehicle: () => !!ride, panel: $('mrt-panel'), card: $('mrt-card'), previewAll: new URLSearchParams(location.search).get('mrt') === '1' });
+if (mrtRef.deckAt) env.extraDecks.push(mrtRef.deckAt); // (在高架上走, James 2026-12-12)
+minimap.setMrt(() => mrtRef.mapLines()); // (小地圖上的捷運線, James 2026-12-12)
 // ---- 今日頭條 + 房價指數 (James 2026-12-06, headlines.js): the menu tile where 音效 was ----
 const headlines = createHeadlines({ save, clock, civic: civicRef, stitch: stitchRef, mrt: mrtRef, stocks, gold, realty, thoughts, panel: $('news'), badge: $('news-badge'), onChange: () => { menuCount.news = headlines?.unread?.() || 0; menuBadge(); hud(); } });
 moneyRef.headlines = headlines;

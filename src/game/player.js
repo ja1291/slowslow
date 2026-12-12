@@ -86,12 +86,12 @@ export function createPlayer(cat, world, hooks) {
       if (c.max.y > gy) gy = c.max.y;
     }
     // a road viaduct's top (James 2026-12-06 上快速道路): the cat walks on it like on the ground
-    const d = world.deckAt?.(x, z, y - 1.5, 4, 0);
+    const d = (world.footDeckAt || world.deckAt)?.call(world, x, z, y - 1.5, 4, 0);
     if (d && d.h <= y + STEP && d.h > gy) gy = d.h;
     return gy;
   }
   // up on a viaduct the parapets keep her in: a step that leaves the deck is undone
-  const offDeck = (x, z) => !world.deckAt(x, z, pos.y - 1.5, 4, 0);
+  const offDeck = (x, z) => !(world.footDeckAt || world.deckAt).call(world, x, z, pos.y - 1.5, 4, 0);
 
   // Things that stand still (walls, furniture, buildings) always push the cat out. People on
   // their feet only nudge it aside where there is room: someone walking into the cat used to
@@ -196,7 +196,7 @@ export function createPlayer(cat, world, hooks) {
       vy -= (vy > 0 ? GRAVITY : FALL_GRAVITY) * h;
       pos.y += vy * h;
       const gy = groundHeight(pos.x, pos.y, pos.z);
-      onDeck = pos.y > 0.6 && !!world.deckAt?.(pos.x, pos.z, gy, 0.05, 0.3);
+      onDeck = pos.y > 0.6 && !!(world.footDeckAt || world.deckAt)?.call(world, pos.x, pos.z, gy, 0.05, 0.3);
       if (pos.y <= gy) {
         pos.y = gy;
         vy = 0;
