@@ -2201,6 +2201,10 @@ function placeCamera(dt, snap = false) {
   if (Math.abs(sc.right - ext) > 1) {
     Object.assign(sc, { left: -ext, right: ext, top: ext, bottom: -ext, far: 120 + 40 * zoomShown });
     sc.updateProjectionMatrix();
+    // (the map's texels grow with the box: the offset has to grow with them, or the viaducts' sides
+    // and undersides came out in a fine dotted pattern, shadow acne, the far decks looking broken;
+    // James 2026-12-12)
+    sun.shadow.normalBias = 0.06 * Math.max(1, ext / 24);
   }
   if (bigRoom) sunAt.set(HOME.x + (bigRoom.x0 + bigRoom.x1) / 2, 0, HOME.z + (bigRoom.z0 + bigRoom.z1) / 2); else sunAt.copy(player.pos).add(lead);
   sun.position.copy(sunAt).add(new THREE.Vector3(-8, 20, 10).multiplyScalar(Math.max(1.5, zoomShown)));
