@@ -179,8 +179,14 @@ export function streetPlan({ roads, Grid, LANE }) {
     // (lying inside a corridor drawn already, though it was not taken in by it: those samples are
     // that corridor's, and this chain draws only the rest, as a street of its own)
     {
+      // (its whole width, both edges, not only its centre: wider than the band, it draws itself)
       const inside = new Set();
-      for (let k = 0; k < n; k++) if (inBand(S[k].x, S[k].z)) inside.add(k);
+      for (let k = 0; k < n; k++) {
+        const q = S[k];
+        const ex = -q.tz * C.half;
+        const ez = q.tx * C.half;
+        if (inBand(q.x + ex, q.z + ez) && inBand(q.x - ex, q.z - ez) && inBand(q.x, q.z)) inside.add(k);
+      }
       if (inside.size) { C.cut = inside; continue; }
     }
     // (first, coarsely: is anything running alongside at all? most streets have nothing)
@@ -206,10 +212,11 @@ export function streetPlan({ roads, Grid, LANE }) {
     // contributions per sample: [lo, hi, dir] (dir: +1 along C, −1 against, 0 both ways)
     const lo = S.map(() => -C.half);
     const hi = S.map(() => C.half);
-    // centres of the lanes running along C and against it, per sample (left of C = positive; traffic
-    // keeps right, so a two-way street's lanes along C are on its right half)
-    const plus = S.map(() => [C.oneway ? 0 : -C.half / 2]);
-    const minus = S.map(() => (C.oneway ? [] : [C.half / 2]));
+    // centres of the lanes running along C and against it, per sample (offsets are along (−tz, tx),
+    // C's RIGHT, as in traffic.js; traffic keeps right, so a two-way street's lanes along C are on
+    // its positive half)
+    const plus = S.map(() => [C.oneway ? 0 : C.half / 2]);
+    const minus = S.map(() => (C.oneway ? [] : [-C.half / 2]));
     const contrib = new Map(); // other chain → its covered samples [{ k, i, d }]
     for (const i of segs) {
       const a = S[i];
@@ -236,8 +243,11 @@ export function streetPlan({ roads, Grid, LANE }) {
           const t = ((p.x - a.x) * ux + (p.z - a.z) * uz) / L;
           if (t < -1 / L || t > 1 + 1 / L) continue;
           if ((t <= 0 && i > 0) || (t >= 1 && i < n - 2)) continue; // (another segment of C is nearer)
-          const d = (p.x - a.x) * -uz + (p.z - a.z) * ux; // left of C positive
+          const d = (p.x - a.x) * -uz + (p.z - a.z) * ux; // right of C positive
           if (Math.abs(d) - M.half > C.half + TOUCH) continue;
+          // (two streets both carrying both ways side by side keep their own centre lines: one
+          // averaged yellow line ran through the middle of one's lanes; only a near-duplicate joins)
+          if (!M.oneway && !C.oneway && Math.abs(d) > Math.max(C.half, M.half) * 0.5) continue;
           let list = contrib.get(M);
           if (!list) contrib.set(M, (list = []));
           list.push({ k, i: t < 0.5 ? i : i + 1, d, dir: M.oneway ? Math.sign(dot) : 0, M, sg: Math.sign(dot) });
@@ -250,21 +260,36 @@ export function streetPlan({ roads, Grid, LANE }) {
       const ks = new Set(list.map((e) => e.k));
       if (ks.size * STEP < 14) continue;
       takers.push([M, list]);
-      for (const e of list) {
-        lo[e.i] = Math.min(lo[e.i], e.d - M.half);
-        hi[e.i] = Math.max(hi[e.i], e.d + M.half);
-      }
     }
     if (!takers.length) continue;
-    for (const [, list] of takers) for (const e of list) {
-      if (e.dir > 0) plus[e.i].push(e.d);
-      else if (e.dir < 0) minus[e.i].push(e.d);
-      else {
-        // (a two-way street alongside: its own right half goes the way it points)
-        const M = e.M;
-        const sgn = e.sg;
-        plus[e.i].push(e.d - (sgn * M.half) / 2);
-        minus[e.i].push(e.d + (sgn * M.half) / 2);
+    // each taker's offset at EVERY sample of C it runs beside: its own samples fall only near some
+    // of C's (they are 3–6 apart), and the ones left out stayed at C's own width, so the edge went
+    // in and out like a saw; between two of its samples ≤ 4 of C's apart it is interpolated
+    for (const [M, list] of takers) {
+      const at = new Map();
+      for (const e of list) {
+        const o = at.get(e.i);
+        if (o) { o.d = (o.d * o.n + e.d) / (o.n + 1); o.n++; } else at.set(e.i, { d: e.d, n: 1, dir: e.dir, sg: e.sg });
+      }
+      const keys = [...at.keys()].sort((x, y) => x - y);
+      for (let j = 0; j < keys.length - 1; j++) {
+        const i0 = keys[j];
+        const i1 = keys[j + 1];
+        if (i1 - i0 < 2 || i1 - i0 > 4) continue;
+        const A = at.get(i0);
+        const B = at.get(i1);
+        for (let i = i0 + 1; i < i1; i++) at.set(i, { d: A.d + ((B.d - A.d) * (i - i0)) / (i1 - i0), n: 1, dir: A.dir, sg: A.sg });
+      }
+      for (const [i, e] of at) {
+        lo[i] = Math.min(lo[i], e.d - M.half);
+        hi[i] = Math.max(hi[i], e.d + M.half);
+        if (e.dir > 0) plus[i].push(e.d);
+        else if (e.dir < 0) minus[i].push(e.d);
+        else {
+          // (a two-way street alongside: its own right half goes the way it points)
+          plus[i].push(e.d + (e.sg * M.half) / 2);
+          minus[i].push(e.d - (e.sg * M.half) / 2);
+        }
       }
     }
     // erode: an edge may only move in or out slowly along the road, by moving IN (never out past
@@ -355,6 +380,9 @@ export function streetPlan({ roads, Grid, LANE }) {
     if (cur.length > 1) c.runs.push(cur);
     c.whole = !cut.size;
     c.corr = spineOf.get(c) || null;
+    // (a run lying mostly inside a corridor's surface draws no lines of its own: they crossed the
+    // corridor's)
+    c.plain = c.corr ? [] : c.runs.map((run) => run.filter((k) => inBand(S[k].x, S[k].z)).length > run.length * 0.3);
   }
   tick('runs');
   return { chains, chainOf, absorbed, T };

@@ -657,7 +657,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       const cands = [];
       for (const s of segGrid.query(Math.min(ax, bx) - 2, Math.min(az, bz) - 2, Math.max(ax, bx) + 2, Math.max(az, bz) + 2, tmpX)) {
         const o = s.road;
-        if (o === r || (o.name && o.name === r.name)) continue;
+        if (o === r || (o.name && o.name === r.name) || (r.self && r.self.includes(o))) continue;
         const L = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1;
         if (Math.abs(((s.bx - s.ax) * ux + (s.bz - s.az) * uz) / L) > 0.85) continue;
         cands.push(s);
@@ -768,14 +768,16 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     const startEnd = [c.members[0].r, c.members[0].rev ? 1 : 0];
     const endEnd = [last.r, last.rev ? 0 : 1];
     if (c.corr) return drawCorridor(c, G, startEnd, endEnd);
-    for (const run of c.runs) {
-      const pts = run.map((k) => [c.S[k].x, c.S[k].z]);
+    c.runs.forEach((run, ri) => {
+      // (a street nothing lies over keeps its own points: no extra triangles for straight bits)
+      const pts = c.whole ? c.pts : run.map((k) => [c.S[k].x, c.S[k].z]);
       let L = 0;
       for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
       // (a short leftover beside a corridor: surface only, its lines would cross the corridor's)
-      const piece = { pts, half: c.half, lanes: c.whole || L >= 30 ? c.lanes : 1, oneway: c.whole || L >= 30 ? c.oneway : true, name: c.name, chain: c };
+      const paint = !c.plain[ri] && (c.whole || L >= 30);
+      const piece = { pts, half: c.half, lanes: paint ? c.lanes : 1, oneway: paint ? c.oneway : true, name: c.name, chain: c, self: c.members.map((m) => m.r) };
       drawPiece(piece, G, run[0] === 0 ? startEnd : null, run[run.length - 1] === c.S.length - 1 ? endEnd : null);
-    }
+    });
   }
   // a ribbon whose two edges are lo and hi across the samples' centre line (left = positive)
   function band(S, lo, hi, y) {
