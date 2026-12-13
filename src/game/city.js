@@ -825,16 +825,28 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       return (x - qx) ** 2 + (z - qz) ** 2 <= (sg.half + 0.6) ** 2;
     });
     const lines = new Map(); // slot → current polyline
+    // how long each stretch of two-way road (mid set) runs, in samples
+    const midRun = new Array(n).fill(0);
+    for (let i = 0; i < n; ) {
+      if (mid[i] == null) { i++; continue; }
+      let j = i;
+      while (j < n && mid[j] != null) j++;
+      for (let k = i; k < j; k++) midRun[k] = j - i;
+      i = j;
+    }
+    let yHit = false; // the yellow just stopped/started at another road's band
     const flush = (k) => {
       const pts = lines.get(k);
       lines.delete(k);
       if (!pts || pts.length < 2) return;
       if (k === 'y') {
-        // (a short bit of yellow alone in a wide road, where the directions meet only briefly, looked
-        // like a stray mark: under 40 it is left out)
+        // (a short bit of yellow where the directions meet only briefly, or squeezed between other
+        // roads' bands, looked like a stray mark: under 40 it is left out; one only broken by
+        // junctions on a long two-way stretch stays)
         let L = 0;
         for (let j = 1; j < pts.length; j++) L += Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]);
-        if (L >= 40) G.yellow.push(ribbon(pts, 0.18, 0.03));
+        const stray = pts.hit || yHit || pts.run * 4 < 40;
+        if (L >= 40 || (!stray && L >= 6)) G.yellow.push(ribbon(pts, 0.18, 0.03));
       }
       else for (const d of dashes(pts, 4, 5)) G.white.push(ribbon(d, 0.14, 0.03));
     };
@@ -848,6 +860,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
         for (let k = 1; k < nr; k++) slots.push(['r' + k, mid[i] - ((mid[i] - lo[i]) * k) / nr]);
         for (let k = 1; k < nl; k++) slots.push(['l' + k, mid[i] + ((hi[i] - mid[i]) * k) / nl]);
       } else {
+        yHit = false;
         const nn = lw[i] || 1;
         for (let k = 1; k < nn; k++) slots.push(['w' + k, lo[i] + ((hi[i] - lo[i]) * k) / nn]);
       }
@@ -855,9 +868,14 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       for (const [k, off] of slots) {
         const x = q.x - q.tz * off;
         const z = q.z + q.tx * off;
-        if (crossed(x, z, q.tx, q.tz) || earlier(x, z, q.tx, q.tz, id)) continue;
+        if (crossed(x, z, q.tx, q.tz)) { if (k === 'y') yHit = false; continue; }
+        if (earlier(x, z, q.tx, q.tz, id)) { if (k === 'y') yHit = true; continue; }
         here.add(k);
-        if (!lines.has(k)) lines.set(k, []);
+        if (!lines.has(k)) {
+          const pl = [];
+          if (k === 'y') { pl.hit = yHit; pl.run = midRun[i]; yHit = false; }
+          lines.set(k, pl);
+        }
         lines.get(k).push([x, z]);
       }
       for (const k of [...lines.keys()]) if (!here.has(k)) flush(k);
