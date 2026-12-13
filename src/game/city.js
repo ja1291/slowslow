@@ -690,9 +690,68 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     if (cur.length > 1) out.push(cur);
     return out;
   }
+  // Where two pieces of road meet end to end at an angle (a ramp's street end turning on to the
+  // street, a link road joining, a bend split between two ways), each ribbon ended square and a
+  // wedge of sidewalk or bare ground showed in the corner between them. Each such end now gets a
+  // round cap of its own width, road and sidewalk (James 2026-12-13「匝道跟路面的銜接請滑順一點
+  // 避免地面（人行道、土地）破圖露出」).
+  let endsAt = null;
+  const endKey = (p) => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2);
+  const capped = (r, i) => {
+    if (!endsAt) {
+      endsAt = new Map();
+      for (const o of roads) {
+        if (o.pts.length < 2) continue;
+        for (const j of [0, 1]) {
+          const p = o.pts[j ? o.pts.length - 1 : 0];
+          const q = o.pts[j ? o.pts.length - 2 : 1];
+          const L = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1;
+          const k = endKey(p);
+          if (!endsAt.has(k)) endsAt.set(k, []);
+          endsAt.get(k).push({ r: o, ux: (p[0] - q[0]) / L, uz: (p[1] - q[1]) / L }); // (pointing out of the end)
+        }
+      }
+    }
+    const here = endsAt.get(endKey(r.pts[i ? r.pts.length - 1 : 0])) || [];
+    const me = here.find((e) => e.r === r);
+    const others = here.filter((e) => e.r !== r);
+    if (!me || !others.length) return 0;
+    // (straight on into the next piece, within ~12°, the ribbons already meet edge to edge; a piece
+    // turning right back, the other way of a road or a ground link under its own ramp, runs alongside)
+    const bent = others.filter((o) => { const d = me.ux * -o.ux + me.uz * -o.uz; return d < 0.978 && d > -0.5; });
+    if (!bent.length) return 0;
+    // (only a bend, a ramp's foot or a piece of another width: at an ordinary crossing of equal
+    // streets the caps lay hidden inside the ribbons, ~240k triangles for nothing; Fable review)
+    if (!(others.length === 1 || bent.some((o) => o.r.elevated || o.r.half !== r.half))) return 0;
+    // (no wider than the widest piece it meets: a wide road's cap bulged over the ground beside a lane)
+    return Math.max(...others.map((o) => o.r.half));
+  };
+  function disc(x, z, rad, y) {
+    const n = 12;
+    const pos = [x, y, z];
+    const idx = [];
+    for (let k = 0; k <= n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      pos.push(x + Math.cos(a) * rad, y, z + Math.sin(a) * rad);
+      if (k < n) idx.push(0, k + 2, k + 1);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
   function drawRoad(r, G) {
     G.walk.push(ribbon(r.pts, r.half + SIDEWALK, 0.012));
     G.road.push(ribbon(r.pts, r.half, 0.022));
+    for (const i of [0, 1]) {
+      const wide = capped(r, i);
+      if (!wide) continue;
+      const [x, z] = r.pts[i ? r.pts.length - 1 : 0];
+      const half = Math.min(r.half, wide);
+      G.walk.push(disc(x, z, half + SIDEWALK, 0.012));
+      G.road.push(disc(x, z, half, 0.022));
+    }
     const runs = paintRuns(r);
     if (!r.oneway && r.lanes >= 2) for (const p of runs) G.yellow.push(ribbon(p, 0.18, 0.03));
     const perDir = r.oneway ? r.lanes : r.lanes / 2;
@@ -1743,6 +1802,9 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     };
     for (const r of decks) for (let i = 0; i < r.deckS.length - 1; i++) addSightDeck(r.deckS[i], r.deckS[i + 1], r.deckW, THICK, PAR);
     const asphalt = [];
+    const asphaltLow = [];
+    const paintLow = [];
+    const LOW = 1.5;
     const concrete = [];
     const paint = [];
     const quad = (arr, p0, p1, p2, p3) => arr.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3);
@@ -1756,7 +1818,17 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       for (let i = 0; i < S.length - 1; i++) {
         const a = S[i];
         const b = S[i + 1];
-        quad(asphalt, at(a, -W), at(a, W), at(b, W), at(b, -W)); // top (faces up: left→right→ahead)
+        // (the low end of a ramp, where it comes down on to a street, goes in its own mesh drawn
+        // above the street's sidewalk and asphalt: with the deck's rank the sidewalk and ground
+        // showed through it in patches; James 2026-12-13「匝道跟路面的銜接…避免地面破圖露出」)
+        if (a.h < LOW && b.h < LOW) {
+          // (inside the parapets, which it showed through by a few pixels at this rank; and no lower
+          // than the street's asphalt, 0.022, so the rank is not all that keeps it on top up close)
+          const wl = par[0][i] && par[0][i + 1] ? W - 0.5 : W;
+          const wr = par[1][i] && par[1][i + 1] ? W - 0.5 : W;
+          const lo = (q, off) => { const v = at(q, off); v[1] = Math.max(v[1], 0.026); return v; };
+          quad(asphaltLow, lo(a, -wl), lo(a, wr), lo(b, wr), lo(b, -wl));
+        } else quad(asphalt, at(a, -W), at(a, W), at(b, W), at(b, -W)); // top (faces up: left→right→ahead)
         quad(concrete, at(a, W, -THICK), at(a, -W, -THICK), at(b, -W, -THICK), at(b, W, -THICK)); // underside
         for (const [j, sd] of [[0, -1], [1, 1]]) {
           const o = sd * W;
@@ -1770,6 +1842,17 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
           quad(concrete, ...(sd > 0 ? g : [g[3], g[2], g[1], g[0]])); // inner face
           const t = [at(a, i0, PAR), at(a, o, PAR), at(b, o, PAR), at(b, i0, PAR)];
           quad(concrete, ...(sd > 0 ? t : [t[1], t[0], t[3], t[2]])); // top of the parapet
+        }
+      }
+      // a ramp foot turning on to its street: a round end, as the streets' ends have (drawRoad)
+      for (const [i, q] of [[0, S[0]], [1, S[S.length - 1]]]) {
+        if (r.deckEnd[i].kind !== 'ground' || q.h > 0.3 || !capped(r, i)) continue;
+        const y = Math.max(q.h, 0.026);
+        const R = W - 0.5;
+        for (let k = 0; k < 12; k++) {
+          const a0 = (k / 12) * Math.PI * 2;
+          const a1 = ((k + 1) / 12) * Math.PI * 2;
+          asphaltLow.push(q.x, y, q.z, q.x + Math.cos(a1) * R, y, q.z + Math.sin(a1) * R, q.x + Math.cos(a0) * R, y, q.z + Math.sin(a0) * R);
         }
       }
       // a deck that just stops in the air (the map's edge): close it off
@@ -1797,7 +1880,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
           // (no paint where this deck runs over another one beside it: their lines crossed in a mess)
           const m = pts[k];
           if (onOtherDeck(m.x + m.nx * off, m.z + m.nz * off, m.h, r)) continue;
-          quad(paint, at(pts[k], off - w, 0.04), at(pts[k], off + w, 0.04), at(pts[k + 1], off + w, 0.04), at(pts[k + 1], off - w, 0.04));
+          quad(pts[k].h < LOW && pts[k + 1].h < LOW ? paintLow : paint, at(pts[k], off - w, 0.04), at(pts[k], off + w, 0.04), at(pts[k + 1], off + w, 0.04), at(pts[k + 1], off - w, 0.04));
         }
       };
       const total = r.deckLen;
@@ -1852,6 +1935,8 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     meshOf(concrete, toon('#b0b1b4'), true, false);
     meshOf(asphalt, layered(new THREE.MeshLambertMaterial({ color: '#66676c' }), 1), false);
     meshOf(paint, layered(new THREE.MeshBasicMaterial({ color: '#e9e9e4' }), 3), false);
+    meshOf(asphaltLow, layered(new THREE.MeshLambertMaterial({ color: '#66676c' }), 5), false); // (over walk 3, road 4)
+    meshOf(paintLow, layered(new THREE.MeshBasicMaterial({ color: '#e9e9e4' }), 7), false); // (over street paint 6)
     if (pillars.length) {
       const im = new THREE.InstancedMesh(new THREE.BoxGeometry(2.8, 1, 2.8).translate(0, 0.5, 0), toon('#b4b5b8'), pillars.length);
       const m4 = new THREE.Matrix4();
