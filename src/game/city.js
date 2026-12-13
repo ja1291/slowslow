@@ -5,6 +5,7 @@ import { Grid, pointInPoly, polyTester, closestOnSeg } from './collide.js';
 import BASE_MAP from '../data/map.json';
 import DISTRICT_MAP from '../data/districts.json';
 import { buildCampus, inCampus } from './campus.js';
+import { streetPlan } from './road-plan.js';
 import { MRT_RAISED, coursePart, MRT_STATIONS, stationAt, stationExits, entrancesOf, entranceLot } from './mrt-data.js';
 
 // The real map (板橋, 新莊 and the commute to 東吳大學外雙溪校區), built from OpenStreetMap data
@@ -741,11 +742,125 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     geo.computeVertexNormals();
     return geo;
   }
+  // 道路整理 (road-plan.js, James 2026-12-13): the ground streets are drawn by chain (the pieces of
+  // a street that meet end to end, as one ribbon) and corridor (streets lying over each other, as
+  // one surface with one set of lane paint). Only the drawing: the roads, their lanes, the lots
+  // and buildings placed along them are untouched.
+  // (planned per drawing group, the start's streets and each district's, so a district's plan is
+  // made when it is first drawn; chains and corridors never cross groups)
+  const plans = new Map();
+  const groupOf = (r) => (r.extra && r.district ? r.district : '');
+  const getPlan = (key = '') => {
+    if (!plans.has(key)) {
+      const t0 = performance.now();
+      const plan = streetPlan({ roads: roads.filter((r) => groupOf(r) === key), Grid, LANE });
+      plan.ms = performance.now() - t0;
+      plans.set(key, plan);
+    }
+    return plans.get(key);
+  };
   function drawRoad(r, G) {
+    const { chainOf } = getPlan(groupOf(r));
+    const c = chainOf.get(r);
+    if (!c) return drawPiece(r, G, [r, 0], [r, 1]);
+    if (c.r0 !== r) return; // (drawn with its chain's first piece)
+    const last = c.members[c.members.length - 1];
+    const startEnd = [c.members[0].r, c.members[0].rev ? 1 : 0];
+    const endEnd = [last.r, last.rev ? 0 : 1];
+    if (c.corr) return drawCorridor(c, G, startEnd, endEnd);
+    for (const run of c.runs) {
+      const pts = run.map((k) => [c.S[k].x, c.S[k].z]);
+      let L = 0;
+      for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      // (a short leftover beside a corridor: surface only, its lines would cross the corridor's)
+      const piece = { pts, half: c.half, lanes: c.whole || L >= 30 ? c.lanes : 1, oneway: c.whole || L >= 30 ? c.oneway : true, name: c.name, chain: c };
+      drawPiece(piece, G, run[0] === 0 ? startEnd : null, run[run.length - 1] === c.S.length - 1 ? endEnd : null);
+    }
+  }
+  // a ribbon whose two edges are lo and hi across the samples' centre line (left = positive)
+  function band(S, lo, hi, y) {
+    const pos = [];
+    const idx = [];
+    for (let i = 0; i < S.length; i++) {
+      const q = S[i];
+      const nx = -q.tz;
+      const nz = q.tx;
+      pos.push(q.x + nx * lo[i], y, q.z + nz * lo[i], q.x + nx * hi[i], y, q.z + nz * hi[i]);
+      if (i < S.length - 1) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+  const tmpCr = [];
+  function drawCorridor(c, G, startEnd, endEnd) {
+    const { chainOf } = getPlan(groupOf(c.r0));
+    const { lo, hi, mid, cover, lr, ll, lw } = c.corr;
+    const S = c.S;
+    const n = S.length;
+    G.walk.push(band(S, lo.map((v) => v - SIDEWALK), hi.map((v) => v + SIDEWALK), 0.012));
+    G.road.push(band(S, lo, hi, 0.022));
+    for (const [e, q, side] of [[startEnd, S[0], 0], [endEnd, S[n - 1], n - 1]]) {
+      const wide = capped(e[0], e[1]);
+      if (!wide) continue;
+      const half = Math.min((hi[side] - lo[side]) / 2, wide);
+      const cx = q.x - q.tz * ((hi[side] + lo[side]) / 2);
+      const cz = q.z + q.tx * ((hi[side] + lo[side]) / 2);
+      G.walk.push(disc(cx, cz, half + SIDEWALK, 0.012));
+      G.road.push(disc(cx, cz, half, 0.022));
+    }
+    // lane paint over the whole width (James 2026-12-13「應該是幾線道就把標線做好，如果是單行道就不需要標線」)
+    const mine = (o) => { const oc = chainOf.get(o); return oc === c || (oc && cover.has(oc)); };
+    const crossed = (x, z, tx, tz) => segGrid.query(x - 1, z - 1, x + 1, z + 1, tmpCr).some((sg) => {
+      const o = sg.road;
+      if (o.elevated || mine(o)) return false;
+      const L = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az) || 1;
+      if (Math.abs(((sg.bx - sg.ax) * tx + (sg.bz - sg.az) * tz) / L) > 0.85) return false;
+      const [qx, qz] = closestOnSeg(x, z, sg.ax, sg.az, sg.bx, sg.bz);
+      return (x - qx) ** 2 + (z - qz) ** 2 <= (sg.half + 0.6) ** 2;
+    });
+    const lines = new Map(); // slot → current polyline
+    const flush = (k) => {
+      const pts = lines.get(k);
+      lines.delete(k);
+      if (!pts || pts.length < 2) return;
+      if (k === 'y') G.yellow.push(ribbon(pts, 0.18, 0.03));
+      else for (const d of dashes(pts, 4, 5)) G.white.push(ribbon(d, 0.14, 0.03));
+    };
+    for (let i = 0; i < n; i++) {
+      const q = S[i];
+      const slots = [];
+      if (mid[i] != null) {
+        const nr = lr[i] || 1;
+        const nl = ll[i] || 1;
+        slots.push(['y', mid[i]]);
+        for (let k = 1; k < nr; k++) slots.push(['r' + k, mid[i] - ((mid[i] - lo[i]) * k) / nr]);
+        for (let k = 1; k < nl; k++) slots.push(['l' + k, mid[i] + ((hi[i] - mid[i]) * k) / nl]);
+      } else {
+        const nn = lw[i] || 1;
+        for (let k = 1; k < nn; k++) slots.push(['w' + k, lo[i] + ((hi[i] - lo[i]) * k) / nn]);
+      }
+      const here = new Set();
+      for (const [k, off] of slots) {
+        const x = q.x - q.tz * off;
+        const z = q.z + q.tx * off;
+        if (crossed(x, z, q.tx, q.tz)) continue;
+        here.add(k);
+        if (!lines.has(k)) lines.set(k, []);
+        lines.get(k).push([x, z]);
+      }
+      for (const k of [...lines.keys()]) if (!here.has(k)) flush(k);
+    }
+    for (const k of [...lines.keys()]) flush(k);
+  }
+  function drawPiece(r, G, startEnd, endEnd) {
     G.walk.push(ribbon(r.pts, r.half + SIDEWALK, 0.012));
     G.road.push(ribbon(r.pts, r.half, 0.022));
-    for (const i of [0, 1]) {
-      const wide = capped(r, i);
+    for (const [i, e] of [[0, startEnd], [1, endEnd]]) {
+      if (!e) continue;
+      const wide = capped(e[0], e[1]);
       if (!wide) continue;
       const [x, z] = r.pts[i ? r.pts.length - 1 : 0];
       const half = Math.min(r.half, wide);
@@ -754,10 +869,12 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     }
     const runs = paintRuns(r);
     if (!r.oneway && r.lanes >= 2) for (const p of runs) G.yellow.push(ribbon(p, 0.18, 0.03));
-    const perDir = r.oneway ? r.lanes : r.lanes / 2;
+    // (lanes each way, whole: a three-lane two-way street put its dashes outside the road)
+    const perDir = r.oneway ? r.lanes : Math.floor(r.lanes / 2);
+    const lw = r.oneway ? (2 * r.half) / r.lanes : r.half / Math.max(1, perDir);
     for (let k = 1; k < perDir; k++) {
       for (const side of r.oneway ? [1] : [1, -1]) {
-        const off = r.oneway ? -r.half + k * LANE : side * k * LANE;
+        const off = r.oneway ? -r.half + k * lw : side * k * lw;
         for (const p of runs) for (const d of dashes(p, 4, 5)) G.white.push(ribbon(d, 0.14, 0.03, off));
       }
     }
@@ -3659,7 +3776,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   // what to keep for the next start (citycache.js), only when this start worked anything out
   const toCache = !cache || !cacheOk || !fromCache ? { lots: rec.lots, bldgs: Float64Array.from(rec.bldgs.flatMap((b) => [b.x, b.z, b.w, b.d, b.h, b.ang, b.r, (b.nd ? 2 : 0) + (b.dead ? 1 : 0)])), nRand: rec.nRand } : null;
   return {
-    root, solids, roads, route, zones, bounds, roadAt, inWater, inPark, segGrid, updateOccluders,
+    root, solids, roads, route, zones, bounds, roadAt, inWater, inPark, segGrid, updateOccluders, streetPlan: (key = '') => getPlan(key),
     addSolid, addColliders, buildingCount: bldgs.length, landmarks: lmSolids, home, homes: { kinmen: home, ...(homeYonghe ? { yonghe: homeYonghe } : {}) }, campus,
     waterPolys: water, parkPolys: parks.map((p) => p.poly), parkNames: parks.map((p) => p.name || ''), lots, routeLen,
     toCache, fromCache: !!cache && cacheOk && fromCache, wakeDistricts, sightRoom, addSightDeck, deckAt, roadDeck: ROAD_DECK, mrtCleared, deckFix,
