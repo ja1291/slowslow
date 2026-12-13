@@ -226,6 +226,9 @@ export function streetPlan({ roads, Grid, LANE }) {
         if (g.x1 < qx0 || g.x0 > qx1 || g.z1 < qz0 || g.z0 > qz1) continue;
         const M = g.c;
         if (M === C || !near.has(M) || Math.abs(g.ux * ux + g.uz * uz) < 0.8 || absorbed.has(M) || spineOf.has(M)) continue;
+        // (a ramp beside a street is kept apart from it by its kerb, as it is in reality: taken in,
+        // its own direction put a second yellow line beside the street's)
+        if (M.kind === 'link' && C.kind !== 'link') continue;
         // (drawn together, so woken together: the same district's streets only)
         if (!!M.r0.extra !== !!C.r0.extra || (M.r0.district || null) !== (C.r0.district || null)) continue;
         for (let k = g.i; k <= g.i + 1; k++) {
@@ -361,8 +364,7 @@ export function streetPlan({ roads, Grid, LANE }) {
     const lw = mode(mid.map((m, i) => (m != null ? null : Math.max(1, Math.round((hi2[i] - lo2[i]) / LANE)))));
     // (where an earlier corridor already covers this one, that one's lines are the lines: two
     // sets side by side made two yellow lines)
-    const quiet = S.map((q) => inBandPar(q.x, q.z, q.tx, q.tz));
-    const corr = { C, lo: lo2, hi: hi2, mid, cover, lr, ll, lw, quiet };
+    const corr = { C, lo: lo2, hi: hi2, mid, cover, lr, ll, lw, id: spineOf.size };
     spineOf.set(C, corr);
     for (let i = 0; i < n - 1; i++) {
       const a = S[i];
@@ -375,6 +377,7 @@ export function streetPlan({ roads, Grid, LANE }) {
       q.z0 = Math.min(q[0][1], q[1][1], q[2][1], q[3][1]);
       q.x1 = Math.max(q[0][0], q[1][0], q[2][0], q[3][0]);
       q.z1 = Math.max(q[0][1], q[1][1], q[2][1], q[3][1]);
+      q.id = corr.id;
       bands.add(q, q.x0, q.z0, q.x1, q.z1);
     }
     for (const [M, inside] of cover) {
@@ -404,5 +407,10 @@ export function streetPlan({ roads, Grid, LANE }) {
     c.plain = c.corr ? [] : c.runs.map((run) => run.filter((k) => inBandPar(S[k].x, S[k].z, S[k].tx, S[k].tz)).length > run.length * 0.3);
   }
   tick('runs');
-  return { chains, chainOf, absorbed, T };
+  // (a corridor's line point lying on an EARLIER corridor running the same way: that one's lines
+  // are drawn there, so this one leaves its own out, point by point, not the whole width: two sets
+  // side by side made two yellow lines, and blanking whole samples left bare asphalt)
+  const tmpE = [];
+  const earlier = (x, z, tx, tz, id) => bands.query(x, z, x, z, tmpE).some((q) => q.id < id && Math.abs(q.ux * tx + q.uz * tz) > 0.8 && x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 && inQuad(x, z, q));
+  return { chains, chainOf, absorbed, earlier, T };
 }

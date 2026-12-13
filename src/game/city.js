@@ -799,7 +799,8 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   const tmpCr = [];
   function drawCorridor(c, G, startEnd, endEnd) {
     const { chainOf } = getPlan(groupOf(c.r0));
-    const { lo, hi, mid, cover, lr, ll, lw, quiet } = c.corr;
+    const { lo, hi, mid, cover, lr, ll, lw, id } = c.corr;
+    const { earlier } = getPlan(groupOf(c.r0));
     const S = c.S;
     const n = S.length;
     G.walk.push(band(S, lo.map((v) => v - SIDEWALK), hi.map((v) => v + SIDEWALK), 0.012));
@@ -828,7 +829,13 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       const pts = lines.get(k);
       lines.delete(k);
       if (!pts || pts.length < 2) return;
-      if (k === 'y') G.yellow.push(ribbon(pts, 0.18, 0.03));
+      if (k === 'y') {
+        // (a short bit of yellow alone in a wide road, where the directions meet only briefly, looked
+        // like a stray mark: under 40 it is left out)
+        let L = 0;
+        for (let j = 1; j < pts.length; j++) L += Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]);
+        if (L >= 40) G.yellow.push(ribbon(pts, 0.18, 0.03));
+      }
       else for (const d of dashes(pts, 4, 5)) G.white.push(ribbon(d, 0.14, 0.03));
     };
     for (let i = 0; i < n; i++) {
@@ -845,11 +852,10 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
         for (let k = 1; k < nn; k++) slots.push(['w' + k, lo[i] + ((hi[i] - lo[i]) * k) / nn]);
       }
       const here = new Set();
-      if (quiet[i]) slots.length = 0; // (an earlier corridor paints here)
       for (const [k, off] of slots) {
         const x = q.x - q.tz * off;
         const z = q.z + q.tx * off;
-        if (crossed(x, z, q.tx, q.tz)) continue;
+        if (crossed(x, z, q.tx, q.tz) || earlier(x, z, q.tx, q.tz, id)) continue;
         here.add(k);
         if (!lines.has(k)) lines.set(k, []);
         lines.get(k).push([x, z]);
