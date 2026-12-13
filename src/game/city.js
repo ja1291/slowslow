@@ -799,7 +799,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   const tmpCr = [];
   function drawCorridor(c, G, startEnd, endEnd) {
     const { chainOf } = getPlan(groupOf(c.r0));
-    const { lo, hi, mid, cover, lr, ll, lw } = c.corr;
+    const { lo, hi, mid, cover, lr, ll, lw, quiet } = c.corr;
     const S = c.S;
     const n = S.length;
     G.walk.push(band(S, lo.map((v) => v - SIDEWALK), hi.map((v) => v + SIDEWALK), 0.012));
@@ -845,6 +845,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
         for (let k = 1; k < nn; k++) slots.push(['w' + k, lo[i] + ((hi[i] - lo[i]) * k) / nn]);
       }
       const here = new Set();
+      if (quiet[i]) slots.length = 0; // (an earlier corridor paints here)
       for (const [k, off] of slots) {
         const x = q.x - q.tz * off;
         const z = q.z + q.tx * off;

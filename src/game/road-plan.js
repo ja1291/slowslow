@@ -24,15 +24,6 @@ const PAR = 0.88; // |cos| above which two pieces run alongside each other
 const TOUCH = 4; // two ribbons whose edges come this close are one surface
 const SLOPE = 0.3; // how fast a corridor's edge may move in or out per unit along it
 
-function seg(x, z, ax, az, bx, bz) {
-  const dx = bx - ax;
-  const dz = bz - az;
-  const L2 = dx * dx + dz * dz || 1;
-  let t = ((x - ax) * dx + (z - az) * dz) / L2;
-  t = Math.max(0, Math.min(1, t));
-  return [ax + dx * t, az + dz * t, t];
-}
-
 export function streetPlan({ roads, Grid, LANE }) {
   const ground = roads.filter((r) => !r.elevated && r.kind !== 'footway' && r.pts.length > 1);
   const key = (p) => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2);
@@ -170,6 +161,8 @@ export function streetPlan({ roads, Grid, LANE }) {
     }
     return inside;
   };
+  // (only a corridor running the same way: one crossing at a junction does not count)
+  const inBandPar = (x, z, tx, tz) => bands.query(x, z, x, z, tmpB).some((q) => Math.abs(q.ux * tx + q.uz * tz) > 0.8 && x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 && inQuad(x, z, q));
   const inBand = (x, z) => bands.query(x, z, x, z, tmpB).some((q) => x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 && inQuad(x, z, q));
   const absorbed = new Set();
   for (const C of order) {
@@ -236,6 +229,7 @@ export function streetPlan({ roads, Grid, LANE }) {
         // (drawn together, so woken together: the same district's streets only)
         if (!!M.r0.extra !== !!C.r0.extra || (M.r0.district || null) !== (C.r0.district || null)) continue;
         for (let k = g.i; k <= g.i + 1; k++) {
+          if (M.cut && M.cut.has(k)) continue; // (an earlier corridor draws it already)
           const p = M.S[k];
           const dot = p.tx * ux + p.tz * uz;
           if (dot < PAR && dot > -PAR) continue;
@@ -283,14 +277,8 @@ export function streetPlan({ roads, Grid, LANE }) {
       for (const [i, e] of at) {
         lo[i] = Math.min(lo[i], e.d - M.half);
         hi[i] = Math.max(hi[i], e.d + M.half);
-        if (e.dir > 0) plus[i].push(e.d);
-        else if (e.dir < 0) minus[i].push(e.d);
-        else {
-          // (a two-way street alongside: its own right half goes the way it points)
-          plus[i].push(e.d + (e.sg * M.half) / 2);
-          minus[i].push(e.d - (e.sg * M.half) / 2);
-        }
       }
+      M.at = at;
     }
     // erode: an edge may only move in or out slowly along the road, by moving IN (never out past
     // what some road covers)
@@ -312,6 +300,21 @@ export function streetPlan({ roads, Grid, LANE }) {
       for (const e of list) if (e.d - M.half >= lo2[e.i] - 0.6 && e.d + M.half <= hi2[e.i] + 0.6) inside.add(e.k);
       cover.set(M, inside);
     }
+    // which way the lanes run, from what the corridor really holds (a taker's samples the
+    // erosion left outside are drawn by the taker itself, and say nothing about this surface)
+    for (const [M] of takers) {
+      for (const [i, e] of M.at) {
+        if (e.d - M.half < lo2[i] - 0.6 || e.d + M.half > hi2[i] + 0.6) continue;
+        if (e.dir > 0) plus[i].push(e.d);
+        else if (e.dir < 0) minus[i].push(e.d);
+        else {
+          // (a two-way street alongside: its own right half goes the way it points)
+          plus[i].push(e.d + (e.sg * M.half) / 2);
+          minus[i].push(e.d - (e.sg * M.half) / 2);
+        }
+      }
+      delete M.at;
+    }
     // direction split: the median between what runs along and what runs against
     const mid = new Array(n);
     const both = new Array(n);
@@ -325,8 +328,18 @@ export function streetPlan({ roads, Grid, LANE }) {
       const pm = P.reduce((a, b) => a + b, 0) / P.length;
       const nm = N.reduce((a, b) => a + b, 0) / N.length;
       mid[i] = (pm + nm) / 2;
-      // traffic keeps right: going along C is on C's right (negative side); keep the median between
+      // keep the median at least half a lane in from either edge
       mid[i] = Math.max(lo2[i] + LANE * 0.5, Math.min(hi2[i] - LANE * 0.5, mid[i]));
+    }
+    // (a gap of up to 20 samples in the middle of a two-way stretch, where one side's samples went
+    // to another corridor, keeps its yellow line: bridged between the two ends)
+    {
+      let last = -1;
+      for (let i = 0; i < n; i++) {
+        if (mid[i] == null) continue;
+        if (last >= 0 && i - last > 1 && i - last <= 20) for (let k = last + 1; k < i; k++) mid[k] = mid[last] + ((mid[i] - mid[last]) * (k - last)) / (i - last);
+        last = i;
+      }
     }
     // smooth the median
     for (let pass = 0; pass < 8; pass++) {
@@ -346,12 +359,18 @@ export function streetPlan({ roads, Grid, LANE }) {
     const lr = mode(mid.map((m, i) => (m == null ? null : Math.max(1, Math.round((m - lo2[i]) / LANE)))));
     const ll = mode(mid.map((m, i) => (m == null ? null : Math.max(1, Math.round((hi2[i] - m) / LANE)))));
     const lw = mode(mid.map((m, i) => (m != null ? null : Math.max(1, Math.round((hi2[i] - lo2[i]) / LANE)))));
-    const corr = { C, lo: lo2, hi: hi2, mid, cover, lr, ll, lw };
+    // (where an earlier corridor already covers this one, that one's lines are the lines: two
+    // sets side by side made two yellow lines)
+    const quiet = S.map((q) => inBandPar(q.x, q.z, q.tx, q.tz));
+    const corr = { C, lo: lo2, hi: hi2, mid, cover, lr, ll, lw, quiet };
     spineOf.set(C, corr);
     for (let i = 0; i < n - 1; i++) {
       const a = S[i];
       const b = S[i + 1];
       const q = [[a, lo2[i]], [a, hi2[i]], [b, hi2[i + 1]], [b, lo2[i + 1]]].map(([p, o]) => [p.x - p.tz * o, p.z + p.tx * o]);
+      const L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      q.ux = (b.x - a.x) / L;
+      q.uz = (b.z - a.z) / L;
       q.x0 = Math.min(q[0][0], q[1][0], q[2][0], q[3][0]);
       q.z0 = Math.min(q[0][1], q[1][1], q[2][1], q[3][1]);
       q.x1 = Math.max(q[0][0], q[1][0], q[2][0], q[3][0]);
@@ -382,7 +401,7 @@ export function streetPlan({ roads, Grid, LANE }) {
     c.corr = spineOf.get(c) || null;
     // (a run lying mostly inside a corridor's surface draws no lines of its own: they crossed the
     // corridor's)
-    c.plain = c.corr ? [] : c.runs.map((run) => run.filter((k) => inBand(S[k].x, S[k].z)).length > run.length * 0.3);
+    c.plain = c.corr ? [] : c.runs.map((run) => run.filter((k) => inBandPar(S[k].x, S[k].z, S[k].tx, S[k].tz)).length > run.length * 0.3);
   }
   tick('runs');
   return { chains, chainOf, absorbed, T };
