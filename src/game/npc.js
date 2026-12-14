@@ -29,7 +29,7 @@ const HOURS = {
 };
 // the big crowd spots fill to the ceiling; a neighbourhood night market, a small station, an old street
 // or a market less (James: 「有些路段我覺得人潮太多了」)
-const BIG_SPOTS = new Set(['士林夜市', '西門紅樓', '台北101', '板橋車站', '台北車站', '環球購物中心', '大遠百', '板橋大遠百威秀影城', '市政府站', '宏匯廣場']);
+const BIG_SPOTS = new Set(['士林夜市', '西門紅樓', '台北101', '板橋車站', '環球購物中心', '大遠百', '板橋大遠百威秀影城', '市政府站', '宏匯廣場']);
 const SPOT_PEAK = { night: 0.8, station: 0.7, mall: 0.75, market: 0.6 };
 const SPOT_IN = 220; // full crowd within this of a crowd spot,
 const SPOT_OUT = 480; // fading to the district's own level by here
@@ -127,6 +127,42 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99), hour =
     while (lo < hi) { const m = (lo + hi) >> 1; if (pool.cum[m] < v) lo = m + 1; else hi = m; }
     return pool.segs[lo];
   }
+  // past the end of a segment: the road's next piece, or (where the map splits one street into several
+  // road objects) the road that carries on straight from this end (Fable review 2026-12-14: walkers
+  // used to U-turn mid-street there). Keeps the walker on the same hand of their walking direction.
+  // Returns { seg, t, dir, side } with t at the start of the new piece, or null at a real end.
+  const tmpN = [];
+  function carryOn(sg, fwd, dir, side) {
+    const ni = sg.i + (fwd ? 1 : -1);
+    if (ni >= 0 && ni < sg.road.pts.length - 1) {
+      const nx = findSeg(sg.road, ni);
+      return { seg: nx, t: fwd ? 0 : Math.hypot(nx.bx - nx.ax, nx.bz - nx.az), dir, side };
+    }
+    const ex = fwd ? sg.bx : sg.ax;
+    const ez = fwd ? sg.bz : sg.az;
+    const L = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az) || 1;
+    const hx = ((sg.bx - sg.ax) / L) * (fwd ? 1 : -1);
+    const hz = ((sg.bz - sg.az) / L) * (fwd ? 1 : -1);
+    let best = null;
+    let bd = 0.8;
+    for (const o of city.segGrid.query(ex - 1, ez - 1, ex + 1, ez + 1, tmpN)) {
+      if (o.road === sg.road || !(KIND_W[o.road.kind] ?? 0.8)) continue;
+      const oL = Math.hypot(o.bx - o.ax, o.bz - o.az);
+      if (oL < 2) continue;
+      const last = o.road.pts.length - 2;
+      for (const atA of [true, false]) {
+        if (atA ? o.i !== 0 : o.i !== last) continue;
+        const qx = atA ? o.ax : o.bx;
+        const qz = atA ? o.az : o.bz;
+        if (Math.hypot(qx - ex, qz - ez) > 0.8) continue;
+        const ndir = atA ? 1 : -1;
+        const dot = (((o.bx - o.ax) / oL) * hx + ((o.bz - o.az) / oL) * hz) * ndir;
+        if (dot > bd && Math.abs(o.half - sg.half) < 2.5) { bd = dot; best = { seg: o, t: atA ? 0 : oL, dir: ndir, side: side * dir * ndir }; }
+      }
+    }
+    return best;
+  }
+
   // how far one can walk from (t) along this side of the street before something that turns a walker
   // back (a wall, a booth, water, the street's end). A crossing street doesn't count: they go round
   // the corner there. Used so nobody is put down in a pocket they can only pace up and down.
@@ -137,12 +173,14 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99), hour =
     for (let d = 2; d <= max; d += 2) {
       tt += 2 * dir;
       if (tt > L || tt < 0) {
-        const ni = s2.i + (tt > L ? 1 : -1);
-        const nx = ni >= 0 && ni < s2.road.pts.length - 1 ? findSeg(s2.road, ni) : null;
+        const over = tt > L ? tt - L : -tt;
+        const nx = carryOn(s2, tt > L, dir, side);
         if (!nx) return d;
-        tt = tt > L ? tt - L : Math.hypot(nx.bx - nx.ax, nx.bz - nx.az) + tt;
-        s2 = nx;
+        s2 = nx.seg;
+        dir = nx.dir;
+        side = nx.side;
         L = Math.hypot(s2.bx - s2.ax, s2.bz - s2.az) || 1;
+        tt = Math.max(0, Math.min(L, nx.t + over * dir));
       }
       const ux = (s2.bx - s2.ax) / L;
       const uz = (s2.bz - s2.az) / L;
@@ -258,7 +296,7 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99), hour =
       const q = people[i];
       const d = Math.hypot(q.x - px, q.z - pz);
       // someone who kept pacing a dead end slips away once out of the cat's sight
-      if (q.done || d > DESPAWN || (q.leaving && ((q.leaving += dt) > 0 && d > 45 || (q.leaving > 30 && d > 20)))) despawn(i);
+      if (q.done || d > DESPAWN || (q.leaving && ((q.leaving += dt) > 0 && d > 70 || (q.leaving > 45 && d > 40)))) despawn(i);
     }
     dens.t -= dt;
     if (dens.t <= 0 || Math.hypot(dens.x - px, dens.z - pz) > 40) { dens.t = 2; dens.x = px; dens.z = pz; dens.want = density(px, pz); }
@@ -315,12 +353,22 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99), hour =
         const L = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az);
         p.t += p.speed * dt * p.dir;
         if (p.t > L || p.t < 0) {
-          const r = sg.road;
-          const ni = sg.i + (p.t > L ? 1 : -1);
-          const next = ni >= 0 && ni < r.pts.length - 1 ? findSeg(r, ni) : null;
+          const next = carryOn(sg, p.t > L, p.dir, p.side);
           if (next) {
-            p.seg = next;
-            p.t = p.t > L ? 0 : Math.hypot(next.bx - next.ax, next.bz - next.az);
+            if (next.seg.road !== sg.road) {
+              // onto the next road object of the same street: glide over any small offset
+              const nL = Math.hypot(next.seg.bx - next.seg.ax, next.seg.bz - next.seg.az) || 1;
+              const off = next.seg.half + SIDEWALK * 0.5;
+              const x = next.seg.ax + ((next.seg.bx - next.seg.ax) / nL) * next.t - ((next.seg.bz - next.seg.az) / nL) * off * next.side;
+              const z = next.seg.az + ((next.seg.bz - next.seg.az) / nL) * next.t + ((next.seg.bx - next.seg.ax) / nL) * off * next.side;
+              p.slide = { x: p.x - x + (p.slide?.x || 0), z: p.z - z + (p.slide?.z || 0) };
+              p.x = x;
+              p.z = z;
+            }
+            p.seg = next.seg;
+            p.t = next.t;
+            p.dir = next.dir;
+            p.side = next.side;
           } else {
             // the street ends here
             p.t = Math.max(0, Math.min(L, p.t));
@@ -340,7 +388,7 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99), hour =
         // somebody (or the cat) right in front: give way
         let blockedBy = null;
         p.ignoreT = Math.max(0, (p.ignoreT || 0) - dt);
-        for (const q of p.ignoreT > 0 ? [] : people) {
+        for (const q of p.ignoreT > 0 || p.noYield ? [] : people) {
           if (q === p || Math.abs(q.x - nx2) > 1.6 || Math.abs(q.z - nz2) > 1.6) continue;
           const dNow = Math.hypot(q.x - p.x, q.z - p.z);
           const dNext = Math.hypot(q.x - nx2, q.z - nz2);
@@ -365,7 +413,9 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99), hour =
           // was a pocket they paced up and down, bunching into a knot), sometimes back the way they came
           p.t -= p.speed * dt * p.dir;
           const cs = city.roadAt(nx2, nz2, 0.5);
-          if (!((p.bounces || 0) < 2 && rand() < 0.25) && corner(p, cs)) { /* turned the corner */ } else turnBack(p, true);
+          const choose = recentBounces(p) < 2 && rand() < 0.25; // a voluntary turn back now and then
+          if (choose) turnBack(p, true);
+          else if (!corner(p, cs)) turnBack(p); // no way round this corner: as good as a wall (Fable review)
         } else if (cat.blockedAt && cat.blockedAt(nx2 + Math.sin(p.heading) * 0.8, nz2 + Math.cos(p.heading) * 0.8)) {
           // a car is parked across the pavement: stand and wait, then grumble and go round (stuck)
           p.t -= p.speed * dt * p.dir;
@@ -376,7 +426,7 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99), hour =
           p.x = nx2;
           p.z = nz2;
         }
-        p.heading = Math.atan2(ux * p.dir, uz * p.dir);
+        { const hs = p.seg; const hL = Math.hypot(hs.bx - hs.ax, hs.bz - hs.az) || 1; p.heading = Math.atan2(((hs.bx - hs.ax) / hL) * p.dir, ((hs.bz - hs.az) / hL) * p.dir); }
       }
       // a car rolled onto them: hop out of the way
       if (cat.blockedAt && cat.blockedAt(p.x, p.z)) {
@@ -422,9 +472,9 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99), hour =
     const now = clockT;
     p.hits = (p.hits || []).filter((t) => now - t < 40);
     p.hits.push(now);
-    p.bounces = p.hits.length;
-    if (p.bounces >= 3 && !p.leaving) { p.leaving = 0.001; p.ignoreT = 1e9; }
+    if (p.hits.length >= 3 && !p.leaving) { p.leaving = 0.001; p.noYield = true; }
   }
+  const recentBounces = (p) => (p.hits || []).filter((t) => clockT - t < 40).length;
   // round the corner onto the crossing street's pavement on this side, walking away from the street
   // they were on. False if there's no pavement there to stand on.
   function corner(p, cs) {
