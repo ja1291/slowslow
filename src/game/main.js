@@ -1423,35 +1423,104 @@ const rideProxy = {
 };
 const events = createEvents(scene, { car: rideProxy, traffic, people, city, thoughts, bubbles, sky: scene });
 
-// traffic lights near the cat: a small pool of poles, recoloured every frame
-const lightPool = [];
-const poleGeo = new THREE.CylinderGeometry(0.25, 0.25, 7, 6).translate(0, 3.5, 0);
-const headGeo = new THREE.BoxGeometry(1.2, 1.2, 1.2);
-const LIGHT_COLORS = [new THREE.Color('#3fd46b'), new THREE.Color('#f2c230'), new THREE.Color('#e5463b')];
-for (let i = 0; i < 14; i++) {
-  const g = new THREE.Group();
-  g.add(new THREE.Mesh(poleGeo, new THREE.MeshLambertMaterial({ color: '#5b5e63' })));
-  const a = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ color: '#3fd46b' }));
-  a.position.set(0, 7.2, 0);
-  const b = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ color: '#e5463b' }));
-  b.position.set(0, 8.5, 0);
-  g.add(a, b);
-  g.visible = false;
-  scene.add(g);
-  lightPool.push({ g, a, b });
+// traffic lights near the cat (James 2026-12-14: poles stood in the middle of the crossing): one
+// per way into a lit junction, on the right-hand corner off the carriageway, an arm out over the
+// lanes and a three-lamp head facing the traffic it is for; a stop line across those lanes.
+// Instanced, rebuilt when the cat has moved on a bit, lamps recoloured every frame.
+const SIG_MAX = 96;
+const sigMats = {
+  pole: new THREE.MeshLambertMaterial({ color: '#4f5358' }),
+  box: new THREE.MeshLambertMaterial({ color: '#2b2d31' }),
+  lamp: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+  line: new THREE.MeshBasicMaterial({ color: '#ecebe6', polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -32 }),
+};
+const sigGeo = {
+  pole: new THREE.CylinderGeometry(0.22, 0.26, 6.6, 6).translate(0, 3.3, 0),
+  arm: new THREE.BoxGeometry(1, 0.22, 0.22).translate(0.5, 0, 0), // (scaled out to the arm's length)
+  box: new THREE.BoxGeometry(0.75, 2.3, 0.55),
+  lamp: new THREE.CircleGeometry(0.27, 12),
+  line: new THREE.PlaneGeometry(1, 0.55).rotateX(-Math.PI / 2).translate(0.5, 0, 0),
+};
+const sig = {};
+for (const k of ['pole', 'arm', 'box', 'line']) {
+  sig[k] = new THREE.InstancedMesh(sigGeo[k], k === 'arm' ? sigMats.pole : sigMats[k], SIG_MAX);
+  sig[k].count = 0;
+  sig[k].frustumCulled = false;
+  scene.add(sig[k]);
 }
+sig.lamp = new THREE.InstancedMesh(sigGeo.lamp, sigMats.lamp, SIG_MAX * 3);
+sig.lamp.count = 0;
+sig.lamp.frustumCulled = false;
+scene.add(sig.lamp);
+for (const k of ['pole', 'arm', 'box']) sig[k].castShadow = true;
+const SIG_ON = [new THREE.Color('#e5463b'), new THREE.Color('#f2c230'), new THREE.Color('#3fd46b')]; // (top to bottom: red, yellow, green)
+const SIG_OFF = new THREE.Color('#3a3b3f');
+const sigList = [];
+const sigAt = { x: Infinity, z: Infinity };
+const sigM = new THREE.Matrix4();
+const sigQ = new THREE.Quaternion();
+const sigV = new THREE.Vector3();
+const sigS = new THREE.Vector3();
+const sigE = new THREE.Euler();
 function updateLights() {
-  const list = traffic.lightsNear(player.pos.x, player.pos.z, 160);
-  lightPool.forEach((L, i) => {
-    const n = list[i];
-    if (!n) { L.g.visible = false; return; }
-    L.g.visible = true;
-    // on the corner, clear of the carriageway
-    const d = (n.maxHalf + 4.5) * 1.42;
-    L.g.position.set(n.x + Math.sin(n.ref + Math.PI / 4) * d, 0, n.z + Math.cos(n.ref + Math.PI / 4) * d);
-    L.a.material.color.copy(LIGHT_COLORS[traffic.lightFor(n, n.ref)]);
-    L.b.material.color.copy(LIGHT_COLORS[traffic.lightFor(n, n.ref + Math.PI / 2)]);
-  });
+  const px = player.pos.x;
+  const pz = player.pos.z;
+  if (Math.hypot(px - sigAt.x, pz - sigAt.z) > 25) {
+    sigAt.x = px;
+    sigAt.z = pz;
+    traffic.signalsNear(px, pz, 220, sigList);
+    sigList.sort((a, b) => Math.hypot(a.sx - px, a.sz - pz) - Math.hypot(b.sx - px, b.sz - pz));
+    if (sigList.length > SIG_MAX) sigList.length = SIG_MAX;
+    let np = 0;
+    let nl = 0;
+    for (const a of sigList) {
+      const L = a.stopLine;
+      // stop line: from the inbound lanes' left edge to the kerb, square across the road
+      const rx = -L.uz;
+      const rz = L.ux;
+      sigV.set(L.x + rx * L.from, 0.04, L.z + rz * L.from);
+      sigQ.setFromEuler(sigE.set(0, Math.atan2(rx, rz) - Math.PI / 2, 0));
+      sigS.set(L.to - L.from, 1, 1);
+      sig.line.setMatrixAt(nl++, sigM.compose(sigV, sigQ, sigS));
+      const P = a.pole;
+      if (!P) continue;
+      a.slot = np;
+      sigV.set(P.x, 0, P.z);
+      sigQ.setFromEuler(sigE.set(0, 0, 0));
+      sigS.set(1, 1, 1);
+      sig.pole.setMatrixAt(np, sigM.compose(sigV, sigQ, sigS));
+      // the arm reaches from the pole to the left (over the lanes); its local +x points there
+      const ang = Math.atan2(-P.rx, -P.rz) - Math.PI / 2;
+      sigQ.setFromEuler(sigE.set(0, ang, 0));
+      sigV.set(P.x, 6.4, P.z);
+      sigS.set(P.arm, 1, 1);
+      sig.arm.setMatrixAt(np, sigM.compose(sigV, sigQ, sigS));
+      // the head at the arm's end, lamps on the side facing the oncoming traffic
+      const hx = P.x - P.rx * P.arm;
+      const hz = P.z - P.rz * P.arm;
+      sigQ.setFromEuler(sigE.set(0, P.yaw, 0));
+      sigS.set(1, 1, 1);
+      sigV.set(hx, 5.4, hz);
+      sig.box.setMatrixAt(np, sigM.compose(sigV, sigQ, sigS));
+      for (let k = 0; k < 3; k++) {
+        sigV.set(hx - a.ux * 0.29, 6.12 - k * 0.72, hz - a.uz * 0.29);
+        sig.lamp.setMatrixAt(np * 3 + k, sigM.compose(sigV, sigQ, sigS));
+      }
+      np++;
+    }
+    for (const k of ['pole', 'arm', 'box']) { sig[k].count = np; sig[k].instanceMatrix.needsUpdate = true; }
+    sig.lamp.count = np * 3;
+    sig.lamp.instanceMatrix.needsUpdate = true;
+    sig.line.count = nl;
+    sig.line.instanceMatrix.needsUpdate = true;
+  }
+  for (const a of sigList) {
+    if (!a.pole) continue;
+    const st = traffic.signalOf(a); // 0 green, 1 yellow, 2 red
+    const on = st === 2 ? 0 : st === 1 ? 1 : 2;
+    for (let k = 0; k < 3; k++) sig.lamp.setColorAt(a.slot * 3 + k, k === on ? SIG_ON[k] : SIG_OFF);
+  }
+  if (sig.lamp.instanceColor) sig.lamp.instanceColor.needsUpdate = true;
 }
 
 // ---- restore the save ------------------------------------------------------------
@@ -2833,7 +2902,7 @@ function frame(now) {
   // people crossing the street are obstacles for traffic too
   for (const p of people.people) if (p.crossing) catState.obstacles.push({ x: p.x, z: p.z, r: 1, kind: 'ped' });
   // traffic pulls over for the cat's car (or scooter) while it drives itself
-  catState.yieldTo = autopilot.active && ride ? { x: ride.object.position.x, z: ride.object.position.z, heading: ride.heading } : summon ? { x: summon.v.object.position.x, z: summon.v.object.position.z, heading: summon.v.heading } : null;
+  catState.yieldTo = autopilot.active && ride ? { x: ride.object.position.x, y: ride.object.position.y, z: ride.object.position.z, heading: ride.heading } : summon ? { x: summon.v.object.position.x, y: summon.v.object.position.y, z: summon.v.object.position.z, heading: summon.v.heading } : null;
   traffic.update(dt, catState);
   people.update(dt, catState);
   bentoStall?.update(dt); // 便當攤 (bento-stall.js)

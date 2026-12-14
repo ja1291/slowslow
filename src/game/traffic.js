@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mulberry } from './city.js';
+import { buildJunctions, stepSignals, signalOf } from './signals.js';
 
 // Traffic around the cat: cars, taxis, buses and lots of scooters (it is 新北), driving on the
 // right, following the real road network, stopping for traffic lights, for each other and for a
@@ -12,7 +13,6 @@ const COUNT = 26;
 const SPAWN_MIN = 90;
 const SPAWN_MAX = 240;
 const DESPAWN = 300;
-const CYCLE = 20; // traffic light: axis A green 0-8, yellow 8-10, axis B green 10-18, yellow 18-20
 
 const vmat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
@@ -243,29 +243,9 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     }
   }
   for (const r of roads) r.node = [nodes.get(nkey(r.pts[0])), nodes.get(nkey(r.pts[r.pts.length - 1]))];
-  // traffic lights where real streets meet
-  for (const n of nodes.values()) {
-    // lights only where real main roads cross (fewer stops, like the real thing)
-    const named = new Set(n.links.filter((l) => l.road.kind !== 'link').map((l) => l.road.name || l.road.id));
-    const major = n.links.filter((l) => ['trunk', 'primary', 'secondary'].includes(l.road.kind)).length;
-    n.light = n.links.length >= 3 && named.size >= 2 && major >= 2 && !n.links.some((l) => l.road.deckS);
-    n.maxHalf = Math.max(...n.links.map((k) => k.road.half));
-    if (n.light) {
-      const l = n.links[0];
-      const r = l.road;
-      const a = l.end ? r.pts[r.pts.length - 2] : r.pts[1];
-      const b = l.end ? r.pts[r.pts.length - 1] : r.pts[0];
-      n.ref = Math.atan2(b[0] - a[0], b[1] - a[1]);
-      n.offset = rand() * CYCLE;
-    }
-  }
-  function lightFor(node, heading, t) {
-    // 0 green, 1 yellow, 2 red for a car arriving with this heading
-    const axis = Math.abs(Math.cos(heading - node.ref)) > 0.6 ? 0 : 1;
-    const c = (t + node.offset) % CYCLE;
-    const local = axis === 0 ? c : (c + CYCLE / 2) % CYCLE;
-    return local < 8 ? 0 : local < 10 ? 1 : 2;
-  }
+  // traffic lights: one controller per junction, an approach per way in (signals.js; James
+  // 2026-12-13「紅綠燈分配混亂」, 2026-12-14 poles in the middle of the crossing)
+  const lit = buildJunctions(nodes, roads, city, rand);
 
   // ---- vehicles ----
   const group = new THREE.Group();
@@ -350,6 +330,8 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
       } else sg = segs[Math.floor(rand() * segs.length)];
       const r = sg.road;
       if (!r.cum || !r.hEnd) continue;
+      // (not in the middle of a junction)
+      if (r.jBox?.lit) continue;
       const t = rand();
       const x = sg.ax + (sg.bx - sg.ax) * t;
       const z = sg.az + (sg.bz - sg.az) * t;
@@ -390,27 +372,71 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     vehicles.splice(i, 1);
   }
 
+  // the ways on from the end of road r (travelling dir), best (roughly straight on) first
+  function waysOn(r, dir, heading, type) {
+    const node = r.node[dir > 0 ? 1 : 0];
+    if (!node) return [];
+    const hHere = r.hEnd[dir > 0 ? 1 : 0];
+    const options = node.links.filter((l) => l.road !== r && l.road.cum && !(l.road.oneway && l.end === 1) && Math.abs(l.road.hEnd[l.end] - hHere) < 1.5 && !(type === 'scooter' && l.road.deckS));
+    const score = (l) => {
+      const q = l.road;
+      const p0 = l.end ? q.pts[q.pts.length - 1] : q.pts[0];
+      const p1 = l.end ? q.pts[q.pts.length - 2] : q.pts[1];
+      const a = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]);
+      return Math.cos(a - heading) + rand() * 1.2;
+    };
+    const sc = new Map(options.map((l) => [l, score(l)]));
+    return options.sort((a, b) => sc.get(b) - sc.get(a));
+  }
+  const endHeading = (r, dir) => {
+    const n = r.pts.length;
+    const [a, b] = dir > 0 ? [r.pts[n - 2], r.pts[n - 1]] : [r.pts[1], r.pts[0]];
+    return Math.atan2(b[0] - a[0], b[1] - a[1]);
+  };
+  // the way through a junction, picked before reaching it (so a car can see whether its way out
+  // is backed up before it drives in): roads up to and including the first one out of the box
+  function planThrough(v) {
+    const J = v.road.appr?.[v.dir > 0 ? 1 : 0]?.J;
+    if (!J) return null;
+    const path = [];
+    let r = v.road;
+    let dir = v.dir;
+    for (let k = 0; k < 6; k++) {
+      const opts = waysOn(r, dir, endHeading(r, dir), v.type);
+      if (!opts.length) return null;
+      const l = opts[0];
+      r = l.road;
+      dir = l.end === 0 ? 1 : -1;
+      path.push({ road: r, dir });
+      if (r.jBox !== J) return path;
+    }
+    return null;
+  }
+
   function nextRoad(v) {
     const node = v.road.node[v.dir > 0 ? 1 : 0];
+    if (v.plan === false) v.plan = null;
     if (!node) return false;
+    // (the way through the junction chosen on the way up to it)
+    if (v.plan?.length) {
+      const step = v.plan.shift();
+      if (!v.plan.length) v.plan = null;
+      if (node.links.some((l) => l.road === step.road)) {
+        v.road = step.road;
+        v.dir = step.dir;
+        v.s = 0;
+        return true;
+      }
+      v.plan = null;
+    }
     const hHere = v.road.hEnd[v.dir > 0 ? 1 : 0];
-    const options = node.links.filter((l) => l.road !== v.road && l.road.cum && !(l.road.oneway && l.end === 1) && Math.abs(l.road.hEnd[l.end] - hHere) < 1.5 && !(v.type === 'scooter' && l.road.deckS));
+    const options = waysOn(v.road, v.dir, v.heading, v.type);
     if (!options.length) {
       if (mergeOnto(v, hHere)) return true;
       if (v.road.oneway) return false;
       v.dir = -v.dir; // dead end: turn around
       v.s = 0;
       return true;
-    }
-    // prefer going roughly straight on
-    const h = v.heading;
-    options.sort((a, b) => score(b) - score(a));
-    function score(l) {
-      const r = l.road;
-      const p0 = l.end ? r.pts[r.pts.length - 1] : r.pts[0];
-      const p1 = l.end ? r.pts[r.pts.length - 2] : r.pts[1];
-      const a = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]);
-      return Math.cos(a - h) + rand() * 1.2;
     }
     const l = options[0];
     v.road = l.road;
@@ -488,6 +514,7 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
           // turn round: now it is going our way, ahead of us, and drives off
           v.dir = -v.dir;
           v.s = Math.max(0, v.road.len - v.s);
+          v.plan = null;
           v.speed = 0;
           v.backT = 0;
           v.aside = 0;
@@ -555,10 +582,27 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
       if (v.backT > 0 || v.giveWay > 0) want = kerbAside(v);
       v.aside = (v.aside || 0) + (want - (v.aside || 0)) * Math.min(1, dt * 2.2);
     }
+    // the lights: a junction stays all red while anything is still moving through its box
+    for (const J of lit) J.busy = 0;
+    for (const v of vehicles) {
+      // in the box: on a piece inside it, past an approach's stop line, or not yet clear of it on
+      // the way out (stopped there too: a junction doesn't turn green for the other way over
+      // someone stuck in the middle)
+      const r = v.road;
+      const fwd = v.dir > 0 ? 1 : 0;
+      if (r.jBox?.lit) { r.jBox.busy++; continue; }
+      const ap = r.appr?.[fwd];
+      if (ap && r.len - v.s - ap.stopD < -0.5 + v.len / 2) { ap.J.busy++; continue; }
+      const n0 = r.node?.[1 - fwd]?.junction;
+      if (n0?.lit && v.s - v.len / 2 < (r.boxD?.[1 - fwd] || 0)) n0.busy++;
+    }
+    stepSignals(lit, dt);
     for (const v of vehicles) {
       const r = v.road;
       // backing off out of the self-driving car's way (unless someone is right behind)
       if (v.backT > 0) {
+        v.held = '';
+        v.queued = false;
         v.backT -= dt;
         v.speed = 0;
         const behind = vehicles.some((o) => o !== v && Math.hypot(o.x - v.x + v.ux * 6, o.z - v.z + v.uz * 6) < (o.len + v.len) / 2);
@@ -571,18 +615,52 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
       let target = v.vmax * (r.kind === 'tertiary' || r.kind === 'local' ? 0.8 : 1);
       v.why = '';
       const left = r.len - v.s;
-      // traffic light at the end of this road
-      const node = r.node[v.dir > 0 ? 1 : 0];
-      if (node && node.light && left < 30) {
-        const st = lightFor(node, v.heading, clock);
-        if (st === 2 || (st === 1 && left > 10)) { target = Math.min(target, Math.max(0, (left - 9) * 1.1)); v.why = 'light'; }
+      // traffic light at the end of this road: stop at the line on red (and on yellow if there is
+      // room to); on green, don't drive into the box when the way out is backed up; for the cat's
+      // self-driving car crossing, wait at the line like for an ambulance (James 2026-12-13, A)
+      const ap = r.appr?.[v.dir > 0 ? 1 : 0];
+      v.held = '';
+      if (ap) {
+        const toLine = left - ap.stopD - v.len / 2; // (from the vehicle's nose)
+        if (toLine > -0.5 && toLine < 45) {
+          const st = signalOf(ap);
+          let hold = st === 2 || (st === 1 && toLine > v.speed * 0.9 + 3);
+          if (!hold && v.plan == null) v.plan = planThrough(v) || false; // (false: no way through found, don't retry every frame)
+          // (held for the box 10 s: go anyway for a few seconds, so a gridlock can't last)
+          if ((v.boxT || 0) >= 10) { v.boxT = 0; v.boxGo = 4; }
+          if (v.boxGo > 0) v.boxGo -= dt;
+          if (!hold && v.plan && !(v.boxGo > 0)) {
+            // (someone stopped just past the box on our way out: wait here)
+            const out = v.plan[v.plan.length - 1];
+            const bd = out.road.boxD?.[out.dir > 0 ? 0 : 1] || 0;
+            for (const o of vehicles) {
+              if (o === v || o.road !== out.road || o.dir !== out.dir || o.speed > 1.5) continue;
+              if (o.s < bd + v.len + o.len / 2 + 3) { hold = true; v.held = 'box'; break; }
+            }
+          }
+          const y = player.yieldTo;
+          if (!hold && y && Math.abs((y.y || 0) - (v.y || 0)) < 3 && toLine > v.speed * 0.6 - 0.3 && Math.hypot(y.x - ap.J.x, y.z - ap.J.z) < ap.J.radius + 50) {
+            const yx = Math.sin(y.heading);
+            const yz = Math.cos(y.heading);
+            // (coming this way: ahead of it, and on its line, not a junction on a parallel street)
+            const toward = (ap.J.x - y.x) * yx + (ap.J.z - y.z) * yz > -ap.J.radius && Math.abs((ap.J.x - y.x) * yz - (ap.J.z - y.z) * yx) < ap.J.radius + 8;
+            if (toward && ap.ux * yx + ap.uz * yz < 0.7) { hold = true; v.held = 'yield'; }
+          }
+          if (hold) {
+            if (!v.held) v.held = 'light';
+            target = Math.min(target, Math.max(0, toLine * 1.2));
+            v.why = v.held;
+          }
+        }
       }
+      v.boxT = v.held === 'box' ? (v.boxT || 0) + dt : 0;
       // something in front: another vehicle, the cat, the cat's car. Only traffic going the same
       // way counts as "the car in front"; anything else only if it is right in the way. If a car
       // has been held up by other traffic for a while (two cars nosing into the same junction),
       // it squeezes past instead of waiting forever.
       let blocked = Infinity;
       let byTraffic = false;
+      let blocker = null;
       if (!(v.squeeze > 0)) {
         for (const o of vehicles) {
           if (o === v || Math.abs((o.y || 0) - (v.y || 0)) > 3) continue;
@@ -595,7 +673,7 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
           const same = o.ux * v.ux + o.uz * v.uz > 0.5;
           if (!same && ahead > (v.len + o.len) / 2 + 4) continue;
           const gap = ahead - (v.len + o.len) / 2;
-          if (gap < blocked) { blocked = gap; byTraffic = true; }
+          if (gap < blocked) { blocked = gap; byTraffic = true; blocker = o; }
         }
       }
       let byCar = false;
@@ -612,7 +690,7 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
         const lat = Math.abs(dx * v.uz - dz * v.ux);
         if (lat < v.wid / 2 + ob.r + 0.6) {
           const gap = ahead - v.len / 2 - ob.r;
-          if (gap < blocked) { blocked = gap; byTraffic = false; byCar = ob.kind === 'car'; }
+          if (gap < blocked) { blocked = gap; byTraffic = false; byCar = ob.kind === 'car'; blocker = null; }
           if (gap < 14 && v.honk <= 0 && ob.kind === 'cat') {
             v.honk = 6 + rand() * 6;
             hooks.onHonk?.(v);
@@ -623,8 +701,14 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
         const t2 = Math.max(0, (blocked - 3) * 1.4);
         if (t2 < target) { target = t2; v.why = byTraffic ? 'traffic' : 'obstacle'; }
       }
+      // queued at a light (behind someone waiting at the line, or behind someone queued): that's
+      // not being stuck, so no squeezing through the queue (unless it goes on for ages)
+      const queued = !!v.held || (byTraffic && blocker && !!(blocker.held || blocker.queued));
+      v.queueT = queued ? (v.queueT || 0) + dt : 0;
+      v.queued = queued && v.queueT < 45;
       // deadlock breaker
-      if ((byTraffic || byCar) && v.speed < 0.6 && target < 0.6) v.stuck = (v.stuck || 0) + dt;
+      if (v.queued) v.stuck = 0;
+      else if ((byTraffic || byCar) && v.speed < 0.6 && target < 0.6) v.stuck = (v.stuck || 0) + dt;
       else v.stuck = Math.max(0, (v.stuck || 0) - dt * 2);
       if (v.stuck > 2.5) {
         v.stuck = 0;
@@ -667,10 +751,13 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     return out;
   }
 
-  // nearby traffic lights, for drawing
-  function lightsNear(x, z, r) {
-    const out = [];
-    for (const n of nodes.values()) if (n.light && Math.abs(n.x - x) < r && Math.abs(n.z - z) < r) out.push(n);
+  // nearby traffic lights, for drawing: every approach of each lit junction within r
+  function signalsNear(x, z, r, out = []) {
+    out.length = 0;
+    for (const J of lit) {
+      if (Math.abs(J.x - x) > r || Math.abs(J.z - z) > r) continue;
+      for (const G of J.groups) for (const a of G.appr) out.push(a);
+    }
     return out;
   }
 
@@ -724,5 +811,5 @@ export function createTraffic(scene, city, { rand = mulberry(42) } = {}) {
     return true;
   }
 
-  return { update, near, vehicles, hooks, bump, spawnJam, makeWay, lightsNear, setClock: (f) => { dayMin = f; }, lightFor: (n, h) => lightFor(n, h, clock), get clock() { return clock; } };
+  return { update, near, vehicles, hooks, bump, spawnJam, makeWay, signalsNear, signalOf, junctions: lit, setClock: (f) => { dayMin = f; }, get clock() { return clock; } };
 }
