@@ -645,8 +645,51 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   // centre line used to run straight across every junction and every street under a 陸橋)
   // (only streets that cross: one running alongside, under another name, keeps the paint)
   const tmpX = [];
+  // (a point in the median between the two carriageways of a street crossing here, same name,
+  // edges ≤ 12 apart: that is inside the junction box too, though neither carriageway covers it.
+  // James 2026-12-14 screenshot: lane dashes ran on through big dual-carriageway junctions)
+  // (segs: the segments near enough to matter, see medianSegs)
+  function inMedian(x, z, segs) {
+    let pos = null;
+    let neg = null;
+    for (const [s, sx, sz] of segs) {
+      const dx = s.bx - s.ax;
+      const dz = s.bz - s.az;
+      const L2 = dx * dx + dz * dz || 1;
+      const t = ((x - s.ax) * dx + (z - s.az) * dz) / L2;
+      if (t < 0 || t > 1) continue;
+      const d = (x - s.ax) * -sz + (z - s.az) * sx;
+      const gap = Math.abs(d) - s.road.half;
+      if (gap > 12) continue;
+      if (gap <= 0) return true;
+      if (d > 0) (pos || (pos = [])).push([s.road.name, sx, sz, gap]);
+      else (neg || (neg = [])).push([s.road.name, sx, sz, gap]);
+    }
+    if (pos && neg) for (const a of pos) for (const b of neg) if (a[0] === b[0] && Math.abs(a[1] * b[1] + a[2] * b[2]) > 0.9 && a[3] + b[3] <= 12) return true;
+    return false;
+  }
+  // the named streets crossing direction (ux, uz) that could hold a point of the box x0..x1, z0..z1
+  // in their median (segGrid pads each segment by half + 4.2, so 8 more reaches 12 past the edge)
+  const tmpMd = [];
+  function medianSegs(x0, z0, x1, z1, ux, uz, skip) {
+    const out = [];
+    for (const s of segGrid.query(x0 - 8, z0 - 8, x1 + 8, z1 + 8, tmpMd)) {
+      const o = s.road;
+      if (o.elevated || !o.name || skip(o)) continue;
+      const L = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1;
+      let sx = (s.bx - s.ax) / L;
+      let sz = (s.bz - s.az) / L;
+      if (Math.abs(sx * ux + sz * uz) > 0.6) continue;
+      if (sx < 0 || (sx === 0 && sz < 0)) { sx = -sx; sz = -sz; }
+      out.push([s, sx, sz]);
+    }
+    return out;
+  }
   function paintRuns(r) {
     const out = [];
+    // (a chain's lines also stop at corridor surfaces: junction boxes of the wide roads, James 2026-12-14)
+    const plan = r.chain ? getPlan(groupOf(r.chain.r0)) : null;
+    const skip = (o) => o === r || (o.name && o.name === r.name) || (r.self && r.self.includes(o));
     let cur = [];
     for (let i = 0; i < r.pts.length - 1; i++) {
       const [ax, az] = r.pts[i];
@@ -654,23 +697,33 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       const SL = Math.hypot(bx - ax, bz - az) || 1;
       const ux = (bx - ax) / SL;
       const uz = (bz - az) / SL;
+      const x0 = Math.min(ax, bx);
+      const z0 = Math.min(az, bz);
+      const x1 = Math.max(ax, bx);
+      const z1 = Math.max(az, bz);
       const cands = [];
-      for (const s of segGrid.query(Math.min(ax, bx) - 2, Math.min(az, bz) - 2, Math.max(ax, bx) + 2, Math.max(az, bz) + 2, tmpX)) {
+      for (const s of segGrid.query(x0 - 2.5, z0 - 2.5, x1 + 2.5, z1 + 2.5, tmpX)) {
         const o = s.road;
-        if (o === r || (o.name && o.name === r.name) || (r.self && r.self.includes(o))) continue;
+        if (o === r || (!r.self && o.name && o.name === r.name) || (r.self && r.self.includes(o))) continue;
         const L = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1;
-        if (Math.abs(((s.bx - s.ax) * ux + (s.bz - s.az) * uz) / L) > 0.85) continue;
-        cands.push(s);
+        const dot = Math.abs(((s.bx - s.ax) * ux + (s.bz - s.az) * uz) / L);
+        if (dot > 0.99) continue;
+        cands.push([s, dot > 0.85 ? -0.3 : 2]);
       }
-      if (!cands.length) {
+      const med = medianSegs(x0, z0, x1, z1, ux, uz, skip);
+      const box = plan && plan.bandNear(x0 - 3, z0 - 3, x1 + 3, z1 + 3) ? plan.inBox : null;
+      if (!cands.length && med.length < 2 && !box) {
         if (!cur.length) cur.push([ax, az]);
         cur.push([bx, bz]);
         continue;
       }
-      const cut = (x, z) => cands.some((s) => {
+      // (a street crossing: its surface and 2 beyond, like a stop line; one meeting at a shallow
+      // angle, a slip road or a fork: only well inside its surface. Two sets of lines at an angle
+      // on one surface were the "lines pointing every way" in junctions, James 2026-12-14)
+      const cut = (x, z) => (box && box(x, z, ux, uz, -1, 2)) || cands.some(([s, m]) => {
         const [qx, qz] = closestOnSeg(x, z, s.ax, s.az, s.bx, s.bz);
-        return (x - qx) ** 2 + (z - qz) ** 2 <= (s.half + 0.6) ** 2;
-      });
+        return (x - qx) ** 2 + (z - qz) ** 2 <= Math.max(0, s.half + m) ** 2;
+      }) || (med.length > 1 && inMedian(x, z, med));
       const n = Math.max(1, Math.ceil(SL / 2));
       let was = false;
       for (let k = 0; k <= n; k++) {
@@ -800,7 +853,7 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
   function drawCorridor(c, G, startEnd, endEnd) {
     const { chainOf } = getPlan(groupOf(c.r0));
     const { lo, hi, mid, cover, lr, ll, lw, id } = c.corr;
-    const { earlier } = getPlan(groupOf(c.r0));
+    const { earlier, inBox } = getPlan(groupOf(c.r0));
     const S = c.S;
     const n = S.length;
     G.walk.push(band(S, lo.map((v) => v - SIDEWALK), hi.map((v) => v + SIDEWALK), 0.012));
@@ -816,13 +869,34 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
     }
     // lane paint over the whole width (James 2026-12-13「應該是幾線道就把標線做好，如果是單行道就不需要標線」)
     const mine = (o) => { const oc = chainOf.get(o); return oc === c || (oc && cover.has(oc)); };
-    const crossed = (x, z, tx, tz) => segGrid.query(x - 1, z - 1, x + 1, z + 1, tmpCr).some((sg) => {
+    let medAt = -1;
+    let med = [];
+    const crossed = (x, z, tx, tz, i) => {
+      if (medAt !== i >> 3) {
+        // (looked up for 8 samples at a time, the line points of all of them)
+        medAt = i >> 3;
+        let x0 = Infinity;
+        let z0 = Infinity;
+        let x1 = -Infinity;
+        let z1 = -Infinity;
+        for (let j = medAt * 8; j < Math.min(n, medAt * 8 + 9); j++) {
+          const w = Math.max(Math.abs(lo[j]), Math.abs(hi[j])) + 1;
+          x0 = Math.min(x0, S[j].x - w); z0 = Math.min(z0, S[j].z - w);
+          x1 = Math.max(x1, S[j].x + w); z1 = Math.max(z1, S[j].z + w);
+        }
+        med = medianSegs(x0, z0, x1, z1, tx, tz, mine);
+      }
+      return (med.length > 1 && inMedian(x, z, med)) || crossed1(x, z, tx, tz);
+    };
+    const crossed1 = (x, z, tx, tz) => segGrid.query(x - 3, z - 3, x + 3, z + 3, tmpCr).some((sg) => {
       const o = sg.road;
       if (o.elevated || mine(o)) return false;
       const L = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az) || 1;
-      if (Math.abs(((sg.bx - sg.ax) * tx + (sg.bz - sg.az) * tz) / L) > 0.85) return false;
+      const dot = Math.abs(((sg.bx - sg.ax) * tx + (sg.bz - sg.az) * tz) / L);
+      if (dot > 0.99) return false;
+      const m = dot > 0.85 ? -0.3 : 2; // (as paintRuns)
       const [qx, qz] = closestOnSeg(x, z, sg.ax, sg.az, sg.bx, sg.bz);
-      return (x - qx) ** 2 + (z - qz) ** 2 <= (sg.half + 0.6) ** 2;
+      return (x - qx) ** 2 + (z - qz) ** 2 <= Math.max(0, sg.half + m) ** 2;
     });
     const lines = new Map(); // slot → current polyline
     // how long each stretch of two-way road (mid set) runs, in samples
@@ -868,15 +942,19 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
       for (const [k, off] of slots) {
         const x = q.x - q.tz * off;
         const z = q.z + q.tx * off;
-        if (crossed(x, z, q.tx, q.tz)) { if (k === 'y') yHit = false; continue; }
+        if (crossed(x, z, q.tx, q.tz, i) || inBox(x, z, q.tx, q.tz, id)) { if (k === 'y') yHit = false; continue; }
         if (earlier(x, z, q.tx, q.tz, id)) { if (k === 'y') yHit = true; continue; }
         here.add(k);
+        // (a lane line that jumps sideways, where the lane count changes, bent its dash into an
+        // L or a hook: it ends there and a new one starts at the new place)
+        if (k !== 'y' && lines.has(k) && Math.abs(off - lines.get(k).off) > 0.7) flush(k);
         if (!lines.has(k)) {
           const pl = [];
           if (k === 'y') { pl.hit = yHit; pl.run = midRun[i]; yHit = false; }
           lines.set(k, pl);
         }
         lines.get(k).push([x, z]);
+        lines.get(k).off = off;
       }
       for (const k of [...lines.keys()]) if (!here.has(k)) flush(k);
     }

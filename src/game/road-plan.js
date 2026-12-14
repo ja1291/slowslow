@@ -412,5 +412,15 @@ export function streetPlan({ roads, Grid, LANE }) {
   // side by side made two yellow lines, and blanking whole samples left bare asphalt)
   const tmpE = [];
   const earlier = (x, z, tx, tz, id) => bands.query(x, z, x, z, tmpE).some((q) => q.id < id && Math.abs(q.ux * tx + q.uz * tz) > 0.8 && x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 && inQuad(x, z, q));
-  return { chains, chainOf, absorbed, earlier, T };
+  // (a line point inside a corridor that runs ACROSS this way is in a junction box: no lane lines
+  // run through the box (James 2026-12-14 screenshot: dashes of both carriageways and slip roads
+  // pointed every way inside a big junction). A point within `pad` of the box along its own way
+  // counts too, so lines stop short of the box like at a stop line)
+  const tmpJ = [];
+  const inBox1 = (x, z, tx, tz, id, lim) => bands.query(x, z, x, z, tmpJ).some((q) => q.id !== id && Math.abs(q.ux * tx + q.uz * tz) < lim && x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 && inQuad(x, z, q));
+  // (lim 0.8: corridors crossing this one; a street that is no corridor passes lim 2, any corridor:
+  // its lines lying on a corridor's surface, even a slip road at a shallow angle, crossed that one's)
+  const inBox = (x, z, tx, tz, id = -1, lim = 0.8, pad = 2) => inBox1(x, z, tx, tz, id, lim) || inBox1(x + tx * pad, z + tz * pad, tx, tz, id, lim) || inBox1(x - tx * pad, z - tz * pad, tx, tz, id, lim);
+  const bandNear = (x0, z0, x1, z1) => bands.query(x0, z0, x1, z1, tmpJ).some((q) => q.x1 >= x0 && q.x0 <= x1 && q.z1 >= z0 && q.z0 <= z1);
+  return { chains, chainOf, absorbed, earlier, inBox, bandNear, T };
 }
