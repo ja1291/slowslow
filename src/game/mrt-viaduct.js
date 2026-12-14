@@ -53,13 +53,13 @@ export function createMrtViaducts(root, city) {
   const X = new THREE.Vector3(1, 0, 0);
   const m4 = new THREE.Matrix4();
   const q4 = new THREE.Quaternion();
-  const boxes = (list, mat, shadow = false, into = root) => {
+  const boxes = (list, mat, shadow = false, into = root, receive = true) => {
     if (!list.length) return null;
     const im = new THREE.InstancedMesh(unit, mat, list.length);
     list.forEach((b, i) => im.setMatrixAt(i, b));
     im.instanceMatrix.needsUpdate = true;
     im.castShadow = shadow;
-    im.receiveShadow = true;
+    im.receiveShadow = receive;
     im.frustumCulled = false; // (kilometres long: its own bounds would be the whole line anyway)
     into.add(im);
     return im;
@@ -167,6 +167,7 @@ export function createMrtViaducts(root, city) {
       P.push([x, heightAt(u), z, u]);
     }
     const slab = [];
+    const decks = []; // a skin on the slab's top that takes shadows (trains, the cat, buildings)
     const tracks = [];
     const rails = [];
     const pillars = [];
@@ -177,9 +178,11 @@ export function createMrtViaducts(root, city) {
       const q = P[i + 1];
       if (Math.max(p[1], q[1]) < 0.3) continue;
       slab.push(span(p, q, HALF * 2, THICK));
+      decks.push(span(p, q, (HALF - 0.3) * 2, 0.02, 0, 0.02)); // (just inside the parapets)
       // (the two tracks the trains run on, mrt-trains.js: a darker bed each, a finger above the slab)
       tracks.push(span(p, q, 2.3, 0.1, TRACK_AT, 0.12), span(p, q, 2.3, 0.1, -TRACK_AT, 0.12));
-      rails.push(span(p, q, 0.35, RAIL + 0.2, HALF - 0.17, RAIL), span(p, q, 0.35, RAIL + 0.2, -(HALF - 0.17), RAIL));
+      // (their outer face 0.05 proud of the slab's side: flush to 0.005 the two fought in a dotted line)
+      rails.push(span(p, q, 0.35, RAIL + 0.2, HALF - 0.12, RAIL), span(p, q, 0.35, RAIL + 0.2, -(HALF - 0.12), RAIL));
       city.addSightDeck?.({ x: p[0], z: p[2], h: p[1] }, { x: q[0], z: q[2], h: q[1] }, HALF, THICK, RAIL);
       // (walkable where it is at full height: the slope down into the ground is not, see deckAt)
       if (Math.min(p[1], q[1]) > TOP - 0.01) addWalk(p[0], p[2], q[0], q[2], HALF);
@@ -204,9 +207,14 @@ export function createMrtViaducts(root, city) {
         break;
       }
     }
-    boxes(slab, concrete, true);
+    // (the slab and its parapets cast shadows but take none, like the road
+    // viaducts' concrete in city.js: the slab's long sides caught the edge of its own shadow as a
+    // row of saw teeth under the coloured parapet; James 2026-12-14「橋梁…側邊會有此鋸齒狀」.
+    // A thin skin on its top, inside the parapets, takes them: trains, the cat, buildings.)
+    boxes(slab, concrete, true, root, false);
+    boxes(decks, concrete);
     boxes(tracks, trackMat);
-    boxes(rails, toon(MRT_LINES[ln].color));
+    boxes(rails, toon(MRT_LINES[ln].color), false, root, false);
     boxes(pillars, pillarMat, true);
     boxes(caps, pillarMat);
   }

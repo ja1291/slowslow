@@ -123,9 +123,13 @@ const q = new URLSearchParams(location.search);
 
 // ---- renderer with the pixel filter ----------------------------------------------
 const app = $('app');
-const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
+// 鋸齒 (James 2026-12-14「橋梁或是路面、車子側邊會有此鋸齒狀」): edges are smoothed (antialias, MSAA)
+// and shadows filtered (PCF, on a 2048 map below): with the hard BasicShadowMap on a 1024 map
+// stretched over up to 180 units, every shadow edge across a long side (viaducts, cars, buildings)
+// came out as a row of saw teeth. (?aa=0 turns the smoothing off, for a slow phone.)
+const renderer = new THREE.WebGLRenderer({ antialias: q.get('aa') !== '0', preserveDrawingBuffer: true });
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.BasicShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 app.appendChild(renderer.domElement);
 
@@ -157,7 +161,7 @@ scene.fog = new THREE.Fog('#cfe3ec', 140, 320);
 scene.add(new THREE.HemisphereLight('#ffffff', '#b8b4aa', 1.5));
 const sun = new THREE.DirectionalLight('#fff6ea', 2.0);
 sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0008;
 sun.shadow.normalBias = 0.06;
 Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 80 });
