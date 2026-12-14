@@ -3802,7 +3802,23 @@ export function createCity(scene, { colliders, rand = mulberry(7), cache = null 
 
   // what to keep for the next start (citycache.js), only when this start worked anything out
   const toCache = !cache || !cacheOk || !fromCache ? { lots: rec.lots, bldgs: Float64Array.from(rec.bldgs.flatMap((b) => [b.x, b.z, b.w, b.d, b.h, b.ang, b.r, (b.nd ? 2 : 0) + (b.dead ? 1 : 0)])), nRand: rec.nRand } : null;
+  // 行人熱點 (James 2026-12-14「行人數量根據該區域實際可能情況做設計」, npc.js): where crowds really
+  // gather, from the map's own landmarks: night markets, stations, malls/department stores, markets
+  const hotspots = [];
+  {
+    const seen = new Set();
+    const kindOf = (n) => (/夜市/.test(n) ? 'night' : /車站|站$/.test(n) ? 'station' : /百貨|購物|廣場|影城|大遠百|101|紅樓|老街|SOGO|誠品|新光/.test(n) ? 'mall' : /市場/.test(n) ? 'market' : null);
+    for (const l of MAP.landmarks) {
+      const kind = kindOf(l.n || '');
+      if (!kind || seen.has(l.n) || (!l.p && !l.at)) continue;
+      seen.add(l.n);
+      const [x, z] = l.p && l.p.length ? [l.p.reduce((a, q) => a + q[0] * GEO, 0) / l.p.length, l.p.reduce((a, q) => a + q[1] * GEO, 0) / l.p.length] : [l.at[0] * GEO, l.at[1] * GEO];
+      hotspots.push({ name: l.n, kind, x, z });
+    }
+  }
+
   return {
+    hotspots,
     root, solids, roads, route, zones, bounds, roadAt, inWater, inPark, segGrid, updateOccluders, streetPlan: (key = '') => getPlan(key),
     addSolid, addColliders, buildingCount: bldgs.length, landmarks: lmSolids, home, homes: { kinmen: home, ...(homeYonghe ? { yonghe: homeYonghe } : {}) }, campus,
     waterPolys: water, parkPolys: parks.map((p) => p.poly), parkNames: parks.map((p) => p.name || ''), lots, routeLen,

@@ -7,7 +7,35 @@ import { mulberry } from './city.js';
 // when they notice the cat (on foot or, more surprisingly, driving). Reactions only: a short line
 // over their head, stopping to look, a phone photo. No conversations.
 
-const COUNT = 21; // James 2026-12-03: 30 felt crowded, 3 成 fewer
+const COUNT = 21; // James 2026-12-03: 30 felt crowded, 3 成 fewer. Since 2026-12-14 the most there ever are
+// 行人密度 (James 2026-12-14「行人數量根據該區域實際可能情況做設計 最多不超過現在的人潮 但有些路段我覺得人潮
+// 太多了」): how many walk round the cat depends on where she is and the hour. A district has its own
+// level (台北 shopping districts busy, 深坑 or the roads between districts quiet), crowds gather round
+// the map's night markets, stations and malls at their hours, fast roads (快速道路、匝道) have almost
+// nobody, and the night is empty. COUNT (21) is the ceiling: busiest place, busiest hour.
+const AREA = {
+  '': 0.55, // 板橋・新莊・三重 (the start's map)
+  daan: 0.8, xinyi: 0.75, zhongshan: 0.75, zhongzheng: 0.7, wanhua: 0.65, datong: 0.6, shilin: 0.6,
+  yonghe: 0.6, zhonghe: 0.55, luzhou: 0.5, xindian: 0.45, tamsui: 0.45, beitou: 0.4, jingmei: 0.45, muzha: 0.4, shenkeng: 0.3,
+};
+const WAY = 0.25; // the roads between districts (…Way)
+// share of the ceiling by the hour (0–23), streets in general and round each kind of crowd spot
+const HOURS = {
+  street: [0.12, 0.08, 0.06, 0.06, 0.08, 0.15, 0.3, 0.6, 0.8, 0.6, 0.55, 0.65, 0.75, 0.65, 0.6, 0.6, 0.7, 0.85, 0.9, 0.85, 0.7, 0.5, 0.35, 0.2],
+  night: [0.45, 0.25, 0.1, 0.06, 0.06, 0.1, 0.2, 0.3, 0.35, 0.35, 0.4, 0.5, 0.6, 0.5, 0.45, 0.5, 0.65, 0.85, 1, 1, 1, 1, 0.9, 0.7],
+  station: [0.15, 0.08, 0.06, 0.06, 0.1, 0.25, 0.6, 1, 1, 0.7, 0.6, 0.7, 0.8, 0.7, 0.65, 0.7, 0.8, 1, 1, 0.9, 0.75, 0.6, 0.45, 0.3],
+  mall: [0.1, 0.06, 0.05, 0.05, 0.06, 0.1, 0.2, 0.35, 0.5, 0.6, 0.75, 0.9, 1, 0.95, 0.9, 0.9, 0.95, 1, 1, 1, 0.9, 0.7, 0.4, 0.2],
+  market: [0.1, 0.06, 0.05, 0.08, 0.15, 0.4, 0.8, 1, 1, 0.9, 0.8, 0.7, 0.55, 0.45, 0.4, 0.45, 0.55, 0.6, 0.55, 0.45, 0.35, 0.25, 0.15, 0.1],
+};
+// the big crowd spots fill to the ceiling; a neighbourhood night market, a small station, an old street
+// or a market less (James: 「有些路段我覺得人潮太多了」)
+const BIG_SPOTS = new Set(['士林夜市', '西門紅樓', '台北101', '板橋車站', '台北車站', '環球購物中心', '大遠百', '板橋大遠百威秀影城', '市政府站', '宏匯廣場']);
+const SPOT_PEAK = { night: 0.8, station: 0.7, mall: 0.75, market: 0.6 };
+const SPOT_IN = 220; // full crowd within this of a crowd spot,
+const SPOT_OUT = 480; // fading to the district's own level by here
+// how much a street's pavement draws walkers (per metre): fast roads and ramps hardly any
+const KIND_W = { tertiary: 1, local: 1, secondary: 0.9, primary: 0.75, trunk: 0.25, link: 0, motorway: 0, footway: 0.6 };
+const SPACING = 9; // a new walker never appears within this of another
 const SPAWN_MIN = 40;
 const SPAWN_MAX = 150;
 const DESPAWN = 190;
@@ -71,17 +99,66 @@ export function makePerson(rand, police) {
   return { group: g, legs, height: tall + 0.4, dispose: () => { body.geometry.dispose(); legGeo.dispose(); } };
 }
 
-export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {}) {
+export function createPeople(scene, city, bubbles, { rand = mulberry(99), hour = () => 12 } = {}) {
   const group = new THREE.Group();
   scene.add(group);
   const people = [];
   const hooks = { say: null, photo: null };
 
+  // pick a piece of street by its length × how much its kind of street draws walkers (it used to be
+  // one draw per piece, so a tangle of short alley pieces got far more people than a long avenue)
+  let pool = null;
+  function pickSeg(px, pz) {
+    if (!pool || Math.hypot(pool.x - px, pool.z - pz) > 25) {
+      const segs = city.segGrid.query(px - SPAWN_MAX, pz - SPAWN_MAX, px + SPAWN_MAX, pz + SPAWN_MAX);
+      const cum = [];
+      let tot = 0;
+      for (const sg of segs) {
+        const L = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az);
+        tot += L < 5 ? 0 : L * (KIND_W[sg.road.kind] ?? 0.8) * (sg.road.bridge ? 0.3 : 1);
+        cum.push(tot);
+      }
+      pool = { x: px, z: pz, segs, cum, tot };
+    }
+    if (!pool.tot) return null;
+    const v = rand() * pool.tot;
+    let lo = 0;
+    let hi = pool.cum.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (pool.cum[m] < v) lo = m + 1; else hi = m; }
+    return pool.segs[lo];
+  }
+  // how far one can walk from (t) along this side of the street before something that turns a walker
+  // back (a wall, a booth, water, the street's end). A crossing street doesn't count: they go round
+  // the corner there. Used so nobody is put down in a pocket they can only pace up and down.
+  function runFrom(sg, side, t, dir, max) {
+    let s2 = sg;
+    let tt = t;
+    let L = Math.hypot(s2.bx - s2.ax, s2.bz - s2.az);
+    for (let d = 2; d <= max; d += 2) {
+      tt += 2 * dir;
+      if (tt > L || tt < 0) {
+        const ni = s2.i + (tt > L ? 1 : -1);
+        const nx = ni >= 0 && ni < s2.road.pts.length - 1 ? findSeg(s2.road, ni) : null;
+        if (!nx) return d;
+        tt = tt > L ? tt - L : Math.hypot(nx.bx - nx.ax, nx.bz - nx.az) + tt;
+        s2 = nx;
+        L = Math.hypot(s2.bx - s2.ax, s2.bz - s2.az) || 1;
+      }
+      const ux = (s2.bx - s2.ax) / L;
+      const uz = (s2.bz - s2.az) / L;
+      const off = s2.half + SIDEWALK * 0.5;
+      const x = s2.ax + ux * tt - uz * off * side;
+      const z = s2.az + uz * tt + ux * off * side;
+      if (city.roadAt(x, z, 0.5)) return max; // a corner: the way on is round it
+      if (solidAt(x, z) || (city.inWater(x, z) && !s2.road.bridge)) return d;
+    }
+    return max;
+  }
+
   function spawn(px, pz, policeChance) {
-    const segs = city.segGrid.query(px - SPAWN_MAX, pz - SPAWN_MAX, px + SPAWN_MAX, pz + SPAWN_MAX);
-    for (let tries = 0; tries < 10 && segs.length; tries++) {
-      const sg = segs[Math.floor(rand() * segs.length)];
-      if (sg.road.bridge && rand() < 0.7) continue;
+    for (let tries = 0; tries < 10; tries++) {
+      const sg = pickSeg(px, pz);
+      if (!sg) return null;
       const L = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az);
       if (L < 5) continue;
       const ux = (sg.bx - sg.ax) / L;
@@ -95,6 +172,9 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {})
       if (d < SPAWN_MIN || d > SPAWN_MAX) continue;
       if (city.inWater(x, z) && !sg.road.bridge) continue;
       if (city.roadAt(x, z, 0.5)) continue; // that bit of pavement is another street
+      if (solidAt(x, z)) continue;
+      if (people.some((q) => Math.abs(q.x - x) < SPACING && Math.abs(q.z - z) < SPACING)) continue; // no bunches
+      if (runFrom(sg, side, t, 1, 24) + runFrom(sg, side, t, -1, 24) < 30) continue; // a dead-end pocket
       const police = rand() < policeChance;
       const p = makePerson(rand, police);
       group.add(p.group);
@@ -130,12 +210,72 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {})
     void cat;
   }
 
+  // how many walkers this spot and hour should have (see AREA / HOURS above)
+  const dens = { t: 0, want: COUNT, x: 1e9, z: 1e9, info: null };
+  const tmpD = [];
+  function density(px, pz) {
+    const h = ((hour() % 24) + 24) % 24;
+    const hi = Math.floor(h);
+    const at = (row) => row[hi] + (row[(hi + 1) % 24] - row[hi]) * (h - hi);
+    // the district: by length of street round the cat; fast roads' share thins the crowd out
+    const by = new Map();
+    let all = 0;
+    let fast = 0;
+    for (const sg of city.segGrid.query(px - 120, pz - 120, px + 120, pz + 120, tmpD)) {
+      const L = Math.hypot(sg.bx - sg.ax, sg.bz - sg.az);
+      const d = sg.road.district || '';
+      by.set(d, (by.get(d) || 0) + L);
+      all += L;
+      if ((KIND_W[sg.road.kind] ?? 0.8) < 0.5) fast += L;
+    }
+    let district = '';
+    let best = -1;
+    for (const [d, L] of by) if (L > best) { best = L; district = d; }
+    const area = /Way$/.test(district) ? WAY : AREA[district] ?? 0.5;
+    let level = area * at(HOURS.street);
+    let spot = null;
+    for (const s of city.hotspots || []) {
+      const d = Math.hypot(s.x - px, s.z - pz);
+      if (d > SPOT_OUT) continue;
+      const near = d < SPOT_IN ? 1 : 1 - (d - SPOT_IN) / (SPOT_OUT - SPOT_IN);
+      const peak = BIG_SPOTS.has(s.name) ? 1 : SPOT_PEAK[s.kind] || 0.6;
+      const v = near * peak * at(HOURS[s.kind] || HOURS.street) + (1 - near) * level;
+      if (v > level) { level = v; spot = s.name; }
+    }
+    const fastShare = all ? fast / all : 0;
+    level *= 1 - 0.7 * fastShare;
+    const want = Math.max(2, Math.min(COUNT, Math.round(COUNT * level)));
+    dens.info = { district: district || 'start', area, spot, fastShare: +fastShare.toFixed(2), hour: +h.toFixed(1), want };
+    return want;
+  }
+
+  let clockT = 0;
   function update(dt, cat) {
+    clockT += dt;
     const px = cat.x;
     const pz = cat.z;
-    for (let i = people.length - 1; i >= 0; i--) if (people[i].done || Math.hypot(people[i].x - px, people[i].z - pz) > DESPAWN) despawn(i);
+    for (let i = people.length - 1; i >= 0; i--) {
+      const q = people[i];
+      const d = Math.hypot(q.x - px, q.z - pz);
+      // someone who kept pacing a dead end slips away once out of the cat's sight
+      if (q.done || d > DESPAWN || (q.leaving && ((q.leaving += dt) > 0 && d > 45 || (q.leaving > 30 && d > 20)))) despawn(i);
+    }
+    dens.t -= dt;
+    if (dens.t <= 0 || Math.hypot(dens.x - px, dens.z - pz) > 40) { dens.t = 2; dens.x = px; dens.z = pz; dens.want = density(px, pz); }
+    const walking = people.filter((q) => !q.crossing);
     let guard = 0;
-    while (people.filter((q) => !q.crossing).length < COUNT && guard++ < 3) spawn(px, pz, 0.08);
+    while (walking.length + guard < dens.want && guard < 3) { guard++; spawn(px, pz, 0.08); }
+    // fewer wanted here than walk about (quieter street, later hour): the farthest one goes, out of sight
+    if (walking.length > dens.want + 1) {
+      dens.trim = (dens.trim || 0) - dt;
+      if (dens.trim <= 0) {
+        dens.trim = 1.5;
+        let far = -1;
+        let fd = 70;
+        for (let i = 0; i < people.length; i++) { if (people[i].crossing) continue; const d = Math.hypot(people[i].x - px, people[i].z - pz); if (d > fd) { fd = d; far = i; } }
+        if (far >= 0) despawn(far);
+      }
+    }
 
     for (const p of people) {
       if (p.crossing) {
@@ -182,8 +322,9 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {})
             p.seg = next;
             p.t = p.t > L ? 0 : Math.hypot(next.bx - next.ax, next.bz - next.az);
           } else {
-            p.dir = -p.dir;
+            // the street ends here
             p.t = Math.max(0, Math.min(L, p.t));
+            turnBack(p);
           }
         }
         const s2 = p.seg;
@@ -216,12 +357,15 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {})
           stuck(p, dt, catNear ? 'cat' : 'person');
         } else if (solidAt(nx2, nz2)) {
           // something solid on the pavement (a booth, a post): turn back
-          p.dir = -p.dir;
-          p.t -= p.speed * dt * p.dir * -1;
+          p.t -= p.speed * dt * p.dir;
+          turnBack(p);
         } else if (city.roadAt(nx2, nz2, 0.5)) {
-          // the pavement ends at a crossing street: turn back
-          p.dir = -p.dir;
-          p.t -= p.speed * dt * p.dir * -1;
+          // the pavement ends at a crossing street: mostly round the corner onto its pavement (James
+          // 2026-12-14: they used to always turn back here, so a short block between two side streets
+          // was a pocket they paced up and down, bunching into a knot), sometimes back the way they came
+          p.t -= p.speed * dt * p.dir;
+          const cs = city.roadAt(nx2, nz2, 0.5);
+          if (!((p.bounces || 0) < 2 && rand() < 0.25) && corner(p, cs)) { /* turned the corner */ } else turnBack(p, true);
         } else if (cat.blockedAt && cat.blockedAt(nx2 + Math.sin(p.heading) * 0.8, nz2 + Math.cos(p.heading) * 0.8)) {
           // a car is parked across the pavement: stand and wait, then grumble and go round (stuck)
           p.t -= p.speed * dt * p.dir;
@@ -257,9 +401,68 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {})
       const swing = stepping ? Math.sin(p.phase) * 0.5 : 0;
       p.legs[0].rotation.x = swing;
       p.legs[1].rotation.x = -swing;
-      p.group.position.set(p.x, Math.abs(Math.sin(p.phase)) * 0.06, p.z);
+      // round a corner the pavement line jumps a few metres: glide over it instead of popping
+      if (p.slide) {
+        const k = Math.max(0, 1 - dt * 2.5);
+        p.slide.x *= k;
+        p.slide.z *= k;
+        if (Math.abs(p.slide.x) + Math.abs(p.slide.z) < 0.02) p.slide = null;
+      }
+      p.group.position.set(p.x + (p.slide?.x || 0), Math.abs(Math.sin(p.phase)) * 0.06, p.z + (p.slide?.z || 0));
       p.group.rotation.y = p.heading;
     }
+  }
+
+  // turn round. A wall/street end counts as a bounce; three within 40 s means the walker is stuck in
+  // a dead-end pocket (James 2026-12-14「行人偶爾會卡在死胡同內堆成一團」): from then on they stop
+  // giving way to people (no knots) and slip away once the cat isn't close (update above)
+  function turnBack(p, corner = false) {
+    p.dir = -p.dir;
+    if (corner) return;
+    const now = clockT;
+    p.hits = (p.hits || []).filter((t) => now - t < 40);
+    p.hits.push(now);
+    p.bounces = p.hits.length;
+    if (p.bounces >= 3 && !p.leaving) { p.leaving = 0.001; p.ignoreT = 1e9; }
+  }
+  // round the corner onto the crossing street's pavement on this side, walking away from the street
+  // they were on. False if there's no pavement there to stand on.
+  function corner(p, cs) {
+    if (!cs || cs.road === p.seg.road || !(KIND_W[cs.road.kind] ?? 0.8)) return false;
+    const L2 = Math.hypot(cs.bx - cs.ax, cs.bz - cs.az);
+    if (L2 < 2) return false;
+    const ux = (cs.bx - cs.ax) / L2;
+    const uz = (cs.bz - cs.az) / L2;
+    const wx = p.x - cs.ax;
+    const wz = p.z - cs.az;
+    const side = wx * -uz + wz * ux >= 0 ? 1 : -1;
+    // away from the old street: along its normal towards the walker
+    const o = p.seg;
+    const oL = Math.hypot(o.bx - o.ax, o.bz - o.az) || 1;
+    const onx = (-(o.bz - o.az) / oL) * p.side;
+    const onz = ((o.bx - o.ax) / oL) * p.side;
+    const dir = ux * onx + uz * onz >= 0 ? 1 : -1;
+    const off = cs.half + SIDEWALK * 0.5;
+    let t = wx * ux + wz * uz;
+    for (let k = 0; k < 4; k++, t += 1.5 * dir) {
+      if (t < 0 || t > L2) return false;
+      const x = cs.ax + ux * t - uz * off * side;
+      const z = cs.az + uz * t + ux * off * side;
+      if (Math.hypot(x - p.x, z - p.z) > 9) return false;
+      if (city.roadAt(x, z, 0.5) || solidAt(x, z) || (city.inWater(x, z) && !cs.road.bridge)) continue;
+      if (runFrom(cs, side, t, dir, 30) < 20) return false; // round the corner into a short pocket: no
+      p.slide = { x: p.x - x + (p.slide?.x || 0), z: p.z - z + (p.slide?.z || 0) };
+      p.seg = cs;
+      p.side = side;
+      p.t = t;
+      p.dir = dir;
+      p.lane = 0;
+      p.laneT = 0;
+      p.x = x;
+      p.z = z;
+      return true;
+    }
+    return false;
   }
 
   // 擋路 (James 2026-12-05): someone held up by a car, the cat or another walker doesn't keep
@@ -314,7 +517,7 @@ export function createPeople(scene, city, bubbles, { rand = mulberry(99) } = {})
     return person;
   }
 
-  return { update, people, hooks, spawnCrossing };
+  return { update, people, hooks, spawnCrossing, get density() { return dens.info; }, debug: { solidAt, runFrom } };
 }
 
 // Little speech bubbles over NPC heads (DOM, positioned every frame)

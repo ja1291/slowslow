@@ -487,7 +487,7 @@ paintRow($('sw-scooter'), 'scooter', moto);
 // ---- traffic, people, things to pick up -------------------------------------------
 traffic = createTraffic(scene, city);
 traffic.setClock(() => clock.dayMin);
-people = createPeople(scene, city, bubbles);
+people = createPeople(scene, city, bubbles, { hour: () => clock.dayMin / 60 }); // 行人密度跟著時刻 (James 2026-12-14)
 const pickups = createPickups(scene, city, save);
 const HONK = ['叭！', '叭叭！', '小貓咪讓一下喔～', '（輕輕按了一下喇叭）'];
 const DRIVER = ['旁邊那台……是貓在開？', '欸！貓咪開車！', '我要跟拍', '牠比我還會開……'];
